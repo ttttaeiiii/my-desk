@@ -137,6 +137,12 @@
     });
   }
 
+  function isCreamStep(step) {
+    if (!step) return false;
+    if (step.cream) return true;
+    return String(step.product || '').indexOf('크림 1종') >= 0;
+  }
+
   function defaultState() {
     return {
       version: 1,
@@ -148,11 +154,15 @@
         return { id: 's' + (i + 1), title: s.title, start: s.start, end: s.end, note: s.note, done: false };
       }),
       products: PRODUCTS.map(function (p, i) { return { id: 'p' + (i + 1), name: p[0], role: p[1] }; }),
-      cosmetics: {
-        morning: makeSteps(MORNING_STEPS, 'm'),
-        night: makeSteps(NIGHT_STEPS, 'n'),
-        caution: makeSteps(CAUTION_STEPS, 'c')
-      },
+      cosmetics: (function () {
+        var c = {
+          morning: makeSteps(MORNING_STEPS, 'm'),
+          night: makeSteps(NIGHT_STEPS, 'n'),
+          caution: makeSteps(CAUTION_STEPS, 'c')
+        };
+        c.night.forEach(function (s) { if (isCreamStep(s)) s.cream = true; });
+        return c;
+      })(),
       days: {},
       aha: [],
       anchor: '2026-12-05',
@@ -424,7 +434,7 @@
       html += '<div class="quote-card">';
       html += '<div class="quote-mark" aria-hidden="true">&ldquo;</div>';
       html += '<p class="quote-text">' + esc(q.item.text) + '</p>';
-      html += '<p class="quote-author">' + (q.item.author ? '— ' + esc(q.item.author) : '오늘의 한 마디') + '</p>';
+      if (q.item.author) html += '<p class="quote-author">— ' + esc(q.item.author) + '</p>';
       html += '<div class="quote-actions"><button class="small-btn" data-act="next-quote">다른 말 보기 (' + (q.index + 1) + '/' + q.total + ')</button></div>';
       html += '</div>';
     } else {
@@ -529,11 +539,10 @@
         cls = 'skip';
         tag = '건너뛰기';
       }
-      if (step.cream) {
+      if (isCreamStep(step)) {
         step = { id: step.id, product: step.product, note: d.cream ? '오늘 밤: ' + d.cream : step.note };
         cls = '';
-      }
-      html += stepRow(step, i, beautyTab, cls, tag);
+      }      html += stepRow(step, i, beautyTab, cls, tag);
     });
     html += '</ul>';
 
