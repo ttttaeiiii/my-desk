@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '13';
+  var APP_VER = '14';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -1413,7 +1413,7 @@
       html += '<button type="submit">저장</button>';
       html += '</form>';
     }
-    html += '<p class="ai-note">이 키는 내 폰 브라우저(localStorage)에만 저장되며 외부에 공개되지 않아요. 서버로 보내지 않고 구글에 바로 부르는 데만 써요.</p>';
+    html += '<p class="ai-note">이 키는 내 폰 브라우저(localStorage)에만 저장되며 외부에 공개되지 않아요. 서버로 보내지 않고 구글에 바로 부르는 데만 써요. 대화할 때는 그 방의 상황 요약만 함께 전달돼요.</p>';
     html += '<p class="ai-usage">오늘 제미나이 호출 <b>' + Number(used.calls || 0) + '회</b> · 밤 12시에 새로 세요</p>';
     html += '<a class="ai-help" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">구글 AI 스튜디오에서 무료 키 발급받기 ↗</a>';
     html += '</div>';
