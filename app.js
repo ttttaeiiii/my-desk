@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '14';
+  var APP_VER = '15';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -921,8 +921,8 @@
   --------------------------------------------------------- */
   var TIMER_PRESETS = [
     { min: 60, label: '1시간', sub: '60분' },
-    { min: 30, label: '30분', sub: '30분' },
-    { min: 5, label: '5분', sub: '5분' }
+    { min: 30, label: '30분', sub: '집중' },
+    { min: 5, label: '5분', sub: '짧게' }
   ];
   var SNS_ITEMS = [
     { id: 'blog', label: '블로그', emoji: '📝' },
