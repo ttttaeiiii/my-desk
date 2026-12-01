@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '16';
+  var APP_VER = '17';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -785,7 +785,6 @@
     html += '<div style="display:flex;justify-content:center;margin-top:16px">';
     html += '<button class="small-btn" data-act="reload-fortune">날씨 · 운세 새로고침</button>';
     html += '</div>';
-    html += '<p class="data-note">' + (fortuneState === 'fail' ? '지금은 저장해 둔 내용을 보여 드리고 있어요.' : 'data.json에서 오늘의 날씨와 운세를 읽어 와요.') + '</p>';
 
     body.innerHTML = html;
   }
@@ -824,7 +823,6 @@
       html += '</a>';
     });
     html += '</div>';
-    if (ev.note) html += '<p class="data-note">' + esc(ev.note) + '</p>';
     return html;
   }
 
@@ -854,7 +852,6 @@
     html += '<div style="display:flex;justify-content:center;margin-top:16px">';
     html += '<button class="small-btn" data-act="reload-fortune">뉴스 새로고침</button>';
     html += '</div>';
-    html += '<p class="data-note">날씨·운세·명언은 4번 WOW 방에 있어요. 여기는 오늘의 뉴스와 부산·근교 행사를 담아요.</p>';
 
     body.innerHTML = html;
   }
@@ -1131,22 +1128,13 @@
     return (state.aha || []).indexOf(currentDay) >= 0;
   }
 
-  function stepRow(step, index, section, extraClass, tag, last) {
-    var movable = section === 'morning' || section === 'night';
+  function stepRow(step, index, section, extraClass, tag) {
     var html = '<li class="row' + (extraClass ? ' ' + extraClass : '') + '">';
     html += '<span class="step-num">' + (index + 1) + '</span>';
     html += '<div class="row-main"><span class="row-text">' + esc(step.product) + '</span>';
     if (step.note) html += '<span class="row-note">' + esc(step.note) + '</span>';
     if (tag) html += '<span class="tag">' + esc(tag) + '</span>';
     html += '</div>';
-    if (movable) {
-      html += '<span class="step-move">'
-        + '<button class="step-arrow" data-act="move-step" data-id="' + esc(step.id) + '" data-section="' + section + '" data-dir="-1"'
-          + ' aria-label="' + esc(step.product) + ' 위로 올리기"' + (index === 0 ? ' disabled' : '') + '>↑</button>'
-        + '<button class="step-arrow" data-act="move-step" data-id="' + esc(step.id) + '" data-section="' + section + '" data-dir="1"'
-          + ' aria-label="' + esc(step.product) + ' 아래로 내리기"' + (last ? ' disabled' : '') + '>↓</button>'
-        + '</span>';
-    }
     html += '<button class="icon-btn" data-act="edit-step" data-id="' + step.id + '" data-section="' + section + '" aria-label="' + esc(step.product) + ' 수정">✎</button>';
     html += '</li>';
     return html;
@@ -1183,7 +1171,7 @@
         step = { id: step.id, product: step.product, note: d.cream ? '오늘 밤: ' + d.cream : step.note };
         cls = '';
       }
-      html += stepRow(step, i, beautyTab, cls, tag, i === list.length - 1);
+      html += stepRow(step, i, beautyTab, cls, tag);
     });
     html += '</ul>';
 
@@ -1742,7 +1730,7 @@
     var cls = animate ? ' in' : '';
     if (m.role === 'me') {
       return '<div class="tg-msg me' + cls + '">'
-        + '<span class="tg-who">대표님</span>'
+        + '<span class="tg-who">나</span>'
         + '<div class="tg-bubble">' + esc(m.text) + '</div></div>';
     }
     if (m.role === 'sys') return tgSys(m);
@@ -1859,7 +1847,7 @@
 
   var IDEA_POOL = [
     /* 블로그·클립 글감 */
-    { cat: '블로그 글감', text: '대표님, 오늘 마신 물을 시간별로 적어 두고 ‘하루 물 기록’으로 묶어 보세요. 사진 몇 장이면 충분해요.' },
+    { cat: '블로그 글감', text: '오늘 마신 물을 시간별로 적어 두고 ‘하루 물 기록’으로 묶어 보세요. 사진 몇 장이면 충분해요.' },
     { cat: '블로그 글감', text: '요즘 자주 쓰는 물건 하나를 골라 ‘3개월 써 본 솔직 후기’로 써 보세요. 클립 30초짜리로도 좋아요.' },
     { cat: '블로그 글감', text: '산책길에서 만난 계절 풍경 세 장으로 ‘12월의 길’ 짧은 글을 써 보시면 좋겠어요.' },
     { cat: '블로그 글감', text: '자주 받는 질문을 하나 골라 ‘초보가 가장 많이 묻는 것’ 형식으로 정리하면 검색에 오래 남아요.' },
@@ -1869,13 +1857,13 @@
     { cat: '블로그 글감', text: '클립으로 15초짜리 ‘아침 루틴’을 찍어 보세요. 손만 나와도 충분히 좋은 소재가 됩니다.' },
 
     /* 생활 팁 */
-    { cat: '생활 팁', text: '대표님, 현관에 작은 바구니 하나를 두고 나갈 때 챙길 것만 담아 보세요. 아침이 3분은 가벼워져요.' },
+    { cat: '생활 팁', text: '현관에 작은 바구니 하나를 두고 나갈 때 챙길 것만 담아 보세요. 아침이 3분은 가벼워져요.' },
     { cat: '생활 팁', text: '충전기와 케이블을 한 곳에 모아 두면 찾는 시간이 줄어요. 작은 서랍 하나면 됩니다.' },
     { cat: '생활 팁', text: '냉장고 문에 ‘이번 주에 먹을 것’ 다섯 개만 적어 붙여 보세요. 장 보기가 훨씬 쉬워져요.' },
     { cat: '생활 팁', text: '세탁 전에 주머니를 한 번 뒤지는 습관만 들어도 옷이 오래 갑니다.' },
     { cat: '생활 팁', text: '겨울엔 실내 습도가 40% 아래로 떨어지기 쉬워요. 실내에 빨래를 한 번 널어 두는 것만으로도 도움이 됩니다.' },
     { cat: '생활 팁', text: '휴대폰 알림은 하루 한 번, 정해진 시간에만 확인해 보세요. 집중이 눈에 띄게 달라집니다.' },
-    { cat: '생활 팁', text: '대표님, 나갈 때 드는 가방을 하나만 정해 두면 준비가 훨씬 빨라져요.' },
+    { cat: '생활 팁', text: '나갈 때 드는 가방을 하나만 정해 두면 준비가 훨씬 빨라져요.' },
 
     /* 반려견 케어 */
     { cat: '반려견 케어', text: '산책 다녀온 뒤 발만이라도 미지근한 물로 닦아 주면 겨울 염화칼슘 자극을 줄일 수 있어요.' },
@@ -1887,7 +1875,7 @@
     { cat: '반려견 케어', text: '겨울철엔 잠자리에 얇은 담요를 한 장 더 깔아 주면 관절이 편안해요.' },
 
     /* 소소한 루틴 */
-    { cat: '소소한 루틴', text: '대표님, 자기 전 5분만 내일 입을 옷을 꺼내 두세요. 아침이 훨씬 조용해집니다.' },
+    { cat: '소소한 루틴', text: '자기 전 5분만 내일 입을 옷을 꺼내 두세요. 아침이 훨씬 조용해집니다.' },
     { cat: '소소한 루틴', text: '하루 끝에 잘한 일 세 줄을 적어 보세요. 한 달이면 마음이 달라집니다.' },
     { cat: '소소한 루틴', text: '일어나서 물 한 잔, 그다음 창문 열기. 이 순서를 고정해 보세요.' },
     { cat: '소소한 루틴', text: '주말에 15분만 정해 두고 ‘아무것도 안 하는 시간’을 가져 보세요.' },
@@ -1964,8 +1952,8 @@
     var ai = ideaStore();
     var list = ai ? ai.items : dailyIdeas();
     var html = '';
-    html += '<h2 class="sec-title idea-head">💡 오늘의 아이디어 게시판<small>'
-      + (ai ? 'AI가 ' + esc(ai.at || '') + '에 새로' : '매일 자정에 새로') + '</small></h2>';
+    html += '<h2 class="sec-title idea-head">💡 오늘의 아이디어 게시판'
+      + (ai ? '<small>AI가 ' + esc(ai.at || '') + '에 새로</small>' : '') + '</h2>';
     html += '<div class="idea-board">';
     list.forEach(function (it, i) {
       var bot = mbtiBot(it.mbti);
@@ -1979,14 +1967,13 @@
       html += '<p class="idea-text">' + esc(it.idea) + '</p>';
       html += '</div></div>';
     });
-    html += '<div class="idea-foot">';
     if (aiOn()) {
+      html += '<div class="idea-foot">';
       html += '<button class="idea-ai" data-act="ai-ideas"' + (ideaBusy ? ' disabled' : '') + '>'
         + (ideaBusy ? '✨ 아이디어 짓는 중…' : '✨ AI로 새 아이디어 받기') + '</button>';
-    } else {
-      html += '<p class="idea-tip">16마리가 날마다 세 가지를 골라 올려요 · 매일 자정에 새로 바뀝니다</p>';
+      html += '</div>';
     }
-    html += '</div></div>';
+    html += '</div>';
     return html;
   }
 
@@ -1998,14 +1985,14 @@
       + '[16마리]\n' + lines.join('\n') + '\n\n'
       + '[절대 규칙]\n'
       + '1. 모든 말은 정중한 한국어 존대말(해요체·하십시오체)로 쓴다. 반말은 금지한다.\n'
-      + '2. 대표님을 부를 때는 반드시 "대표님"이라고 한다.\n'
+      + '2. 사용자를 부르는 호칭은 세 아이디어 중 많아야 한 번만 "대표님"으로 자연스럽게 쓰고, 나머지는 호칭 없이 바로 본문으로 말한다. 매 문장을 "대표님,"으로 시작하지 않는다.\n'
       + '3. 세 아이디어는 주제가 서로 겹치지 않게 고른다. (블로그·클립 글감, 생활 팁, 반려견 케어, 소소한 루틴, 자기계발 중에서)\n'
-      + '4. 전에 없던 새롭고 구체적인 아이디어로, 오늘 바로 해 볼 수 있는 것으로 쓴다.\n'
+      + '4. 주제에서 벗어난 딴소리는 쓰지 않는다. 실제로 오늘 바로 해 볼 수 있는 현실적이고 구체적인 아이디어만 쓴다.\n'
       + '5. 아이디어는 1~2문장, 90자 안팎으로 짧게 쓴다.\n'
       + '6. 각 봇의 MBTI 성격이 말투에 드러나게 쓴다.\n'
       + '7. 인사말·설명·코드블록 없이 JSON 배열만 출력한다.\n\n'
       + '[출력 형식]\n'
-      + '[{"mbti":"ENFP","cat":"블로그 글감","idea":"대표님, ..."}, {"mbti":"ISTJ","cat":"생활 팁","idea":"대표님, ..."}, {"mbti":"ISFP","cat":"소소한 루틴","idea":"대표님, ..."}]';
+      + '[{"mbti":"ENFP","cat":"블로그 글감","idea":"..."}, {"mbti":"ISTJ","cat":"생활 팁","idea":"..."}, {"mbti":"ISFP","cat":"소소한 루틴","idea":"..."}]';
   }
 
   function requestIdeas() {
@@ -2031,7 +2018,7 @@
           var text = String(o.idea || o.text || o.content || o.suggestion || '').replace(/\s+/g, ' ').trim();
           if (!text) return;
           if (text.length > 200) text = text.slice(0, 197) + '…';
-          if (!/대표님/.test(text)) text = '대표님, ' + text;
+          text = text.replace(/^대표님\s*[,，]\s*/, '');
           seen[bot.mbti] = true;
           items.push({ mbti: bot.mbti, cat: String(o.cat || o.category || '아이디어').slice(0, 14), idea: text });
         });
@@ -2078,9 +2065,6 @@
     var html = '';
     html += '<div class="tg-hero">';
     html += '<span class="tg-sun" aria-hidden="true"></span><span class="tg-leaf tl1" aria-hidden="true">✿</span><span class="tg-leaf tl2" aria-hidden="true">✿</span>';
-    html += '<div class="tg-kicker">성 앞 정원 · MBTI 비서 단톡방</div>';
-    html += '<h2 class="tg-title">16마리 비서가 모였어요</h2>';
-    html += '<p class="tg-sub">안건을 올리면 16마리가 각자 MBTI 성격과 말투로 <b>(찬성)</b>·<b>(보류)</b>·<b>(반대)</b> 답글을 답니다. 모두 존댓말로 대표님을 모셔요.</p>';
     html += memberGridHtml();
     html += '</div>';
 
@@ -2123,7 +2107,6 @@
       + '<button data-act="mbti-clear">비우기</button>'
       + '<button data-act="copy-pickle">피클에게 복사</button>'
       + '</div>';
-    html += '<p class="data-note">안건 하나에 제미나이 1번 호출로 16마리가 함께 답해요.</p>';
     html += ideaBoardHtml();
 
     body.innerHTML = html;
@@ -2252,9 +2235,11 @@
     return '[MBTI 비서 단톡방 · 16마리 회의 요청]\n'
       + '안건: "' + (t || '(안건을 적어 주세요)') + '"\n\n'
       + '아래 16마리 MBTI 비서봇이 각자 성격과 말투로 찬성·보류·반대 의견을 내고, 이유를 1~2문장으로 답해 주세요.\n'
-      + '- 모두 정중한 한국어 존댓말로, 사용자는 "대표님"이라고 부를 것\n'
+      + '- 모두 정중한 한국어 존댓말(해요체)로 쓸 것\n'
+      + '- "대표님" 호칭은 16명 중 2~3명만 자연스럽게 쓰고, 나머지는 호칭 없이 바로 본론으로 말할 것\n'
+      + '- 안건의 핵심 주제에서 벗어나지 말고, 뜬구름 잡는 말이나 엉뚱한 딴소리 없이 현실적이고 구체적인 이유만 쓸 것\n'
       + '- vote는 "찬성", "보류", "반대" 중 하나\n'
-      + '- 결과는 JSON 배열로: [{"mbti":"ISTJ","vote":"찬성","reason":"대표님, ..."}, ... 16개]\n\n'
+      + '- 결과는 JSON 배열로: [{"mbti":"ISTJ","vote":"찬성","reason":"..."}, ... 16개]\n\n'
       + '[16마리]\n' + lines.join('\n');
   }
 
@@ -2832,23 +2817,6 @@
             save(); renderBeauty();
           }
         });
-        break;
-      }
-
-      case 'move-step': {
-        var msec = el.getAttribute('data-section');
-        var mdir = Number(el.getAttribute('data-dir')) || 0;
-        var steps = state.cosmetics[msec] || [];
-        var from = -1;
-        for (var si = 0; si < steps.length; si++) if (steps[si].id === id) { from = si; break; }
-        var to = from + mdir;
-        if (from < 0 || !mdir || to < 0 || to >= steps.length) break;
-        var moved = steps[from];
-        steps[from] = steps[to];
-        steps[to] = moved;
-        save();
-        renderBeauty();
-        toast(mdir < 0 ? '한 순서 위로 옮겼어요' : '한 순서 아래로 옮겼어요');
         break;
       }
 

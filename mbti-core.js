@@ -71,7 +71,7 @@
     },
     {
       mbti: 'ENFJ', name: '이끔이', base: '#9fdcd0',
-      trait: '사람을 이끄는 공감과 비전을 가진 지도자입니다. 열정적이고 격려를 잘합니다. "대표님, 함께 가요", "분명 잘 될 거예요" 같은 말투로 힘을 줍니다.'
+      trait: '사람을 이끄는 공감과 비전을 가진 지도자입니다. 열정적이고 격려를 잘합니다. "함께 가요", "분명 잘 될 거예요" 같은 말투로 힘을 줍니다.'
     },
     {
       mbti: 'ENTJ', name: '추진이', base: '#d8aec4',
@@ -139,7 +139,7 @@
     return '';
   }
 
-  /* reason에서 앞의 "(찬성)" 같은 꼬리표를 떼고, 대표님 호칭을 보장합니다. */
+  /* reason에서 앞의 "(찬성)" 같은 꼬리표를 떼고, 길이를 다듬습니다. (호칭은 임의로 붙이지 않아요.) */
   function cleanReason(text, vote) {
     var s = String(text === null || text === undefined ? '' : text).trim();
     s = s.replace(/^["'“”‘’]+|["'“”‘’]+$/g, '');
@@ -147,9 +147,32 @@
     s = s.replace(/^(찬성|보류|반대)\s*[:：]\s*/, '');
     s = s.replace(/\s+/g, ' ').trim();
     if (s.length > 260) s = s.slice(0, 257) + '…';
-    if (s && !/대표님/.test(s)) s = '대표님, ' + s;
-    if (!s) s = '대표님, 이번 안건은 조금 더 살펴보고 말씀드리는 편이 좋겠습니다.';
+    if (!s) s = '이번 안건은 조금 더 살펴보고 말씀드리는 편이 좋겠습니다.';
     return s;
+  }
+
+  /* "대표님" 호칭은 16명 중 몇 명만 남기고, 나머지는 호칭 없이 본론부터 말하게 다듬습니다.
+     남기는 몇 명은 16명 사이에 골고루 퍼지게 골라서, 앞쪽만 몰리지 않게 합니다. */
+  function trimHonorific(list, maxKeep) {
+    var arr = isArr(list) ? list : [];
+    var limit = typeof maxKeep === 'number' ? maxKeep : 3;
+    var idx = [];
+    arr.forEach(function (x, i) {
+      if (x && typeof x.reason === 'string' && /^\s*대표님/.test(x.reason)) idx.push(i);
+    });
+    if (!idx.length) return list;
+    var keep = {};
+    var n = Math.min(limit, idx.length);
+    for (var k = 0; k < n; k++) {
+      var p = Math.floor((k + 0.5) * idx.length / n);
+      keep[idx[Math.min(idx.length - 1, p)]] = true;
+    }
+    arr.forEach(function (x, i) {
+      if (!x || typeof x.reason !== 'string') return;
+      if (!/^\s*대표님/.test(x.reason) || keep[i]) return;
+      x.reason = x.reason.replace(/^\s*대표님\s*[,，.]?\s*/, '');
+    });
+    return list;
   }
 
   function tryParse(text) {
@@ -189,7 +212,7 @@
     return out;
   }
 
-  var FALLBACK_REASON = '대표님, 이번에는 제 의견을 정리하지 못했어요. 다시 한 번 여쭤봐 주시면 성심껏 말씀드리겠습니다.';
+  var FALLBACK_REASON = '이번에는 제 의견을 정리하지 못했어요. 다시 한 번 여쭤봐 주시면 성심껏 말씀드리겠습니다.';
 
   /* 항상 16마리 순서 그대로 돌려줍니다. 빠진 봇은 보류로 채웁니다. */
   function parseReply(raw) {
@@ -207,7 +230,7 @@
     ORDER.forEach(function (code) {
       out.push(found[code] || { mbti: code, vote: '보류', reason: FALLBACK_REASON });
     });
-    return out;
+    return trimHonorific(out, 3);
   }
 
   function tally(list) {
@@ -226,17 +249,18 @@
       return '- ' + b.mbti + ' ' + b.name + ': ' + b.trait;
     });
     return '너는 "파스텔 공주 성" 성 앞 정원의 16마리 MBTI 비서봇 단톡방이다.\n'
-      + '대표님이 안건을 하나 올리면, 아래 16명이 각자 MBTI 성격과 말투로 찬성·보류·반대 의견을 낸다.\n\n'
+      + '사용자가 안건을 하나 올리면, 아래 16명이 각자 MBTI 성격과 말투로 찬성·보류·반대 의견을 낸다.\n\n'
       + '[16마리]\n' + lines.join('\n') + '\n\n'
       + '[절대 규칙]\n'
       + '1. 모든 말은 정중한 한국어 존댓말(해요체·하십시오체)로만 쓴다. 반말은 절대 금지한다.\n'
-      + '2. 대표님을 부를 때는 반드시 "대표님"이라고 한다.\n'
-      + '3. 각 봇의 MBTI 성격과 말투가 reason에 뚜렷하게 드러나야 한다.\n'
-      + '4. reason은 1~2문장, 80자 안팎으로 짧게 쓴다. 안건에 대한 구체적인 이유·걱정·제안을 담는다.\n'
-      + '5. vote는 "찬성", "보류", "반대" 중 하나만 쓴다. 16명이 꼭 갈릴 필요는 없고, 각자 성격에 맞게 고른다.\n'
-      + '6. 인사말·설명·코드블록 없이 JSON 배열만 출력한다.\n\n'
+      + '2. "대표님" 호칭은 16명 중 2~3명만 자연스럽게 쓰고, 나머지 13~14명은 호칭 없이 바로 본론부터 말한다. 16명이 모두 "대표님,"으로 시작하면 안 된다.\n'
+      + '3. 안건의 핵심 주제에서 절대 벗어나지 않는다. 뜬구름 잡는 말, 안건과 상관없는 엉뚱한 딴소리, 일반론은 금지한다.\n'
+      + '4. 안건에 대한 현실적이고 구체적인 찬성·보류·반대 이유만 1~2문장, 80자 안팎으로 또렷하게 쓴다.\n'
+      + '5. 각 봇의 MBTI 성격과 말투가 reason에 뚜렷하게 드러나야 한다.\n'
+      + '6. vote는 "찬성", "보류", "반대" 중 하나만 쓴다. 16명이 꼭 갈릴 필요는 없고, 각자 성격에 맞게 고른다.\n'
+      + '7. 인사말·설명·코드블록 없이 JSON 배열만 출력한다.\n\n'
       + '[출력 형식]\n'
-      + '[{"mbti":"ISTJ","vote":"찬성","reason":"대표님, ..."}, {"mbti":"ISFJ","vote":"보류","reason":"대표님, ..."}, ... 16개]';
+      + '[{"mbti":"ISTJ","vote":"찬성","reason":"..."}, {"mbti":"ISFJ","vote":"보류","reason":"..."}, ... 16개]';
   }
 
   return {
@@ -247,6 +271,7 @@
     mix: mix,
     normalizeVote: normalizeVote,
     cleanReason: cleanReason,
+    trimHonorific: trimHonorific,
     extractArray: extractArray,
     parseReply: parseReply,
     tally: tally,

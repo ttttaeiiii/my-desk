@@ -220,15 +220,6 @@ body[data-view="home"] .app{max-width:none;padding-bottom:0}
   background:rgba(150,120,135,.06);
 }
 .icon-btn:active{transform:scale(.92);background:rgba(150,120,135,.14)}
-/* 뷰티 단계 순서 바꾸기 ↑ ↓ */
-.step-move{display:flex;flex-direction:column;gap:2px;flex:none;margin-top:2px}
-.step-arrow{
-  width:23px;height:17px;display:grid;place-items:center;border-radius:7px;
-  font-size:11px;font-weight:900;line-height:1;color:#8a7480;
-  background:rgba(255,255,255,.9);box-shadow:0 1px 4px rgba(170,140,155,.16);
-}
-.step-arrow:active{transform:scale(.9)}
-.step-arrow:disabled{opacity:.26;box-shadow:none;background:rgba(255,255,255,.6)}
 .day-chip{
   flex:none;width:28px;height:28px;border-radius:10px;margin-top:1px;
   display:grid;place-items:center;font-size:12px;font-weight:800;
@@ -247,46 +238,46 @@ body[data-view="home"] .app{max-width:none;padding-bottom:0}
 /* ---------- 특별 일정 ---------- */
 .special-card .row-text{font-weight:700}
 
-/* ---------- 운세방 ---------- */
+/* ---------- 운세방 (연보라 톤) ---------- */
 .fortune-hero{
-  background:linear-gradient(150deg,#fff6ea,#fff 55%,#ffeede);
+  background:linear-gradient(150deg,#f2edff,#fdfbff 55%,#ebe4ff);
   border-radius:var(--radius);padding:20px 18px;box-shadow:var(--shadow);
   border:1px solid rgba(255,255,255,.95);position:relative;overflow:hidden;
 }
 .fortune-hero::after{
   content:"";position:absolute;right:-40px;top:-40px;width:130px;height:130px;border-radius:50%;
-  background:radial-gradient(circle,#ffd9ae,rgba(255,217,174,0) 70%);
+  background:radial-gradient(circle,#dbcdfa,rgba(219,205,250,0) 70%);
 }
-.fh-date{font-size:12px;font-weight:800;letter-spacing:.06em;color:#c08a56}
+.fh-date{font-size:12px;font-weight:800;letter-spacing:.06em;color:#8a7bb8}
 .lucky-pct{
-  flex:none;font-size:11px;font-weight:900;letter-spacing:-.01em;color:#a2652a;
-  background:linear-gradient(135deg,#fff4d8,#ffe3a8);padding:4px 10px;border-radius:999px;
-  box-shadow:0 2px 8px rgba(220,170,90,.24),inset 0 0 0 1px rgba(255,255,255,.8);
+  flex:none;font-size:11px;font-weight:900;letter-spacing:-.01em;color:#6a58a6;
+  background:linear-gradient(135deg,#f5f0ff,#e3d8ff);padding:4px 10px;border-radius:999px;
+  box-shadow:0 2px 8px rgba(150,130,215,.24),inset 0 0 0 1px rgba(255,255,255,.8);
 }
-.fh-headline{font-size:20px;font-weight:900;letter-spacing:-.02em;color:#7d4a21;margin-top:5px;line-height:1.32}
+.fh-headline{font-size:20px;font-weight:900;letter-spacing:-.02em;color:#463b6b;margin-top:5px;line-height:1.32}
 .fh-body{margin-top:12px;display:flex;flex-direction:column;gap:9px;position:relative;z-index:1}
-.fh-body p{font-size:13.8px;line-height:1.62;color:#5e4a3c}
+.fh-body p{font-size:13.8px;line-height:1.62;color:#57516e}
 .lucky{display:flex;flex-wrap:wrap;gap:7px;margin-top:15px}
 .lucky-chip{
   display:inline-flex;align-items:center;gap:5px;
   background:rgba(255,255,255,.92);border-radius:999px;padding:6px 11px;
-  font-size:11.5px;font-weight:700;color:#8a6a4f;box-shadow:0 2px 8px rgba(200,160,120,.16);
+  font-size:11.5px;font-weight:700;color:#6f6590;box-shadow:0 2px 8px rgba(160,145,210,.16);
 }
-.lucky-chip b{font-weight:900;color:#b5713a}
+.lucky-chip b{font-weight:900;color:#6a55a8}
 .fh-tip{
   margin-top:13px;padding:11px 13px;border-radius:14px;background:rgba(255,255,255,.75);
-  font-size:12.3px;color:#7d6656;line-height:1.5;
+  font-size:12.3px;color:#655d7d;line-height:1.5;
 }
 .quote-card{
-  background:linear-gradient(150deg,#fffdf8,#fff9f0);border-radius:var(--radius);
+  background:linear-gradient(150deg,#faf7ff,#f2ecff);border-radius:var(--radius);
   padding:22px 20px 18px;box-shadow:var(--shadow);border:1px solid rgba(255,255,255,.95);
   position:relative;margin-top:14px;
 }
 .quote-mark{
-  font-size:44px;line-height:.6;color:#ffcfa6;font-family:Georgia,serif;font-weight:800;
+  font-size:44px;line-height:.6;color:#c9baf0;font-family:Georgia,serif;font-weight:800;
 }
-.quote-text{font-size:16px;font-weight:700;line-height:1.6;color:#5b4636;margin-top:8px;letter-spacing:-.01em}
-.quote-author{margin-top:10px;font-size:12px;color:#b0917a;font-weight:700}
+.quote-text{font-size:16px;font-weight:700;line-height:1.6;color:#4e4868;margin-top:8px;letter-spacing:-.01em}
+.quote-author{margin-top:10px;font-size:12px;color:#9189b3;font-weight:700}
 .quote-actions{display:flex;justify-content:flex-end;margin-top:10px}
 .small-btn{
   font-size:12px;font-weight:700;color:#a08a78;
@@ -294,6 +285,8 @@ body[data-view="home"] .app{max-width:none;padding-bottom:0}
   box-shadow:0 2px 8px rgba(200,170,140,.15);
 }
 .small-btn:active{transform:scale(.95)}
+/* 4번 방 새로고침 · 다른 말 보기 버튼도 연보라 톤 */
+.room[data-theme="sky"] .small-btn{color:#7b6cab;box-shadow:0 2px 8px rgba(160,145,210,.18)}
 .data-note{margin-top:14px;text-align:center;font-size:11px;color:#b3a39a}
 
 /* ---------- 2번 방 · 뷰티 ---------- */
@@ -926,12 +919,8 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .tg-leaf{position:absolute;color:#f9b7cf;font-size:12px;opacity:.8}
 .tg-leaf.tl1{left:10px;bottom:42%;color:#c9b6f7}
 .tg-leaf.tl2{right:12px;bottom:38%;color:#ffe08a}
-.tg-kicker{position:relative;z-index:1;font-size:10.5px;font-weight:900;letter-spacing:.12em;color:#5c8a63}
-.tg-title{position:relative;z-index:1;font-size:19px;font-weight:900;letter-spacing:-.02em;color:#33573a;margin-top:5px;line-height:1.3}
-.tg-sub{position:relative;z-index:1;font-size:12px;line-height:1.55;color:#6f8a72;margin-top:5px;padding-right:6px}
-.tg-sub b{font-weight:900;color:#4f7a52}
 
-.mbr-grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px 2px;margin-top:13px}
+.mbr-grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px 2px;margin-top:0}
 .mbr{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0}
 .mbr-face{
   width:100%;max-width:40px;aspect-ratio:1/1;display:grid;place-items:center;border-radius:50%;
