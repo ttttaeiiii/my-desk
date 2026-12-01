@@ -572,6 +572,7 @@ details.products[open] summary::after{transform:rotate(180deg)}
   outline:none;border-color:#ffb0c8;box-shadow:0 0 0 3px rgba(255,176,200,.22);
 }
 .field .hint{font-size:11px;color:#b3a3ab;margin-top:4px}
+.field .hint.warn{color:#c9586d;font-weight:800}
 .field.check{display:flex;align-items:center;gap:9px}
 .field.check label{margin:0;font-size:13.5px;font-weight:700;color:#6b5a62}
 .field.check input{width:20px;height:20px;accent-color:#ff9dbb}
@@ -1094,6 +1095,12 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .ai-note{margin-top:10px;font-size:10.8px;line-height:1.5;color:#8fa3b4}
 .ai-card.on .ai-note{color:#7fa392}
 .ai-help{display:inline-block;margin-top:7px;font-size:10.8px;font-weight:800;color:#5a92b8;text-decoration:none;border-bottom:1px dotted rgba(90,146,184,.5)}
+.ai-keylen{font-size:10.5px;font-weight:800;color:#9aafbf;letter-spacing:0}
+.ai-keyhint{margin-top:7px;font-size:10.6px;line-height:1.5;color:#8fa3b4}
+.ai-keyhint.warn{color:#c9586d;font-weight:800}
+.ai-warn{margin-top:7px;font-size:11px;line-height:1.55;font-weight:800;color:#c9586d;background:#fff2f4;border-radius:10px;padding:7px 10px}
+.ai-ok{margin-top:7px;font-size:11px;line-height:1.55;font-weight:800;color:#2f7a58;background:rgba(167,220,166,.28);border-radius:10px;padding:7px 10px}
+.ai-check{margin-top:7px;font-size:11px;line-height:1.55;font-weight:800;color:#4a7fa3;background:#eef6ff;border-radius:10px;padding:7px 10px}
 
 /* 방 봇 카드 안의 연결 줄 */
 .ai-strip{

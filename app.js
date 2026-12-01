@@ -1340,23 +1340,49 @@
      11-1. 제미나이 연결 (키는 이 폰 브라우저에만)
   --------------------------------------------------------- */
   var GEMINI_KEY_STORE = 'pastel-desk-gemini-key-v1';
-  var GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  /* 새 키는 AQ.(AI Studio 인증 키·Vertex Express) 또는 AIza...(옛 표준 키)로 시작해요.
+     같은 키라도 발급 경로에 따라 연결 주소가 달라서 callGemini가 두 곳을 다 시도해요. */
+  var GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+  var GEMINI_KEY_PLACEHOLDER = "AQ. 또는 AIza... (목록 미리보기 말고 'Copy key'로 전체 복사)";
+  var GEMINI_KEY_HINT = "키 목록에 보이는 ... 축약본 말고, 키를 눌러 들어간 상세 화면의 Copy key로 전체(약 53자)를 복사해 주세요.";
+  var GEMINI_TRUNC_WARN = "목록의 ... 축약본이 아니라 상세 화면의 Copy key로 전체 키를 복사해 주세요!";
 
   function getGeminiKey() {
-    try { return window.localStorage.getItem(GEMINI_KEY_STORE) || ''; } catch (e) { return ''; }
+    try { return cleanGeminiKey(window.localStorage.getItem(GEMINI_KEY_STORE) || ''); } catch (e) { return ''; }
   }
   function setGeminiKey(k) {
-    try { window.localStorage.setItem(GEMINI_KEY_STORE, String(k || '').trim()); } catch (e) { /* 무시 */ }
+    try { window.localStorage.setItem(GEMINI_KEY_STORE, cleanGeminiKey(k)); } catch (e) { /* 무시 */ }
   }
   function clearGeminiKey() {
     try { window.localStorage.removeItem(GEMINI_KEY_STORE); } catch (e) { /* 무시 */ }
+    geminiCheck = { state: '', text: '' };
+  }
+  /* 붙여 넣은 값의 앞뒤 공백·줄바꿈·따옴표를 걷어내요 */
+  function cleanGeminiKey(k) {
+    return String(k == null ? '' : k).replace(/[\s\u200b]+/g, '').replace(/^["'`]+|[`"']+$/g, '');
+  }
+  function keyLooksTruncated(k) {
+    var s = String(k || '');
+    return s.indexOf('…') >= 0 || s.indexOf('...') >= 0;
+  }
+  /* 저장하기 전에 걸러야 할 문제를 한국어로 (없으면 빈 문자열) */
+  function geminiKeyProblem(k) {
+    var s = cleanGeminiKey(k);
+    if (!s) return 'API 키를 붙여 넣어 주세요';
+    if (keyLooksTruncated(s)) return GEMINI_TRUNC_WARN;
+    if (s.length < 20) return '키가 너무 짧아요 · 상세 화면의 Copy key로 전체 키를 복사해 주세요';
+    return '';
   }
   function keyMask(k) {
-    if (!k) return '';
-    if (k.length <= 10) return k.slice(0, 2) + '••••';
-    return k.slice(0, 6) + '••••••' + k.slice(-4);
+    var s = cleanGeminiKey(k);
+    if (!s) return '';
+    if (s.length <= 10) return s.slice(0, 2) + '••••';
+    return s.slice(0, 6) + '••••••' + s.slice(-4);
   }
   function aiOn() { return !!getGeminiKey(); }
+
+  /* 저장한 키가 실제로 구글에서 통하는지 한 번 찔러 보는 상태 */
+  var geminiCheck = { state: '', text: '' };
 
   /* ---- 오늘 사용량 (이 폰 브라우저에서만, 자정에 세로 시작) ---- */
   var USAGE_KEY = 'pastel-desk-ai-usage-v1';
@@ -1402,16 +1428,24 @@
     html += '<div class="ai-head"><span class="ai-title">🔑 제미나이 API 키</span>';
     html += '<span class="ai-badge' + (key ? ' on' : '') + '">' + (key ? '연결됨' : '연결 안 됨') + '</span></div>';
     if (key) {
-      html += '<p class="ai-masked">' + esc(keyMask(key)) + '</p>';
+      html += '<p class="ai-masked">' + esc(keyMask(key)) + ' <span class="ai-keylen">' + key.length + '자</span></p>';
+      if (keyLooksTruncated(key) || key.length < 20) {
+        html += '<p class="ai-warn">키가 짧아 보여요 · Copy key로 전체를 다시 복사해 주세요</p>';
+      }
+      if (geminiCheck.state === 'wait') html += '<p class="ai-check">구글에 연결해 보는 중…</p>';
+      if (geminiCheck.state === 'ok') html += '<p class="ai-ok">✓ ' + esc(geminiCheck.text) + '</p>';
+      if (geminiCheck.state === 'fail') html += '<p class="ai-warn">' + esc(geminiCheck.text) + '</p>';
       html += '<div class="ai-actions">';
+      html += '<button class="ai-btn ghost" data-act="check-key">연결 확인</button>';
       html += '<button class="ai-btn ghost" data-act="open-key">키 변경</button>';
       html += '<button class="ai-btn danger" data-act="clear-key">연결 해제</button>';
       html += '</div>';
     } else {
       html += '<form class="ai-form" id="ai-key-form">';
-      html += '<input id="ai-key-input" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false" aria-label="제미나이 API 키">';
+      html += '<input id="ai-key-input" type="password" placeholder="' + esc(GEMINI_KEY_PLACEHOLDER) + '" autocomplete="off" spellcheck="false" aria-label="제미나이 API 키">';
       html += '<button type="submit">저장</button>';
       html += '</form>';
+      html += '<p class="ai-keyhint" id="ai-key-warn">' + esc(GEMINI_KEY_HINT) + '</p>';
     }
     html += '<p class="ai-note">이 키는 내 폰 브라우저(localStorage)에만 저장되며 외부에 공개되지 않아요. 서버로 보내지 않고 구글에 바로 부르는 데만 써요. 대화할 때는 그 방의 상황 요약만 함께 전달돼요.</p>';
     html += '<p class="ai-usage">오늘 제미나이 호출 <b>' + Number(used.calls || 0) + '회</b> · 밤 12시에 새로 세요</p>';
@@ -1420,23 +1454,30 @@
     return html;
   }
 
-  function openKeySheet() {
+  function openKeySheet(warnText) {
     var key = getGeminiKey();
     openSheet({
       title: '🔑 제미나이 API 키',
       fields: [
         {
           name: 'key', label: key ? '새 키로 바꾸기' : 'API 키', type: 'password', value: '',
-          placeholder: key ? keyMask(key) : 'AIza...',
-          hint: '이 키는 내 폰 브라우저(localStorage)에만 저장되며 외부에 공개되지 않아요.'
+          placeholder: key ? keyMask(key) : GEMINI_KEY_PLACEHOLDER,
+          hint: GEMINI_KEY_HINT + ' 이 키는 내 폰 브라우저(localStorage)에만 저장되며 외부에 공개되지 않아요.'
         }
       ],
       onSubmit: function (v) {
-        var k = String(v.key || '').trim();
-        if (!k) return;
-        setGeminiKey(k);
-        toast('제미나이 키를 연결했어요');
+        var problem = geminiKeyProblem(v.key);
+        if (problem) {
+          /* 시트가 닫힌 뒤라 경고를 띄워 다시 열기 */
+          toast(problem);
+          openKeySheet(problem);
+          return;
+        }
+        setGeminiKey(v.key);
+        geminiCheck = { state: '', text: '' };
+        toast('제미나이 키를 연결했어요 · 이 폰에만 저장됐어요');
         refreshAI();
+        checkGeminiKey();
       },
       onDelete: key ? function () {
         clearGeminiKey();
@@ -1445,6 +1486,12 @@
       } : null,
       deleteLabel: '연결 해제'
     });
+    if (warnText) {
+      var hintEl = sheetBodyEl.querySelector('.field .hint');
+      if (hintEl) { hintEl.textContent = warnText; hintEl.className = 'hint warn'; }
+      var inp = sheetBodyEl.querySelector('input');
+      if (inp) inp.focus();
+    }
   }
 
   /* ---- 방 상황을 짧게 요약해서 시스템 프롬프트에 넣어요 ---- */
@@ -1505,43 +1552,140 @@
       + '- 이모지는 0~1개만.';
   }
 
-  function callGemini(systemText, history, userText) {
+  function geminiEndpoints(model, key) {
+    var enc = encodeURIComponent(key);
+    return {
+      studio: 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + enc,
+      vertex: 'https://aiplatform.googleapis.com/v1/publishers/google/models/' + model + ':generateContent?key=' + enc
+    };
+  }
+
+  /* 에러 응답 JSON의 error.message / error.status를 그대로 꺼내요 */
+  function geminiResponseError(res) {
+    return res.text().then(function (raw) {
+      var detail = '';
+      var code = '';
+      try {
+        var o = JSON.parse(raw || '{}');
+        if (o && o.error) {
+          detail = String(o.error.message || '').trim();
+          code = String(o.error.status || '').trim();
+        }
+      } catch (e) {
+        detail = String(raw || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      }
+      var err = new Error('HTTP ' + res.status + (code ? ' ' + code : '') + (detail ? ': ' + detail : ''));
+      err.status = res.status;
+      err.code = code;
+      err.detail = detail;
+      return err;
+    });
+  }
+
+  /* 사용자에게 보일 실제 원인 요약 (예: 키가 잘렸거나 잘못됨(401)) */
+  function geminiErrorText(err) {
+    var status = err && err.status;
+    var detail = String((err && err.detail) || '').replace(/\s+/g, ' ').trim();
+    if (detail.length > 120) detail = detail.slice(0, 117) + '…';
+    var why;
+    if (status === 400 || status === 401) why = '키가 잘렸거나 잘못됨(' + status + ')';
+    else if (status === 403) why = '권한·결제 설정 필요(403)';
+    else if (status === 404) why = '이 모델을 지금은 쓸 수 없음(404)';
+    else if (status === 429) why = '무료 한도 초과(429) · 잠시 뒤 다시';
+    else if (status >= 500) why = '구글 서버가 잠시 불안정(' + status + ')';
+    else if (String((err && err.message) || '') === 'no-key') why = '키가 저장되어 있지 않음';
+    else if (/^empty/.test(String((err && err.message) || ''))) why = '구글이 빈 답을 줌(안전 필터일 수 있어요)';
+    else if (/^all-failed/.test(String((err && err.message) || ''))) why = '모든 모델·주소에서 응답이 없음';
+    else why = '인터넷 연결이나 브라우저 차단을 확인해 주세요';
+    return why + (detail ? ' · ' + detail : '');
+  }
+
+  /* 저장한 키로 가벼운 확인 호출을 해 봐요 (사용량 카운터에는 넣지 않음) */
+  function checkGeminiKey() {
+    var key = getGeminiKey();
+    if (!key) { geminiCheck = { state: '', text: '' }; refreshAI(); return; }
+    geminiCheck = { state: 'wait', text: '' };
+    refreshAI();
+    callGemini('연결 확인용이야. 아주 짧게 한 마디만 해.', [], '연결 확인', { quiet: true }).then(function () {
+      geminiCheck = { state: 'ok', text: '구글 연결 확인됨 · 이 키로 바로 대화할 수 있어요' };
+      refreshAI();
+      toast('제미나이 연결 확인됐어요 ✓');
+    }).catch(function (err) {
+      geminiCheck = { state: 'fail', text: geminiErrorText(err) };
+      refreshAI();
+      toast('키 확인 실패 · ' + geminiErrorText(err));
+    });
+  }
+
+  function callGemini(systemText, history, userText, opts) {
     var key = getGeminiKey();
     if (!key) return Promise.reject(new Error('no-key'));
+    opts = opts || {};
     var contents = (history || []).slice(-8).map(function (m) {
       return { role: m.role === 'model' ? 'model' : 'user', parts: [{ text: String(m.text || '') }] };
     });
     contents.push({ role: 'user', parts: [{ text: String(userText || '') }] });
     var payload = {
-      systemInstruction: { parts: [{ text: systemText }] },
+      systemInstruction: { parts: [{ text: String(systemText || '') }] },
       contents: contents,
       generationConfig: { temperature: 0.95, topP: 0.95, maxOutputTokens: 512 }
     };
+    var body = JSON.stringify(payload);
+    var lastErr = null;
 
-    function attempt(i) {
-      if (i >= GEMINI_MODELS.length) return Promise.reject(new Error('all-failed'));
-      var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODELS[i]
-        + ':generateContent?key=' + encodeURIComponent(key);
-      bumpCall();
-      return fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      }).then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
+    function post(url, withHeader) {
+      var headers = { 'Content-Type': 'application/json' };
+      if (withHeader) headers['x-goog-api-key'] = key;
+      if (!opts.quiet) bumpCall();
+      return fetch(url, { method: 'POST', headers: headers, body: body }).then(function (res) {
+        if (!res.ok) {
+          return geminiResponseError(res).then(function (err) { throw err; });
+        }
         return res.json();
-      }).then(function (json) {
-        var c = json && json.candidates && json.candidates[0];
-        var parts = (c && c.content && c.content.parts) || [];
-        var text = parts.map(function (p) { return p.text || ''; }).join('').trim();
-        if (!text) throw new Error('empty');
-        return text;
-      }).catch(function (err) {
-        if (i + 1 < GEMINI_MODELS.length) return attempt(i + 1);
-        throw err;
       });
     }
-    return attempt(0);
+
+    function readReply(json) {
+      var c = json && json.candidates && json.candidates[0];
+      var parts = (c && c.content && c.content.parts) || [];
+      var text = parts.map(function (p) { return p.text || ''; }).join('').trim();
+      if (!text) {
+        var why = (json && json.promptFeedback && json.promptFeedback.blockReason) || '';
+        var err = new Error(why ? 'empty:' + why : 'empty');
+        err.block = why;
+        throw err;
+      }
+      return text;
+    }
+
+    /* 한 모델을 AI Studio → (키·권한 문제면) Vertex Express 순서로 시도하고, 안 되면 다음 모델 */
+    function tryModel(i, stage) {
+      if (i >= GEMINI_MODELS.length) return Promise.reject(lastErr || new Error('all-failed'));
+      var model = GEMINI_MODELS[i];
+      var ep = geminiEndpoints(model, key);
+      var url = stage === 'vertex' ? ep.vertex : ep.studio;
+      return post(url, true).then(readReply).catch(function (err) {
+        lastErr = err;
+        if (err && err.status) {
+          /* 401·403은 키 자체 문제라 모델을 바꿔도 같아요 */
+          var keyIssue = err.status === 401 || err.status === 403
+            || (err.status === 400 && /api[_ ]?key|API_KEY_INVALID/i.test(String(err.code || '') + ' ' + String(err.detail || '')));
+          if (stage === 'vertex' && keyIssue) throw err;
+          if (stage !== 'vertex') return tryModel(i, 'vertex');
+          return tryModel(i + 1, 'studio');
+        }
+        /* 상태 코드 없이 끊기면(헤더/CORS) 쿼리 키만으로 한 번 더 */
+        if (stage !== 'vertex') {
+          return post(ep.studio, false).then(readReply).catch(function (err2) {
+            lastErr = err2;
+            if (err2 && (err2.status === 401 || err2.status === 403)) throw err2;
+            return tryModel(i, 'vertex');
+          });
+        }
+        return tryModel(i + 1, 'studio');
+      });
+    }
+    return tryModel(0, 'studio');
   }
 
   function botChats(id) {
@@ -1584,8 +1728,8 @@
       renderBotChat(bot.id);
       botSay(bot.id, reply, 9000);
     }).catch(function (err) {
-      var msg = '제미나이에 연결하지 못했어요. 키를 확인하거나, 아래 복사 버튼으로 피클에게 보내 주세요.';
-      if (String(err && err.message).indexOf('HTTP 4') === 0) msg = '키가 맞지 않는 것 같아요. 🔑 키 관리에서 다시 확인해 주세요.';
+      var msg = '제미나이에 연결하지 못했어요 · ' + geminiErrorText(err)
+        + '\n🔑 키 관리에서 다시 확인하거나, 아래 복사 버튼으로 피클에게 보내 주세요.';
       chats.push({ role: 'model', text: msg, error: true });
       save();
       renderBotChat(bot.id);
@@ -1655,10 +1799,10 @@
         agenda.opinions.push({ bot: m.id, name: m.name, vote: r.vote, text: r.text });
         var key = MEETING_VOTES[r.vote] || 'yes';
         agenda.votes[key] = Number(agenda.votes[key] || 0) + 1;
-      }).catch(function () {
+      }).catch(function (err) {
         agenda.opinions.push({
           bot: m.id, name: m.name, vote: '보류',
-          text: '제미나이에 연결하지 못해 의견을 만들지 못했어요. 피자에게 다시 물어봐 주세요.'
+          text: '제미나이에 연결하지 못해 의견을 만들지 못했어요 (' + geminiErrorText(err) + '). 피자에게 다시 물어봐 주세요.'
         });
         agenda.votes.hold = Number(agenda.votes.hold || 0) + 1;
       }).then(function () {
@@ -2156,6 +2300,9 @@
           refreshAI();
         }
         break;
+      case 'check-key':
+        checkGeminiKey();
+        break;
       case 'poke-pizza':
         break;
 
@@ -2506,11 +2653,19 @@
     if (form.id === 'ai-key-form') {
       e.preventDefault();
       var keyInput = $('#ai-key-input');
-      var k = keyInput ? String(keyInput.value || '').trim() : '';
-      if (!k) { toast('API 키를 붙여 넣어 주세요'); if (keyInput) keyInput.focus(); return; }
-      setGeminiKey(k);
+      var warnEl = $('#ai-key-warn');
+      var problem = geminiKeyProblem(keyInput ? keyInput.value : '');
+      if (problem) {
+        if (warnEl) { warnEl.textContent = problem; warnEl.className = 'ai-keyhint warn'; }
+        toast(problem);
+        if (keyInput) keyInput.focus();
+        return;
+      }
+      setGeminiKey(keyInput.value);
+      geminiCheck = { state: '', text: '' };
       toast('제미나이 키를 연결했어요 · 이 폰에만 저장됐어요');
       refreshAI();
+      checkGeminiKey();
       return;
     }
     if (form.id === 'garden-form') {
