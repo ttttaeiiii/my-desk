@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '17';
+  var APP_VER = '18';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -46,8 +46,15 @@
     {
       id: 's3', title: '12월 무료 국가건강검진 챙기기', start: '2026-12-01', end: '2026-12-31',
       note: '국민건강보험공단 홈페이지에서 대상자 조회 후 가까운 검진기관 예약'
+    },
+    {
+      id: 's-xmas26', title: '🎄 크리스마스', start: '2026-12-25', end: '2026-12-25',
+      note: ''
     }
   ];
+
+  /* 새로 기본에 들어간 일정 — 예전 저장본에도 한 번만 합쳐요 */
+  var ADDED_SPECIALS = ['s-xmas26'];
 
   var DEFAULT_QUADS = ['내용', '내용', '내용', '내용'];
 
@@ -232,7 +239,8 @@
       anchor: '2026-12-05',
       quoteIndex: -1,
       ideaBoard: null,
-      migratedV2: true
+      migratedV2: true,
+      migratedXmas2026: true
     };
   }
 
@@ -317,6 +325,25 @@
       });
       base.migratedV2 = true;
     }
+
+    /* 🎄 크리스마스처럼 나중에 기본으로 들어간 일정도 한 번만 합쳐요
+       (사용자가 지운 일정은 되살아나지 않도록 저장본에 표시를 남겨요) */
+    if (!saved.migratedXmas2026) {
+      if (!Array.isArray(base.specials)) base.specials = [];
+      ADDED_SPECIALS.forEach(function (id) {
+        var def = DEFAULT_SPECIALS.filter(function (s) { return s.id === id; })[0];
+        if (!def) return;
+        var already = base.specials.some(function (s) {
+          if (!s) return false;
+          if (s.id === def.id) return true;
+          if (def.start && s.start === def.start) return true;
+          return normTitle(s.title) === normTitle(def.title);
+        });
+        if (!already) base.specials.push(cloneSpecial(def));
+      });
+      base.migratedXmas2026 = true;
+    }
+
     base.specials.forEach(function (s) { if (s.repeatMonths === undefined) s.repeatMonths = 0; });
 
     return base;
