@@ -539,7 +539,7 @@
         cls = 'skip';
         tag = '건너뛰기';
       }
-      if (isCreamStep(step)) {
+      if (beautyTab === 'night' && isCreamStep(step)) {
         step = { id: step.id, product: step.product, note: d.cream ? '오늘 밤: ' + d.cream : step.note };
         cls = '';
       }      html += stepRow(step, i, beautyTab, cls, tag);
