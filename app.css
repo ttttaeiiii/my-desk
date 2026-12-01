@@ -765,11 +765,11 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .garden-stage{position:relative;z-index:2;height:196px;margin-top:6px}
 .g-bot{position:absolute;width:74px;height:84px;animation:gbHop 3s ease-in-out infinite}
 .g-bot .drop{width:100%;height:100%;display:block;overflow:visible}
-.gb-1{left:0;bottom:52px;animation-delay:-.2s}
-.gb-2{left:13.5%;bottom:12px;animation-delay:-.9s}
-.gb-3{left:29%;bottom:60px;animation-delay:-1.6s;width:76px;height:86px;z-index:3}
-.gb-4{left:46%;bottom:12px;animation-delay:-2.2s}
-.gb-5{left:62.5%;bottom:52px;animation-delay:-2.8s}
+.gb-1{left:0;bottom:54px;animation-delay:-.2s;z-index:3}
+.gb-2{left:18%;bottom:10px;animation-delay:-.9s;z-index:4}
+.gb-3{left:36%;bottom:62px;animation-delay:-1.6s;width:76px;height:86px;z-index:3}
+.gb-4{left:53%;bottom:4px;animation-delay:-2.2s;width:70px;height:78px;z-index:5}
+.gb-5{left:74%;bottom:54px;animation-delay:-2.8s;z-index:3}
 .g-bot .pz-body{animation:dropBreathe 2.9s ease-in-out infinite;animation-delay:-.6s}
 @keyframes gbHop{0%,100%{transform:translateY(0)}35%{transform:translateY(-9px)}70%{transform:translateY(-2px)}}
 .g-bot .drop-body{animation-duration:2.6s}
@@ -780,13 +780,13 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .g-table{
   position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:124px;height:26px;border-radius:50%;
   background:radial-gradient(ellipse at 50% 40%,#fffdf8,#f0e3cf 70%,#e2d2ba);
-  box-shadow:0 8px 16px rgba(120,110,90,.16),inset 0 -2px 4px rgba(180,160,130,.2);z-index:4;
+  box-shadow:0 8px 16px rgba(120,110,90,.16),inset 0 -2px 4px rgba(180,160,130,.2);z-index:1;
 }
 .g-table::after{
   content:"";position:absolute;left:50%;top:16px;transform:translateX(-50%);width:20px;height:14px;border-radius:0 0 8px 8px;
   background:#e6d6bd;opacity:.7;
 }
-.g-cup{position:absolute;bottom:22px;width:13px;height:12px;border-radius:3px 3px 6px 6px;background:#fff;box-shadow:0 2px 5px rgba(120,110,90,.2);z-index:5}
+.g-cup{position:absolute;bottom:22px;width:13px;height:12px;border-radius:3px 3px 6px 6px;background:#fff;box-shadow:0 2px 5px rgba(120,110,90,.2);z-index:2}
 .g-cup.c1{left:calc(50% - 26px)}
 .g-cup.c2{left:calc(50% + 13px)}
 .g-talk{

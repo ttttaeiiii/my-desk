@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '11';
+  var APP_VER = '12';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -492,9 +492,9 @@
       + '<stop offset="0" stop-color="#f4fcff"/><stop offset="0.55" stop-color="#a9daf7"/><stop offset="1" stop-color="#7ec2ed"/>'
       + '</linearGradient></defs>'
       + '<ellipse class="drop-floor" cx="60" cy="126" rx="26" ry="4.5" fill="rgba(120,90,110,.16)"/>'
-      + '<path d="M50 26h20" stroke="#79c0ea" stroke-width="7" stroke-linecap="round"/>'
-      + '<path d="M38 41h44" stroke="#79c0ea" stroke-width="7" stroke-linecap="round"/>'
       + '<g class="pz-body">'
+      + '<path d="M50 24h20" stroke="#79c0ea" stroke-width="7" stroke-linecap="round"/>'
+      + '<path d="M38 39h44" stroke="#79c0ea" stroke-width="7" stroke-linecap="round"/>'
       + '<ellipse class="drop-arm arm-l" cx="25" cy="88" rx="8" ry="10" fill="#8ecdf5" stroke="rgba(255,255,255,.95)" stroke-width="2"/>'
       + '<ellipse class="drop-arm arm-r" cx="95" cy="88" rx="8" ry="10" fill="#8ecdf5" stroke="rgba(255,255,255,.95)" stroke-width="2"/>'
       + '<circle cx="60" cy="86" r="33" fill="url(#' + gid + ')" stroke="rgba(255,255,255,.92)" stroke-width="2.4"/>'
