@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '15';
+  var APP_VER = '16';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -231,6 +231,7 @@
       mbtiChat: emptyChat(),
       anchor: '2026-12-05',
       quoteIndex: -1,
+      ideaBoard: null,
       migratedV2: true
     };
   }
@@ -258,6 +259,9 @@
     if (saved.mbtiChat && typeof saved.mbtiChat === 'object') base.mbtiChat = saved.mbtiChat;
     if (typeof saved.anchor === 'string' && saved.anchor) base.anchor = saved.anchor;
     if (typeof saved.quoteIndex === 'number') base.quoteIndex = saved.quoteIndex;
+    if (saved.ideaBoard && typeof saved.ideaBoard === 'object' && Array.isArray(saved.ideaBoard.items)) {
+      base.ideaBoard = saved.ideaBoard;
+    }
     if (saved.cosmetics && typeof saved.cosmetics === 'object') {
       ['morning', 'night', 'caution'].forEach(function (k2) {
         if (saved.cosmetics[k2] && saved.cosmetics[k2].length !== undefined) {
@@ -268,10 +272,11 @@
     if (!base.weeks || typeof base.weeks !== 'object') base.weeks = {};
     if (!Array.isArray(base.aha)) base.aha = [];
 
-    /* 3번 방 메모장은 정확히 세 개를 유지해요 */
-    if (!Array.isArray(base.memos) || base.memos.length !== 3) {
+    /* 3번 방 메모장은 ＋ 추가·삭제로 늘리고 줄일 수 있어요 (기본 세 개) */
+    if (!Array.isArray(base.memos)) {
       base.memos = DEFAULT_MEMOS.map(function (m) { return { id: m.id, title: m.title, text: m.text }; });
     }
+    base.memos = base.memos.filter(function (m) { return m && typeof m === 'object'; });
     base.memos.forEach(function (m, i) {
       if (!m.id) m.id = 'memo' + (i + 1);
       if (typeof m.title !== 'string' || !m.title.trim()) m.title = '메모장 ' + (i + 1);
@@ -608,7 +613,6 @@
       html += '</li>';
     });
     html += '</ul>';
-    html += '<p class="data-note">체크와 루틴은 이 기기에 저장돼요. 할 일 체크는 매일 밤 12시에, 루틴 체크는 매주 월요일에 새로 시작해요.</p>';
 
     body.innerHTML = html;
   }
@@ -691,36 +695,62 @@
     if (w.note) html += '<div class="fh-tip" style="margin-top:12px">' + esc(w.note) + '</div>';
     html += '<p class="attrib"><a href="https://developer.apple.com/weatherkit/data-source-attribution/" target="_blank" rel="noopener">&#xF8FF; Weather</a> · 대기질 <a href="https://www.airkorea.or.kr/" target="_blank" rel="noopener">AirKorea · 한국환경공단</a></p>';
     html += '</div>';
+
+    html += renderWeekWeather(w);
+    return html;
+  }
+
+  /* 오늘 아래에 붙는 일주일 날씨 — 부산, 요일·이모지·최저/최고 */
+  function renderWeekWeather(w) {
+    if (!w || !Array.isArray(w.week) || !w.week.length) return '';
+    var html = '';
+    html += '<h2 class="sec-title">일주일 날씨<small>부산</small></h2>';
+    html += '<div class="week-card" aria-label="부산 일주일 날씨">';
+    w.week.forEach(function (d) {
+      html += '<div class="wk-cell' + (d.today ? ' today' : '') + '" title="' + esc(d.dow + '요일 ' + (d.cond || '') + ' 최고 ' + d.high + '도 최저 ' + d.low + '도') + '">';
+      html += '<span class="wk-dow">' + esc(d.dow || '') + '</span>';
+      html += '<span class="wk-ico" aria-hidden="true">' + esc(d.icon || '·') + '</span>';
+      html += '<span class="wk-temp"><b>' + esc(d.high) + '°</b><i>' + esc(d.low) + '°</i></span>';
+      html += '</div>';
+    });
+    html += '</div>';
+    if (w.weekNote) html += '<p class="week-note">' + esc(w.weekNote) + '</p>';
     return html;
   }
 
   /* ---------------------------------------------------------
      8. 4번 방 — WOW (날씨 · 운세 · 명언)
   --------------------------------------------------------- */
+  /* 행운 퍼센트 — data.json의 luckyPct를 먼저 쓰고, 없으면 날짜 시드로 60~95% */
+  function luckyPctFor(f) {
+    if (f && typeof f.luckyPct === 'number' && !isNaN(f.luckyPct)) {
+      return Math.max(60, Math.min(95, Math.round(f.luckyPct)));
+    }
+    var k = currentDay;
+    var n = 0;
+    for (var i = 0; i < k.length; i++) n = (n * 31 + k.charCodeAt(i)) % 100003;
+    return 60 + (n % 36);
+  }
+
   function renderWOW() {
     var body = $('#room-4-body');
     if (!body) return;
     var data = fortuneData;
     var f = fortuneFor(data);
     var q = quoteFor(data);
+    var pct = luckyPctFor(f);
     var html = '';
-
-    html += '<div class="wow-hero">';
-    html += '<div class="wh-badge">WOW</div>';
-    html += '<div class="wh-title">오늘의 하늘과 기분</div>';
-    html += '<p class="wh-sub">부산 날씨, 오늘의 운세, 명언 한 줄을 이 방에 모았어요.</p>';
-    html += '</div>';
 
     html += renderWeather(data);
 
     if (!f) {
-      html += '<h2 class="sec-title">오늘의 운세</h2>';
+      html += '<h2 class="sec-title">오늘의 운세<span class="lucky-pct">행운 ' + pct + '%</span></h2>';
       html += '<div class="card"><p class="card-sub">' + (fortuneState === 'fail' ? '운세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.' : '운세를 불러오는 중이에요…') + '</p></div>';
       body.innerHTML = html;
       return;
     }
 
-    html += '<h2 class="sec-title">오늘의 운세</h2>';
+    html += '<h2 class="sec-title">오늘의 운세<span class="lucky-pct">행운 ' + pct + '%</span></h2>';
     html += '<div class="fortune-hero">';
     html += '<div class="fh-date">' + todayLabel() + ' · 오늘의 운세</div>';
     html += '<div class="fh-headline">' + esc(f.headline || '') + '</div>';
@@ -808,7 +838,7 @@
     html += '<div class="new-hero">';
     html += '<div class="nh-date">' + todayLabel() + '</div>';
     html += '<div class="nh-title">오늘의 빅뉴스 · 부산 소식</div>';
-    html += '<p class="nh-sub">' + esc((news && news.greeting) || '지금 대한민국과 부산에서 일어난 일을 열 개씩 골라 담았어요.') + '</p>';
+    html += '<p class="nh-sub">' + esc((news && news.summary) || '오늘 대한민국과 부산에서 꼭 알아야 할 소식만 골라 담았어요.') + '</p>';
     html += '</div>';
 
     if (!news) {
@@ -1006,12 +1036,6 @@
     var d = day();
     var html = '';
 
-    html += '<div class="work-hero">';
-    html += '<div class="wk-kicker">3번 방 · 작업실</div>';
-    html += '<div class="wk-title">오늘 올릴 글, 한 칸씩</div>';
-    html += '<p class="wk-sub">타이머 한 번 돌리고, 블로그·클립·인스타 중 올린 것만 체크하세요.</p>';
-    html += '</div>';
-
     /* 타이머 */
     html += '<h2 class="sec-title">집중 타이머</h2>';
     html += '<div class="timer-card' + (timer.running ? ' running' : '') + (timer.done ? ' done' : '') + '" id="timer-card">';
@@ -1038,7 +1062,7 @@
     html += '</div>';
 
     /* SNS 체크 */
-    html += '<h2 class="sec-title">오늘 SNS 작성<small>밤 12시에 새로 시작</small></h2>';
+    html += '<h2 class="sec-title">SNS 작성</h2>';
     html += '<div class="sns-row" role="group" aria-label="오늘 SNS 작성 체크">';
     SNS_ITEMS.forEach(function (s) {
       var on = !!d.sns[s.id];
@@ -1052,9 +1076,12 @@
     var snsDone = SNS_ITEMS.filter(function (s) { return d.sns[s.id]; }).length;
     html += '<p class="sns-note">오늘 ' + snsDone + ' / ' + SNS_ITEMS.length + ' 올렸어요</p>';
 
-    /* 메모장 게시판 3개 — 접었다 폈다, 체크 없음 */
-    html += '<h2 class="sec-title">메모장<small>✎ 수정으로 제목·내용 편집</small></h2>';
+    /* 메모장 게시판 — 접었다 폈다, ＋ 추가·삭제, 체크 없음 */
+    html += '<h2 class="sec-title">메모장<button class="sec-add" data-act="add-memo">＋ 추가</button></h2>';
     html += '<div class="memo-list">';
+    if (!state.memos.length) {
+      html += '<div class="card"><p class="card-sub">메모장이 없어요. ＋ 추가로 만들어 보세요.</p></div>';
+    }
     state.memos.forEach(function (memo, i) {
       var open = !!memoOpen[memo.id];
       var body = String(memo.text || '');
@@ -1062,7 +1089,9 @@
       html += '<summary><span class="mb-title">' + esc(memo.title) + '</span>'
         + '<span class="mb-tag">' + (body.trim() ? '메모 ' + body.trim().length + '자' : '비어 있음') + '</span></summary>';
       html += '<div class="mb-body">';
-      html += '<div class="mb-tools"><button class="mb-edit" data-act="edit-memo" data-id="' + esc(memo.id) + '">✎ 수정</button></div>';
+      html += '<div class="mb-tools">'
+        + '<button class="mb-del" data-act="delete-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 지우기">🗑 지우기</button>'
+        + '<button class="mb-edit" data-act="edit-memo" data-id="' + esc(memo.id) + '">✎ 수정</button></div>';
       if (body.trim()) html += '<p class="mb-text">' + esc(body) + '</p>';
       else html += '<p class="mb-text empty">비어 있어요. ✎ 수정을 눌러 첫 메모를 적어 보세요.</p>';
       html += '</div></details>';
@@ -1085,7 +1114,6 @@
       html += '</div>';
     });
     html += '</div>';
-    html += '<p class="data-note">타이머·SNS 체크·메모장·문구는 이 기기에 저장돼요. SNS 체크만 매일 밤 12시에 새로 시작해요.</p>';
 
     body.innerHTML = html;
     paintTimer();
@@ -1103,13 +1131,22 @@
     return (state.aha || []).indexOf(currentDay) >= 0;
   }
 
-  function stepRow(step, index, section, extraClass, tag) {
+  function stepRow(step, index, section, extraClass, tag, last) {
+    var movable = section === 'morning' || section === 'night';
     var html = '<li class="row' + (extraClass ? ' ' + extraClass : '') + '">';
     html += '<span class="step-num">' + (index + 1) + '</span>';
     html += '<div class="row-main"><span class="row-text">' + esc(step.product) + '</span>';
     if (step.note) html += '<span class="row-note">' + esc(step.note) + '</span>';
     if (tag) html += '<span class="tag">' + esc(tag) + '</span>';
     html += '</div>';
+    if (movable) {
+      html += '<span class="step-move">'
+        + '<button class="step-arrow" data-act="move-step" data-id="' + esc(step.id) + '" data-section="' + section + '" data-dir="-1"'
+          + ' aria-label="' + esc(step.product) + ' 위로 올리기"' + (index === 0 ? ' disabled' : '') + '>↑</button>'
+        + '<button class="step-arrow" data-act="move-step" data-id="' + esc(step.id) + '" data-section="' + section + '" data-dir="1"'
+          + ' aria-label="' + esc(step.product) + ' 아래로 내리기"' + (last ? ' disabled' : '') + '>↓</button>'
+        + '</span>';
+    }
     html += '<button class="icon-btn" data-act="edit-step" data-id="' + step.id + '" data-section="' + section + '" aria-label="' + esc(step.product) + ' 수정">✎</button>';
     html += '</li>';
     return html;
@@ -1146,7 +1183,7 @@
         step = { id: step.id, product: step.product, note: d.cream ? '오늘 밤: ' + d.cream : step.note };
         cls = '';
       }
-      html += stepRow(step, i, beautyTab, cls, tag);
+      html += stepRow(step, i, beautyTab, cls, tag, i === list.length - 1);
     });
     html += '</ul>';
 
@@ -1187,8 +1224,6 @@
     html += '</div>';
     html += '<div style="padding:0 12px 12px"><button class="sec-add" data-act="add-product">＋ 화장품 추가</button></div>';
     html += '</details>';
-
-    html += '<p class="data-note">순서와 크림은 이 기기에 저장돼요.</p>';
 
     body.innerHTML = html;
   }
@@ -1815,6 +1850,216 @@
     paintTally(mbtiChatStore().tally);
   }
 
+  /* ---------------------------------------------------------
+     정원 · 오늘의 아이디어 게시판
+     - 날짜(YYYY-MM-DD) 시드로 매일 다른 3마리 봇·3개 아이디어
+     - 제미나이 키가 있으면 '✨ AI로 새 아이디어 받기'로 그자리에서 새로
+  --------------------------------------------------------- */
+  var ideaBusy = false;
+
+  var IDEA_POOL = [
+    /* 블로그·클립 글감 */
+    { cat: '블로그 글감', text: '대표님, 오늘 마신 물을 시간별로 적어 두고 ‘하루 물 기록’으로 묶어 보세요. 사진 몇 장이면 충분해요.' },
+    { cat: '블로그 글감', text: '요즘 자주 쓰는 물건 하나를 골라 ‘3개월 써 본 솔직 후기’로 써 보세요. 클립 30초짜리로도 좋아요.' },
+    { cat: '블로그 글감', text: '산책길에서 만난 계절 풍경 세 장으로 ‘12월의 길’ 짧은 글을 써 보시면 좋겠어요.' },
+    { cat: '블로그 글감', text: '자주 받는 질문을 하나 골라 ‘초보가 가장 많이 묻는 것’ 형식으로 정리하면 검색에 오래 남아요.' },
+    { cat: '블로그 글감', text: '‘오늘 실패한 요리’ 같은 솔직한 실패담은 반응이 오래 갑니다. 한 편 써 두시면 어떨까요.' },
+    { cat: '블로그 글감', text: '지난달 글 중 조회가 좋았던 글을 골라 같은 주제로 두 번째 편을 써 보세요. 검색 흐름을 이어가기 좋아요.' },
+    { cat: '블로그 글감', text: '계절이 바뀌는 지금, ‘12월에 꼭 챙기는 것 다섯 가지’ 체크리스트를 글로 만들면 저장이 많이 됩니다.' },
+    { cat: '블로그 글감', text: '클립으로 15초짜리 ‘아침 루틴’을 찍어 보세요. 손만 나와도 충분히 좋은 소재가 됩니다.' },
+
+    /* 생활 팁 */
+    { cat: '생활 팁', text: '대표님, 현관에 작은 바구니 하나를 두고 나갈 때 챙길 것만 담아 보세요. 아침이 3분은 가벼워져요.' },
+    { cat: '생활 팁', text: '충전기와 케이블을 한 곳에 모아 두면 찾는 시간이 줄어요. 작은 서랍 하나면 됩니다.' },
+    { cat: '생활 팁', text: '냉장고 문에 ‘이번 주에 먹을 것’ 다섯 개만 적어 붙여 보세요. 장 보기가 훨씬 쉬워져요.' },
+    { cat: '생활 팁', text: '세탁 전에 주머니를 한 번 뒤지는 습관만 들어도 옷이 오래 갑니다.' },
+    { cat: '생활 팁', text: '겨울엔 실내 습도가 40% 아래로 떨어지기 쉬워요. 실내에 빨래를 한 번 널어 두는 것만으로도 도움이 됩니다.' },
+    { cat: '생활 팁', text: '휴대폰 알림은 하루 한 번, 정해진 시간에만 확인해 보세요. 집중이 눈에 띄게 달라집니다.' },
+    { cat: '생활 팁', text: '대표님, 나갈 때 드는 가방을 하나만 정해 두면 준비가 훨씬 빨라져요.' },
+
+    /* 반려견 케어 */
+    { cat: '반려견 케어', text: '산책 다녀온 뒤 발만이라도 미지근한 물로 닦아 주면 겨울 염화칼슘 자극을 줄일 수 있어요.' },
+    { cat: '반려견 케어', text: '겨울엔 물그릇이 차가워지기 쉬워요. 하루 두 번 물 온도를 손으로 확인해 주세요.' },
+    { cat: '반려견 케어', text: '장난감을 한 번에 다 주지 말고 세 개만 꺼내 두고 일주일에 한 번 바꿔 주면 흥미가 오래 갑니다.' },
+    { cat: '반려견 케어', text: '산책 후 발바닥 패드를 한 번씩 살피는 루틴을 만들어 두세요. 갈라짐을 일찍 찾을 수 있어요.' },
+    { cat: '반려견 케어', text: '추운 날엔 산책 시간을 짧게 나눠 두 번 다녀오는 편이 몸에 부담이 적어요.' },
+    { cat: '반려견 케어', text: '빗이나 미용 도구를 쓰고 나면 바로 한 번 닦아 두면 다음에 쓰기 편합니다.' },
+    { cat: '반려견 케어', text: '겨울철엔 잠자리에 얇은 담요를 한 장 더 깔아 주면 관절이 편안해요.' },
+
+    /* 소소한 루틴 */
+    { cat: '소소한 루틴', text: '대표님, 자기 전 5분만 내일 입을 옷을 꺼내 두세요. 아침이 훨씬 조용해집니다.' },
+    { cat: '소소한 루틴', text: '하루 끝에 잘한 일 세 줄을 적어 보세요. 한 달이면 마음이 달라집니다.' },
+    { cat: '소소한 루틴', text: '일어나서 물 한 잔, 그다음 창문 열기. 이 순서를 고정해 보세요.' },
+    { cat: '소소한 루틴', text: '주말에 15분만 정해 두고 ‘아무것도 안 하는 시간’을 가져 보세요.' },
+    { cat: '소소한 루틴', text: '하루 한 번은 밖을 10분만 걸어 보세요. 생각이 정리되는 시간이 됩니다.' },
+    { cat: '소소한 루틴', text: '잠들기 전 휴대폰을 손 닿지 않는 곳에 두는 것만으로 잠이 달라져요.' },
+    { cat: '소소한 루틴', text: '일주일에 한 번, 책상 위만 5분 동안 비워 보세요.' },
+
+    /* 자기계발 */
+    { cat: '자기계발', text: '요즘 관심 가는 것 하나를 골라 하루 10분만 읽어 보세요. 한 달이면 꽤 쌓입니다.' },
+    { cat: '자기계발', text: '배우고 싶은 것을 ‘이번 주에 할 한 가지’로 아주 작게 쪼개 보세요.' },
+    { cat: '자기계발', text: '잘하는 사람의 글을 하나 골라 문장 구조만 베껴 써 보세요. 쓰기가 빨라집니다.' },
+    { cat: '자기계발', text: '새로 배운 것을 누군가에게 세 문장으로 설명해 보세요. 남는 게 달라집니다.' },
+    { cat: '자기계발', text: '한 달에 한 번, 하고 싶은 일 목록을 다시 읽고 하나만 지워 보세요. 마음이 가벼워져요.' },
+    { cat: '자기계발', text: '오늘 산 것 중 하나를 골라 왜 샀는지 적어 보세요. 소비 습관이 보입니다.' },
+    { cat: '자기계발', text: '15분 타이머를 켜고 가장 미룬 일에 먼저 손을 대 보세요.' }
+  ];
+
+  function hashNum(s) {
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function seededRand(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function pickDistinct(list, count, rand) {
+    var pool = list.slice();
+    var out = [];
+    while (pool.length && out.length < count) {
+      var i = Math.floor(rand() * pool.length);
+      if (i >= pool.length) i = pool.length - 1;
+      out.push(pool.splice(i, 1)[0]);
+    }
+    return out;
+  }
+  /* 날짜가 같으면 항상 같은 3마리·3개 (모든 기기에서 같은 결과) */
+  function ideaCats() {
+    var order = [];
+    var byCat = {};
+    IDEA_POOL.forEach(function (it) {
+      if (!byCat[it.cat]) { byCat[it.cat] = []; order.push(it.cat); }
+      byCat[it.cat].push(it);
+    });
+    return { order: order, byCat: byCat };
+  }
+  function dailyIdeas() {
+    var rand = seededRand(hashNum('idea-' + currentDay));
+    /* 시드의 낮은 자리가 비슷해도 결과가 몰리지 않게 앞 값을 몇 번 버려요 */
+    rand(); rand(); rand();
+    var bots = pickDistinct(Mbti.BOTS, 3, rand);
+    var meta = ideaCats();
+    /* 하루 세 개는 서로 다른 주제에서 고름 */
+    var cats = pickDistinct(meta.order, 3, rand);
+    return bots.map(function (b, i) {
+      var list = meta.byCat[cats[i]] || IDEA_POOL;
+      var it = list[Math.floor(rand() * list.length) % list.length] || IDEA_POOL[0];
+      return { mbti: b.mbti, cat: it.cat, idea: it.text };
+    });
+  }
+  function ideaStore() {
+    var s = state.ideaBoard;
+    if (!s || typeof s !== 'object' || s.date !== currentDay) return null;
+    if (!Array.isArray(s.items) || !s.items.length) return null;
+    return s;
+  }
+
+  function ideaBoardHtml() {
+    var ai = ideaStore();
+    var list = ai ? ai.items : dailyIdeas();
+    var html = '';
+    html += '<h2 class="sec-title idea-head">💡 오늘의 아이디어 게시판<small>'
+      + (ai ? 'AI가 ' + esc(ai.at || '') + '에 새로' : '매일 자정에 새로') + '</small></h2>';
+    html += '<div class="idea-board">';
+    list.forEach(function (it, i) {
+      var bot = mbtiBot(it.mbti);
+      var t = Mbti.tone(bot);
+      html += '<div class="idea-item">';
+      html += '<span class="idea-avatar" style="background:' + t.light + '">' + mbtiAvatar(bot, 'idea' + i) + '</span>';
+      html += '<div class="idea-body">';
+      html += '<span class="idea-who"><b style="color:' + t.deep + '">' + esc(it.mbti) + ' ' + esc(bot.name || '') + '</b>';
+      if (it.cat) html += '<i class="idea-cat">' + esc(it.cat) + '</i>';
+      html += '</span>';
+      html += '<p class="idea-text">' + esc(it.idea) + '</p>';
+      html += '</div></div>';
+    });
+    html += '<div class="idea-foot">';
+    if (aiOn()) {
+      html += '<button class="idea-ai" data-act="ai-ideas"' + (ideaBusy ? ' disabled' : '') + '>'
+        + (ideaBusy ? '✨ 아이디어 짓는 중…' : '✨ AI로 새 아이디어 받기') + '</button>';
+    } else {
+      html += '<p class="idea-tip">16마리가 날마다 세 가지를 골라 올려요 · 매일 자정에 새로 바뀝니다</p>';
+    }
+    html += '</div></div>';
+    return html;
+  }
+
+  function ideaSystemPrompt() {
+    var lines = Mbti.BOTS.map(function (b) { return '- ' + b.mbti + ' ' + b.name + ': ' + b.trait; });
+    return '너는 "파스텔 공주 성" 성 앞 정원의 16마리 MBTI 비서봇이다.\n'
+      + '단톡방 맨 아래 "오늘의 아이디어 게시판"에 올릴 새 아이디어를 낸다.\n'
+      + '아래 16명 중 서로 다른 3명이 각자 성격과 말투로 아이디어를 하나씩 낸다.\n\n'
+      + '[16마리]\n' + lines.join('\n') + '\n\n'
+      + '[절대 규칙]\n'
+      + '1. 모든 말은 정중한 한국어 존대말(해요체·하십시오체)로 쓴다. 반말은 금지한다.\n'
+      + '2. 대표님을 부를 때는 반드시 "대표님"이라고 한다.\n'
+      + '3. 세 아이디어는 주제가 서로 겹치지 않게 고른다. (블로그·클립 글감, 생활 팁, 반려견 케어, 소소한 루틴, 자기계발 중에서)\n'
+      + '4. 전에 없던 새롭고 구체적인 아이디어로, 오늘 바로 해 볼 수 있는 것으로 쓴다.\n'
+      + '5. 아이디어는 1~2문장, 90자 안팎으로 짧게 쓴다.\n'
+      + '6. 각 봇의 MBTI 성격이 말투에 드러나게 쓴다.\n'
+      + '7. 인사말·설명·코드블록 없이 JSON 배열만 출력한다.\n\n'
+      + '[출력 형식]\n'
+      + '[{"mbti":"ENFP","cat":"블로그 글감","idea":"대표님, ..."}, {"mbti":"ISTJ","cat":"생활 팁","idea":"대표님, ..."}, {"mbti":"ISFP","cat":"소소한 루틴","idea":"대표님, ..."}]';
+  }
+
+  function requestIdeas() {
+    if (ideaBusy) return;
+    if (!aiOn()) {
+      gardenKeyOpen = true;
+      renderGarden();
+      toast('제미나이 키를 연결하면 AI가 새 아이디어를 지어 드려요');
+      return;
+    }
+    ideaBusy = true;
+    renderGarden();
+    callGemini(ideaSystemPrompt(), [], '오늘(' + todayLabel() + ')의 아이디어 게시판에 올릴 새 아이디어 3개를 부탁드립니다.', { maxTokens: 700, temperature: 1.0 })
+      .then(function (raw) {
+        var arr = Mbti.extractArray(raw);
+        var seen = {};
+        var items = [];
+        arr.forEach(function (o) {
+          if (!o || typeof o !== 'object') return;
+          var code = String(o.mbti || o.MBTI || o.type || '').toUpperCase().replace(/[^A-Z]/g, '');
+          var bot = Mbti.byMbti(code);
+          if (!bot || seen[bot.mbti]) return;
+          var text = String(o.idea || o.text || o.content || o.suggestion || '').replace(/\s+/g, ' ').trim();
+          if (!text) return;
+          if (text.length > 200) text = text.slice(0, 197) + '…';
+          if (!/대표님/.test(text)) text = '대표님, ' + text;
+          seen[bot.mbti] = true;
+          items.push({ mbti: bot.mbti, cat: String(o.cat || o.category || '아이디어').slice(0, 14), idea: text });
+        });
+        if (items.length < 3) {
+          dailyIdeas().forEach(function (d) {
+            if (items.length >= 3 || seen[d.mbti]) return;
+            seen[d.mbti] = true;
+            items.push(d);
+          });
+        }
+        ideaBusy = false;
+        if (!items.length) {
+          toast('아이디어를 받지 못했어요 · 잠시 뒤 다시 눌러 주세요');
+          renderGarden();
+          return;
+        }
+        state.ideaBoard = { date: currentDay, at: nowStamp(), items: items.slice(0, 3) };
+        save();
+        renderGarden();
+        toast('✨ 새 아이디어 3개를 받았어요');
+      })
+      .catch(function (err) {
+        ideaBusy = false;
+        renderGarden();
+        toast('아이디어를 받지 못했어요 · ' + geminiErrorText(err));
+      });
+  }
+
   function renderGarden() {
     var body = $('#garden-body');
     if (!body) return;
@@ -1878,7 +2123,8 @@
       + '<button data-act="mbti-clear">비우기</button>'
       + '<button data-act="copy-pickle">피클에게 복사</button>'
       + '</div>';
-    html += '<p class="data-note">대화는 이 기기에 저장돼요. 안건 하나에 제미나이 1번 호출로 16마리가 함께 답해요.</p>';
+    html += '<p class="data-note">안건 하나에 제미나이 1번 호출로 16마리가 함께 답해요.</p>';
+    html += ideaBoardHtml();
 
     body.innerHTML = html;
     tgScroll(false);
@@ -2276,6 +2522,38 @@
       }
 
       /* ---- 3번 방 메모장 ---- */
+      case 'add-memo': {
+        var memoNum = state.memos.length + 1;
+        openSheet({
+          title: '메모장 추가',
+          fields: [
+            { name: 'title', label: '게시판 제목', type: 'text', value: '메모장 ' + memoNum, placeholder: '예) 메모장 4' },
+            { name: 'text', label: '메모 내용 (선택)', type: 'textarea', value: '', placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.' }
+          ],
+          onSubmit: function (v) {
+            var made = {
+              id: uid('memo-'),
+              title: String(v.title || '').trim() || ('메모장 ' + memoNum),
+              text: String(v.text || '').replace(/\r/g, '')
+            };
+            state.memos.push(made);
+            memoOpen[made.id] = true;
+            save(); renderWork();
+            toast('메모장을 추가했어요');
+          }
+        });
+        break;
+      }
+      case 'delete-memo': {
+        var gone = findById(state.memos, id);
+        if (!gone) break;
+        if (!window.confirm('"' + gone.title + '" 게시판을 지울까요?')) break;
+        state.memos = state.memos.filter(function (x) { return x.id !== gone.id; });
+        delete memoOpen[gone.id];
+        save(); renderWork();
+        toast('메모장을 지웠어요');
+        break;
+      }
       case 'edit-memo': {
         var memo = findById(state.memos, id);
         if (!memo) break;
@@ -2283,7 +2561,7 @@
           title: '메모장 수정',
           fields: [
             { name: 'title', label: '게시판 제목', type: 'text', value: memo.title, placeholder: '예) 메모장 1' },
-            { name: 'text', label: '메모 내용', type: 'textarea', value: memo.text, placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 저장돼요.' }
+            { name: 'text', label: '메모 내용', type: 'textarea', value: memo.text, placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.' }
           ],
           onSubmit: function (v) {
             memo.title = String(v.title || '').trim() || '메모장';
@@ -2312,6 +2590,9 @@
         break;
       case 'copy-pickle':
         copyText(pickleCopyText(), '피클에게 보낼 회의 요청을 복사했어요 · 붙여 넣어 주세요');
+        break;
+      case 'ai-ideas':
+        requestIdeas();
         break;
       case 'retry-round': {
         var rc = mbtiChatStore();
@@ -2534,8 +2815,7 @@
       case 'edit-step': {
         var sec2 = el.getAttribute('data-section');
         var step = findById(state.cosmetics[sec2] || [], id);
-        if (!step) break;
-        openSheet({
+        if (!step) break;        openSheet({
           title: '단계 수정',
           fields: [
             { name: 'product', label: sec2 === 'caution' ? '조심할 점' : '제품', type: 'text', value: step.product },
@@ -2552,6 +2832,23 @@
             save(); renderBeauty();
           }
         });
+        break;
+      }
+
+      case 'move-step': {
+        var msec = el.getAttribute('data-section');
+        var mdir = Number(el.getAttribute('data-dir')) || 0;
+        var steps = state.cosmetics[msec] || [];
+        var from = -1;
+        for (var si = 0; si < steps.length; si++) if (steps[si].id === id) { from = si; break; }
+        var to = from + mdir;
+        if (from < 0 || !mdir || to < 0 || to >= steps.length) break;
+        var moved = steps[from];
+        steps[from] = steps[to];
+        steps[to] = moved;
+        save();
+        renderBeauty();
+        toast(mdir < 0 ? '한 순서 위로 옮겼어요' : '한 순서 아래로 옮겼어요');
         break;
       }
 
