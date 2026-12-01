@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>파스텔 하우스 비서실</title>
+<meta name="description" content="다섯 개의 파스텔 방에서 하루를 정리하는 작은 비서실">
+<meta name="theme-color" content="#fff3f0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="비서실">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="app.css">
+</head>
+<body data-view="home">
+<div class="app">
+
+  <!-- ============ 입구: 파스텔 집 ============ -->
+  <section id="home" class="view active">
+    <header class="home-head">
+      <p class="home-eyebrow">나의 작은 비서실</p>
+      <h1 class="home-title">파스텔 하우스</h1>
+      <p class="home-date" id="home-date">12월 2일 수요일</p>
+    </header>
+
+    <div class="house-wrap">
+      <img class="house-img" src="house.jpg"
+           alt="연두색 지붕의 2층 파스텔 집. 1층에 분홍 창문과 노란 창문, 2층에 주황·하늘·보라 창문이 있고, 요리사 모자를 쓴 강아지가 문 앞에 앉아 있다.">
+      <button class="hotspot hs-1" data-act="room" data-room="1" aria-label="1번 방 분홍 리마인더 방"><span>1</span></button>
+      <button class="hotspot hs-2" data-act="room" data-room="2" aria-label="2번 방 주황 운세 방"><span>2</span></button>
+      <button class="hotspot hs-3" data-act="room" data-room="3" aria-label="3번 방 노란 뷰티룸"><span>3</span></button>
+      <button class="hotspot hs-4" data-act="room" data-room="4" aria-label="4번 방 하늘 빈방"><span>4</span></button>
+      <button class="hotspot hs-5" data-act="room" data-room="5" aria-label="5번 방 보라 빈방"><span>5</span></button>
+    </div>
+
+    <nav class="chips" aria-label="방 바로가기">
+      <button class="chip c-pink" data-act="room" data-room="1">
+        <span class="chip-name">리마인더</span><span class="chip-sub" data-progress>0/9</span>
+      </button>
+      <button class="chip c-orange" data-act="room" data-room="2">
+        <span class="chip-name">오늘의 운세</span>
+      </button>
+      <button class="chip c-yellow" data-act="room" data-room="3">
+        <span class="chip-name">뷰티룸</span>
+      </button>
+      <button class="chip c-sky" data-act="room" data-room="4">
+        <span class="chip-name">하늘방</span>
+      </button>
+      <button class="chip c-purple" data-act="room" data-room="5">
+        <span class="chip-name">보라방</span>
+      </button>
+    </nav>
+    <p class="home-hint">창문을 눌러 방에 들어가요</p>
+    <button class="install-btn" id="install-btn" data-act="install" hidden>홈 화면에 추가</button>
+  </section>
+
+  <!-- ============ 1번 방: 분홍 리마인더 ============ -->
+  <section id="room-1" class="view room" data-theme="pink">
+    <header class="room-head">
+      <button class="back" data-act="nav" data-to="home" aria-label="집으로 돌아가기">&#8592;</button>
+      <div class="rh-text">
+        <span class="rh-kicker">1번 방</span>
+        <h1>리마인더</h1>
+      </div>
+      <span class="rh-emoji" aria-hidden="true">&#127799;</span>
+    </header>
+    <div class="room-body" id="room-1-body"></div>
+  </section>
+
+  <!-- ============ 2번 방: 주황 운세 ============ -->
+  <section id="room-2" class="view room" data-theme="orange">
+    <header class="room-head">
+      <button class="back" data-act="nav" data-to="home" aria-label="집으로 돌아가기">&#8592;</button>
+      <div class="rh-text">
+        <span class="rh-kicker">2번 방</span>
+        <h1>오늘의 운세</h1>
+      </div>
+      <span class="rh-emoji" aria-hidden="true">&#127818;</span>
+    </header>
+    <div class="room-body" id="room-2-body"></div>
+  </section>
+
+  <!-- ============ 3번 방: 노란 뷰티룸 ============ -->
+  <section id="room-3" class="view room" data-theme="yellow">
+    <header class="room-head">
+      <button class="back" data-act="nav" data-to="home" aria-label="집으로 돌아가기">&#8592;</button>
+      <div class="rh-text">
+        <span class="rh-kicker">3번 방</span>
+        <h1>뷰티룸</h1>
+      </div>
+      <span class="rh-emoji" aria-hidden="true">&#129530;</span>
+    </header>
+    <div class="room-body" id="room-3-body"></div>
+  </section>
+
+  <!-- ============ 4번 방: 하늘 빈방 ============ -->
+  <section id="room-4" class="view room" data-theme="sky">
+    <header class="room-head">
+      <button class="back" data-act="nav" data-to="home" aria-label="집으로 돌아가기">&#8592;</button>
+      <div class="rh-text">
+        <span class="rh-kicker">4번 방</span>
+        <h1>하늘방</h1>
+      </div>
+      <span class="rh-emoji" aria-hidden="true">&#9925;</span>
+    </header>
+    <div class="room-body">
+      <div class="empty-room sky" role="img" aria-label="햇살이 드는 파스텔 하늘색 빈방">
+        <div class="er-window">
+          <span class="er-cross"></span>
+          <span class="er-sun"></span>
+          <span class="er-cloud ec1"></span>
+          <span class="er-cloud ec2"></span>
+        </div>
+        <div class="er-rug"></div>
+        <div class="er-plant">
+          <span class="stem"></span>
+          <span class="leaf lf1"></span>
+          <span class="leaf lf2"></span>
+          <span class="leaf lf3"></span>
+          <span class="leaf lf4"></span>
+          <span class="pot"></span>
+        </div>
+        <span class="er-dust d1"></span>
+        <span class="er-dust d2"></span>
+        <span class="er-dust d3"></span>
+      </div>
+      <p class="empty-text">아직 비어 있는 방이에요<small>햇살만 들어오는 조용한 자리</small></p>
+    </div>
+  </section>
+
+  <!-- ============ 5번 방: 보라 빈방 ============ -->
+  <section id="room-5" class="view room" data-theme="purple">
+    <header class="room-head">
+      <button class="back" data-act="nav" data-to="home" aria-label="집으로 돌아가기">&#8592;</button>
+      <div class="rh-text">
+        <span class="rh-kicker">5번 방</span>
+        <h1>보라방</h1>
+      </div>
+      <span class="rh-emoji" aria-hidden="true">&#127769;</span>
+    </header>
+    <div class="room-body">
+      <div class="empty-room purple" role="img" aria-label="달빛이 드는 파스텔 보라색 빈방">
+        <div class="er-window">
+          <span class="er-cross"></span>
+          <span class="er-moon"></span>
+          <span class="er-star s1"></span>
+          <span class="er-star s2"></span>
+          <span class="er-star s3"></span>
+          <span class="er-star s4"></span>
+        </div>
+        <div class="er-rug"></div>
+        <div class="er-plant">
+          <span class="stem"></span>
+          <span class="leaf lf1"></span>
+          <span class="leaf lf2"></span>
+          <span class="leaf lf3"></span>
+          <span class="leaf lf4"></span>
+          <span class="pot"></span>
+        </div>
+        <span class="er-dust d1"></span>
+        <span class="er-dust d2"></span>
+        <span class="er-dust d3"></span>
+      </div>
+      <p class="empty-text">아직 비어 있는 방이에요<small>달빛이 머무는 자리</small></p>
+    </div>
+  </section>
+
+</div>
+
+<!-- ============ 편집 시트 ============ -->
+<div id="sheet" class="sheet-wrap" hidden>
+  <div class="sheet-backdrop" data-act="close-sheet"></div>
+  <form class="sheet" id="sheet-form" autocomplete="off">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <h2 class="sheet-title" id="sheet-title">수정</h2>
+    <div class="sheet-body" id="sheet-body"></div>
+    <div class="sheet-actions" id="sheet-actions">
+      <button type="button" class="btn ghost" data-act="close-sheet">취소</button>
+      <button type="submit" class="btn primary">저장</button>
+    </div>
+  </form>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
