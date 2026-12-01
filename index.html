@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>파스텔 공주 성</title>
-<meta name="description" content="다섯 개의 파스텔 방과 성 앞 정원에서 하루를 정리하는 작은 성">
+<meta name="description" content="다섯 개의 파스텔 방과 성 앞 정원의 16마리 MBTI 비서봇 단톡방">
 <meta name="theme-color" content="#fff3f0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="공주 성">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="app.css?v=14">
+<link rel="stylesheet" href="app.css?v=15">
 </head>
 <body data-view="home">
 <div class="app">
@@ -47,7 +47,6 @@
       <span class="rh-emoji" aria-hidden="true">&#128221;</span>
     </header>
     <div class="room-body">
-      <div class="bot-slot" id="bot-slot-1"></div>
       <div id="room-1-body"></div>
     </div>
   </section>
@@ -63,7 +62,6 @@
       <span class="rh-emoji" aria-hidden="true">&#129524;</span>
     </header>
     <div class="room-body">
-      <div class="bot-slot" id="bot-slot-2"></div>
       <div id="room-2-body"></div>
     </div>
   </section>
@@ -79,7 +77,6 @@
       <span class="rh-emoji" aria-hidden="true">&#128188;</span>
     </header>
     <div class="room-body">
-      <div class="bot-slot" id="bot-slot-3"></div>
       <div id="room-3-body"></div>
     </div>
   </section>
@@ -95,7 +92,6 @@
       <span class="rh-emoji" aria-hidden="true">&#127774;</span>
     </header>
     <div class="room-body">
-      <div class="bot-slot" id="bot-slot-4"></div>
       <div id="room-4-body"></div>
     </div>
   </section>
@@ -111,7 +107,6 @@
       <span class="rh-emoji" aria-hidden="true">&#10024;</span>
     </header>
     <div class="room-body">
-      <div class="bot-slot" id="bot-slot-5"></div>
       <div id="room-5-body"></div>
     </div>
   </section>
@@ -122,9 +117,11 @@
       <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">성 앞 정원</span>
-        <h1>정원</h1>
+        <h1>비서 단톡방</h1>
       </div>
-      <span class="rh-emoji" aria-hidden="true">&#127807;</span>
+      <button class="rh-key" id="garden-key-toggle" data-act="toggle-key" aria-expanded="false" aria-controls="garden-body">
+        <span aria-hidden="true">🔑</span><span id="garden-key-label">키 연결</span>
+      </button>
     </header>
     <div class="room-body">
       <div id="garden-body"></div>
@@ -149,6 +146,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=21"></script>
+<script src="mbti-core.js?v=1"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

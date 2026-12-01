@@ -1,7 +1,7 @@
 {
   "name": "파스텔 공주 성",
   "short_name": "공주 성",
-  "description": "다섯 개의 파스텔 방으로 이어지는 작은 성",
+  "description": "다섯 개의 파스텔 방과 16마리 MBTI 비서봇 단톡방",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",

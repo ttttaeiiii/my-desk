@@ -1,10 +1,11 @@
 /* 파스텔 하우스 비서실 · 서비스 워커 */
-var CACHE_NAME = 'pastel-desk-v22';
+var CACHE_NAME = 'pastel-desk-v23';
 var PRECACHE = [
   './',
   './index.html',
   './app.css',
   './app.js',
+  './mbti-core.js',
   './data.json',
   './manifest.webmanifest',
   './house.jpg',
