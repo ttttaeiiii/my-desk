@@ -1342,7 +1342,16 @@
   var GEMINI_KEY_STORE = 'pastel-desk-gemini-key-v1';
   /* 새 키는 AQ.(AI Studio 인증 키·Vertex Express) 또는 AIza...(옛 표준 키)로 시작해요.
      같은 키라도 발급 경로에 따라 연결 주소가 달라서 callGemini가 두 곳을 다 시도해요. */
-  var GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+  /* 2026년 12월 기준으로 무료 키에서 자주 통하는 모델부터. 실제로 이 키가 쓸 수 있는 모델은
+     아래 discoverGeminiModels가 구글 ListModels로 확인해서 이 목록을 대신해요. */
+  var GEMINI_MODELS = ['gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
+  var GEMINI_LIST_URL = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100';
+  /* 텍스트 대화에 못 쓰는 모델(임베딩·이미지·영상·음성 등)은 목록에서 걸러요 */
+  var GEMINI_MODEL_SKIP = ['embedding', 'imagen', 'veo', 'tts', 'audio', 'native-audio', 'image', 'robotics', 'computer-use'];
+  /* ListModels로 찾은 목록 — 이 탭이 열려 있는 동안만 기억해요 (폰에는 저장하지 않음) */
+  var geminiDiscovery = { stamp: '', models: null, pending: null, pendingStamp: '', failStamp: '', failAt: 0 };
+  var geminiActiveModels = GEMINI_MODELS.slice();
+  var geminiModelUsed = '';
   var GEMINI_KEY_PLACEHOLDER = "AQ. 또는 AIza... (Copy key로 전체 복사)";
   var GEMINI_KEY_HINT = "키 목록에 보이는 ... 축약본 말고, 키를 눌러 들어간 상세 화면의 Copy key로 전체(약 53자)를 복사해 주세요.";
   var GEMINI_TRUNC_WARN = "목록의 ... 축약본이 아니라 상세 화면의 Copy key로 전체 키를 복사해 주세요!";
@@ -1356,6 +1365,9 @@
   function clearGeminiKey() {
     try { window.localStorage.removeItem(GEMINI_KEY_STORE); } catch (e) { /* 무시 */ }
     geminiCheck = { state: '', text: '' };
+    geminiDiscovery = { stamp: '', models: null, pending: null, pendingStamp: '', failStamp: '', failAt: 0 };
+    geminiActiveModels = GEMINI_MODELS.slice();
+    geminiModelUsed = '';
   }
   /* 붙여 넣은 값의 앞뒤 공백·줄바꿈·따옴표를 걷어내요 */
   function cleanGeminiKey(k) {
@@ -1605,14 +1617,144 @@
     return why + (detail ? ' · ' + detail : '');
   }
 
+  /* ---------------- 쓸 수 있는 제미나이 모델 자동 찾기 (ListModels) ---------------- */
+
+  /* 키가 바뀌었는지 알아보는 표식 — 키 자체를 들고 다니지 않게 앞뒤 몇 글자만 */
+  function geminiKeyStamp(key) {
+    var s = String(key || '');
+    return s.length + ':' + s.slice(0, 3) + ':' + s.slice(-6);
+  }
+
+  /* 모델 이름의 우선순위 — 작을수록 먼저 시도 (flash > lite > pro, 새 버전 > 옛 버전) */
+  function geminiModelRank(name) {
+    var n = String(name || '').replace(/^models\//, '').toLowerCase();
+    if (!n || n.indexOf('gemini') < 0) return -1;
+    if (GEMINI_MODEL_SKIP.some(function (w) { return n.indexOf(w) >= 0; })) return -1;
+    if (!/flash|lite|pro/.test(n)) return -1;
+    /* 같은 세대라도 lite는 일반 flash보다 한 단계 뒤로 */
+    var lite = n.indexOf('lite') >= 0 ? 5 : 0;
+    if (n.indexOf('3.5-flash') >= 0) return 10 + lite;
+    if (n.indexOf('3.6-flash') >= 0) return 20 + lite;
+    if (n.indexOf('3-flash') >= 0 || n.indexOf('3.0-flash') >= 0) return 30 + lite;
+    if (n.indexOf('flash-latest') >= 0) return 40 + lite;
+    if (n.indexOf('flash') >= 0) return 50 + lite;
+    if (n.indexOf('lite') >= 0) return 55;
+    if (n.indexOf('pro') >= 0) return 70;
+    return -1;
+  }
+
+  function geminiModelLess(a, b) {
+    var ra = geminiModelRank(a);
+    var rb = geminiModelRank(b);
+    if (ra !== rb) return ra - rb;
+    /* 같은 등급이면 정식(미리보기·실험판이 아닌) 이름을 먼저 */
+    var pa = /preview|exp|thinking/.test(a) ? 1 : 0;
+    var pb = /preview|exp|thinking/.test(b) ? 1 : 0;
+    if (pa !== pb) return pa - pb;
+    if (a === b) return 0;
+    return a < b ? 1 : -1; /* 이름이 큰(새 버전) 쪽 먼저 */
+  }
+
+  /* ListModels 응답에서 지금 대화에 쓸 수 있는 텍스트 모델만 골라내요 */
+  function pickGeminiModels(json) {
+    var items = (json && json.models) || [];
+    var names = [];
+    items.forEach(function (m) {
+      if (!m) return;
+      var methods = m.supportedGenerationMethods || [];
+      if (methods.indexOf('generateContent') < 0) return;
+      var n = String(m.name || '').replace(/^models\//, '');
+      if (geminiModelRank(n) < 0) return;
+      if (names.indexOf(n) < 0) names.push(n);
+    });
+    names.sort(geminiModelLess);
+    return names;
+  }
+
+  function geminiListUrl(pageToken) {
+    return GEMINI_LIST_URL + (pageToken ? '&pageToken=' + encodeURIComponent(pageToken) : '');
+  }
+
+  /* 목록 한 장 — 헤더 키 하나로, 안 되면 쿼리 키 하나로만 (인증이 겹치지 않게) */
+  function geminiListPage(url, key) {
+    function get(u, mode) {
+      var opt = { method: 'GET' };
+      if (mode === 'header') opt.headers = { 'x-goog-api-key': key };
+      return fetch(u, opt).then(function (res) {
+        if (!res.ok) return geminiResponseError(res).then(function (err) { throw err; });
+        return res.json();
+      });
+    }
+    return get(url, 'header').catch(function (err) {
+      /* 한도 초과·서버 오류는 키 전달 방식 문제가 아니에요 */
+      if (err && (err.status === 429 || err.status >= 500)) throw err;
+      return get(url + '&key=' + encodeURIComponent(key), 'query');
+    });
+  }
+
+  /* 이 키로 지금 쓸 수 있는 모델을 구글에 물어봐요. 한 탭에서 한 번만 물어보고 메모리에 기억해 둬요.
+     목록을 못 받아도 대화는 기본 목록으로 계속 시도해요 (빈 배열로 끝남). */
+  function discoverGeminiModels(key) {
+    key = key || getGeminiKey();
+    if (!key) return Promise.resolve([]);
+    var stamp = geminiKeyStamp(key);
+    if (geminiDiscovery.models && geminiDiscovery.stamp === stamp) return Promise.resolve(geminiDiscovery.models);
+    if (geminiDiscovery.pending && geminiDiscovery.pendingStamp === stamp) return geminiDiscovery.pending;
+    /* 방금 실패했으면 1분은 다시 물어보지 않아요 */
+    if (geminiDiscovery.failStamp === stamp && (Date.now() - geminiDiscovery.failAt) < 60000) return Promise.resolve([]);
+
+    var names = [];
+    var pages = 0;
+    function page(token) {
+      return geminiListPage(geminiListUrl(token), key).then(function (json) {
+        pickGeminiModels(json).forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
+        pages += 1;
+        var next = json && json.nextPageToken;
+        /* 보통 한 장이면 끝나지만, 나뉘어 오면 세 장까지 따라가요 */
+        if (next && pages < 3) return page(next);
+        names.sort(geminiModelLess);
+        return names;
+      });
+    }
+
+    var p = page('').then(function (list) {
+      geminiDiscovery.pending = null;
+      geminiDiscovery.pendingStamp = '';
+      if (!list.length) {
+        geminiDiscovery.failStamp = stamp;
+        geminiDiscovery.failAt = Date.now();
+        return [];
+      }
+      geminiDiscovery.stamp = stamp;
+      geminiDiscovery.models = list;
+      geminiActiveModels = list;
+      geminiDiscovery.failStamp = '';
+      geminiDiscovery.failAt = 0;
+      return list;
+    }).catch(function () {
+      geminiDiscovery.pending = null;
+      geminiDiscovery.pendingStamp = '';
+      geminiDiscovery.failStamp = stamp;
+      geminiDiscovery.failAt = Date.now();
+      return [];
+    });
+
+    geminiDiscovery.pending = p;
+    geminiDiscovery.pendingStamp = stamp;
+    return p;
+  }
+
   /* 저장한 키로 가벼운 확인 호출을 해 봐요 (사용량 카운터에는 넣지 않음) */
   function checkGeminiKey() {
     var key = getGeminiKey();
     if (!key) { geminiCheck = { state: '', text: '' }; refreshAI(); return; }
     geminiCheck = { state: 'wait', text: '' };
     refreshAI();
-    callGemini('연결 확인용이야. 아주 짧게 한 마디만 해.', [], '연결 확인', { quiet: true }).then(function () {
-      geminiCheck = { state: 'ok', text: '구글 연결 확인됨 · 이 키로 바로 대화할 수 있어요' };
+    /* 1) 이 키로 쓸 수 있는 모델을 먼저 물어보고  2) 그중 첫 모델로 연결 확인 */
+    return discoverGeminiModels(key).then(function () {
+      return callGemini('연결 확인용이야. 아주 짧게 한 마디만 해.', [], '연결 확인', { quiet: true, _found: true });
+    }).then(function () {
+      geminiCheck = { state: 'ok', text: '구글 연결 확인됨 · ' + (geminiModelUsed ? geminiModelUsed + ' 모델로 ' : '') + '바로 대화할 수 있어요' };
       refreshAI();
       toast('제미나이 연결 확인됐어요 ✓');
     }).catch(function (err) {
@@ -1622,9 +1764,26 @@
     });
   }
 
+  /* 사용할 모델 목록은 discoverGeminiModels가 찾은 것으로 바뀔 수 있어요 */
   function callGemini(systemText, history, userText, opts) {
     var key = getGeminiKey();
     if (!key) return Promise.reject(new Error('no-key'));
+    opts = opts || {};
+    return callGeminiRun(key, systemText, history, userText, opts).catch(function (err) {
+      /* 404는 "이 모델이 지금 없음" — 아직 목록을 안 받았으면 실제 모델을 찾아 한 번 더 */
+      var missing = err && (err.status === 404 || err.code === 'NOT_FOUND');
+      if (!missing || opts._found) throw err;
+      return discoverGeminiModels(key).then(function (list) {
+        if (!list || !list.length) throw err;
+        var again = {};
+        for (var k in opts) { if (Object.prototype.hasOwnProperty.call(opts, k)) again[k] = opts[k]; }
+        again._found = true;
+        return callGeminiRun(key, systemText, history, userText, again);
+      });
+    });
+  }
+
+  function callGeminiRun(key, systemText, history, userText, opts) {
     opts = opts || {};
     var contents = (history || []).slice(-8).map(function (m) {
       return { role: m.role === 'model' ? 'model' : 'user', parts: [{ text: String(m.text || '') }] };
@@ -1677,12 +1836,14 @@
 
     /* 한 모델을 AI Studio → (키·권한 문제면) Vertex Express 순서로 시도하고, 안 되면 다음 모델 */
     function tryModel(i, stage) {
-      if (i >= GEMINI_MODELS.length) return Promise.reject(studioErr || lastErr || new Error('all-failed'));
-      var model = GEMINI_MODELS[i];
+      var models = geminiActiveModels.length ? geminiActiveModels : GEMINI_MODELS;
+      if (i >= models.length) return Promise.reject(studioErr || lastErr || new Error('all-failed'));
+      var model = models[i];
       var ep = geminiEndpoints(model, key);
+      var okReply = function (json) { geminiModelUsed = model; return readReply(json); };
 
       if (stage === 'vertex') {
-        return postKeyOnly(ep.vertex, ep.vertexQuery).then(readReply).catch(function (err) {
+        return postKeyOnly(ep.vertex, ep.vertexQuery).then(okReply).catch(function (err) {
           lastErr = err;
           /* Vertex까지 실패해도 화면에는 AI Studio가 준 원래 에러를 보여 줘요 */
           if (studioErr) throw studioErr;
@@ -1690,7 +1851,7 @@
         });
       }
 
-      return postKeyOnly(ep.studio, ep.studioQuery).then(readReply).catch(function (err) {
+      return postKeyOnly(ep.studio, ep.studioQuery).then(okReply).catch(function (err) {
         lastErr = err;
         studioErr = err;
         /* 400·401·403은 키 자체 문제라 모델을 바꿔도 같아요 — Vertex Express를 한 번 더 */
