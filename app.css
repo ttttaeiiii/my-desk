@@ -770,8 +770,7 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .gb-3{left:29%;bottom:60px;animation-delay:-1.6s;width:76px;height:86px;z-index:3}
 .gb-4{left:46%;bottom:12px;animation-delay:-2.2s}
 .gb-5{left:62.5%;bottom:52px;animation-delay:-2.8s}
-.gb-pizza{left:79%;bottom:18px;animation-delay:-1.2s;width:62px;height:70px;z-index:4}
-.gb-pizza .pz-body{animation:dropBreathe 2.9s ease-in-out infinite;animation-delay:-.6s}
+.g-bot .pz-body{animation:dropBreathe 2.9s ease-in-out infinite;animation-delay:-.6s}
 @keyframes gbHop{0%,100%{transform:translateY(0)}35%{transform:translateY(-9px)}70%{transform:translateY(-2px)}}
 .g-bot .drop-body{animation-duration:2.6s}
 .gb-2 .drop-body{animation-delay:-.7s}
@@ -997,12 +996,12 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .sns-label{font-size:11.5px;font-weight:800;color:#6b8570}
 .sns-mark{
   position:absolute;right:7px;top:6px;width:15px;height:15px;border-radius:50%;
-  display:grid;place-items:center;font-size:9px;font-weight:900;color:#fff;
-  background:rgba(167,220,166,.35);
+  display:grid;place-items:center;font-size:9px;font-weight:900;color:transparent;
+  background:transparent;box-shadow:inset 0 0 0 1.5px rgba(150,175,158,.45);
 }
 .sns-chip.on{background:linear-gradient(150deg,#eaf8e4,#fff 74%);box-shadow:0 6px 16px rgba(112,168,116,.2),inset 0 0 0 1px rgba(167,220,166,.55)}
 .sns-chip.on .sns-label{color:#3f6b45}
-.sns-chip.on .sns-mark{background:linear-gradient(130deg,#7fb884,#4f8a58)}
+.sns-chip.on .sns-mark{background:linear-gradient(130deg,#7fb884,#4f8a58);box-shadow:none;color:#fff}
 .sns-note{margin-top:8px;text-align:center;font-size:11px;color:#9bb39f}
 
 .phrase-list{display:flex;flex-direction:column;gap:8px;margin-top:2px}
@@ -1132,3 +1131,10 @@ details.products[open] summary::after{transform:rotate(180deg)}
 
 /* 회의 진행 */
 .ag-note.meeting{background:rgba(142,205,245,.16);color:#4a7fa3;font-weight:800}
+
+.ai-usage{margin-top:6px;font-size:11px;font-weight:700;color:#7d95a8}
+.ai-usage b{font-weight:900;color:#4a7fa3}
+.usage-chip{font-style:normal;font-weight:800;color:#7fa3b8}
+.ai-strip b + span{font-weight:700}
+
+.ai-count{font-size:10px;font-weight:800;color:#7fa3b8;margin-left:2px}

@@ -9,6 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
+  var APP_VER = '11';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -38,12 +39,12 @@
       lines: ['타이머 한 번 돌려 볼까요. 60분이면 충분해요.', '오늘 글 하나만 올려도 성공이에요. 저는 그걸로 충분해요.', '쉬는 것도 작업이에요. 5분 타이머 눌러 두세요.']
     },
     {
-      id: 'sky', name: '하늘봇', room: '4', roomName: '4번 방 · WOW', roomTitle: 'WOW',
-      mbti: 'ENFP', mbtiDesc: '새 소식이 제일 신나요',
-      base: '#9fd2f2', light: '#e2f3fd', deep: '#33627d',
-      hello: '날씨·운세·명언 새로 왔어요! 오늘 뭐부터 볼까요?',
-      prompt: '밝고 호기심 많은 분위기 메이커형. 새 소식과 아이디어를 신나게 전하고, 이모지를 가끔 섞는다.',
-      lines: ['오늘 부산 아침 9도, 낮 19도래요! 일교차 10도예요.', '운세도 명언도 4번 방에 다 모아 뒀어요. 같이 볼까요?', '이런 소식 보면 하루가 갑자기 재밌어지지 않아요?']
+      id: 'sky', name: '피자', room: '4', roomName: '4번 방 · WOW', roomTitle: 'WOW',
+      mbti: 'ENFP', mbtiDesc: '밝고 호기심 많은 분위기 메이커',
+      base: '#8ecdf5', light: '#e8f6ff', deep: '#2f6f96',
+      hello: '피자야! 날씨·운세·명언 새로 왔어. 같이 볼까?',
+      prompt: '밝고 호기심 많고 장난기 있는 ENFP 분위기 메이커. 새 소식과 아이디어를 신나게 전하고, 이모지를 가끔 섞는다. 말끝에 힘이 있고 사람을 기분 좋게 만든다.',
+      lines: ['오늘 부산 아침 9도, 낮 19도래! 일교차 10도야.', '운세도 명언도 4번 방에 다 모였어. 같이 보자!', '이런 소식 보면 하루가 갑자기 재밌어지지 않아?']
     },
     {
       id: 'purple', name: '보라봇', room: '5', roomName: '5번 방 · NEW', roomTitle: 'NEW',
@@ -55,15 +56,7 @@
     }
   ];
 
-  /* 정원의 막내 비서 — 연하늘색 ㅎ 모양, 다섯 방울과 같은 라인 */
-  var PIZZA = {
-    id: 'pizza', name: '피자', room: 'garden', roomName: '성 앞 정원 · 동료 비서', roomTitle: '동료 비서',
-    mbti: '막내', mbtiDesc: '동료 비서 · 주디처럼 밝고 당찬 막내 (승급 대기 1순위)',
-    base: '#8ecdf5', light: '#e8f6ff', deep: '#2f6f96',
-    hello: '다섯 방울이랑 같이 뛸게요!',
-    prompt: '밝고 당찬 막내 비서. 다섯 물방울과 같은 라인에서 같이 뛰고, 회의에서는 먼저 나서서 분위기를 띄운다. 주디처럼 활기차고 믿음직하며, 마지막에 한마디로 상황을 정리해 준다. 아직 막내지만 승급 대기를 노리고 있다.',
-    lines: ['다섯 방울이 사이를 제가 오가며 챙길게요.', '안건 있으면 바로 말해요, 제가 사회 볼게요!', '오늘 할 일 하나만 끝내도 충분해요.']
-  };
+  /* 피자는 4번 WOW 방 담당 — 다섯 멤버 중 하나예요 */
 
   var DEFAULT_TASKS = [
     ['일어나면 바로 환기하고 이불 정리', '창문 열고 10분, 이불은 펴서 말리기'],
@@ -496,28 +489,28 @@
     var gid = 'pz-' + String(suffix || 'x');
     return '<svg class="drop pz" viewBox="0 0 120 134" aria-hidden="true" focusable="false">'
       + '<defs><linearGradient id="' + gid + '" x1="0.25" y1="0" x2="0.75" y2="1">'
-      + '<stop offset="0" stop-color="#f2fbff"/><stop offset="0.55" stop-color="#a9daf7"/><stop offset="1" stop-color="#7ec2ed"/>'
+      + '<stop offset="0" stop-color="#f4fcff"/><stop offset="0.55" stop-color="#a9daf7"/><stop offset="1" stop-color="#7ec2ed"/>'
       + '</linearGradient></defs>'
       + '<ellipse class="drop-floor" cx="60" cy="126" rx="26" ry="4.5" fill="rgba(120,90,110,.16)"/>'
+      + '<path d="M50 26h20" stroke="#79c0ea" stroke-width="7" stroke-linecap="round"/>'
+      + '<path d="M38 41h44" stroke="#79c0ea" stroke-width="7" stroke-linecap="round"/>'
       + '<g class="pz-body">'
-      + '<rect x="21" y="28" width="78" height="86" rx="34" fill="url(#' + gid + ')" stroke="rgba(255,255,255,.9)" stroke-width="2.2"/>'
-      + '<path d="M48 44h24" stroke="#4d93c2" stroke-width="6" stroke-linecap="round"/>'
-      + '<path d="M40 57h40" stroke="#4d93c2" stroke-width="6" stroke-linecap="round"/>'
-      + '<circle cx="60" cy="86" r="21" fill="#ffffff" opacity=".6" stroke="#4d93c2" stroke-width="4"/>'
-      + '<ellipse class="drop-arm arm-l" cx="17" cy="82" rx="8" ry="10" fill="#8ecdf5" stroke="rgba(255,255,255,.95)" stroke-width="2"/>'
-      + '<ellipse class="drop-arm arm-r" cx="103" cy="82" rx="8" ry="10" fill="#8ecdf5" stroke="rgba(255,255,255,.95)" stroke-width="2"/>'
+      + '<ellipse class="drop-arm arm-l" cx="25" cy="88" rx="8" ry="10" fill="#8ecdf5" stroke="rgba(255,255,255,.95)" stroke-width="2"/>'
+      + '<ellipse class="drop-arm arm-r" cx="95" cy="88" rx="8" ry="10" fill="#8ecdf5" stroke="rgba(255,255,255,.95)" stroke-width="2"/>'
+      + '<circle cx="60" cy="86" r="33" fill="url(#' + gid + ')" stroke="rgba(255,255,255,.92)" stroke-width="2.4"/>'
+      + '<ellipse class="drop-shine" cx="41" cy="66" rx="8" ry="12" fill="#ffffff" opacity=".5" transform="rotate(-22 41 66)"/>'
       + '<g class="drop-face">'
       + '<g class="drop-eyes">'
-      + '<ellipse cx="53" cy="84" rx="3.8" ry="4.8" fill="#3f5d6e"/>'
-      + '<ellipse cx="67" cy="84" rx="3.8" ry="4.8" fill="#3f5d6e"/>'
+      + '<ellipse cx="50" cy="83" rx="4.2" ry="5.2" fill="#3f5d6e"/>'
+      + '<ellipse cx="70" cy="83" rx="4.2" ry="5.2" fill="#3f5d6e"/>'
       + '</g>'
-      + '<circle cx="54.3" cy="82" r="1.2" fill="#ffffff"/>'
-      + '<circle cx="68.3" cy="82" r="1.2" fill="#ffffff"/>'
-      + '<ellipse class="drop-blush" cx="45" cy="92" rx="4.6" ry="2.6" fill="#ff9db8" opacity=".35"/>'
-      + '<ellipse class="drop-blush" cx="75" cy="92" rx="4.6" ry="2.6" fill="#ff9db8" opacity=".35"/>'
-      + '<path class="drop-mouth" d="M56.5 92.5c1.7 3.4 7 3.4 8.7 0" fill="none" stroke="#3f5d6e" stroke-width="2.2" stroke-linecap="round"/>'
+      + '<circle cx="51.5" cy="80.8" r="1.3" fill="#ffffff"/>'
+      + '<circle cx="71.5" cy="80.8" r="1.3" fill="#ffffff"/>'
+      + '<ellipse class="drop-blush" cx="41" cy="92" rx="5.2" ry="3" fill="#ff9db8" opacity=".38"/>'
+      + '<ellipse class="drop-blush" cx="79" cy="92" rx="5.2" ry="3" fill="#ff9db8" opacity=".38"/>'
+      + '<path class="drop-mouth" d="M54 92c2 4.2 10 4.2 12 0" fill="none" stroke="#3f5d6e" stroke-width="2.4" stroke-linecap="round"/>'
       + '</g>'
-      + '<path d="M96 36l1.6 4.2 4.2 1.6-4.2 1.6-1.6 4.2-1.6-4.2-4.2-1.6 4.2-1.6z" fill="#ffffff" opacity=".85"/>'
+      + '<path d="M97 44l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5z" fill="#ffffff" opacity=".9"/>'
       + '</g>'
       + '</svg>';
   }
@@ -891,8 +884,8 @@
 
   function loadFortune(force) {
     fortuneState = 'loading';
-    var url = 'data.json' + (force ? '?t=' + Date.now() : '');
-    var opts = force ? { cache: 'reload' } : {};
+    var url = 'data.json?v=' + APP_VER + (force ? '&t=' + Date.now() : '');
+    var opts = { cache: force ? 'reload' : 'no-cache' };
     function done() { rerender(); }
     if (typeof fetch !== 'function') {
       fortuneState = 'fail';
@@ -1243,7 +1236,7 @@
   }
 
   function anyBot(id) {
-    return id === 'pizza' ? PIZZA : botById(id);
+    return id === 'pizza' ? botById('sky') : botById(id);
   }
 
   function botLogs(id) {
@@ -1365,9 +1358,37 @@
   }
   function aiOn() { return !!getGeminiKey(); }
 
+  /* ---- 오늘 사용량 (이 폰 브라우저에서만, 자정에 세로 시작) ---- */
+  var USAGE_KEY = 'pastel-desk-ai-usage-v1';
+  function usageToday() {
+    var raw = null;
+    try { raw = JSON.parse(window.localStorage.getItem(USAGE_KEY) || 'null'); } catch (e) { raw = null; }
+    var t = todayKey();
+    if (!raw || raw.date !== t) raw = { date: t, calls: 0, bots: {} };
+    if (!raw.bots || typeof raw.bots !== 'object') raw.bots = {};
+    return raw;
+  }
+  function saveUsage(u) {
+    try { window.localStorage.setItem(USAGE_KEY, JSON.stringify(u)); } catch (e) { /* 무시 */ }
+  }
+  function bumpCall() {
+    var u = usageToday();
+    u.calls = Number(u.calls || 0) + 1;
+    saveUsage(u);
+  }
+  function bumpBot(id) {
+    var u = usageToday();
+    u.bots[id] = Number(u.bots[id] || 0) + 1;
+    saveUsage(u);
+  }
+  function usageFor(id) {
+    return Number(usageToday().bots[id] || 0);
+  }
+
   function aiStatusStrip() {
     if (aiOn()) {
       return '<div class="ai-strip on"><span class="ai-dot"></span><b>제미나이 연결됨</b>'
+        + '<span class="ai-count">오늘 ' + Number(usageToday().calls || 0) + '회</span>'
         + '<button class="ai-link" data-act="open-key">키 관리</button></div>';
     }
     return '<div class="ai-strip"><span class="ai-dot"></span>제미나이 키를 연결하면 실시간 대화가 돼요'
@@ -1376,6 +1397,7 @@
 
   function aiKeyCard() {
     var key = getGeminiKey();
+    var used = usageToday();
     var html = '<div class="ai-card' + (key ? ' on' : '') + '">';
     html += '<div class="ai-head"><span class="ai-title">🔑 제미나이 API 키</span>';
     html += '<span class="ai-badge' + (key ? ' on' : '') + '">' + (key ? '연결됨' : '연결 안 됨') + '</span></div>';
@@ -1392,6 +1414,7 @@
       html += '</form>';
     }
     html += '<p class="ai-note">이 키는 내 폰 브라우저(localStorage)에만 저장되며 외부에 공개되지 않아요. 서버로 보내지 않고 구글에 바로 부르는 데만 써요.</p>';
+    html += '<p class="ai-usage">오늘 제미나이 호출 <b>' + Number(used.calls || 0) + '회</b> · 밤 12시에 새로 세요</p>';
     html += '<a class="ai-help" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">구글 AI 스튜디오에서 무료 키 발급받기 ↗</a>';
     html += '</div>';
     return html;
@@ -1499,6 +1522,7 @@
       if (i >= GEMINI_MODELS.length) return Promise.reject(new Error('all-failed'));
       var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODELS[i]
         + ':generateContent?key=' + encodeURIComponent(key);
+      bumpCall();
       return fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1547,6 +1571,7 @@
     var chats = botChats(bot.id);
     var history = chats.slice(-8);
     chats.push({ role: 'user', text: text });
+    bumpBot(bot.id);
     save();
     renderBotChat(bot.id);
     botSay(bot.id, '잠깐만, 생각 중…', 30000);
@@ -1569,14 +1594,13 @@
   var MEETING_VOTES = { '찬성': 'yes', '보류': 'hold', '반대': 'no', 'yes': 'yes', 'hold': 'hold', 'no': 'no' };
 
   function meetingMembers() {
-    return BOTS.slice().concat([PIZZA]);
+    return BOTS.slice();
   }
 
   function meetingSystemPrompt(member) {
     return '너는 "파스텔 공주 성" 정원 회의에 참석한 ' + member.name + '야.\n'
       + '성격(' + (member.mbti || '') + '): ' + (member.prompt || '') + '\n'
-      + '정원 식구: 핑크봇(1번 DAILY·ENTJ), 노랑봇(2번 BEAUTY·ESTJ), 그린봇(3번 WORK·INFJ), 하늘봇(4번 WOW·ENFP), 보라봇(5번 NEW·INTP), 그리고 같은 라인의 동료 비서 피자(막내·승급 대기 1순위).'
-      + (member.id === 'pizza' ? ' 너는 다섯 방울과 나란히 뛨는 막내 동료 비서야. 신입이 들어오면 승급할 1순위라는 버팀을 갖고 있고, 마지막에 오늘 결론을 한 문장으로 정리하는 식으로 말해.' : '')
+      + '정원 식구: 핑크봇(1번 DAILY·ENTJ), 노랑봇(2번 BEAUTY·ESTJ), 그린봇(3번 WORK·INFJ), 피자(4번 WOW·ENFP), 보라봇(5번 NEW·INTP).'
       + '\n지금 상황: ' + roomContext('garden') + '\n'
       + '안건에 대해 네 성격대로 의견을 내고, 찬성·보류·반대 중 하나를 골라.\n'
       + '한국어 반말로 2~3문장, 300자 안쪽.\n'
@@ -1618,12 +1642,13 @@
         agenda.status = '회의 완료';
         save();
         renderGarden();
-        toast('다섯 방울과 피자의 회의가 끝났어요 🌿');
+        toast('다섯 멤버의 회의가 끝났어요 🌿');
         return;
       }
       var m = members[i++];
       callGemini(meetingSystemPrompt(m), [], '안건: ' + agenda.title).then(function (reply) {
         var r = parseMeetingReply(reply);
+        bumpBot(m.id);
         agenda.opinions.push({ bot: m.id, name: m.name, vote: r.vote, text: r.text });
         var key = MEETING_VOTES[r.vote] || 'yes';
         agenda.votes[key] = Number(agenda.votes[key] || 0) + 1;
@@ -1720,7 +1745,7 @@
     return '[성 앞 정원 · 5마리 봇 회의 안건]\n'
       + '질문: "' + a.title + '"\n'
       + '지금 투표: 찬성 ' + v.yes + ' · 보류 ' + v.hold + ' · 반대 ' + v.no + '\n'
-      + '→ 피클, 핑크봇·노랑봇·그린봇·하늘봇·보라봇의 의견과 투표를 정리해서 data.json의 garden.agendas에 추가하고 정원 화면도 업데이트해 줘.';
+      + '→ 피클, 핑크봇·노랑봇·그린봇·피자·보라봇의 의견과 투표를 정리해서 data.json의 garden.agendas에 추가하고 정원 화면도 업데이트해 줘.';
   }
 
   function voteBar(v) {
@@ -1792,16 +1817,16 @@
     html += '<span class="gh-cloud gc1" aria-hidden="true"></span>';
     html += '<span class="gh-cloud gc2" aria-hidden="true"></span>';
     html += '<div class="gh-text"><span class="gh-kicker">성 앞 정원 · 5마리 회의</span>';
-    html += '<h2 class="gh-title">오늘도 다섯 방울이 모였어요</h2>';
+    html += '<h2 class="gh-title">오늘도 다섯이 모였어요</h2>';
     html += '<p class="gh-sub">' + esc((g && g.greeting) || '다섯 물방울이 성 앞 정원에 모였어요. 오늘의 안건을 올리면 봇들이 하나씩 의견을 보탭니다.') + '</p></div>';
-    html += '<div class="garden-stage" role="img" aria-label="핑크·노랑·그린·하늘·보라 물방울 봇 다섯 마리가 정원 탁자에 모여 통통 튀며 회의하는 모습">';
+    html += '<div class="garden-stage" role="img" aria-label="핑크·노랑·그린 물방울 봇과 연하늘색 ㅎ 모양 피자, 보라 물방울까지 다섯이 정원 탁자에 모여 통통 튀며 회의하는 모습">';
     bots.forEach(function (b, i) {
       var bot = botById(b.id);
-      html += '<span class="g-bot gb-' + (i + 1) + '">' + dropletSvg({
-        id: bot.id, base: bot.base, light: bot.light
-      }, 'garden' + i) + '</span>';
+      var art = bot.id === 'sky'
+        ? pizzaSvg('garden')
+        : dropletSvg({ id: bot.id, base: bot.base, light: bot.light }, 'garden' + i);
+      html += '<span class="g-bot gb-' + (i + 1) + '">' + art + '</span>';
     });
-    html += '<span class="g-bot gb-pizza" aria-hidden="true">' + pizzaSvg('garden') + '</span>';
     html += '<span class="g-table" aria-hidden="true"></span>';
     html += '<span class="g-cup c1" aria-hidden="true"></span>';
     html += '<span class="g-cup c2" aria-hidden="true"></span>';
@@ -1816,7 +1841,7 @@
     html += aiKeyCard();
 
     /* 상태판 */
-    html += '<h2 class="sec-title">비서 봇 상태판<small>마지막 갱신 ' + esc((g && g.updated) || '—') + '</small></h2>';
+    html += '<h2 class="sec-title">비서 봇 상태판<small>마지막 갱신 ' + esc((g && g.updated) || '—') + ' · 오늘 제미나이 ' + Number(usageToday().calls || 0) + '회</small></h2>';
     html += '<ul class="list bot-board">';
     bots.forEach(function (b) {
       var status = b.status || '대기 중';
@@ -1826,20 +1851,11 @@
       html += '<span class="bd-dot" style="background:' + esc(b.color || '#ffb0c8') + '"></span>';
       html += '<div class="row-main"><span class="row-text">' + esc(b.name) + ' <i class="mbti">' + esc(meta.mbti || '') + '</i> <i class="bd-room">' + esc(b.room) + '</i></span>';
       if (b.note) html += '<span class="row-note">' + esc(b.note) + '</span>';
-      html += '<span class="bd-time">마지막 갱신 ' + esc(b.updated || '—') + '</span></div>';
+      html += '<span class="bd-time">마지막 갱신 ' + esc(b.updated || '—') + ' · <i class="usage-chip">오늘 대화 ' + usageFor(b.id) + '회</i></span></div>';
       html += '<span class="badge ' + cls + '">' + esc(status) + '</span>';
       html += '<button class="icon-btn" data-act="poke-bot-garden" data-bot="' + esc(b.id) + '" aria-label="' + esc(b.name) + ' 부르기">💬</button>';
       html += '</li>';
     });
-    var con = (g && g.concierge) || {};
-    html += '<li class="row bot-row pizza-row">';
-    html += '<span class="bd-dot" style="background:' + esc(con.color || PIZZA.base) + '"></span>';
-    html += '<div class="row-main"><span class="row-text">' + esc(con.name || PIZZA.name) + ' <i class="mbti">' + esc(PIZZA.mbti) + '</i> <i class="bd-room">' + esc(con.room || PIZZA.roomName) + '</i></span>';
-    html += '<span class="row-note">' + esc(con.note || PIZZA.mbtiDesc) + '</span>';
-    html += '<span class="bd-time">마지막 갱신 ' + esc(con.updated || '—') + '</span></div>';
-    html += '<span class="badge ' + (con.status && con.status.indexOf('회의') >= 0 ? 'hot' : 'cool') + '">' + esc(con.status || '대기 중') + '</span>';
-    html += '<button class="icon-btn" data-act="poke-pizza" aria-label="피자 부르기">💬</button>';
-    html += '</li>';
     html += '</ul>';
 
     /* 회의 & 투표 */
@@ -2138,7 +2154,6 @@
         }
         break;
       case 'poke-pizza':
-        toast('피자: "' + PIZZA.lines[Math.floor(Math.random() * PIZZA.lines.length)] + '"');
         break;
 
       case 'toggle-task': {
