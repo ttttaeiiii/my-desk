@@ -18,6 +18,7 @@
       mbti: 'ENTJ', mbtiDesc: '결론부터, 목표부터',
       base: '#ffb0c8', light: '#ffe2ed', deep: '#b3697f',
       hello: '오늘 목표부터 정해요. 할 일 체크는 제가 끝까지 볼게요.',
+      prompt: '추진력 있고 효율을 중시하는 리더형. 결론부터 말하고 오늘 할 일을 바로 정리해 준다. 짧고 단호하지만 속마음은 다정하다.',
       lines: ['목표 정했으면 바로 시작해요. 미루면 제가 다시 물어볼 거예요.', '체크 하나 비었어요. 지금 5분만 쓰면 끝나요.', '계획 없는 하루는 남의 하루예요. 순서부터 정해요.']
     },
     {
@@ -25,6 +26,7 @@
       mbti: 'ESTJ', mbtiDesc: '순서와 규칙은 지켜요',
       base: '#ffd86b', light: '#fff5c9', deep: '#8a6c17',
       hello: '순서대로 하면 실수 없어요. 오늘 밤 크림은 하나만 골라 주세요.',
+      prompt: '꼼꼼하고 체계적인 관리자형. 순서·규칙·체크리스트를 좋아하고, 실용적이고 정확한 조언을 한다.',
       lines: ['토너 다음 에센스, 이 순서만 지키면 돼요.', '크림은 하루 1종. 겹치면 다음 날 피부가 먼저 알려 줘요.', '미스트 쓰는 밤엔 토너 건너뛰기, 규칙 하나만 더 기억해요.']
     },
     {
@@ -32,6 +34,7 @@
       mbti: 'INFJ', mbtiDesc: '조용히 오래 보는 쪽',
       base: '#a7dca6', light: '#e6f8e2', deep: '#3f6b45',
       hello: '한 시간만 조용히 앉아 봐요. 나머지는 제가 지켜볼게요.',
+      prompt: '다정하고 통찰력 있는 조언자형. 상대 마음을 먼저 헤아리고, 조용하지만 힘이 되는 말을 건넨다.',
       lines: ['타이머 한 번 돌려 볼까요. 60분이면 충분해요.', '오늘 글 하나만 올려도 성공이에요. 저는 그걸로 충분해요.', '쉬는 것도 작업이에요. 5분 타이머 눌러 두세요.']
     },
     {
@@ -39,6 +42,7 @@
       mbti: 'ENFP', mbtiDesc: '새 소식이 제일 신나요',
       base: '#9fd2f2', light: '#e2f3fd', deep: '#33627d',
       hello: '날씨·운세·명언 새로 왔어요! 오늘 뭐부터 볼까요?',
+      prompt: '밝고 호기심 많은 분위기 메이커형. 새 소식과 아이디어를 신나게 전하고, 이모지를 가끔 섞는다.',
       lines: ['오늘 부산 아침 9도, 낮 19도래요! 일교차 10도예요.', '운세도 명언도 4번 방에 다 모아 뒀어요. 같이 볼까요?', '이런 소식 보면 하루가 갑자기 재밌어지지 않아요?']
     },
     {
@@ -46,9 +50,20 @@
       mbti: 'INTP', mbtiDesc: '왜 그런지부터 따져요',
       base: '#c0a6f2', light: '#eee5ff', deep: '#54407e',
       hello: '뉴스 열 건, 부산 소식 열 건, 이번 달 행사까지 정리했어요.',
+      prompt: '호기심 많고 분석적인 아이디어 뱅크형. 왜 그런지 따져 보고, 논리적으로 근거를 들어 설명한다.',
       lines: ['빅뉴스 열 개, 부산 소식 열 개. 출처까지 같이 봐요.', '이번 달 부산 행사 여섯 개 중에 무료가 몇 개인지 세어 봤어요.', '부산브릿지마라톤 6일 오전 교통통제. 이건 미리 알아 두는 게 좋아요.']
     }
   ];
+
+  /* 정원의 막내 비서 — 연하늘색 ㅎ 모양, 다섯 방울과 같은 라인 */
+  var PIZZA = {
+    id: 'pizza', name: '피자', room: 'garden', roomName: '성 앞 정원 · 동료 비서', roomTitle: '동료 비서',
+    mbti: '막내', mbtiDesc: '동료 비서 · 주디처럼 밝고 당찬 막내 (승급 대기 1순위)',
+    base: '#8ecdf5', light: '#e8f6ff', deep: '#2f6f96',
+    hello: '다섯 방울이랑 같이 뛸게요!',
+    prompt: '밝고 당찬 막내 비서. 다섯 물방울과 같은 라인에서 같이 뛰고, 회의에서는 먼저 나서서 분위기를 띄운다. 주디처럼 활기차고 믿음직하며, 마지막에 한마디로 상황을 정리해 준다. 아직 막내지만 승급 대기를 노리고 있다.',
+    lines: ['다섯 방울이 사이를 제가 오가며 챙길게요.', '안건 있으면 바로 말해요, 제가 사회 볼게요!', '오늘 할 일 하나만 끝내도 충분해요.']
+  };
 
   var DEFAULT_TASKS = [
     ['일어나면 바로 환기하고 이불 정리', '창문 열고 10분, 이불은 펴서 말리기'],
@@ -251,6 +266,7 @@
       aha: [],
       quads: DEFAULT_QUADS.map(function (t, i) { return { id: 'q' + (i + 1), text: t, note: '' }; }),
       phrases: DEFAULT_PHRASES.map(function (t, i) { return { id: 'ph' + (i + 1), text: t }; }),
+      botChats: {},
       botLogs: {},
       gardenAgendas: [],
       votes: {},
@@ -277,7 +293,7 @@
     try { saved = JSON.parse(raw); } catch (e) { return base; }
     if (!saved || typeof saved !== 'object') return base;
 
-    ['tasks', 'routines', 'specials', 'products', 'days', 'weeks', 'aha', 'quads', 'phrases', 'botLogs', 'gardenAgendas', 'votes'].forEach(function (k) {
+    ['tasks', 'routines', 'specials', 'products', 'days', 'weeks', 'aha', 'quads', 'phrases', 'botChats', 'botLogs', 'gardenAgendas', 'votes'].forEach(function (k) {
       if (saved[k] !== undefined && saved[k] !== null) base[k] = saved[k];
     });
     if (typeof saved.anchor === 'string' && saved.anchor) base.anchor = saved.anchor;
@@ -290,6 +306,7 @@
       });
     }
     if (!base.weeks || typeof base.weeks !== 'object') base.weeks = {};
+    if (!base.botChats || typeof base.botChats !== 'object') base.botChats = {};
     if (!base.botLogs || typeof base.botLogs !== 'object') base.botLogs = {};
     if (!Array.isArray(base.gardenAgendas)) base.gardenAgendas = [];
     if (!base.votes || typeof base.votes !== 'object') base.votes = {};
@@ -339,6 +356,9 @@
     state.aha = (state.aha || []).filter(function (k) { return k >= cutoff; });
     Object.keys(state.botLogs || {}).forEach(function (b) {
       state.botLogs[b] = (state.botLogs[b] || []).slice(0, 8);
+    });
+    Object.keys(state.botChats || {}).forEach(function (b) {
+      state.botChats[b] = (state.botChats[b] || []).slice(-20);
     });
     state.gardenAgendas = (state.gardenAgendas || []).slice(0, 20);
     try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 저장 공간 부족 */ }
@@ -465,6 +485,39 @@
       + '<ellipse class="drop-blush" cx="83" cy="86" rx="6" ry="3.4" fill="#ff8fb3" opacity=".38"/>'
       + '<path class="drop-mouth" d="M54.5 85.5c2 4.2 9 4.2 11 0" fill="none" stroke="#4a3d44" stroke-width="2.4" stroke-linecap="round"/>'
       + '</g>'
+      + '</g>'
+      + '</svg>';
+  }
+
+  /* ---------------------------------------------------------
+     4-1. 피자 그림 (연하늘색 ㅎ 모양)
+  --------------------------------------------------------- */
+  function pizzaSvg(suffix) {
+    var gid = 'pz-' + String(suffix || 'x');
+    return '<svg class="drop pz" viewBox="0 0 120 134" aria-hidden="true" focusable="false">'
+      + '<defs><linearGradient id="' + gid + '" x1="0.25" y1="0" x2="0.75" y2="1">'
+      + '<stop offset="0" stop-color="#f2fbff"/><stop offset="0.55" stop-color="#a9daf7"/><stop offset="1" stop-color="#7ec2ed"/>'
+      + '</linearGradient></defs>'
+      + '<ellipse class="drop-floor" cx="60" cy="126" rx="26" ry="4.5" fill="rgba(120,90,110,.16)"/>'
+      + '<g class="pz-body">'
+      + '<rect x="21" y="28" width="78" height="86" rx="34" fill="url(#' + gid + ')" stroke="rgba(255,255,255,.9)" stroke-width="2.2"/>'
+      + '<path d="M48 44h24" stroke="#4d93c2" stroke-width="6" stroke-linecap="round"/>'
+      + '<path d="M40 57h40" stroke="#4d93c2" stroke-width="6" stroke-linecap="round"/>'
+      + '<circle cx="60" cy="86" r="21" fill="#ffffff" opacity=".6" stroke="#4d93c2" stroke-width="4"/>'
+      + '<ellipse class="drop-arm arm-l" cx="17" cy="82" rx="8" ry="10" fill="#8ecdf5" stroke="rgba(255,255,255,.95)" stroke-width="2"/>'
+      + '<ellipse class="drop-arm arm-r" cx="103" cy="82" rx="8" ry="10" fill="#8ecdf5" stroke="rgba(255,255,255,.95)" stroke-width="2"/>'
+      + '<g class="drop-face">'
+      + '<g class="drop-eyes">'
+      + '<ellipse cx="53" cy="84" rx="3.8" ry="4.8" fill="#3f5d6e"/>'
+      + '<ellipse cx="67" cy="84" rx="3.8" ry="4.8" fill="#3f5d6e"/>'
+      + '</g>'
+      + '<circle cx="54.3" cy="82" r="1.2" fill="#ffffff"/>'
+      + '<circle cx="68.3" cy="82" r="1.2" fill="#ffffff"/>'
+      + '<ellipse class="drop-blush" cx="45" cy="92" rx="4.6" ry="2.6" fill="#ff9db8" opacity=".35"/>'
+      + '<ellipse class="drop-blush" cx="75" cy="92" rx="4.6" ry="2.6" fill="#ff9db8" opacity=".35"/>'
+      + '<path class="drop-mouth" d="M56.5 92.5c1.7 3.4 7 3.4 8.7 0" fill="none" stroke="#3f5d6e" stroke-width="2.2" stroke-linecap="round"/>'
+      + '</g>'
+      + '<path d="M96 36l1.6 4.2 4.2 1.6-4.2 1.6-1.6 4.2-1.6-4.2-4.2-1.6 4.2-1.6z" fill="#ffffff" opacity=".85"/>'
       + '</g>'
       + '</svg>';
   }
@@ -1189,6 +1242,10 @@
     return BOTS[0];
   }
 
+  function anyBot(id) {
+    return id === 'pizza' ? PIZZA : botById(id);
+  }
+
   function botLogs(id) {
     if (!state.botLogs[id]) state.botLogs[id] = [];
     return state.botLogs[id];
@@ -1212,6 +1269,7 @@
 
   function botPanel(bot) {
     var last = botLogs(bot.id)[0];
+    var on = aiOn();
     var h = '';
     h += '<div class="bot-panel" data-bot="' + bot.id + '">';
     h += '<div class="bot-stage">';
@@ -1220,9 +1278,12 @@
     h += '</button>';
     h += '<div class="bot-say" id="say-' + bot.id + '"><b>' + esc(bot.name) + ' <i class="mbti" title="' + esc(bot.mbtiDesc || '') + '">' + esc(bot.mbti || '') + '</i></b><span>' + esc(bot.hello) + '</span></div>';
     h += '</div>';
+    h += aiStatusStrip();
+    if (on) h += '<div class="bot-chat" id="chat-' + bot.id + '">' + botChatHtml(bot) + '</div>';
     h += '<form class="bot-form" data-bot="' + bot.id + '">';
-    h += '<input class="bot-input" type="text" maxlength="120" aria-label="' + esc(bot.name) + '에게 시킬 일" placeholder="' + esc(bot.name) + '에게 시킬 일을 적어 주세요">';
-    h += '<button class="bot-send" type="submit">전달 준비</button>';
+    h += '<input class="bot-input" type="text" maxlength="200" aria-label="' + esc(bot.name) + '에게 할 말" placeholder="'
+      + (on ? esc(bot.name) + '에게 말 걸기' : esc(bot.name) + '에게 시킬 일을 적어 주세요') + '">';
+    h += '<button class="bot-send" type="submit">' + (on ? '보내기' : '전달 준비') + '</button>';
     h += '</form>';
     h += '<div class="bot-result" id="result-' + bot.id + '"' + (last ? '' : ' hidden') + '>';
     h += '<p class="bot-msg" id="msg-' + bot.id + '">' + (last ? esc(botCopyText(bot, last.text)) : '') + '</p>';
@@ -1280,6 +1341,311 @@
     if (result) result.hidden = false;
     var log = $('#log-' + bot.id);
     if (log) log.innerHTML = botLogItems(bot);
+  }
+
+  /* ---------------------------------------------------------
+     11-1. 제미나이 연결 (키는 이 폰 브라우저에만)
+  --------------------------------------------------------- */
+  var GEMINI_KEY_STORE = 'pastel-desk-gemini-key-v1';
+  var GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+
+  function getGeminiKey() {
+    try { return window.localStorage.getItem(GEMINI_KEY_STORE) || ''; } catch (e) { return ''; }
+  }
+  function setGeminiKey(k) {
+    try { window.localStorage.setItem(GEMINI_KEY_STORE, String(k || '').trim()); } catch (e) { /* 무시 */ }
+  }
+  function clearGeminiKey() {
+    try { window.localStorage.removeItem(GEMINI_KEY_STORE); } catch (e) { /* 무시 */ }
+  }
+  function keyMask(k) {
+    if (!k) return '';
+    if (k.length <= 10) return k.slice(0, 2) + '••••';
+    return k.slice(0, 6) + '••••••' + k.slice(-4);
+  }
+  function aiOn() { return !!getGeminiKey(); }
+
+  function aiStatusStrip() {
+    if (aiOn()) {
+      return '<div class="ai-strip on"><span class="ai-dot"></span><b>제미나이 연결됨</b>'
+        + '<button class="ai-link" data-act="open-key">키 관리</button></div>';
+    }
+    return '<div class="ai-strip"><span class="ai-dot"></span>제미나이 키를 연결하면 실시간 대화가 돼요'
+      + '<button class="ai-link" data-act="open-key">🔑 연결</button></div>';
+  }
+
+  function aiKeyCard() {
+    var key = getGeminiKey();
+    var html = '<div class="ai-card' + (key ? ' on' : '') + '">';
+    html += '<div class="ai-head"><span class="ai-title">🔑 제미나이 API 키</span>';
+    html += '<span class="ai-badge' + (key ? ' on' : '') + '">' + (key ? '연결됨' : '연결 안 됨') + '</span></div>';
+    if (key) {
+      html += '<p class="ai-masked">' + esc(keyMask(key)) + '</p>';
+      html += '<div class="ai-actions">';
+      html += '<button class="ai-btn ghost" data-act="open-key">키 변경</button>';
+      html += '<button class="ai-btn danger" data-act="clear-key">연결 해제</button>';
+      html += '</div>';
+    } else {
+      html += '<form class="ai-form" id="ai-key-form">';
+      html += '<input id="ai-key-input" type="password" placeholder="AIza..." autocomplete="off" spellcheck="false" aria-label="제미나이 API 키">';
+      html += '<button type="submit">저장</button>';
+      html += '</form>';
+    }
+    html += '<p class="ai-note">이 키는 내 폰 브라우저(localStorage)에만 저장되며 외부에 공개되지 않아요. 서버로 보내지 않고 구글에 바로 부르는 데만 써요.</p>';
+    html += '<a class="ai-help" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">구글 AI 스튜디오에서 무료 키 발급받기 ↗</a>';
+    html += '</div>';
+    return html;
+  }
+
+  function openKeySheet() {
+    var key = getGeminiKey();
+    openSheet({
+      title: '🔑 제미나이 API 키',
+      fields: [
+        {
+          name: 'key', label: key ? '새 키로 바꾸기' : 'API 키', type: 'password', value: '',
+          placeholder: key ? keyMask(key) : 'AIza...',
+          hint: '이 키는 내 폰 브라우저(localStorage)에만 저장되며 외부에 공개되지 않아요.'
+        }
+      ],
+      onSubmit: function (v) {
+        var k = String(v.key || '').trim();
+        if (!k) return;
+        setGeminiKey(k);
+        toast('제미나이 키를 연결했어요');
+        refreshAI();
+      },
+      onDelete: key ? function () {
+        clearGeminiKey();
+        toast('제미나이 연결을 해제했어요');
+        refreshAI();
+      } : null,
+      deleteLabel: '연결 해제'
+    });
+  }
+
+  /* ---- 방 상황을 짧게 요약해서 시스템 프롬프트에 넣어요 ---- */
+  function roomContext(room) {
+    var d = day();
+    try {
+      if (room === '1') {
+        var total = state.tasks.length;
+        var done = state.tasks.filter(function (t) { return d.tasks[t.id]; }).length;
+        var left = state.tasks.filter(function (t) { return !d.tasks[t.id]; }).slice(0, 3).map(function (t) { return t.text; });
+        var qd = state.quads.filter(function (q) { return d.quads[q.id]; }).length;
+        return '오늘 할 일 ' + total + '개 중 ' + done + '개 완료. 남은 것: ' + (left.join(', ') || '없음')
+          + '. 네모 칸 4개 중 ' + qd + '개 체크. 이번 주 루틴 ' + routineCount() + '/' + state.routines.length + ' 완료.';
+      }
+      if (room === '2') {
+        return '오늘 밤 크림: ' + (d.cream || '아직 안 고름') + '. 아바파하 미스트: ' + (ahaOn() ? '오늘 밤 사용' : '안 씀')
+          + ' (이번 주 ' + ahaThisWeek() + '/3회). 모닝 ' + (state.cosmetics.morning || []).length + '단계, 나이트 ' + (state.cosmetics.night || []).length + '단계.';
+      }
+      if (room === '3') {
+        var sns = [];
+        if (d.sns.blog) sns.push('블로그');
+        if (d.sns.clip) sns.push('클립');
+        if (d.sns.insta) sns.push('인스타');
+        return '집중 타이머 ' + timer.preset + '분 설정, 남은 시간 ' + fmtClock(timer.remain) + (timer.running ? ' (돌아가는 중)' : '')
+          + '. 오늘 SNS 올린 것: ' + (sns.join(', ') || '없음') + '. 저장된 문구 ' + state.phrases.length + '개.';
+      }
+      if (room === '4') {
+        var w = fortuneData && fortuneData.weather;
+        var f = fortuneFor(fortuneData);
+        return '부산 날씨 ' + (w ? (w.cond + ' 현재 ' + w.now + '도, 최고 ' + w.high + ' 최저 ' + w.low) : '정보 없음')
+          + '. 오늘의 운세: ' + (f ? f.headline : '정보 없음') + '.';
+      }
+      if (room === '5') {
+        var ev = fortuneData && fortuneData.events;
+        var titles = (ev && ev.items || []).slice(0, 4).map(function (e) { return e.title; });
+        return '오늘 빅뉴스 ' + ((fortuneData && fortuneData.news && fortuneData.news.national || []).length) + '건, 부산 소식 '
+          + ((fortuneData && fortuneData.news && fortuneData.news.busan || []).length) + '건. 부산·근교 행사: '
+          + (titles.join(' / ') || '정보 없음') + '.';
+      }
+      var ags = allAgendas();
+      return '정원 회의 안건 ' + ags.length + '건. 최근 안건: ' + (ags[0] ? ags[0].title : '없음') + '.';
+    } catch (e) {
+      return '방 정보를 읽지 못했어요.';
+    }
+  }
+
+  function botSystemPrompt(bot) {
+    return '너는 "파스텔 공주 성"이라는 작은 웹앱에서 ' + bot.name + '라는 물방울 비서 캐릭터야.\n'
+      + '성격 코드 ' + (bot.mbti || '') + ' — ' + (bot.prompt || '') + '\n'
+      + '지금 있는 곳: ' + bot.roomName + '\n'
+      + '지금 이 방의 상황: ' + roomContext(bot.room) + '\n'
+      + '말투와 규칙:\n'
+      + '- 한국어 반말. 사용자를 "너"라고 불러.\n'
+      + '- 2~4문장, 260자 안쪽. 첫 문장에서 바로 답해.\n'
+      + '- 네 MBTI와 방 역할이 말투에 드러나게. 다른 봇 이름을 함부로 입에 올리지는 마.\n'
+      + '- 방에 있는 실제 숫자·항목을 근거로 구체적인 다음 행동 하나를 제안해.\n'
+      + '- 모르는 건 모른다고 해. 의료·법률·금융은 단정하지 말고 전문가 상담을 권해.\n'
+      + '- 이모지는 0~1개만.';
+  }
+
+  function callGemini(systemText, history, userText) {
+    var key = getGeminiKey();
+    if (!key) return Promise.reject(new Error('no-key'));
+    var contents = (history || []).slice(-8).map(function (m) {
+      return { role: m.role === 'model' ? 'model' : 'user', parts: [{ text: String(m.text || '') }] };
+    });
+    contents.push({ role: 'user', parts: [{ text: String(userText || '') }] });
+    var payload = {
+      systemInstruction: { parts: [{ text: systemText }] },
+      contents: contents,
+      generationConfig: { temperature: 0.95, topP: 0.95, maxOutputTokens: 512 }
+    };
+
+    function attempt(i) {
+      if (i >= GEMINI_MODELS.length) return Promise.reject(new Error('all-failed'));
+      var url = 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODELS[i]
+        + ':generateContent?key=' + encodeURIComponent(key);
+      return fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      }).then(function (json) {
+        var c = json && json.candidates && json.candidates[0];
+        var parts = (c && c.content && c.content.parts) || [];
+        var text = parts.map(function (p) { return p.text || ''; }).join('').trim();
+        if (!text) throw new Error('empty');
+        return text;
+      }).catch(function (err) {
+        if (i + 1 < GEMINI_MODELS.length) return attempt(i + 1);
+        throw err;
+      });
+    }
+    return attempt(0);
+  }
+
+  function botChats(id) {
+    if (!state.botChats[id]) state.botChats[id] = [];
+    return state.botChats[id];
+  }
+
+  function botChatHtml(bot) {
+    var list = botChats(bot.id).slice(-8);
+    if (!list.length) return '<p class="chat-empty">' + esc(bot.name) + '에게 말을 걸어 봐요.</p>';
+    return list.map(function (m) {
+      var mine = m.role === 'user';
+      return '<div class="chat-msg' + (mine ? ' user' : ' model') + (m.error ? ' error' : '') + '">'
+        + '<span class="chat-who">' + (mine ? '나' : esc(bot.name)) + '</span>'
+        + '<p>' + esc(m.text) + '</p></div>';
+    }).join('');
+  }
+
+  function renderBotChat(id) {
+    var el = $('#chat-' + id);
+    if (!el) return;
+    el.innerHTML = botChatHtml(botById(id));
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function askBotAI(bot, text) {
+    var chats = botChats(bot.id);
+    var history = chats.slice(-8);
+    chats.push({ role: 'user', text: text });
+    save();
+    renderBotChat(bot.id);
+    botSay(bot.id, '잠깐만, 생각 중…', 30000);
+    callGemini(botSystemPrompt(bot), history, text).then(function (reply) {
+      chats.push({ role: 'model', text: reply });
+      save();
+      renderBotChat(bot.id);
+      botSay(bot.id, reply, 9000);
+    }).catch(function (err) {
+      var msg = '제미나이에 연결하지 못했어요. 키를 확인하거나, 아래 복사 버튼으로 피클에게 보내 주세요.';
+      if (String(err && err.message).indexOf('HTTP 4') === 0) msg = '키가 맞지 않는 것 같아요. 🔑 키 관리에서 다시 확인해 주세요.';
+      chats.push({ role: 'model', text: msg, error: true });
+      save();
+      renderBotChat(bot.id);
+      botSay(bot.id, msg, 9000);
+    });
+  }
+
+  /* ---- 정원 회의: 다섯 방울 + 피자가 실시간으로 답한다 ---- */
+  var MEETING_VOTES = { '찬성': 'yes', '보류': 'hold', '반대': 'no', 'yes': 'yes', 'hold': 'hold', 'no': 'no' };
+
+  function meetingMembers() {
+    return BOTS.slice().concat([PIZZA]);
+  }
+
+  function meetingSystemPrompt(member) {
+    return '너는 "파스텔 공주 성" 정원 회의에 참석한 ' + member.name + '야.\n'
+      + '성격(' + (member.mbti || '') + '): ' + (member.prompt || '') + '\n'
+      + '정원 식구: 핑크봇(1번 DAILY·ENTJ), 노랑봇(2번 BEAUTY·ESTJ), 그린봇(3번 WORK·INFJ), 하늘봇(4번 WOW·ENFP), 보라봇(5번 NEW·INTP), 그리고 같은 라인의 동료 비서 피자(막내·승급 대기 1순위).'
+      + (member.id === 'pizza' ? ' 너는 다섯 방울과 나란히 뛨는 막내 동료 비서야. 신입이 들어오면 승급할 1순위라는 버팀을 갖고 있고, 마지막에 오늘 결론을 한 문장으로 정리하는 식으로 말해.' : '')
+      + '\n지금 상황: ' + roomContext('garden') + '\n'
+      + '안건에 대해 네 성격대로 의견을 내고, 찬성·보류·반대 중 하나를 골라.\n'
+      + '한국어 반말로 2~3문장, 300자 안쪽.\n'
+      + '결과는 설명 없이 JSON 하나만 출력해: {"vote":"찬성","text":"의견"}';
+  }
+
+  function parseMeetingReply(raw) {
+    var s = String(raw || '').replace(/```json/gi, '').replace(/```/g, '').trim();
+    var a = s.indexOf('{');
+    var b = s.lastIndexOf('}');
+    if (a >= 0 && b > a) s = s.slice(a, b + 1);
+    var vote = '찬성';
+    var text = String(raw || '').trim();
+    try {
+      var o = JSON.parse(s);
+      if (o && typeof o.text === 'string' && o.text.trim()) text = o.text.trim();
+      if (o && o.vote) {
+        var v = String(o.vote).trim();
+        vote = v.indexOf('반대') >= 0 ? '반대' : (v.indexOf('보류') >= 0 ? '보류' : '찬성');
+      }
+    } catch (e) { /* JSON이 아니면 글 전체를 의견으로 */ }
+    if (!text) text = '지금은 의견을 만들지 못했어요.';
+    return { vote: vote, text: text.slice(0, 400) };
+  }
+
+  function runMeeting(agenda) {
+    var members = meetingMembers();
+    agenda.opinions = agenda.opinions || [];
+    agenda.votes = agenda.votes || { yes: 0, hold: 0, no: 0 };
+    agenda.meeting = { total: members.length, done: 0 };
+    agenda.status = '회의 중';
+    save();
+    renderGarden();
+
+    var i = 0;
+    function next() {
+      if (i >= members.length) {
+        agenda.meeting = null;
+        agenda.status = '회의 완료';
+        save();
+        renderGarden();
+        toast('다섯 방울과 피자의 회의가 끝났어요 🌿');
+        return;
+      }
+      var m = members[i++];
+      callGemini(meetingSystemPrompt(m), [], '안건: ' + agenda.title).then(function (reply) {
+        var r = parseMeetingReply(reply);
+        agenda.opinions.push({ bot: m.id, name: m.name, vote: r.vote, text: r.text });
+        var key = MEETING_VOTES[r.vote] || 'yes';
+        agenda.votes[key] = Number(agenda.votes[key] || 0) + 1;
+      }).catch(function () {
+        agenda.opinions.push({
+          bot: m.id, name: m.name, vote: '보류',
+          text: '제미나이에 연결하지 못해 의견을 만들지 못했어요. 피자에게 다시 물어봐 주세요.'
+        });
+        agenda.votes.hold = Number(agenda.votes.hold || 0) + 1;
+      }).then(function () {
+        agenda.meeting.done = agenda.opinions.length;
+        save();
+        renderGarden();
+        window.setTimeout(next, 350);
+      });
+    }
+    next();
+  }
+
+  function refreshAI() {
+    renderBots();
+    if (currentRoom === 'garden') renderGarden();
   }
 
   /* ---------------------------------------------------------
@@ -1384,6 +1750,9 @@
     html += '<div class="ag-head"><span class="ag-badge">회의 안건</span><span class="ag-time">' + esc(a.created || '') + '</span></div>';
     html += '<p class="ag-title">' + esc(a.title) + '</p>';
     html += '<div class="ag-sub">올린 사람 · ' + esc(a.author || '정원지기') + ' · ' + esc(a.status || '투표 중') + '</div>';
+    if (a.meeting) {
+      html += '<p class="ag-note meeting">🫧 다섯 방울과 피자가 회의 중이에요… ' + (a.meeting.done || 0) + ' / ' + (a.meeting.total || 6) + '</p>';
+    }
     html += voteBar(v);
     html += '<div class="vote-btns" role="group" aria-label="안건 투표">';
     ['yes', 'hold', 'no'].forEach(function (k) {
@@ -1394,7 +1763,7 @@
     if (opinions.length) {
       html += '<div class="opinions">';
       opinions.forEach(function (o) {
-        var b = botById(o.bot);
+        var b = anyBot(o.bot);
         html += '<div class="op-row"><span class="op-dot" style="background:' + b.base + '"></span>'
           + '<div class="op-main"><span class="op-name">' + esc(o.name || b.name) + ' <i class="mbti tiny">' + esc(b.mbti || '') + '</i> <i class="op-vote ' + (o.vote === '찬성' ? 'yes' : (o.vote === '보류' ? 'hold' : 'no')) + '">' + esc(o.vote) + '</i></span>'
           + '<span class="op-text">' + esc(o.text) + '</span></div></div>';
@@ -1432,6 +1801,7 @@
         id: bot.id, base: bot.base, light: bot.light
       }, 'garden' + i) + '</span>';
     });
+    html += '<span class="g-bot gb-pizza" aria-hidden="true">' + pizzaSvg('garden') + '</span>';
     html += '<span class="g-table" aria-hidden="true"></span>';
     html += '<span class="g-cup c1" aria-hidden="true"></span>';
     html += '<span class="g-cup c2" aria-hidden="true"></span>';
@@ -1441,6 +1811,9 @@
     html += '<span class="g-flower f3" aria-hidden="true">✿</span>';
     html += '</div>';
     html += '</div>';
+
+    /* 제미나이 연결 */
+    html += aiKeyCard();
 
     /* 상태판 */
     html += '<h2 class="sec-title">비서 봇 상태판<small>마지막 갱신 ' + esc((g && g.updated) || '—') + '</small></h2>';
@@ -1458,6 +1831,15 @@
       html += '<button class="icon-btn" data-act="poke-bot-garden" data-bot="' + esc(b.id) + '" aria-label="' + esc(b.name) + ' 부르기">💬</button>';
       html += '</li>';
     });
+    var con = (g && g.concierge) || {};
+    html += '<li class="row bot-row pizza-row">';
+    html += '<span class="bd-dot" style="background:' + esc(con.color || PIZZA.base) + '"></span>';
+    html += '<div class="row-main"><span class="row-text">' + esc(con.name || PIZZA.name) + ' <i class="mbti">' + esc(PIZZA.mbti) + '</i> <i class="bd-room">' + esc(con.room || PIZZA.roomName) + '</i></span>';
+    html += '<span class="row-note">' + esc(con.note || PIZZA.mbtiDesc) + '</span>';
+    html += '<span class="bd-time">마지막 갱신 ' + esc(con.updated || '—') + '</span></div>';
+    html += '<span class="badge ' + (con.status && con.status.indexOf('회의') >= 0 ? 'hot' : 'cool') + '">' + esc(con.status || '대기 중') + '</span>';
+    html += '<button class="icon-btn" data-act="poke-pizza" aria-label="피자 부르기">💬</button>';
+    html += '</li>';
     html += '</ul>';
 
     /* 회의 & 투표 */
@@ -1531,6 +1913,8 @@
     var inner = '';
     if (f.type === 'textarea') {
       inner = '<textarea name="' + f.name + '" placeholder="' + esc(f.placeholder || '') + '">' + esc(f.value) + '</textarea>';
+    } else if (f.type === 'password') {
+      inner = '<input type="password" name="' + f.name + '" value="' + esc(f.value) + '" placeholder="' + esc(f.placeholder || '') + '" autocomplete="off" spellcheck="false">';
     } else if (f.type === 'date') {
       inner = '<input type="date" name="' + f.name + '" value="' + esc(f.value) + '">';
     } else if (f.type === 'time') {
@@ -1551,7 +1935,7 @@
     sheetTitle.textContent = opts.title || '수정';
     sheetBodyEl.innerHTML = (opts.fields || []).map(fieldHtml).join('');
     var buttons = '';
-    if (opts.onDelete) buttons += '<button type="button" class="btn danger" data-act="sheet-delete">삭제</button>';
+    if (opts.onDelete) buttons += '<button type="button" class="btn danger" data-act="sheet-delete">' + esc(opts.deleteLabel || '삭제') + '</button>';
     buttons += '<button type="button" class="btn ghost" data-act="close-sheet">취소</button>';
     buttons += '<button type="submit" class="btn primary">저장</button>';
     sheetActions.innerHTML = buttons;
@@ -1741,6 +2125,21 @@
         if (ph) copyText(ph.text, '문구를 복사했어요 · 붙여 넣기만 하면 돼요');
         break;
       }
+
+      /* ---- 제미나이 키 / 피자 ---- */
+      case 'open-key':
+        openKeySheet();
+        break;
+      case 'clear-key':
+        if (window.confirm('제미나이 연결을 해제할까요?')) {
+          clearGeminiKey();
+          toast('제미나이 연결을 해제했어요');
+          refreshAI();
+        }
+        break;
+      case 'poke-pizza':
+        toast('피자: "' + PIZZA.lines[Math.floor(Math.random() * PIZZA.lines.length)] + '"');
+        break;
 
       case 'toggle-task': {
         var task = findById(state.tasks, id);
@@ -2071,7 +2470,29 @@
     if (botId) {
       e.preventDefault();
       var input = form.querySelector('.bot-input');
-      if (input) submitBot(botById(botId), input);
+      if (!input) return;
+      var said = String(input.value || '').trim();
+      if (!said) {
+        botSay(botId, '할 말을 먼저 적어 주세요.', 3000);
+        input.focus();
+        return;
+      }
+      if (aiOn()) {
+        input.value = '';
+        askBotAI(botById(botId), said);
+      } else {
+        submitBot(botById(botId), input);
+      }
+      return;
+    }
+    if (form.id === 'ai-key-form') {
+      e.preventDefault();
+      var keyInput = $('#ai-key-input');
+      var k = keyInput ? String(keyInput.value || '').trim() : '';
+      if (!k) { toast('API 키를 붙여 넣어 주세요'); if (keyInput) keyInput.focus(); return; }
+      setGeminiKey(k);
+      toast('제미나이 키를 연결했어요 · 이 폰에만 저장됐어요');
+      refreshAI();
       return;
     }
     if (form.id === 'garden-form') {
@@ -2079,13 +2500,38 @@
       var ta = $('#ask-input');
       var text = ta ? String(ta.value || '').trim() : '';
       if (!text) { toast('질문이나 안건을 적어 주세요'); if (ta) ta.focus(); return; }
-      state.gardenAgendas.unshift({
+      var sample = sampleAgendas();
+      var dup = null;
+      sample.concat(state.gardenAgendas || []).forEach(function (a) {
+        if (a && normTitle(a.title) === normTitle(text)) dup = a;
+      });
+      if (dup) {
+        var dupInSample = false;
+        sample.forEach(function (a) { if (a && normTitle(a.title) === normTitle(text)) dupInSample = true; });
+        if (dupInSample) {
+          state.gardenAgendas = (state.gardenAgendas || []).filter(function (a) { return normTitle(a.title) !== normTitle(text); });
+          save();
+          renderGarden();
+          toast('같은 안건이 이미 정원에 있어요 · 결과 카드로 모였어요');
+        } else {
+          if (ta) ta.value = '';
+          toast('같은 안건이 이미 정원에 있어요');
+        }
+        return;
+      }
+      var agenda = {
         id: uid('ag-'), title: text, author: '정원지기', created: nowStamp(), status: '투표 중',
         votes: { yes: 0, hold: 0, no: 0 }, opinions: []
-      });
+      };
+      state.gardenAgendas.unshift(agenda);
       save();
       renderGarden();
-      toast('정원 회의 안건으로 올렸어요 🌿');
+      if (aiOn()) {
+        toast('다섯 방울과 피자를 회의에 부를게요 🫧');
+        runMeeting(agenda);
+      } else {
+        toast('정원 회의 안건으로 올렸어요 🌿');
+      }
       return;
     }
   });
