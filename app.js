@@ -1820,8 +1820,6 @@
     if (!body) return;
     var chat = mbtiChatStore();
     var key = aiOn();
-    var draftEl = $('#mbti-input');
-    if (draftEl) mbtiDraft = draftEl.value;
 
     /* 헤더의 작은 키 버튼 상태 */
     var btn = $('#garden-key-toggle');
