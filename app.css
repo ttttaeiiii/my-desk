@@ -452,6 +452,20 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .er-plant .lf2{left:34px;bottom:70px;transform:rotate(22deg)}
 .er-plant .lf3{left:8px;bottom:44px;transform:rotate(-12deg);width:22px;height:14px}
 .er-plant .lf4{left:36px;bottom:48px;transform:rotate(14deg);width:22px;height:14px}
+.er-beam{
+  position:absolute;left:50%;top:55%;width:170px;height:40%;
+  transform:translateX(-50%);
+  background:linear-gradient(180deg,rgba(255,251,226,.8),rgba(255,251,226,0) 88%);
+  clip-path:polygon(30% 0,70% 0,100% 100%,0 100%);
+  filter:blur(4px);pointer-events:none;z-index:1;
+}
+.er-cushion{
+  position:absolute;right:17%;bottom:14%;width:66px;height:36px;border-radius:50%;
+  background:linear-gradient(160deg,#fffdf8,#f3e7ee);
+  box-shadow:0 8px 16px rgba(150,140,160,.16);z-index:2;
+}
+.empty-room.green .er-cushion{background:linear-gradient(160deg,#fdfff7,#e0f1da)}
+.empty-room.sky .er-cushion{background:linear-gradient(160deg,#fdfeff,#e2eefa)}
 .er-dust{position:absolute;width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,.85);animation:float 7s ease-in-out infinite}
 .er-dust.d1{left:32%;top:26%}
 .er-dust.d2{left:64%;top:34%;animation-delay:-2s;width:4px;height:4px}
