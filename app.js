@@ -67,7 +67,7 @@
   var DEFAULT_SPECIALS = [
     {
       id: 's1', title: '강아지들 구충제 먹이기', start: '2026-12-10', end: '2026-12-10',
-      repeatMonths: 3, note: '3개월마다 반복'
+      repeatMonths: 3, note: '케로·베로 구충 챙기기'
     },
     {
       id: 's2', title: '쿠팡체험단', start: '2026-12-08', end: '2026-12-08',
@@ -593,7 +593,7 @@
 
   function newsList(title, list, cls, markCls) {
     if (!list || !list.length) return '';
-    var html = '<h2 class="sec-title">' + esc(title) + '<small>' + list.length + '건</small></h2>';
+    var html = '<h2 class="sec-title">' + esc(title) + '</h2>';
     html += '<div class="news-card">';
     list.forEach(function (n, i) {
       html += '<a class="' + cls + '" href="' + esc(n.link || '#') + '" target="_blank" rel="noopener">';
@@ -613,7 +613,7 @@
     var w = data && data.weather;
     if (!w) return '';
     var html = '';
-    html += '<h2 class="sec-title">부산 날씨<small>' + esc(w.observed || '') + '</small></h2>';
+    html += '<h2 class="sec-title">오늘의 날씨</h2>';
     html += '<div class="weather-card">';
     html += '<div class="wc-head"><span class="wc-place">' + esc(w.place || '부산 날씨') + '</span>';
     html += '<span class="wc-now">' + esc(w.observed || '') + '</span></div>';
@@ -1121,7 +1121,7 @@
       if (b.note) html += '<span class="row-note">' + esc(b.note) + '</span>';
       html += '<span class="bd-time">마지막 갱신 ' + esc(b.updated || '—') + '</span></div>';
       html += '<span class="badge ' + cls + '">' + esc(status) + '</span>';
-      html += '<button class="icon-btn" data-act="poke-bot-garden" data-bot="' + esc(b.id) + '" aria-label="' + esc(b.name) + ' 부르기">✎</button>';
+      html += '<button class="icon-btn" data-act="poke-bot-garden" data-bot="' + esc(b.id) + '" aria-label="' + esc(b.name) + ' 부르기">💬</button>';
       html += '</li>';
     });
     html += '</ul>';

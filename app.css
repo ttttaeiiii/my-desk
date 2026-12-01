@@ -839,12 +839,13 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .vc.no b{color:#c07a7a}
 .vote-btns{display:flex;gap:6px;margin-top:10px}
 .vote-btn{
-  flex:1;padding:8px 0;border-radius:11px;font-size:12px;font-weight:800;color:#7d8f80;
-  background:rgba(167,220,166,.14);border:1px solid rgba(112,168,116,.16);
+  flex:1;padding:8px 0;border-radius:11px;font-size:12px;font-weight:800;color:#4f7a52;
+  background:rgba(167,220,166,.26);border:1px solid rgba(112,168,116,.22);
 }
 .vote-btn.hold{background:rgba(255,227,168,.24);border-color:rgba(220,180,90,.2);color:#a0823c}
 .vote-btn.no{background:rgba(255,193,193,.2);border-color:rgba(210,140,140,.18);color:#b57a7a}
 .vote-btn.on{background:var(--room-deep,#3f6b45);border-color:transparent;color:#fff;box-shadow:0 4px 12px rgba(80,120,85,.25)}
+.garden .copy-btn{background:linear-gradient(120deg,#5f9a68,#3f6b45)}
 .vote-btn.hold.on{background:#d9a93f;box-shadow:0 4px 12px rgba(200,160,60,.28)}
 .vote-btn.no.on{background:#d38585;box-shadow:0 4px 12px rgba(200,120,120,.26)}
 .opinions{margin-top:12px;border-top:1px dashed rgba(112,168,116,.22);padding-top:6px}
