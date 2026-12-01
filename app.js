@@ -1554,9 +1554,14 @@
 
   function geminiEndpoints(model, key) {
     var enc = encodeURIComponent(key);
+    var studio = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent';
+    var vertex = 'https://aiplatform.googleapis.com/v1/publishers/google/models/' + model + ':generateContent';
     return {
-      studio: 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + enc,
-      vertex: 'https://aiplatform.googleapis.com/v1/publishers/google/models/' + model + ':generateContent?key=' + enc
+      /* 주소에는 key를 넣지 않고 헤더(x-goog-api-key)로만 — 둘 다 보내면 인증이 겹쳐 400이 나요 */
+      studio: studio,
+      studioQuery: studio + '?key=' + enc,
+      vertex: vertex,
+      vertexQuery: vertex + '?key=' + enc
     };
   }
 
@@ -1632,10 +1637,12 @@
     };
     var body = JSON.stringify(payload);
     var lastErr = null;
+    var studioErr = null; /* AI Studio가 준 원래 에러 — Vertex 에러로 덮어쓰지 않아요 */
 
-    function post(url, withHeader) {
+    /* mode 'header'면 x-goog-api-key 하나만, 'query'면 주소의 ?key= 하나만 */
+    function post(url, mode) {
       var headers = { 'Content-Type': 'application/json' };
-      if (withHeader) headers['x-goog-api-key'] = key;
+      if (mode === 'header') headers['x-goog-api-key'] = key;
       if (!opts.quiet) bumpCall();
       return fetch(url, { method: 'POST', headers: headers, body: body }).then(function (res) {
         if (!res.ok) {
@@ -1658,30 +1665,41 @@
       return text;
     }
 
+    /* 같은 주소를 헤더 키 하나 → 쿼리 키 하나 순서로만 시도해요 (키가 두 번 실리지 않게) */
+    function postKeyOnly(url, urlQuery) {
+      return post(url, 'header').catch(function (err) {
+        lastErr = err;
+        /* 한도 초과(429)·서버 오류(5xx)는 키 방식 문제가 아니라 쿼리로 다시 해도 같아요 */
+        if (err && (err.status === 429 || err.status >= 500)) throw err;
+        return post(urlQuery, 'query');
+      });
+    }
+
     /* 한 모델을 AI Studio → (키·권한 문제면) Vertex Express 순서로 시도하고, 안 되면 다음 모델 */
     function tryModel(i, stage) {
-      if (i >= GEMINI_MODELS.length) return Promise.reject(lastErr || new Error('all-failed'));
+      if (i >= GEMINI_MODELS.length) return Promise.reject(studioErr || lastErr || new Error('all-failed'));
       var model = GEMINI_MODELS[i];
       var ep = geminiEndpoints(model, key);
-      var url = stage === 'vertex' ? ep.vertex : ep.studio;
-      return post(url, true).then(readReply).catch(function (err) {
-        lastErr = err;
-        if (err && err.status) {
-          /* 401·403은 키 자체 문제라 모델을 바꿔도 같아요 */
-          var keyIssue = err.status === 401 || err.status === 403
-            || (err.status === 400 && /api[_ ]?key|API_KEY_INVALID/i.test(String(err.code || '') + ' ' + String(err.detail || '')));
-          if (stage === 'vertex' && keyIssue) throw err;
-          if (stage !== 'vertex') return tryModel(i, 'vertex');
+
+      if (stage === 'vertex') {
+        return postKeyOnly(ep.vertex, ep.vertexQuery).then(readReply).catch(function (err) {
+          lastErr = err;
+          /* Vertex까지 실패해도 화면에는 AI Studio가 준 원래 에러를 보여 줘요 */
+          if (studioErr) throw studioErr;
           return tryModel(i + 1, 'studio');
-        }
-        /* 상태 코드 없이 끊기면(헤더/CORS) 쿼리 키만으로 한 번 더 */
-        if (stage !== 'vertex') {
-          return post(ep.studio, false).then(readReply).catch(function (err2) {
-            lastErr = err2;
-            if (err2 && (err2.status === 401 || err2.status === 403)) throw err2;
-            return tryModel(i, 'vertex');
-          });
-        }
+        });
+      }
+
+      return postKeyOnly(ep.studio, ep.studioQuery).then(readReply).catch(function (err) {
+        lastErr = err;
+        studioErr = err;
+        /* 400·401·403은 키 자체 문제라 모델을 바꿔도 같아요 — Vertex Express를 한 번 더 */
+        var keyIssue = err && (err.status === 400 || err.status === 401 || err.status === 403);
+        /* 빈 답(안전 필터)은 주소 문제가 아니에요 */
+        var blocked = err && (err.block || /^empty/.test(String(err.message || '')));
+        if (blocked) return tryModel(i + 1, 'studio');
+        /* 상태 코드 없이 끊기면(헤더/CORS)도 다른 주소로 한 번 */
+        if (keyIssue || !(err && err.status)) return tryModel(i, 'vertex');
         return tryModel(i + 1, 'studio');
       });
     }
