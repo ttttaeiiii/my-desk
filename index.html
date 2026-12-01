@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="공주 성">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="app.css?v=7">
+<link rel="stylesheet" href="app.css?v=8">
 </head>
 <body data-view="home">
 <div class="app">
@@ -24,9 +24,9 @@
       <div class="house-stage">
         <img class="house-img" src="house.jpg?v=5"
              alt="파스텔 하늘색 지붕과 흰 성벽의 동화 같은 공주 성. 위층에 분홍·노랑·연두 창문이 왼쪽부터 나란히, 아래층에 하늘색과 보라색 창문이 문 양옆에 있고, 흰 요리사 모자를 쓴 황갈색 강아지가 성 앞 돌길 가운데에 앉아 있다. 성 앞 양옆으로 파스텔 꽃밭이 펼쳐져 있다.">
-        <button class="hotspot hs-1" data-act="room" data-room="1" aria-label="1번 방 할일"><span>1</span></button>
-        <button class="hotspot hs-2" data-act="room" data-room="2" aria-label="2번 방 뷰티"><span>2</span></button>
-        <button class="hotspot hs-3" data-act="room" data-room="3" aria-label="3번 방 빈방"><span>3</span></button>
+        <button class="hotspot hs-1" data-act="room" data-room="1" aria-label="1번 방 DAILY"><span>1</span></button>
+        <button class="hotspot hs-2" data-act="room" data-room="2" aria-label="2번 방 BEAUTY"><span>2</span></button>
+        <button class="hotspot hs-3" data-act="room" data-room="3" aria-label="3번 방 WORK"><span>3</span></button>
         <button class="hotspot hs-4" data-act="room" data-room="4" aria-label="4번 방 WOW"><span>4</span></button>
         <button class="hotspot hs-5" data-act="room" data-room="5" aria-label="5번 방 NEW"><span>5</span></button>
         <button class="hotspot hs-garden" data-act="nav" data-to="garden" aria-label="성 앞 정원으로 들어가기">
@@ -34,18 +34,15 @@
         </button>
       </div>
     </div>
-    <button class="garden-badge" data-act="nav" data-to="garden" aria-label="성 앞 정원 열기">
-      <span class="gb-leaf" aria-hidden="true">🌿</span><span class="gb-text">정원</span>
-    </button>
   </section>
 
-  <!-- ============ 1번 방: 분홍 할일 ============ -->
+  <!-- ============ 1번 방: 분홍 DAILY ============ -->
   <section id="room-1" class="view room" data-theme="pink">
     <header class="room-head">
       <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">1번 방</span>
-        <h1>할일</h1>
+        <h1>DAILY</h1>
       </div>
       <span class="rh-emoji" aria-hidden="true">&#128221;</span>
     </header>
@@ -55,13 +52,13 @@
     </div>
   </section>
 
-  <!-- ============ 2번 방: 노란 뷰티 ============ -->
+  <!-- ============ 2번 방: 노란 BEAUTY ============ -->
   <section id="room-2" class="view room" data-theme="yellow">
     <header class="room-head">
       <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">2번 방</span>
-        <h1>뷰티</h1>
+        <h1>BEAUTY</h1>
       </div>
       <span class="rh-emoji" aria-hidden="true">&#129524;</span>
     </header>
@@ -71,43 +68,19 @@
     </div>
   </section>
 
-  <!-- ============ 3번 방: 연두 빈방 ============ -->
+  <!-- ============ 3번 방: 연두 WORK ============ -->
   <section id="room-3" class="view room" data-theme="green">
     <header class="room-head">
       <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">3번 방</span>
-        <h1>빈방</h1>
+        <h1>WORK</h1>
       </div>
-      <span class="rh-emoji" aria-hidden="true">&#127793;</span>
+      <span class="rh-emoji" aria-hidden="true">&#128188;</span>
     </header>
     <div class="room-body">
       <div class="bot-slot" id="bot-slot-3"></div>
-      <div class="empty-room green" role="img" aria-label="햇살이 드는 파스텔 연두색 빈방">
-        <div class="er-window">
-          <span class="er-cross"></span>
-          <span class="er-sun"></span>
-          <span class="er-cloud ec1"></span>
-          <span class="er-cloud ec2"></span>
-        </div>
-        <span class="er-lamp"></span>
-        <span class="er-frame"></span>
-        <div class="er-rug"></div>
-        <div class="er-plant">
-          <span class="stem"></span>
-          <span class="leaf lf1"></span>
-          <span class="leaf lf2"></span>
-          <span class="leaf lf3"></span>
-          <span class="leaf lf4"></span>
-          <span class="pot"></span>
-        </div>
-        <span class="er-beam"></span>
-        <span class="er-cushion"></span>
-        <span class="er-dust d1"></span>
-        <span class="er-dust d2"></span>
-        <span class="er-dust d3"></span>
-      </div>
-      <p class="empty-text">아직 비어 있는 방이에요<small>햇살과 새 잎이 머무는 자리</small></p>
+      <div id="room-3-body"></div>
     </div>
   </section>
 
@@ -176,6 +149,6 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
