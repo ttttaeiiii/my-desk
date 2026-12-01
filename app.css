@@ -387,25 +387,25 @@ details.products[open] summary::after{content:"−"}
 
 /* ---------- 빈방 ---------- */
 .empty-room{
-  position:relative;height:min(54dvh,420px);border-radius:26px;overflow:hidden;
+  position:relative;height:min(60dvh,500px);border-radius:26px;overflow:hidden;
   box-shadow:var(--shadow);margin-top:6px;
 }
-.empty-room.sky{background:linear-gradient(180deg,#e6f4ff 0%,#f8fcff 54.6%,#efe8db 55%,#e2d9c6 100%)}
-.empty-room.purple{background:linear-gradient(180deg,#efe8ff 0%,#f9f6ff 54.6%,#e5dfec 55%,#d8d0e0 100%)}
+.empty-room.sky{background:linear-gradient(180deg,#dcefff 0%,#f2faff 54.6%,#f0e9dc 55%,#e4dac8 100%)}
+.empty-room.purple{background:linear-gradient(180deg,#eae1ff 0%,#f7f3ff 54.6%,#e6e0ec 55%,#d7cfe0 100%)}
 .empty-room::before{
   content:"";position:absolute;left:0;right:0;top:calc(55% - 7px);height:7px;
   background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,.45));
   box-shadow:0 2px 6px rgba(150,140,160,.1);
 }
 .er-window{
-  position:absolute;left:50%;top:11%;transform:translateX(-50%);
-  width:138px;height:154px;border-radius:16px 16px 8px 8px;
-  background:linear-gradient(180deg,#a9d8f7,#e3f4ff 72%);
+  position:absolute;left:50%;top:10%;transform:translateX(-50%);
+  width:146px;height:162px;border-radius:16px 16px 8px 8px;
+  background:linear-gradient(180deg,#7fc4ef,#c6e8ff 78%);
   border:9px solid #fff;
-  box-shadow:0 10px 22px rgba(120,150,180,.16),0 0 0 1px rgba(120,150,180,.12);
+  box-shadow:0 10px 22px rgba(120,150,180,.18),0 0 0 1px rgba(120,150,180,.12);
   overflow:hidden;
 }
-.empty-room.purple .er-window{background:linear-gradient(180deg,#7e68bd,#b7a6e6 78%)}
+.empty-room.purple .er-window{background:linear-gradient(180deg,#5f4b9e,#a692e0 80%)}
 .er-cross{position:absolute;inset:0;z-index:2}
 .er-cross::before,.er-cross::after{content:"";position:absolute;background:#fff}
 .er-cross::before{left:50%;top:0;bottom:0;width:7px;transform:translateX(-50%)}
@@ -428,7 +428,7 @@ details.products[open] summary::after{content:"−"}
 }
 .er-sun{
   position:absolute;right:16px;top:14px;width:26px;height:26px;border-radius:50%;
-  background:radial-gradient(circle,#fff3b8,#ffe27a);box-shadow:0 0 18px rgba(255,226,122,.9);
+  background:radial-gradient(circle,#fffbe0,#ffd95e);box-shadow:0 0 20px rgba(255,215,90,.95);
 }
 .er-cloud{
   position:absolute;background:#fff;border-radius:999px;opacity:.92;
