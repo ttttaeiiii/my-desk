@@ -405,11 +405,11 @@
       + '</linearGradient></defs>'
       + '<ellipse class="drop-floor" cx="60" cy="126" rx="25" ry="4.5" fill="rgba(120,90,110,.16)"/>'
       + '<g class="drop-body">'
-      + '<path d="M60 8C60 8 26 49 26 74a34 34 0 0 0 68 0C94 49 60 8 60 8Z" fill="url(#' + gid + ')"/>'
-      + '<path d="M60 8C60 8 26 49 26 74a34 34 0 0 0 68 0C94 49 60 8 60 8Z" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="2.2"/>'
-      + '<ellipse class="drop-shine" cx="43" cy="58" rx="7.5" ry="13" fill="#ffffff" opacity=".55" transform="rotate(-20 43 58)"/>'
-      + '<ellipse class="drop-arm arm-l" cx="24" cy="83" rx="7.5" ry="10" fill="' + bot.base + '" stroke="rgba(255,255,255,.75)" stroke-width="1.6"/>'
-      + '<ellipse class="drop-arm arm-r" cx="96" cy="83" rx="7.5" ry="10" fill="' + bot.base + '" stroke="rgba(255,255,255,.75)" stroke-width="1.6"/>'
+      + '<path d="M60 9C60 9 23 48 23 75a37 37 0 0 0 74 0C97 48 60 9 60 9Z" fill="url(#' + gid + ')"/>'
+      + '<path d="M60 9C60 9 23 48 23 75a37 37 0 0 0 74 0C97 48 60 9 60 9Z" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="2.2"/>'
+      + '<ellipse class="drop-shine" cx="42" cy="57" rx="8" ry="14" fill="#ffffff" opacity=".55" transform="rotate(-20 42 57)"/>'
+      + '<ellipse class="drop-arm arm-l" cx="21" cy="88" rx="8" ry="11" fill="' + bot.base + '" stroke="rgba(255,255,255,.75)" stroke-width="1.6"/>'
+      + '<ellipse class="drop-arm arm-r" cx="99" cy="88" rx="8" ry="11" fill="' + bot.base + '" stroke="rgba(255,255,255,.75)" stroke-width="1.6"/>'
       + '<g class="drop-face">'
       + '<g class="drop-eyes">'
       + '<ellipse cx="49" cy="76" rx="4.8" ry="5.9" fill="#4a3d44"/>'
@@ -538,7 +538,7 @@
           html += '<span class="chip' + (k === next ? ' on' : '') + '">' + md(k) + '</span>';
         });
         html += '</div>';
-        if (s.note) html += '<span class="row-note">' + esc(s.note) + '</span>';
+        if (s.note && s.note.indexOf('개월마다') < 0) html += '<span class="row-note">' + esc(s.note) + '</span>';
       } else {
         var sub = '';
         if (s.start && s.end && s.start !== s.end) sub = shortDate(s.start) + ' ~ ' + shortDate(s.end);
