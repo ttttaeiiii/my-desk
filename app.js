@@ -1343,7 +1343,7 @@
   /* 새 키는 AQ.(AI Studio 인증 키·Vertex Express) 또는 AIza...(옛 표준 키)로 시작해요.
      같은 키라도 발급 경로에 따라 연결 주소가 달라서 callGemini가 두 곳을 다 시도해요. */
   var GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
-  var GEMINI_KEY_PLACEHOLDER = "AQ. 또는 AIza... (목록 미리보기 말고 'Copy key'로 전체 복사)";
+  var GEMINI_KEY_PLACEHOLDER = "AQ. 또는 AIza... (Copy key로 전체 복사)";
   var GEMINI_KEY_HINT = "키 목록에 보이는 ... 축약본 말고, 키를 눌러 들어간 상세 화면의 Copy key로 전체(약 53자)를 복사해 주세요.";
   var GEMINI_TRUNC_WARN = "목록의 ... 축약본이 아니라 상세 화면의 Copy key로 전체 키를 복사해 주세요!";
 
