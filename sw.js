@@ -1,5 +1,5 @@
 /* 파스텔 하우스 비서실 · 서비스 워커 */
-var CACHE_NAME = 'pastel-desk-v1';
+var CACHE_NAME = 'pastel-desk-v2';
 var PRECACHE = [
   './',
   './index.html',
@@ -44,23 +44,25 @@ self.addEventListener('fetch', function (event) {
   var url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  /* data.json은 항상 최신을 먼저 시도하고, 실패하면 캐시로 */
-  if (url.pathname.indexOf('data.json') >= 0) {
+  /* data.json과 화면 파일(index/css/js)은 항상 최신을 먼저 시도하고, 실패하면 캐시로 */
+  if (url.pathname.indexOf('data.json') >= 0 || /\.(html|css|js)$/.test(url.pathname) || request.mode === 'navigate') {
     event.respondWith(
       fetch(request).then(function (response) {
-        var copy = response.clone();
-        caches.open(CACHE_NAME).then(function (cache) { cache.put(request, copy); });
+        if (response && response.status === 200) {
+          var copy = response.clone();
+          caches.open(CACHE_NAME).then(function (cache) { cache.put(request, copy); });
+        }
         return response;
       }).catch(function () {
         return caches.match(request).then(function (hit) {
-          return hit || caches.match('./data.json');
+          return hit || caches.match('./index.html');
         });
       })
     );
     return;
   }
 
-  /* 나머지는 캐시 우선, 없으면 네트워크 */
+  /* 이미지와 나머지는 캐시 우선, 없으면 네트워크 */
   event.respondWith(
     caches.match(request).then(function (hit) {
       if (hit) return hit;
