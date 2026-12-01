@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>파스텔 공주 성</title>
-<meta name="description" content="다섯 개의 파스텔 방에서 하루를 정리하는 작은 성">
+<meta name="description" content="다섯 개의 파스텔 방과 성 앞 정원에서 하루를 정리하는 작은 성">
 <meta name="theme-color" content="#fff3f0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="공주 성">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="app.css?v=4">
+<link rel="stylesheet" href="app.css?v=5">
 </head>
 <body data-view="home">
 <div class="app">
@@ -22,15 +22,21 @@
   <section id="home" class="view home active">
     <div class="house-wrap">
       <div class="house-stage">
-        <img class="house-img" src="house.jpg?v=4"
-             alt="파스텔 하늘색 지붕과 흰 성벽의 동화 같은 공주 성. 위층에 분홍·노랑·연두 창문이 왼쪽부터 나란히, 아래층에 하늘색과 보라색 창문이 문 양옆에 있고, 흰 요리사 모자를 쓴 황갈색 강아지가 성 앞 돌길 가운데에 앉아 있다.">
+        <img class="house-img" src="house.jpg?v=5"
+             alt="파스텔 하늘색 지붕과 흰 성벽의 동화 같은 공주 성. 위층에 분홍·노랑·연두 창문이 왼쪽부터 나란히, 아래층에 하늘색과 보라색 창문이 문 양옆에 있고, 흰 요리사 모자를 쓴 황갈색 강아지가 성 앞 돌길 가운데에 앉아 있다. 성 앞 양옆으로 파스텔 꽃밭이 펼쳐져 있다.">
         <button class="hotspot hs-1" data-act="room" data-room="1" aria-label="1번 방 할일"><span>1</span></button>
         <button class="hotspot hs-2" data-act="room" data-room="2" aria-label="2번 방 뷰티"><span>2</span></button>
         <button class="hotspot hs-3" data-act="room" data-room="3" aria-label="3번 방 빈방"><span>3</span></button>
-        <button class="hotspot hs-4" data-act="room" data-room="4" aria-label="4번 방 빈방"><span>4</span></button>
+        <button class="hotspot hs-4" data-act="room" data-room="4" aria-label="4번 방 WOW"><span>4</span></button>
         <button class="hotspot hs-5" data-act="room" data-room="5" aria-label="5번 방 NEW"><span>5</span></button>
+        <button class="hotspot hs-garden" data-act="nav" data-to="garden" aria-label="성 앞 정원으로 들어가기">
+          <span class="hs-leaf" aria-hidden="true">🌿</span>
+        </button>
       </div>
     </div>
+    <button class="garden-badge" data-act="nav" data-to="garden" aria-label="성 앞 정원 열기">
+      <span class="gb-leaf" aria-hidden="true">🌿</span><span class="gb-text">정원</span>
+    </button>
   </section>
 
   <!-- ============ 1번 방: 분홍 할일 ============ -->
@@ -43,7 +49,10 @@
       </div>
       <span class="rh-emoji" aria-hidden="true">&#128221;</span>
     </header>
-    <div class="room-body" id="room-1-body"></div>
+    <div class="room-body">
+      <div class="bot-slot" id="bot-slot-1"></div>
+      <div id="room-1-body"></div>
+    </div>
   </section>
 
   <!-- ============ 2번 방: 노란 뷰티 ============ -->
@@ -56,7 +65,10 @@
       </div>
       <span class="rh-emoji" aria-hidden="true">&#129524;</span>
     </header>
-    <div class="room-body" id="room-2-body"></div>
+    <div class="room-body">
+      <div class="bot-slot" id="bot-slot-2"></div>
+      <div id="room-2-body"></div>
+    </div>
   </section>
 
   <!-- ============ 3번 방: 연두 빈방 ============ -->
@@ -70,6 +82,7 @@
       <span class="rh-emoji" aria-hidden="true">&#127793;</span>
     </header>
     <div class="room-body">
+      <div class="bot-slot" id="bot-slot-3"></div>
       <div class="empty-room green" role="img" aria-label="햇살이 드는 파스텔 연두색 빈방">
         <div class="er-window">
           <span class="er-cross"></span>
@@ -98,42 +111,19 @@
     </div>
   </section>
 
-  <!-- ============ 4번 방: 하늘 빈방 ============ -->
+  <!-- ============ 4번 방: 하늘 WOW ============ -->
   <section id="room-4" class="view room" data-theme="sky">
     <header class="room-head">
       <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">4번 방</span>
-        <h1>빈방</h1>
+        <h1>WOW</h1>
       </div>
-      <span class="rh-emoji" aria-hidden="true">&#9925;</span>
+      <span class="rh-emoji" aria-hidden="true">&#127774;</span>
     </header>
     <div class="room-body">
-      <div class="empty-room sky" role="img" aria-label="햇살이 드는 파스텔 하늘색 빈방">
-        <div class="er-window">
-          <span class="er-cross"></span>
-          <span class="er-sun"></span>
-          <span class="er-cloud ec1"></span>
-          <span class="er-cloud ec2"></span>
-        </div>
-        <span class="er-lamp"></span>
-        <span class="er-frame"></span>
-        <div class="er-rug"></div>
-        <div class="er-plant">
-          <span class="stem"></span>
-          <span class="leaf lf1"></span>
-          <span class="leaf lf2"></span>
-          <span class="leaf lf3"></span>
-          <span class="leaf lf4"></span>
-          <span class="pot"></span>
-        </div>
-        <span class="er-beam"></span>
-        <span class="er-cushion"></span>
-        <span class="er-dust d1"></span>
-        <span class="er-dust d2"></span>
-        <span class="er-dust d3"></span>
-      </div>
-      <p class="empty-text">아직 비어 있는 방이에요<small>햇살만 들어오는 조용한 자리</small></p>
+      <div class="bot-slot" id="bot-slot-4"></div>
+      <div id="room-4-body"></div>
     </div>
   </section>
 
@@ -147,7 +137,25 @@
       </div>
       <span class="rh-emoji" aria-hidden="true">&#10024;</span>
     </header>
-    <div class="room-body" id="room-5-body"></div>
+    <div class="room-body">
+      <div class="bot-slot" id="bot-slot-5"></div>
+      <div id="room-5-body"></div>
+    </div>
+  </section>
+
+  <!-- ============ 성 앞 정원 ============ -->
+  <section id="garden" class="view garden" data-theme="garden">
+    <header class="room-head">
+      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
+      <div class="rh-text">
+        <span class="rh-kicker">성 앞 정원</span>
+        <h1>정원</h1>
+      </div>
+      <span class="rh-emoji" aria-hidden="true">&#127807;</span>
+    </header>
+    <div class="room-body">
+      <div id="garden-body"></div>
+    </div>
   </section>
 
 </div>
@@ -166,6 +174,8 @@
   </form>
 </div>
 
-<script src="app.js"></script>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="app.js?v=5"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 /* =========================================================
-   파스텔 하우스 비서실  ·  app.js
+   파스텔 공주 성  ·  app.js
+   5개의 방 + 성 앞 정원 + 5마리 물방울 봇
    ========================================================= */
 (function () {
   'use strict';
@@ -10,6 +11,39 @@
   var KEY = 'pastel-desk-v1';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
+
+  var BOTS = [
+    {
+      id: 'pink', name: '핑크봇', room: '1', roomName: '1번 방 · 할일', roomTitle: '할일',
+      base: '#ffb0c8', light: '#ffe2ed', deep: '#b3697f',
+      hello: '오늘 할 일이랑 이번 주 루틴, 같이 볼까요?',
+      lines: ['분홍 물방울이 통통! 오늘 할 일부터 볼까요?', '체크 하나만 더 하면 기분이 좋아져요.', '루틴은 요일이 아니어도 체크할 수 있어요!']
+    },
+    {
+      id: 'yellow', name: '노랑봇', room: '2', roomName: '2번 방 · 뷰티', roomTitle: '뷰티',
+      base: '#ffd86b', light: '#fff5c9', deep: '#8a6c17',
+      hello: '오늘 밤 크림은 하나만 골라 주세요.',
+      lines: ['반짝반짝, 오늘 밤 크림은 골랐어요?', '모닝이든 나이트든 순서만 지키면 돼요.', '미스트 쓰는 밤엔 토너는 건너뛰어요!']
+    },
+    {
+      id: 'green', name: '그린봇', room: '3', roomName: '3번 방 · 빈방', roomTitle: '빈방',
+      base: '#a7dca6', light: '#e6f8e2', deep: '#3f6b45',
+      hello: '쉿, 햇살이 방에 내려앉는 중이에요.',
+      lines: ['이 방은 천천히 채워도 괜찮아요.', '새 잎 하나가 또 폈어요.', '조용한 방도 가끔은 필요하죠.']
+    },
+    {
+      id: 'sky', name: '하늘봇', room: '4', roomName: '4번 방 · WOW', roomTitle: 'WOW',
+      base: '#9fd2f2', light: '#e2f3fd', deep: '#33627d',
+      hello: '날씨·운세·명언을 이 방에 모아 뒀어요.',
+      lines: ['오늘 부산은 아침 9도, 낮 19도래요!', '운세와 명언은 WOW 방에서 다 보여 드려요.', '일교차가 10도예요. 겉옷 챙기세요.']
+    },
+    {
+      id: 'purple', name: '보라봇', room: '5', roomName: '5번 방 · NEW', roomTitle: 'NEW',
+      base: '#c0a6f2', light: '#eee5ff', deep: '#54407e',
+      hello: '빅뉴스 10건, 부산 소식 10건 준비했어요.',
+      lines: ['빅뉴스 열 개, 부산 소식 열 개 준비했어요.', '예산안 협상이 오늘 막판이래요.', '부산브릿지마라톤, 6일 오전 교통통제예요.']
+    }
+  ];
 
   var DEFAULT_TASKS = [
     ['일어나면 바로 환기하고 이불 정리', '창문 열고 10분, 이불은 펴서 말리기'],
@@ -32,9 +66,15 @@
 
   var DEFAULT_SPECIALS = [
     {
-      title: '12월 무료 국가건강검진 챙기기',
-      start: '2026-12-01',
-      end: '2026-12-31',
+      id: 's1', title: '강아지들 구충제 먹이기', start: '2026-12-10', end: '2026-12-10',
+      repeatMonths: 3, note: '3개월마다 반복'
+    },
+    {
+      id: 's2', title: '쿠팡체험단', start: '2026-12-08', end: '2026-12-08',
+      time: '16:00', alarm: '15:58', note: ''
+    },
+    {
+      id: 's3', title: '12월 무료 국가건강검진 챙기기', start: '2026-12-01', end: '2026-12-31',
       note: '국민건강보험공단 홈페이지에서 대상자 조회 후 가까운 검진기관 예약'
     }
   ];
@@ -127,6 +167,25 @@
     var d = parseKey(k);
     return (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
   }
+  function md(k) {
+    var d = parseKey(k);
+    return (d.getMonth() + 1) + '/' + d.getDate();
+  }
+  function ampm(hm) {
+    var p = String(hm || '').split(':');
+    if (p.length < 2 || p[0] === '') return String(hm || '');
+    var h = Number(p[0]);
+    var m = Number(p[1]);
+    if (isNaN(h) || isNaN(m)) return String(hm);
+    var ap = h < 12 ? '오전' : '오후';
+    var hh = h % 12;
+    if (hh === 0) hh = 12;
+    return ap + ' ' + hh + ':' + pad2(m);
+  }
+  function nowStamp() {
+    var d = new Date();
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
 
   /* ---------------------------------------------------------
      2. 상태
@@ -145,14 +204,12 @@
 
   function defaultState() {
     return {
-      version: 1,
+      version: 2,
       tasks: DEFAULT_TASKS.map(function (t, i) { return { id: 't' + (i + 1), text: t[0], note: t[1] }; }),
       routines: DEFAULT_ROUTINES.map(function (r, i) {
         return { id: 'r' + (i + 1), weekday: r.weekday, title: r.title, note: r.note, everyOtherWeek: r.everyOtherWeek };
       }),
-      specials: DEFAULT_SPECIALS.map(function (s, i) {
-        return { id: 's' + (i + 1), title: s.title, start: s.start, end: s.end, note: s.note, done: false };
-      }),
+      specials: DEFAULT_SPECIALS.map(function (s) { return cloneSpecial(s); }),
       products: PRODUCTS.map(function (p, i) { return { id: 'p' + (i + 1), name: p[0], role: p[1] }; }),
       cosmetics: (function () {
         var c = {
@@ -164,9 +221,22 @@
         return c;
       })(),
       days: {},
+      weeks: {},
       aha: [],
+      botLogs: {},
+      gardenAgendas: [],
+      votes: {},
       anchor: '2026-12-05',
-      quoteIndex: -1
+      quoteIndex: -1,
+      migratedV2: true
+    };
+  }
+
+  function cloneSpecial(s) {
+    return {
+      id: s.id, title: s.title, start: s.start, end: s.end || s.start,
+      repeatMonths: s.repeatMonths || 0, time: s.time || '', alarm: s.alarm || '',
+      note: s.note || '', done: !!s.done
     };
   }
 
@@ -179,8 +249,8 @@
     try { saved = JSON.parse(raw); } catch (e) { return base; }
     if (!saved || typeof saved !== 'object') return base;
 
-    ['tasks', 'routines', 'specials', 'products', 'days', 'aha'].forEach(function (k) {
-      if (saved[k] !== undefined) base[k] = saved[k];
+    ['tasks', 'routines', 'specials', 'products', 'days', 'weeks', 'aha', 'botLogs', 'gardenAgendas', 'votes'].forEach(function (k) {
+      if (saved[k] !== undefined && saved[k] !== null) base[k] = saved[k];
     });
     if (typeof saved.anchor === 'string' && saved.anchor) base.anchor = saved.anchor;
     if (typeof saved.quoteIndex === 'number') base.quoteIndex = saved.quoteIndex;
@@ -191,7 +261,23 @@
         }
       });
     }
-    if (!base.aha) base.aha = [];
+    if (!base.weeks || typeof base.weeks !== 'object') base.weeks = {};
+    if (!base.botLogs || typeof base.botLogs !== 'object') base.botLogs = {};
+    if (!Array.isArray(base.gardenAgendas)) base.gardenAgendas = [];
+    if (!base.votes || typeof base.votes !== 'object') base.votes = {};
+    if (!Array.isArray(base.aha)) base.aha = [];
+
+    /* 예전 저장본에도 새 일정이 한 번만 채워지도록 (지운 일정이 되살아나지 않게) */
+    if (!saved.migratedV2) {
+      var titles = {};
+      (base.specials || []).forEach(function (s) { titles[s.title] = true; });
+      DEFAULT_SPECIALS.forEach(function (s) {
+        if (!titles[s.title]) base.specials.push(cloneSpecial(s));
+      });
+      base.migratedV2 = true;
+    }
+    base.specials.forEach(function (s) { if (s.repeatMonths === undefined) s.repeatMonths = 0; });
+
     return base;
   }
 
@@ -205,7 +291,14 @@
     Object.keys(state.days).forEach(function (k) {
       if (k < cutoff) delete state.days[k];
     });
+    Object.keys(state.weeks || {}).forEach(function (k) {
+      if (k < dayKey(addDays(new Date(), -120))) delete state.weeks[k];
+    });
     state.aha = (state.aha || []).filter(function (k) { return k >= cutoff; });
+    Object.keys(state.botLogs || {}).forEach(function (b) {
+      state.botLogs[b] = (state.botLogs[b] || []).slice(0, 8);
+    });
+    state.gardenAgendas = (state.gardenAgendas || []).slice(0, 20);
     try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 저장 공간 부족 */ }
   }
 
@@ -220,8 +313,32 @@
   }
 
   /* ---------------------------------------------------------
-     3. 날짜 계산 (격주 · D-day)
+     3. 날짜 계산 (주 루틴 · 격주 · 반복 일정 · D-day)
   --------------------------------------------------------- */
+  function weekStartKey() {
+    var now = new Date();
+    var mondayOffset = (now.getDay() + 6) % 7;
+    return dayKey(addDays(now, -mondayOffset));
+  }
+  function weekStore(create) {
+    var k = weekStartKey();
+    if (!state.weeks[k] && create) state.weeks[k] = {};
+    return state.weeks[k] || {};
+  }
+  function routineDone(r) {
+    if (weekStore(false)[r.id]) return true;
+    var d = day();
+    return !!(Number(r.weekday) === new Date().getDay() && d.routines[r.id]);
+  }
+  function routineCount() {
+    var w = weekStore(false);
+    var done = 0;
+    state.routines.forEach(function (r) {
+      if (r.id && w[r.id]) done++;
+    });
+    return done;
+  }
+
   function saturdayOf(d) {
     var diff = (6 - d.getDay() + 7) % 7;
     return addDays(d, diff);
@@ -232,8 +349,43 @@
     var weeks = Math.floor(diffDays(dayKey(anchorSat), dayKey(saturdayOf(d || new Date()))) / 7);
     return ((weeks % 2) + 2) % 2 === 0;
   }
+
+  function addMonthsKey(key, months, anchorDay) {
+    var d = parseKey(key);
+    var y = d.getFullYear();
+    var m = d.getMonth() + Number(months);
+    var dayNum = anchorDay || d.getDate();
+    var lastDay = new Date(y, m + 1, 0).getDate();
+    return dayKey(new Date(y, m, Math.min(dayNum, lastDay)));
+  }
+  function occurrences(sp, limit) {
+    var out = [];
+    if (!sp || !sp.start) return out;
+    var anchorDay = parseKey(sp.start).getDate();
+    var cur = sp.start;
+    var guard = 0;
+    while (out.length < limit && guard < 60) {
+      out.push(cur);
+      if (!sp.repeatMonths) break;
+      cur = addMonthsKey(cur, sp.repeatMonths, anchorDay);
+      guard++;
+    }
+    return out;
+  }
+  function nextOccurrence(sp) {
+    var t = todayKey();
+    var list = occurrences(sp, 60);
+    for (var i = 0; i < list.length; i++) if (list[i] >= t) return list[i];
+    return null;
+  }
   function dday(sp) {
     var t = todayKey();
+    if (sp.repeatMonths) {
+      var n = nextOccurrence(sp);
+      if (!n) return '진행 중';
+      if (n === t) return '오늘';
+      return 'D-' + diffDays(t, n);
+    }
     if (sp.end && t > sp.end) return '지난 일정';
     if (sp.start && t < sp.start) return 'D-' + diffDays(t, sp.start);
     if (sp.start && t === sp.start) return '오늘';
@@ -241,14 +393,47 @@
   }
 
   /* ---------------------------------------------------------
-     4. 입구 화면
+     4. 물방울 봇 그림
+  --------------------------------------------------------- */
+  function dropletSvg(bot, suffix) {
+    var gid = 'dg-' + bot.id + '-' + String(suffix || 'x');
+    return '<svg class="drop" viewBox="0 0 120 134" aria-hidden="true" focusable="false">'
+      + '<defs><linearGradient id="' + gid + '" x1="0.25" y1="0" x2="0.75" y2="1">'
+      + '<stop offset="0" stop-color="' + bot.light + '"/>'
+      + '<stop offset="0.5" stop-color="' + bot.base + '"/>'
+      + '<stop offset="1" stop-color="' + bot.base + '"/>'
+      + '</linearGradient></defs>'
+      + '<ellipse class="drop-floor" cx="60" cy="126" rx="25" ry="4.5" fill="rgba(120,90,110,.16)"/>'
+      + '<g class="drop-body">'
+      + '<path d="M60 8C60 8 26 49 26 74a34 34 0 0 0 68 0C94 49 60 8 60 8Z" fill="url(#' + gid + ')"/>'
+      + '<path d="M60 8C60 8 26 49 26 74a34 34 0 0 0 68 0C94 49 60 8 60 8Z" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="2.2"/>'
+      + '<ellipse class="drop-shine" cx="43" cy="58" rx="7.5" ry="13" fill="#ffffff" opacity=".55" transform="rotate(-20 43 58)"/>'
+      + '<ellipse class="drop-arm arm-l" cx="24" cy="83" rx="7.5" ry="10" fill="' + bot.base + '" stroke="rgba(255,255,255,.75)" stroke-width="1.6"/>'
+      + '<ellipse class="drop-arm arm-r" cx="96" cy="83" rx="7.5" ry="10" fill="' + bot.base + '" stroke="rgba(255,255,255,.75)" stroke-width="1.6"/>'
+      + '<g class="drop-face">'
+      + '<g class="drop-eyes">'
+      + '<ellipse cx="49" cy="76" rx="4.8" ry="5.9" fill="#4a3d44"/>'
+      + '<ellipse cx="71" cy="76" rx="4.8" ry="5.9" fill="#4a3d44"/>'
+      + '</g>'
+      + '<circle cx="50.7" cy="73.7" r="1.5" fill="#ffffff"/>'
+      + '<circle cx="72.7" cy="73.7" r="1.5" fill="#ffffff"/>'
+      + '<ellipse class="drop-blush" cx="37" cy="86" rx="6" ry="3.4" fill="#ff8fb3" opacity=".38"/>'
+      + '<ellipse class="drop-blush" cx="83" cy="86" rx="6" ry="3.4" fill="#ff8fb3" opacity=".38"/>'
+      + '<path class="drop-mouth" d="M54.5 85.5c2 4.2 9 4.2 11 0" fill="none" stroke="#4a3d44" stroke-width="2.4" stroke-linecap="round"/>'
+      + '</g>'
+      + '</g>'
+      + '</svg>';
+  }
+
+  /* ---------------------------------------------------------
+     5. 입구 화면
   --------------------------------------------------------- */
   function renderHome() {
     /* 입구는 성 그림 하나뿐이라 다시 그릴 것이 없어요. */
   }
 
   /* ---------------------------------------------------------
-     5. 1번 방 — 할일
+     6. 1번 방 — 할일
   --------------------------------------------------------- */
   function renderRoom1() {
     var body = $('#room-1-body');
@@ -260,6 +445,7 @@
     var pct = total ? Math.round((done / total) * 100) : 0;
     var now = new Date();
     var dow = now.getDay();
+    var otherOn = isOtherWeekOn(now);
     var html = '';
 
     /* 진행 카드 */
@@ -268,6 +454,7 @@
     html += '<span class="pc-count">' + done + ' <small>/ ' + total + '</small></span></div>';
     html += '<div class="bar"><span style="width:' + pct + '%"></span></div>';
     html += '<p class="pc-note">' + (total > 0 && done === total ? '오늘 할 일을 다 끝냈어요. 이대로만!' : '밤 12시가 지나면 오늘 체크가 새로 시작돼요') + '</p>';
+    html += '<p class="pc-week">이번 주 루틴 <b>' + routineCount() + ' / ' + state.routines.length + '</b> 완료 · 요일이 지나도 체크할 수 있어요</p>';
     html += '</div>';
 
     /* 매일 할 일 */
@@ -297,29 +484,24 @@
     if (!routines.length) {
       html += '<li class="row"><div class="row-main"><span class="row-note">요일 루틴이 없어요.</span></div></li>';
     }
-    var otherOn = isOtherWeekOn(now);
     routines.forEach(function (r) {
       var isToday = Number(r.weekday) === dow;
-      var off = !!(isToday && r.everyOtherWeek && !otherOn);
-      var on = !!d.routines[r.id];
-      var cls = 'row';
+      var off = !!(r.everyOtherWeek && !otherOn);
+      var on = routineDone(r);
+      var cls = 'row routine';
       if (isToday) cls += ' today';
       if (on) cls += ' done';
       if (!isToday && !on) cls += ' dim';
-      if (off) cls += ' dim';
 
       html += '<li class="' + cls + '">';
-      if (isToday && !off) {
-        html += '<button class="tick" data-act="toggle-routine" data-id="' + r.id + '" aria-pressed="' + on + '" aria-label="' + esc(r.title) + ' 완료">✓</button>';
-      } else {
-        html += '<span class="day-chip">' + DAY_WORDS[Number(r.weekday) % 7] + '</span>';
-      }
+      html += '<button class="tick" data-act="toggle-routine" data-id="' + r.id + '" aria-pressed="' + on + '" aria-label="' + esc(r.title) + ' 체크">✓</button>';
       html += '<div class="row-main"><span class="row-text">' + esc(r.title) + '</span>';
-      var note = r.note || '';
-      if (r.everyOtherWeek) note = (otherOn ? '이번 주는 하는 주' : '이번 주는 쉬는 주') + (note ? ' · ' + note : '');
-      if (note) html += '<span class="row-note">' + esc(note) + '</span>';
+      var note = DAY_WORDS[Number(r.weekday) % 7] + '요일';
+      if (r.everyOtherWeek) note += (otherOn ? ' · 이번 주는 하는 주' : ' · 이번 주는 쉬는 주');
+      if (r.note) note += ' · ' + r.note;
+      html += '<span class="row-note">' + esc(note) + '</span>';
       html += '</div>';
-      if (isToday) html += '<span class="badge ' + (off ? 'off' : 'hot') + '">' + (off ? '쉬는 주' : '오늘') + '</span>';
+      if (isToday) html += '<span class="badge ' + (off ? 'off' : 'hot') + '">' + (off && r.everyOtherWeek ? '쉬는 주' : '오늘') + '</span>';
       html += '<button class="icon-btn" data-act="edit-routine" data-id="' + r.id + '" aria-label="' + esc(r.title) + ' 수정">✎</button>';
       html += '</li>';
     });
@@ -338,27 +520,47 @@
       var on = !!s.done;
       var dd = dday(s);
       var badgeCls = (dd.indexOf('D-') === 0) ? 'hot' : (dd === '지난 일정' ? 'off' : 'cool');
-      html += '<li class="row' + (on ? ' done' : '') + '">';
-      html += '<button class="tick" data-act="toggle-special" data-id="' + s.id + '" aria-pressed="' + on + '" aria-label="' + esc(s.title) + ' 완료">✓</button>';
+      var next = s.repeatMonths ? nextOccurrence(s) : null;
+      html += '<li class="row special-row' + (on ? ' done' : '') + '">';
+      if (s.repeatMonths) {
+        html += '<span class="sched-dot" aria-hidden="true">↻</span>';
+      } else {
+        html += '<button class="tick" data-act="toggle-special" data-id="' + s.id + '" aria-pressed="' + on + '" aria-label="' + esc(s.title) + ' 완료">✓</button>';
+      }
       html += '<div class="row-main"><span class="row-text">' + esc(s.title) + '</span>';
-      var period = '';
-      if (s.start && s.end) period = shortDate(s.start) + ' ~ ' + shortDate(s.end);
-      else if (s.start) period = shortDate(s.start);
-      if (period) html += '<span class="row-note">' + esc(period) + (s.note ? ' · ' + esc(s.note) : '') + '</span>';
-      else if (s.note) html += '<span class="row-note">' + esc(s.note) + '</span>';
+
+      if (s.repeatMonths) {
+        var label = s.repeatMonths + '개월마다';
+        if (next) label += ' · 다음 ' + shortDate(next) + (next !== todayKey() ? ' (D-' + diffDays(todayKey(), next) + ')' : ' (오늘)');
+        html += '<span class="row-note">' + esc(label) + '</span>';
+        html += '<div class="chips">';
+        occurrences(s, 4).forEach(function (k) {
+          html += '<span class="chip' + (k === next ? ' on' : '') + '">' + md(k) + '</span>';
+        });
+        html += '</div>';
+        if (s.note) html += '<span class="row-note">' + esc(s.note) + '</span>';
+      } else {
+        var sub = '';
+        if (s.start && s.end && s.start !== s.end) sub = shortDate(s.start) + ' ~ ' + shortDate(s.end);
+        else if (s.start) sub = shortDate(s.start);
+        if (s.alarm) sub += (sub ? ' · ' : '') + ampm(s.alarm) + ' 알림 설정됨';
+        else if (s.time) sub += (sub ? ' · ' : '') + ampm(s.time);
+        if (s.note) sub += (sub ? ' · ' : '') + s.note;
+        html += '<span class="row-note">' + esc(sub) + '</span>';
+      }
       html += '</div>';
       html += '<span class="badge ' + badgeCls + '">' + dd + '</span>';
       html += '<button class="icon-btn" data-act="edit-special" data-id="' + s.id + '" aria-label="' + esc(s.title) + ' 수정">✎</button>';
       html += '</li>';
     });
     html += '</ul>';
-    html += '<p class="data-note">체크한 내용과 루틴은 이 기기에 저장되고, 할 일 체크는 매일 밤 12시에 새로 시작해요.</p>';
+    html += '<p class="data-note">체크와 루틴은 이 기기에 저장돼요. 할 일 체크는 매일 밤 12시에, 루틴 체크는 매주 월요일에 새로 시작해요.</p>';
 
     body.innerHTML = html;
   }
 
   /* ---------------------------------------------------------
-     6. 5번 방 — 뉴스 & 날씨 & 운세 & 명언
+     7. 뉴스 · 날씨 · 운세 데이터
   --------------------------------------------------------- */
   var fortuneData = null;
   var fortuneState = 'idle'; /* idle | loading | ok | fail */
@@ -389,50 +591,21 @@
     return { item: quotes[idx], index: idx, total: quotes.length };
   }
 
-  /* --- 5번 방: 뉴스 · 부산 · 날씨 --- */
-  function renderNews(data) {
-    var news = data && data.news;
-    if (!news) return '';
-    var html = '';
-
-    html += '<div class="new-hero">';
-    html += '<div class="nh-date">' + todayLabel() + '</div>';
-    html += '<div class="nh-title">오늘 챙겨 볼 소식</div>';
-    html += '<p class="nh-sub">' + esc(news.greeting || '지금 대한민국과 부산에서 일어난 일을 다섯 개, 세 개로 줄여 담았어요.') + '</p>';
+  function newsList(title, list, cls, markCls) {
+    if (!list || !list.length) return '';
+    var html = '<h2 class="sec-title">' + esc(title) + '<small>' + list.length + '건</small></h2>';
+    html += '<div class="news-card">';
+    list.forEach(function (n, i) {
+      html += '<a class="' + cls + '" href="' + esc(n.link || '#') + '" target="_blank" rel="noopener">';
+      html += '<span class="' + markCls + '">' + (i + 1) + '</span>';
+      html += '<span class="news-main"><span class="news-title">' + esc(n.title) + '</span>';
+      if (n.summary) html += '<span class="news-body">' + esc(n.summary) + '</span>';
+      html += '<span class="news-meta">';
+      if (n.keyword) html += '<span class="news-tag">#' + esc(n.keyword) + '</span>';
+      if (n.source) html += '<span class="news-src">' + esc(n.source) + '</span>';
+      html += '</span></span></a>';
+    });
     html += '</div>';
-
-    if (news.national && news.national.length) {
-      html += '<h2 class="sec-title">오늘의 빅뉴스 Top 5</h2>';
-      html += '<div class="news-card">';
-      news.national.forEach(function (n, i) {
-        html += '<a class="news-item" href="' + esc(n.link || '#') + '" target="_blank" rel="noopener">';
-        html += '<span class="news-rank">' + (i + 1) + '</span>';
-        html += '<span class="news-main"><span class="news-title">' + esc(n.title) + '</span>';
-        if (n.summary) html += '<span class="news-body">' + esc(n.summary) + '</span>';
-        html += '<span class="news-meta">';
-        if (n.keyword) html += '<span class="news-tag">#' + esc(n.keyword) + '</span>';
-        if (n.source) html += '<span class="news-src">' + esc(n.source) + '</span>';
-        html += '</span></span></a>';
-      });
-      html += '</div>';
-    }
-
-    if (news.busan && news.busan.length) {
-      html += '<h2 class="sec-title">부산 주요소식 Top 3</h2>';
-      html += '<div class="news-card">';
-      news.busan.forEach(function (n, i) {
-        html += '<a class="busan-item" href="' + esc(n.link || '#') + '" target="_blank" rel="noopener">';
-        html += '<span class="busan-mark">' + (i + 1) + '</span>';
-        html += '<span class="news-main"><span class="news-title">' + esc(n.title) + '</span>';
-        if (n.summary) html += '<span class="news-body">' + esc(n.summary) + '</span>';
-        html += '<span class="news-meta">';
-        if (n.keyword) html += '<span class="news-tag">#' + esc(n.keyword) + '</span>';
-        if (n.source) html += '<span class="news-src">' + esc(n.source) + '</span>';
-        html += '</span></span></a>';
-      });
-      html += '</div>';
-    }
-
     return html;
   }
 
@@ -440,7 +613,7 @@
     var w = data && data.weather;
     if (!w) return '';
     var html = '';
-    html += '<h2 class="sec-title">오늘의 날씨</h2>';
+    html += '<h2 class="sec-title">부산 날씨<small>' + esc(w.observed || '') + '</small></h2>';
     html += '<div class="weather-card">';
     html += '<div class="wc-head"><span class="wc-place">' + esc(w.place || '부산 날씨') + '</span>';
     html += '<span class="wc-now">' + esc(w.observed || '') + '</span></div>';
@@ -462,20 +635,28 @@
       html += '</div>';
     }
     if (w.note) html += '<div class="fh-tip" style="margin-top:12px">' + esc(w.note) + '</div>';
-    html += '<p class="attrib"><a href="https://developer.apple.com/weatherkit/data-source-attribution/" target="_blank" rel="noopener">&#xF8FF; Weather</a> · 대기질 <a href="https://www.airkorea.or.kr/" target="_blank" rel="noopener">AirKorea · 한국환경공단</a> (연산동 측정소 04시 기준)</p>';
+    html += '<p class="attrib"><a href="https://developer.apple.com/weatherkit/data-source-attribution/" target="_blank" rel="noopener">&#xF8FF; Weather</a> · 대기질 <a href="https://www.airkorea.or.kr/" target="_blank" rel="noopener">AirKorea · 한국환경공단</a></p>';
     html += '</div>';
     return html;
   }
 
-  function renderNew() {
-    var body = $('#room-5-body');
+  /* ---------------------------------------------------------
+     8. 4번 방 — WOW (날씨 · 운세 · 명언)
+  --------------------------------------------------------- */
+  function renderWOW() {
+    var body = $('#room-4-body');
     if (!body) return;
     var data = fortuneData;
     var f = fortuneFor(data);
     var q = quoteFor(data);
     var html = '';
 
-    html += renderNews(data);
+    html += '<div class="wow-hero">';
+    html += '<div class="wh-badge">WOW</div>';
+    html += '<div class="wh-title">오늘의 하늘과 기분</div>';
+    html += '<p class="wh-sub">부산 날씨, 오늘의 운세, 명언 한 줄을 이 방에 모았어요.</p>';
+    html += '</div>';
+
     html += renderWeather(data);
 
     if (!f) {
@@ -518,9 +699,42 @@
     }
 
     html += '<div style="display:flex;justify-content:center;margin-top:16px">';
-    html += '<button class="small-btn" data-act="reload-fortune">운세 새로고침</button>';
+    html += '<button class="small-btn" data-act="reload-fortune">날씨 · 운세 새로고침</button>';
     html += '</div>';
-    html += '<p class="data-note">' + (fortuneState === 'fail' ? '지금은 저장해 둔 내용을 보여 드리고 있어요.' : 'data.json에서 오늘의 운세를 읽어 와요.') + '</p>';
+    html += '<p class="data-note">' + (fortuneState === 'fail' ? '지금은 저장해 둔 내용을 보여 드리고 있어요.' : 'data.json에서 오늘의 날씨와 운세를 읽어 와요.') + '</p>';
+
+    body.innerHTML = html;
+  }
+
+  /* ---------------------------------------------------------
+     9. 5번 방 — NEW (빅뉴스 10 + 부산 10)
+  --------------------------------------------------------- */
+  function renderNew() {
+    var body = $('#room-5-body');
+    if (!body) return;
+    var data = fortuneData;
+    var news = data && data.news;
+    var html = '';
+
+    html += '<div class="new-hero">';
+    html += '<div class="nh-date">' + todayLabel() + '</div>';
+    html += '<div class="nh-title">오늘의 빅뉴스 · 부산 소식</div>';
+    html += '<p class="nh-sub">' + esc((news && news.greeting) || '지금 대한민국과 부산에서 일어난 일을 열 개씩 골라 담았어요.') + '</p>';
+    html += '</div>';
+
+    if (!news) {
+      html += '<div class="card" style="margin-top:14px"><p class="card-sub">' + (fortuneState === 'fail' ? '뉴스를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.' : '뉴스를 불러오는 중이에요…') + '</p></div>';
+      body.innerHTML = html;
+      return;
+    }
+
+    html += newsList('오늘의 빅뉴스 Top 10', news.national, 'news-item', 'news-rank');
+    html += newsList('부산 주요소식 Top 10', news.busan, 'busan-item', 'busan-mark');
+
+    html += '<div style="display:flex;justify-content:center;margin-top:16px">';
+    html += '<button class="small-btn" data-act="reload-fortune">뉴스 새로고침</button>';
+    html += '</div>';
+    html += '<p class="data-note">날씨·운세·명언은 4번 WOW 방으로 옮겼어요. 여기는 오늘의 뉴스만 담아요.</p>';
 
     body.innerHTML = html;
   }
@@ -529,7 +743,7 @@
     fortuneState = 'loading';
     var url = 'data.json' + (force ? '?t=' + Date.now() : '');
     var opts = force ? { cache: 'reload' } : {};
-    function done() { renderNew(); }
+    function done() { rerender(); }
     if (typeof fetch !== 'function') {
       fortuneState = 'fail';
       try {
@@ -560,13 +774,8 @@
   }
 
   /* ---------------------------------------------------------
-     7. 2번 방 — 뷰티
+     10. 2번 방 — 뷰티
   --------------------------------------------------------- */
-  function weekStartKey() {
-    var now = new Date();
-    var mondayOffset = (now.getDay() + 6) % 7;
-    return dayKey(addDays(now, -mondayOffset));
-  }
   function ahaThisWeek() {
     var start = weekStartKey();
     var t = currentDay;
@@ -618,12 +827,12 @@
       if (beautyTab === 'night' && isCreamStep(step)) {
         step = { id: step.id, product: step.product, note: d.cream ? '오늘 밤: ' + d.cream : step.note };
         cls = '';
-      }      html += stepRow(step, i, beautyTab, cls, tag);
+      }
+      html += stepRow(step, i, beautyTab, cls, tag);
     });
     html += '</ul>';
 
     if (beautyTab === 'night') {
-      /* 크림 1종 선택 */
       html += '<h2 class="sec-title">오늘 밤 크림 1종</h2>';
       html += '<div class="card">';
       html += '<div class="card-head"><div><div class="card-title">' + (d.cream ? esc(d.cream) : '아직 고르지 않았어요') + '</div>';
@@ -637,7 +846,6 @@
       html += '<p class="cream-pick-note">미백은 리쥬베닐·코르네, 진정은 아델·록키스, 장벽은 세라베라·펩타이드. 펩타이드·달팽이 크림은 목까지 같이 발라 주세요.</p>';
       html += '</div>';
 
-      /* 아바파하 토글 */
       var on = ahaOn();
       var cnt = ahaThisWeek();
       html += '<div class="card aha-card' + (on ? ' aha-on' : '') + '">';
@@ -650,7 +858,6 @@
         : 'AHA·BHA·PHA 각질 케어예요. 주 2~3회만, 켜면 어성초 토너 대신 첫 단계로 써요.') + '</p>';
     }
 
-    /* 보유 화장품 */
     html += '<details class="products"><summary>보유 화장품 ' + state.products.length + '종</summary>';
     html += '<div class="prod-list">';
     state.products.forEach(function (p) {
@@ -669,19 +876,294 @@
   }
 
   /* ---------------------------------------------------------
-     8. 화면 이동
+     11. 물방울 봇 패널
+  --------------------------------------------------------- */
+  function botById(id) {
+    for (var i = 0; i < BOTS.length; i++) if (BOTS[i].id === id) return BOTS[i];
+    return BOTS[0];
+  }
+
+  function botLogs(id) {
+    if (!state.botLogs[id]) state.botLogs[id] = [];
+    return state.botLogs[id];
+  }
+
+  function botCopyText(bot, text) {
+    return '[공주 성 ' + bot.roomName + ' · ' + bot.name + ']\n'
+      + '요청: "' + text + '"\n'
+      + '→ 피클, 이 내용을 ' + bot.room + '번 방(' + bot.roomTitle + ')에 반영해 줘.';
+  }
+
+  function botLogItems(bot) {
+    var list = botLogs(bot.id).slice(0, 3);
+    if (!list.length) return '<li class="log-empty">아직 보낸 요청이 없어요.</li>';
+    return list.map(function (it) {
+      return '<li class="log-item"><span class="log-text">' + esc(it.text) + '</span>'
+        + '<span class="log-time">' + esc(it.at) + '</span>'
+        + '<button class="log-copy" data-act="copy-log" data-bot="' + bot.id + '" data-log="' + esc(it.id) + '" aria-label="이 요청 복사">복사</button></li>';
+    }).join('');
+  }
+
+  function botPanel(bot) {
+    var last = botLogs(bot.id)[0];
+    var h = '';
+    h += '<div class="bot-panel" data-bot="' + bot.id + '">';
+    h += '<div class="bot-stage">';
+    h += '<button class="bot-btn" data-act="poke-bot" data-bot="' + bot.id + '" aria-label="' + esc(bot.name) + ' 부르기">';
+    h += dropletSvg(bot, 'room' + bot.room);
+    h += '</button>';
+    h += '<div class="bot-say" id="say-' + bot.id + '"><b>' + esc(bot.name) + '</b><span>' + esc(bot.hello) + '</span></div>';
+    h += '</div>';
+    h += '<form class="bot-form" data-bot="' + bot.id + '">';
+    h += '<input class="bot-input" type="text" maxlength="120" aria-label="' + esc(bot.name) + '에게 시킬 일" placeholder="' + esc(bot.name) + '에게 시킬 일을 적어 주세요">';
+    h += '<button class="bot-send" type="submit">전달 준비</button>';
+    h += '</form>';
+    h += '<div class="bot-result" id="result-' + bot.id + '"' + (last ? '' : ' hidden') + '>';
+    h += '<p class="bot-msg" id="msg-' + bot.id + '">' + (last ? esc(botCopyText(bot, last.text)) : '') + '</p>';
+    h += '<div class="bot-actions"><button class="copy-btn" data-act="copy-bot" data-bot="' + bot.id + '">피클에게 보낼 말 복사</button></div>';
+    h += '</div>';
+    h += '<ul class="bot-log" id="log-' + bot.id + '">' + botLogItems(bot) + '</ul>';
+    h += '</div>';
+    return h;
+  }
+
+  var sayTimers = {};
+  function botSay(id, text, hold) {
+    var el = $('#say-' + id);
+    if (!el) return;
+    var span = el.querySelector('span');
+    if (span) span.textContent = text;
+    el.classList.add('show');
+    if (sayTimers[id]) window.clearTimeout(sayTimers[id]);
+    sayTimers[id] = window.setTimeout(function () {
+      el.classList.remove('show');
+    }, hold || 3600);
+  }
+
+  function renderBots() {
+    BOTS.forEach(function (bot) {
+      var slot = $('#bot-slot-' + bot.room);
+      if (slot) slot.innerHTML = botPanel(bot);
+    });
+  }
+
+  function submitBot(bot, input) {
+    var text = String(input.value || '').trim();
+    if (!text) {
+      botSay(bot.id, '시킬 일을 먼저 적어 주세요. 예) "물 2리터 마시기 추가"', 3000);
+      input.focus();
+      return;
+    }
+    var item = { id: uid('l'), text: text, at: nowStamp() };
+    var logs = botLogs(bot.id);
+    logs.unshift(item);
+    if (logs.length > 8) logs.length = 8;
+    save();
+
+    var panel = input.closest ? input.closest('.bot-panel') : null;
+    if (panel) {
+      panel.classList.add('react');
+      window.setTimeout(function () { panel.classList.remove('react'); }, 1000);
+    }
+    input.value = '';
+    botSay(bot.id, '좋아요! 피클에게 보낼 말을 준비했어요. 복사 버튼을 눌러 주세요.', 4200);
+
+    var msg = $('#msg-' + bot.id);
+    var result = $('#result-' + bot.id);
+    if (msg) msg.textContent = botCopyText(bot, text);
+    if (result) result.hidden = false;
+    var log = $('#log-' + bot.id);
+    if (log) log.innerHTML = botLogItems(bot);
+  }
+
+  /* ---------------------------------------------------------
+     12. 성 앞 정원
+  --------------------------------------------------------- */
+  function gardenData() {
+    return (fortuneData && fortuneData.garden) || null;
+  }
+
+  function gardenBots() {
+    var g = gardenData();
+    var src = (g && g.bots) || [];
+    if (!src.length) {
+      return BOTS.map(function (b) {
+        return { id: b.id, name: b.name, room: b.roomName, color: b.base, status: '대기 중', updated: '—', note: b.hello };
+      });
+    }
+    return src;
+  }
+
+  function sampleAgendas() {
+    var g = gardenData();
+    return (g && g.agendas) || [];
+  }
+
+  function allAgendas() {
+    return sampleAgendas().concat(state.gardenAgendas || []);
+  }
+
+  function agendaById(id) {
+    var list = allAgendas();
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  function agendaVotes(a) {
+    var base = a.votes || { yes: 0, hold: 0, no: 0 };
+    var v = { yes: Number(base.yes || 0), hold: Number(base.hold || 0), no: Number(base.no || 0) };
+    var mine = state.votes[a.id];
+    if (mine === 'yes' || mine === 'hold' || mine === 'no') v[mine] += 1;
+    return v;
+  }
+
+  function agendaCopyText(a) {
+    var v = agendaVotes(a);
+    return '[성 앞 정원 · 5마리 봇 회의 안건]\n'
+      + '질문: "' + a.title + '"\n'
+      + '지금 투표: 찬성 ' + v.yes + ' · 보류 ' + v.hold + ' · 반대 ' + v.no + '\n'
+      + '→ 피클, 핑크봇·노랑봇·그린봇·하늘봇·보라봇의 의견과 투표를 정리해서 data.json의 garden.agendas에 추가하고 정원 화면도 업데이트해 줘.';
+  }
+
+  function voteBar(v) {
+    var total = v.yes + v.hold + v.no || 1;
+    var py = Math.round((v.yes / total) * 100);
+    var ph = Math.round((v.hold / total) * 100);
+    var html = '<div class="vote-bar" aria-hidden="true">';
+    if (py) html += '<span class="vb-yes" style="width:' + py + '%"></span>';
+    if (ph) html += '<span class="vb-hold" style="width:' + ph + '%"></span>';
+    var pn = 100 - py - ph;
+    if (pn > 0) html += '<span class="vb-no" style="width:' + pn + '%"></span>';
+    html += '</div>';
+    html += '<div class="vote-counts">'
+      + '<span class="vc yes">찬성 <b>' + v.yes + '</b></span>'
+      + '<span class="vc hold">보류 <b>' + v.hold + '</b></span>'
+      + '<span class="vc no">반대 <b>' + v.no + '</b></span>'
+      + '</div>';
+    return html;
+  }
+
+  function agendaCard(a) {
+    var v = agendaVotes(a);
+    var mine = state.votes[a.id] || '';
+    var opinions = a.opinions || [];
+    var html = '';
+    html += '<div class="agenda" data-id="' + esc(a.id) + '">';
+    html += '<div class="ag-head"><span class="ag-badge">회의 안건</span><span class="ag-time">' + esc(a.created || '') + '</span></div>';
+    html += '<p class="ag-title">' + esc(a.title) + '</p>';
+    html += '<div class="ag-sub">올린 사람 · ' + esc(a.author || '정원지기') + ' · ' + esc(a.status || '투표 중') + '</div>';
+    html += voteBar(v);
+    html += '<div class="vote-btns" role="group" aria-label="안건 투표">';
+    ['yes', 'hold', 'no'].forEach(function (k) {
+      var label = k === 'yes' ? '찬성' : (k === 'hold' ? '보류' : '반대');
+      html += '<button class="vote-btn ' + k + (mine === k ? ' on' : '') + '" data-act="vote" data-agenda="' + esc(a.id) + '" data-vote="' + k + '" aria-pressed="' + (mine === k) + '">' + label + '</button>';
+    });
+    html += '</div>';
+    if (opinions.length) {
+      html += '<div class="opinions">';
+      opinions.forEach(function (o) {
+        var b = botById(o.bot);
+        html += '<div class="op-row"><span class="op-dot" style="background:' + b.base + '"></span>'
+          + '<div class="op-main"><span class="op-name">' + esc(o.name || b.name) + ' <i class="op-vote ' + (o.vote === '찬성' ? 'yes' : (o.vote === '보류' ? 'hold' : 'no')) + '">' + esc(o.vote) + '</i></span>'
+          + '<span class="op-text">' + esc(o.text) + '</span></div></div>';
+      });
+      html += '</div>';
+    } else {
+      html += '<p class="ag-note">아직 봇 의견이 없어요. 아래 복사 버튼으로 피클에게 보내면 다섯 봇의 의견이 채워져요.</p>';
+    }
+    html += '<button class="copy-btn wide" data-act="copy-agenda" data-id="' + esc(a.id) + '">피클에게 질문 보내서 봇 답변 업데이트하기</button>';
+    html += '</div>';
+    return html;
+  }
+
+  function renderGarden() {
+    var body = $('#garden-body');
+    if (!body) return;
+    var g = gardenData();
+    var bots = gardenBots();
+    var agendas = allAgendas();
+    var html = '';
+
+    /* 회의 무대 */
+    html += '<div class="garden-hero">';
+    html += '<div class="gh-sun" aria-hidden="true"></div>';
+    html += '<span class="gh-cloud gc1" aria-hidden="true"></span>';
+    html += '<span class="gh-cloud gc2" aria-hidden="true"></span>';
+    html += '<div class="gh-text"><span class="gh-kicker">성 앞 정원 · 5마리 회의</span>';
+    html += '<h2 class="gh-title">오늘도 다섯 방울이 모였어요</h2>';
+    html += '<p class="gh-sub">' + esc((g && g.greeting) || '다섯 물방울이 성 앞 정원에 모였어요. 오늘의 안건을 올리면 봇들이 하나씩 의견을 보탭니다.') + '</p></div>';
+    html += '<div class="garden-stage" role="img" aria-label="핑크·노랑·그린·하늘·보라 물방울 봇 다섯 마리가 정원 탁자에 모여 통통 튀며 회의하는 모습">';
+    bots.forEach(function (b, i) {
+      var bot = botById(b.id);
+      html += '<span class="g-bot gb-' + (i + 1) + '">' + dropletSvg({
+        id: bot.id, base: bot.base, light: bot.light
+      }, 'garden' + i) + '</span>';
+    });
+    html += '<span class="g-table" aria-hidden="true"></span>';
+    html += '<span class="g-cup c1" aria-hidden="true"></span>';
+    html += '<span class="g-cup c2" aria-hidden="true"></span>';
+    html += '<span class="g-talk" aria-hidden="true">안건 있어요?</span>';
+    html += '<span class="g-flower f1" aria-hidden="true">✿</span>';
+    html += '<span class="g-flower f2" aria-hidden="true">✿</span>';
+    html += '<span class="g-flower f3" aria-hidden="true">✿</span>';
+    html += '</div>';
+    html += '</div>';
+
+    /* 상태판 */
+    html += '<h2 class="sec-title">비서 봇 상태판<small>마지막 갱신 ' + esc((g && g.updated) || '—') + '</small></h2>';
+    html += '<ul class="list bot-board">';
+    bots.forEach(function (b) {
+      var status = b.status || '대기 중';
+      var cls = status.indexOf('완료') >= 0 ? 'cool' : (status.indexOf('회의') >= 0 ? 'hot' : 'off');
+      html += '<li class="row bot-row">';
+      html += '<span class="bd-dot" style="background:' + esc(b.color || '#ffb0c8') + '"></span>';
+      html += '<div class="row-main"><span class="row-text">' + esc(b.name) + ' <i class="bd-room">' + esc(b.room) + '</i></span>';
+      if (b.note) html += '<span class="row-note">' + esc(b.note) + '</span>';
+      html += '<span class="bd-time">마지막 갱신 ' + esc(b.updated || '—') + '</span></div>';
+      html += '<span class="badge ' + cls + '">' + esc(status) + '</span>';
+      html += '<button class="icon-btn" data-act="poke-bot-garden" data-bot="' + esc(b.id) + '" aria-label="' + esc(b.name) + ' 부르기">✎</button>';
+      html += '</li>';
+    });
+    html += '</ul>';
+
+    /* 회의 & 투표 */
+    html += '<h2 class="sec-title">봇 회의 &amp; 투표<small>안건 ' + agendas.length + '건</small></h2>';
+    html += '<div id="agenda-list">';
+    if (!agendas.length) {
+      html += '<div class="card"><p class="card-sub">아직 안건이 없어요. 아래에 첫 질문을 올려 보세요.</p></div>';
+    }
+    agendas.forEach(function (a) { html += agendaCard(a); });
+    html += '</div>';
+
+    /* 질문함 */
+    html += '<form class="ask-card" id="garden-form">';
+    html += '<label class="ask-label" for="ask-input">정원에 질문 · 안건 올리기</label>';
+    html += '<textarea id="ask-input" maxlength="200" placeholder="예) 다음 주 루틴에 산책 체크도 넣을까?"></textarea>';
+    html += '<div class="ask-actions"><span class="ask-hint">올리면 5마리 봇 회의 안건으로 등록돼요</span>';
+    html += '<button class="ask-send" type="submit">안건 올리기</button></div>';
+    html += '</form>';
+    html += '<p class="data-note">안건과 투표는 이 기기에 저장돼요. 봇 의견은 복사 버튼으로 피클에게 보내면 채워집니다.</p>';
+
+    body.innerHTML = html;
+  }
+
+  /* ---------------------------------------------------------
+     13. 화면 이동
   --------------------------------------------------------- */
   function go(target, push) {
-    var viewId = target === 'home' ? 'home' : 'room-' + target;
+    var viewId = target === 'home' ? 'home' : (target === 'garden' ? 'garden' : 'room-' + target);
     var view = document.getElementById(viewId);
     if (!view) return;
+    if (target === '4') renderWOW();
+    if (target === '5') renderNew();
+    if (target === 'garden') renderGarden();
     $all('.view').forEach(function (v) { v.classList.remove('active'); });
     view.classList.add('active');
     document.body.setAttribute('data-view', String(target));
     currentRoom = String(target);
     window.scrollTo(0, 0);
     if (push !== false) {
-      var h = target === 'home' ? '#/' : '#/room/' + target;
+      var h = target === 'home' ? '#/' : (target === 'garden' ? '#/garden' : '#/room/' + target);
       try {
         if (window.location.hash !== h) window.history.pushState(null, '', h);
       } catch (e) { /* file:// 등 */ }
@@ -690,13 +1172,14 @@
 
   function routeFromHash() {
     var h = window.location.hash || '';
+    if (/^#\/garden$/.test(h)) { go('garden', false); return; }
     var m = h.match(/^#\/room\/([1-5])$/);
     if (m) go(m[1], false);
     else go('home', false);
   }
 
   /* ---------------------------------------------------------
-     9. 편집 시트
+     14. 편집 시트
   --------------------------------------------------------- */
   var sheet = $('#sheet');
   var sheetForm = $('#sheet-form');
@@ -715,6 +1198,8 @@
       inner = '<textarea name="' + f.name + '" placeholder="' + esc(f.placeholder || '') + '">' + esc(f.value) + '</textarea>';
     } else if (f.type === 'date') {
       inner = '<input type="date" name="' + f.name + '" value="' + esc(f.value) + '">';
+    } else if (f.type === 'time') {
+      inner = '<input type="time" name="' + f.name + '" value="' + esc(f.value) + '">';
     } else if (f.type === 'select') {
       inner = '<select name="' + f.name + '">' + (f.options || []).map(function (o) {
         return '<option value="' + esc(o.value) + '"' + (String(f.value) === String(o.value) ? ' selected' : '') + '>' + esc(o.label) + '</option>';
@@ -755,13 +1240,56 @@
   }
 
   /* ---------------------------------------------------------
-     10. 이벤트
+     15. 복사 · 토스트
+  --------------------------------------------------------- */
+  var toastTimer = null;
+  function toast(text) {
+    var el = $('#toast');
+    if (!el) return;
+    el.textContent = text;
+    el.hidden = false;
+    el.classList.add('show');
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(function () {
+      el.classList.remove('show');
+      el.hidden = true;
+    }, 2200);
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '-1000px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* 무시 */ }
+    document.body.removeChild(ta);
+  }
+
+  function copyText(text) {
+    function ok() { toast('복사했어요 · 피클에게 붙여 넣어 주세요'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok).catch(function () {
+        fallbackCopy(text); ok();
+      });
+    } else {
+      fallbackCopy(text); ok();
+    }
+  }
+
+  /* ---------------------------------------------------------
+     16. 이벤트
   --------------------------------------------------------- */
   function rerender() {
     renderHome();
     renderRoom1();
     renderBeauty();
+    if (currentRoom === '4') renderWOW();
     if (currentRoom === '5') renderNew();
+    if (currentRoom === 'garden') renderGarden();
   }
 
   document.addEventListener('click', function (e) {
@@ -828,8 +1356,10 @@
         break;
       }
       case 'toggle-routine': {
+        var w = weekStore(true);
+        if (w[id]) delete w[id];
+        else w[id] = true;
         if (d.routines[id]) delete d.routines[id];
-        else d.routines[id] = true;
         save(); rerender();
         break;
       }
@@ -894,49 +1424,48 @@
         save(); rerender();
         break;
       }
-      case 'add-special': {
-        openSheet({
-          title: '특별한 일정 추가',
-          fields: [
-            { name: 'title', label: '일정 이름', type: 'text', value: '', placeholder: '예) 12월 무료 국가건강검진 챙기기' },
-            { name: 'start', label: '시작일', type: 'date', value: currentDay },
-            { name: 'end', label: '끝나는 날 (선택)', type: 'date', value: '' },
-            { name: 'note', label: '메모 (선택)', type: 'textarea', value: '' }
-          ],
-          onSubmit: function (v) {
-            if (!v.title.trim()) return;
-            state.specials.push({
-              id: uid('s-'), title: v.title.trim(), start: v.start, end: v.end || v.start,
-              note: v.note.trim(), done: false
-            });
-            save(); rerender();
-          }
-        });
-        break;
-      }
+      case 'add-special':
       case 'edit-special': {
-        var s = findById(state.specials, id);
-        if (!s) break;
+        var target = act === 'edit-special' ? findById(state.specials, id) : null;
+        if (act === 'edit-special' && !target) break;
         openSheet({
-          title: '특별한 일정 수정',
+          title: act === 'edit-special' ? '특별한 일정 수정' : '특별한 일정 추가',
           fields: [
-            { name: 'title', label: '일정 이름', type: 'text', value: s.title },
-            { name: 'start', label: '시작일', type: 'date', value: s.start || '' },
-            { name: 'end', label: '끝나는 날 (선택)', type: 'date', value: s.end || '' },
-            { name: 'note', label: '메모 (선택)', type: 'textarea', value: s.note || '' }
+            { name: 'title', label: '일정 이름', type: 'text', value: target ? target.title : '', placeholder: '예) 강아지들 구충제 먹이기' },
+            { name: 'start', label: '시작일', type: 'date', value: target ? (target.start || '') : currentDay },
+            { name: 'end', label: '끝나는 날 (선택)', type: 'date', value: target ? (target.end || '') : '' },
+            { name: 'repeatMonths', label: '반복', type: 'select', value: target ? String(target.repeatMonths || 0) : '0', options: [
+              { value: '0', label: '반복 없음' }, { value: '1', label: '1개월마다' }, { value: '2', label: '2개월마다' },
+              { value: '3', label: '3개월마다' }, { value: '6', label: '6개월마다' }, { value: '12', label: '1년마다' }
+            ] },
+            { name: 'time', label: '시간 (선택)', type: 'time', value: target ? (target.time || '') : '' },
+            { name: 'alarm', label: '알림 시각 (선택)', type: 'time', value: target ? (target.alarm || '') : '', hint: '예) 오후 4시 일정에 3:58 알림' },
+            { name: 'note', label: '메모 (선택)', type: 'textarea', value: target ? (target.note || '') : '' }
           ],
           onSubmit: function (v) {
             if (!v.title.trim()) return;
-            s.title = v.title.trim();
-            s.start = v.start;
-            s.end = v.end || v.start;
-            s.note = v.note.trim();
+            var data = {
+              title: v.title.trim(), start: v.start, end: v.end || v.start,
+              repeatMonths: Number(v.repeatMonths) || 0, time: v.time || '', alarm: v.alarm || '',
+              note: v.note.trim()
+            };
+            if (target) {
+              target.title = data.title; target.start = data.start; target.end = data.end;
+              target.repeatMonths = data.repeatMonths; target.time = data.time; target.alarm = data.alarm;
+              target.note = data.note;
+            } else {
+              state.specials.push({
+                id: uid('s-'), title: data.title, start: data.start, end: data.end,
+                repeatMonths: data.repeatMonths, time: data.time, alarm: data.alarm,
+                note: data.note, done: false
+              });
+            }
             save(); rerender();
           },
-          onDelete: function () {
-            state.specials = state.specials.filter(function (x) { return x.id !== s.id; });
+          onDelete: target ? function () {
+            state.specials = state.specials.filter(function (x) { return x.id !== target.id; });
             save(); rerender();
-          }
+          } : null
         });
         break;
       }
@@ -1039,12 +1568,56 @@
         var cur = state.quoteIndex;
         if (cur < 0 || cur >= total) cur = dayOfYear(new Date()) % Math.max(1, total);
         state.quoteIndex = total ? (cur + 1) % total : 0;
-        save(); renderNew();
+        save();
+        if (currentRoom === '4') renderWOW();
         break;
       }
       case 'reload-fortune':
         loadFortune(true);
         break;
+
+      case 'poke-bot': {
+        var bot = botById(el.getAttribute('data-bot'));
+        el.classList.remove('react');
+        void el.offsetWidth;
+        el.classList.add('react');
+        window.setTimeout(function () { el.classList.remove('react'); }, 1000);
+        botSay(bot.id, bot.lines[Math.floor(Math.random() * bot.lines.length)], 3600);
+        break;
+      }
+      case 'copy-bot': {
+        var bot2 = botById(el.getAttribute('data-bot'));
+        var latest = botLogs(bot2.id)[0];
+        if (!latest) { toast('먼저 시킬 일을 적어 주세요'); break; }
+        copyText(botCopyText(bot2, latest.text));
+        break;
+      }
+      case 'copy-log': {
+        var bot3 = botById(el.getAttribute('data-bot'));
+        var logId = el.getAttribute('data-log');
+        var hit = null;
+        botLogs(bot3.id).forEach(function (it) { if (it.id === logId) hit = it; });
+        if (hit) copyText(botCopyText(bot3, hit.text));
+        break;
+      }
+      case 'poke-bot-garden': {
+        var b4 = botById(el.getAttribute('data-bot'));
+        toast(b4.name + ': "' + b4.lines[0] + '"');
+        break;
+      }
+      case 'copy-agenda': {
+        var a = agendaById(el.getAttribute('data-id'));
+        if (a) copyText(agendaCopyText(a));
+        break;
+      }
+      case 'vote': {
+        var agId = el.getAttribute('data-agenda');
+        var vote = el.getAttribute('data-vote');
+        if (state.votes[agId] === vote) delete state.votes[agId];
+        else state.votes[agId] = vote;
+        save(); renderGarden();
+        break;
+      }
 
       case 'sheet-delete': {
         if (!activeSheet || !activeSheet.onDelete) break;
@@ -1056,6 +1629,32 @@
       }
       default:
         break;
+    }
+  });
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form) return;
+    var botId = form.getAttribute('data-bot');
+    if (botId) {
+      e.preventDefault();
+      var input = form.querySelector('.bot-input');
+      if (input) submitBot(botById(botId), input);
+      return;
+    }
+    if (form.id === 'garden-form') {
+      e.preventDefault();
+      var ta = $('#ask-input');
+      var text = ta ? String(ta.value || '').trim() : '';
+      if (!text) { toast('질문이나 안건을 적어 주세요'); if (ta) ta.focus(); return; }
+      state.gardenAgendas.unshift({
+        id: uid('ag-'), title: text, author: '정원지기', created: nowStamp(), status: '투표 중',
+        votes: { yes: 0, hold: 0, no: 0 }, opinions: []
+      });
+      save();
+      renderGarden();
+      toast('정원 회의 안건으로 올렸어요 🌿');
+      return;
     }
   });
 
@@ -1086,7 +1685,7 @@
   window.addEventListener('popstate', routeFromHash);
 
   /* ---------------------------------------------------------
-     11. 자정 리셋 · 날짜 감시
+     17. 자정 리셋 · 날짜 감시
   --------------------------------------------------------- */
   var midnightTimer = null;
 
@@ -1119,7 +1718,7 @@
   window.addEventListener('focus', checkDayChange);
 
   /* ---------------------------------------------------------
-     12. PWA (설치 배너 없이, 브라우저 메뉴의 '홈 화면에 추가'로만 설치)
+     18. PWA (설치 배너 없이, 브라우저 메뉴의 '홈 화면에 추가'로만 설치)
   --------------------------------------------------------- */
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
@@ -1128,13 +1727,15 @@
   }
 
   /* ---------------------------------------------------------
-     13. 시작
+     19. 시작
   --------------------------------------------------------- */
   function init() {
     day();
     renderHome();
     renderRoom1();
     renderBeauty();
+    renderBots();
+    renderGarden();
     loadFortune(false);
     scheduleMidnight();
     routeFromHash();
