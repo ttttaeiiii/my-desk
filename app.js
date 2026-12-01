@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '12';
+  var APP_VER = '13';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -842,7 +842,7 @@
       if (it.free) html += ' <i class="ev-free">(무료)</i>';
       html += '</div>';
       if (meta.length) html += '<div class="ev-meta">' + esc(meta.join(' · ')) + '</div>';
-      if (it.price) html += '<div class="ev-price' + (it.free ? ' free' : '') + '">' + esc(it.price) + '</div>';
+      if (it.price && !(it.free && String(it.price).replace(/\s/g, '') === '무료')) html += '<div class="ev-price' + (it.free ? ' free' : '') + '">' + esc(it.price) + '</div>';
       if (it.note) html += '<div class="ev-note">' + esc(it.note) + '</div>';
       html += '</a>';
     });
@@ -1271,7 +1271,7 @@
     h += '</button>';
     h += '<div class="bot-say" id="say-' + bot.id + '"><b>' + esc(bot.name) + ' <i class="mbti" title="' + esc(bot.mbtiDesc || '') + '">' + esc(bot.mbti || '') + '</i></b><span>' + esc(bot.hello) + '</span></div>';
     h += '</div>';
-    h += aiStatusStrip();
+    h += aiStatusStrip(bot.id);
     if (on) h += '<div class="bot-chat" id="chat-' + bot.id + '">' + botChatHtml(bot) + '</div>';
     h += '<form class="bot-form" data-bot="' + bot.id + '">';
     h += '<input class="bot-input" type="text" maxlength="200" aria-label="' + esc(bot.name) + '에게 할 말" placeholder="'
@@ -1385,10 +1385,10 @@
     return Number(usageToday().bots[id] || 0);
   }
 
-  function aiStatusStrip() {
+  function aiStatusStrip(botId) {
     if (aiOn()) {
       return '<div class="ai-strip on"><span class="ai-dot"></span><b>제미나이 연결됨</b>'
-        + '<span class="ai-count">오늘 ' + Number(usageToday().calls || 0) + '회</span>'
+        + '<span class="ai-count" id="aicount-' + esc(botId || '') + '">오늘 ' + Number(usageToday().calls || 0) + '회</span>'
         + '<button class="ai-link" data-act="open-key">키 관리</button></div>';
     }
     return '<div class="ai-strip"><span class="ai-dot"></span>제미나이 키를 연결하면 실시간 대화가 돼요'
@@ -1562,9 +1562,12 @@
 
   function renderBotChat(id) {
     var el = $('#chat-' + id);
-    if (!el) return;
-    el.innerHTML = botChatHtml(botById(id));
-    el.scrollTop = el.scrollHeight;
+    if (el) {
+      el.innerHTML = botChatHtml(botById(id));
+      el.scrollTop = el.scrollHeight;
+    }
+    var c = $('#aicount-' + id);
+    if (c) c.textContent = '오늘 ' + Number(usageToday().calls || 0) + '회';
   }
 
   function askBotAI(bot, text) {
@@ -1776,7 +1779,7 @@
     html += '<p class="ag-title">' + esc(a.title) + '</p>';
     html += '<div class="ag-sub">올린 사람 · ' + esc(a.author || '정원지기') + ' · ' + esc(a.status || '투표 중') + '</div>';
     if (a.meeting) {
-      html += '<p class="ag-note meeting">🫧 다섯 방울과 피자가 회의 중이에요… ' + (a.meeting.done || 0) + ' / ' + (a.meeting.total || 6) + '</p>';
+      html += '<p class="ag-note meeting">🫧 다섯이 회의 중이에요… ' + (a.meeting.done || 0) + ' / ' + (a.meeting.total || 5) + '</p>';
     }
     html += voteBar(v);
     html += '<div class="vote-btns" role="group" aria-label="안건 투표">';
@@ -2542,7 +2545,7 @@
       save();
       renderGarden();
       if (aiOn()) {
-        toast('다섯 방울과 피자를 회의에 부를게요 🫧');
+        toast('다섯 멤버를 회의에 부를게요 🫧');
         runMeeting(agenda);
       } else {
         toast('정원 회의 안건으로 올렸어요 🌿');
