@@ -199,7 +199,6 @@
   var currentDay = todayKey();
   var currentRoom = 'home';
   var beautyTab = 'morning';
-  var installPrompt = null;
 
   function save() {
     var cutoff = dayKey(addDays(new Date(), -60));
@@ -245,17 +244,11 @@
      4. 입구 화면
   --------------------------------------------------------- */
   function renderHome() {
-    var dateEl = $('#home-date');
-    if (dateEl) dateEl.textContent = todayLabel();
-    var d = day();
-    var total = state.tasks.length;
-    var done = state.tasks.filter(function (t) { return d.tasks[t.id]; }).length;
-    var prog = $('[data-progress]');
-    if (prog) prog.textContent = done + '/' + total;
+    /* 입구는 성 그림 하나뿐이라 다시 그릴 것이 없어요. */
   }
 
   /* ---------------------------------------------------------
-     5. 1번 방 — 리마인더
+     5. 1번 방 — 할일
   --------------------------------------------------------- */
   function renderRoom1() {
     var body = $('#room-1-body');
@@ -365,7 +358,7 @@
   }
 
   /* ---------------------------------------------------------
-     6. 2번 방 — 운세와 명언
+     6. 5번 방 — 뉴스 & 날씨 & 운세 & 명언
   --------------------------------------------------------- */
   var fortuneData = null;
   var fortuneState = 'idle'; /* idle | loading | ok | fail */
@@ -396,20 +389,103 @@
     return { item: quotes[idx], index: idx, total: quotes.length };
   }
 
-  function renderRoom2() {
-    var body = $('#room-2-body');
+  /* --- 5번 방: 뉴스 · 부산 · 날씨 --- */
+  function renderNews(data) {
+    var news = data && data.news;
+    if (!news) return '';
+    var html = '';
+
+    html += '<div class="new-hero">';
+    html += '<div class="nh-date">' + todayLabel() + '</div>';
+    html += '<div class="nh-title">오늘 챙겨 볼 소식</div>';
+    html += '<p class="nh-sub">' + esc(news.greeting || '지금 대한민국과 부산에서 일어난 일을 다섯 개, 세 개로 줄여 담았어요.') + '</p>';
+    html += '</div>';
+
+    if (news.national && news.national.length) {
+      html += '<h2 class="sec-title">오늘의 빅뉴스 Top 5</h2>';
+      html += '<div class="news-card">';
+      news.national.forEach(function (n, i) {
+        html += '<a class="news-item" href="' + esc(n.link || '#') + '" target="_blank" rel="noopener">';
+        html += '<span class="news-rank">' + (i + 1) + '</span>';
+        html += '<span class="news-main"><span class="news-title">' + esc(n.title) + '</span>';
+        if (n.summary) html += '<span class="news-body">' + esc(n.summary) + '</span>';
+        html += '<span class="news-meta">';
+        if (n.keyword) html += '<span class="news-tag">#' + esc(n.keyword) + '</span>';
+        if (n.source) html += '<span class="news-src">' + esc(n.source) + '</span>';
+        html += '</span></span></a>';
+      });
+      html += '</div>';
+    }
+
+    if (news.busan && news.busan.length) {
+      html += '<h2 class="sec-title">부산 주요소식 Top 3</h2>';
+      html += '<div class="news-card">';
+      news.busan.forEach(function (n, i) {
+        html += '<a class="busan-item" href="' + esc(n.link || '#') + '" target="_blank" rel="noopener">';
+        html += '<span class="busan-mark">' + (i + 1) + '</span>';
+        html += '<span class="news-main"><span class="news-title">' + esc(n.title) + '</span>';
+        if (n.summary) html += '<span class="news-body">' + esc(n.summary) + '</span>';
+        html += '<span class="news-meta">';
+        if (n.keyword) html += '<span class="news-tag">#' + esc(n.keyword) + '</span>';
+        if (n.source) html += '<span class="news-src">' + esc(n.source) + '</span>';
+        html += '</span></span></a>';
+      });
+      html += '</div>';
+    }
+
+    return html;
+  }
+
+  function renderWeather(data) {
+    var w = data && data.weather;
+    if (!w) return '';
+    var html = '';
+    html += '<h2 class="sec-title">오늘의 날씨</h2>';
+    html += '<div class="weather-card">';
+    html += '<div class="wc-head"><span class="wc-place">' + esc(w.place || '부산 날씨') + '</span>';
+    html += '<span class="wc-now">' + esc(w.observed || '') + '</span></div>';
+    html += '<div class="wc-main">';
+    html += '<div class="wc-temp">' + esc(w.now) + '<small>°C</small></div>';
+    html += '<div class="wc-desc"><div class="wc-cond">' + esc(w.cond || '') + '</div>';
+    html += '<div class="wc-range">최고 ' + esc(w.high) + '° · 최저 ' + esc(w.low) + '°</div></div>';
+    html += '<div class="wc-icon" aria-hidden="true">' + esc(w.icon || '☀️') + '</div>';
+    html += '</div>';
+    html += '<div class="wc-rows">';
+    if (w.day) html += '<div class="wc-row"><b>하늘</b><span>' + esc(w.day) + '</span></div>';
+    if (w.rain) html += '<div class="wc-row"><b>비</b><span>' + esc(w.rain) + '</span></div>';
+    if (w.wind) html += '<div class="wc-row"><b>바람</b><span>' + esc(w.wind) + '</span></div>';
+    html += '</div>';
+    if (w.dust) {
+      html += '<div class="wc-dust">';
+      if (w.dust.pm10) html += '<span class="dust-chip">미세먼지 <b>' + esc(w.dust.pm10.grade) + '</b> ' + esc(w.dust.pm10.value) + '</span>';
+      if (w.dust.pm25) html += '<span class="dust-chip">초미세먼지 <i>' + esc(w.dust.pm25.grade) + '</i> ' + esc(w.dust.pm25.value) + '</span>';
+      html += '</div>';
+    }
+    if (w.note) html += '<div class="fh-tip" style="margin-top:12px">' + esc(w.note) + '</div>';
+    html += '<p class="attrib"><a href="https://developer.apple.com/weatherkit/data-source-attribution/" target="_blank" rel="noopener">&#xF8FF; Weather</a> · 대기질 <a href="https://www.airkorea.or.kr/" target="_blank" rel="noopener">AirKorea · 한국환경공단</a> (연산동 측정소 04시 기준)</p>';
+    html += '</div>';
+    return html;
+  }
+
+  function renderNew() {
+    var body = $('#room-5-body');
     if (!body) return;
     var data = fortuneData;
     var f = fortuneFor(data);
     var q = quoteFor(data);
     var html = '';
 
+    html += renderNews(data);
+    html += renderWeather(data);
+
     if (!f) {
+      html += '<h2 class="sec-title">오늘의 운세</h2>';
       html += '<div class="card"><p class="card-sub">' + (fortuneState === 'fail' ? '운세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.' : '운세를 불러오는 중이에요…') + '</p></div>';
       body.innerHTML = html;
       return;
     }
 
+    html += '<h2 class="sec-title">오늘의 운세</h2>';
     html += '<div class="fortune-hero">';
     html += '<div class="fh-date">' + todayLabel() + ' · 오늘의 운세</div>';
     html += '<div class="fh-headline">' + esc(f.headline || '') + '</div>';
@@ -429,7 +505,7 @@
     if (f.tip) html += '<div class="fh-tip">' + esc(f.tip) + '</div>';
     html += '</div>';
 
-    html += '<h2 class="sec-title">오늘의 한 마디</h2>';
+    html += '<h2 class="sec-title">오늘의 명언 · 좋은 말</h2>';
     if (q) {
       html += '<div class="quote-card">';
       html += '<div class="quote-mark" aria-hidden="true">&ldquo;</div>';
@@ -453,7 +529,7 @@
     fortuneState = 'loading';
     var url = 'data.json' + (force ? '?t=' + Date.now() : '');
     var opts = force ? { cache: 'reload' } : {};
-    function done() { renderRoom2(); }
+    function done() { renderNew(); }
     if (typeof fetch !== 'function') {
       fortuneState = 'fail';
       try {
@@ -484,7 +560,7 @@
   }
 
   /* ---------------------------------------------------------
-     7. 3번 방 — 뷰티룸
+     7. 2번 방 — 뷰티
   --------------------------------------------------------- */
   function weekStartKey() {
     var now = new Date();
@@ -512,8 +588,8 @@
     return html;
   }
 
-  function renderRoom3() {
-    var body = $('#room-3-body');
+  function renderBeauty() {
+    var body = $('#room-2-body');
     if (!body) return;
     var d = day();
     var html = '';
@@ -684,8 +760,8 @@
   function rerender() {
     renderHome();
     renderRoom1();
-    renderRoom3();
-    if (currentRoom === '2') renderRoom2();
+    renderBeauty();
+    if (currentRoom === '5') renderNew();
   }
 
   document.addEventListener('click', function (e) {
@@ -867,7 +943,7 @@
 
       case 'tab':
         beautyTab = el.getAttribute('data-tab');
-        renderRoom3();
+        renderBeauty();
         break;
 
       case 'toggle-aha': {
@@ -875,7 +951,7 @@
         var idx = list.indexOf(currentDay);
         if (idx >= 0) list.splice(idx, 1);
         else list.push(currentDay);
-        save(); renderRoom3();
+        save(); renderBeauty();
         break;
       }
 
@@ -891,7 +967,7 @@
           onSubmit: function (v) {
             if (!v.product.trim()) return;
             state.cosmetics[sec].push({ id: uid('c-'), product: v.product.trim(), note: v.note.trim() });
-            save(); renderRoom3();
+            save(); renderBeauty();
           }
         });
         break;
@@ -910,11 +986,11 @@
             if (!v.product.trim()) return;
             step.product = v.product.trim();
             step.note = v.note.trim();
-            save(); renderRoom3();
+            save(); renderBeauty();
           },
           onDelete: function () {
             state.cosmetics[sec2] = state.cosmetics[sec2].filter(function (x) { return x.id !== step.id; });
-            save(); renderRoom3();
+            save(); renderBeauty();
           }
         });
         break;
@@ -930,7 +1006,7 @@
           onSubmit: function (v) {
             if (!v.name.trim()) return;
             state.products.push({ id: uid('p-'), name: v.name.trim(), role: v.role.trim() });
-            save(); renderRoom3();
+            save(); renderBeauty();
           }
         });
         break;
@@ -948,11 +1024,11 @@
             if (!v.name.trim()) return;
             p.name = v.name.trim();
             p.role = v.role.trim();
-            save(); renderRoom3();
+            save(); renderBeauty();
           },
           onDelete: function () {
             state.products = state.products.filter(function (x) { return x.id !== p.id; });
-            save(); renderRoom3();
+            save(); renderBeauty();
           }
         });
         break;
@@ -963,7 +1039,7 @@
         var cur = state.quoteIndex;
         if (cur < 0 || cur >= total) cur = dayOfYear(new Date()) % Math.max(1, total);
         state.quoteIndex = total ? (cur + 1) % total : 0;
-        save(); renderRoom2();
+        save(); renderNew();
         break;
       }
       case 'reload-fortune':
@@ -978,14 +1054,6 @@
         }
         break;
       }
-      case 'install':
-        if (installPrompt) {
-          installPrompt.prompt();
-          installPrompt = null;
-          var ib = $('#install-btn');
-          if (ib) ib.hidden = true;
-        }
-        break;
       default:
         break;
     }
@@ -997,7 +1065,7 @@
     var act = el.getAttribute('data-change');
     if (act === 'cream') {
       day().cream = el.value;
-      save(); renderRoom3();
+      save(); renderBeauty();
     }
   });
 
@@ -1051,20 +1119,8 @@
   window.addEventListener('focus', checkDayChange);
 
   /* ---------------------------------------------------------
-     12. PWA
+     12. PWA (설치 배너 없이, 브라우저 메뉴의 '홈 화면에 추가'로만 설치)
   --------------------------------------------------------- */
-  window.addEventListener('beforeinstallprompt', function (e) {
-    e.preventDefault();
-    installPrompt = e;
-    var btn = $('#install-btn');
-    if (btn) btn.hidden = false;
-  });
-
-  window.addEventListener('appinstalled', function () {
-    var btn = $('#install-btn');
-    if (btn) btn.hidden = true;
-  });
-
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
       navigator.serviceWorker.register('sw.js').catch(function () { /* 오프라인 캐시 없이 동작 */ });
@@ -1078,7 +1134,7 @@
     day();
     renderHome();
     renderRoom1();
-    renderRoom3();
+    renderBeauty();
     loadFortune(false);
     scheduleMidnight();
     routeFromHash();

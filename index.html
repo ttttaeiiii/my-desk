@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>파스텔 하우스 비서실</title>
-<meta name="description" content="다섯 개의 파스텔 방에서 하루를 정리하는 작은 비서실">
+<title>파스텔 공주 성</title>
+<meta name="description" content="다섯 개의 파스텔 방에서 하루를 정리하는 작은 성">
 <meta name="theme-color" content="#fff3f0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="비서실">
+<meta name="apple-mobile-web-app-title" content="공주 성">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="stylesheet" href="app.css">
 </head>
@@ -19,90 +19,90 @@
 <div class="app">
 
   <!-- ============ 입구: 파스텔 공주 성 ============ -->
-  <section id="home" class="view active">
-    <header class="home-head">
-      <p class="home-eyebrow">나의 작은 비서실</p>
-      <h1 class="home-title">파스텔 공주 성</h1>
-      <p class="home-date" id="home-date">12월 2일 수요일</p>
-    </header>
-
+  <section id="home" class="view home active">
     <div class="house-wrap">
-      <img class="house-img" src="house.jpg?v=3"
-           alt="파스텔 하늘색 지붕과 흰 성벽의 동화 같은 공주 성. 위층에 분홍·주황·노랑 창문이 왼쪽부터 나란히, 아래층에 하늘색과 보라색 창문이 문 양옆에 있고, 요리사 모자를 쓴 황갈색 강아지가 성 앞 길 가운데에 앉아 있다.">
-      <button class="hotspot hs-1" data-act="room" data-room="1" aria-label="1번 방 분홍 리마인더 방"><span>1</span></button>
-      <button class="hotspot hs-2" data-act="room" data-room="2" aria-label="2번 방 주황 운세 방"><span>2</span></button>
-      <button class="hotspot hs-3" data-act="room" data-room="3" aria-label="3번 방 노란 뷰티룸"><span>3</span></button>
-      <button class="hotspot hs-4" data-act="room" data-room="4" aria-label="4번 방 하늘 빈방"><span>4</span></button>
-      <button class="hotspot hs-5" data-act="room" data-room="5" aria-label="5번 방 보라 빈방"><span>5</span></button>
+      <div class="house-stage">
+        <img class="house-img" src="house.jpg?v=4"
+             alt="파스텔 하늘색 지붕과 흰 성벽의 동화 같은 공주 성. 위층에 분홍·노랑·연두 창문이 왼쪽부터 나란히, 아래층에 하늘색과 보라색 창문이 문 양옆에 있고, 흰 요리사 모자를 쓴 황갈색 강아지가 성 앞 돌길 가운데에 앉아 있다.">
+        <button class="hotspot hs-1" data-act="room" data-room="1" aria-label="1번 방 할일"><span>1</span></button>
+        <button class="hotspot hs-2" data-act="room" data-room="2" aria-label="2번 방 뷰티"><span>2</span></button>
+        <button class="hotspot hs-3" data-act="room" data-room="3" aria-label="3번 방 빈방"><span>3</span></button>
+        <button class="hotspot hs-4" data-act="room" data-room="4" aria-label="4번 방 빈방"><span>4</span></button>
+        <button class="hotspot hs-5" data-act="room" data-room="5" aria-label="5번 방 NEW"><span>5</span></button>
+      </div>
     </div>
-
-    <nav class="chips" aria-label="방 바로가기">
-      <button class="chip c-pink" data-act="room" data-room="1" aria-label="1번 방 리마인더">
-        <span class="chip-name">리마인더</span><span class="chip-sub" data-progress>0/9</span>
-      </button>
-      <button class="chip c-orange" data-act="room" data-room="2" aria-label="2번 방 오늘의 운세">
-        <span class="chip-name">운세</span>
-      </button>
-      <button class="chip c-yellow" data-act="room" data-room="3" aria-label="3번 방 뷰티룸">
-        <span class="chip-name">뷰티룸</span>
-      </button>
-      <button class="chip c-sky" data-act="room" data-room="4" aria-label="4번 방 하늘방">
-        <span class="chip-name">하늘방</span>
-      </button>
-      <button class="chip c-purple" data-act="room" data-room="5" aria-label="5번 방 보라방">
-        <span class="chip-name">보라방</span>
-      </button>
-    </nav>
-    <p class="home-hint">창문을 눌러 방에 들어가요</p>
-    <button class="install-btn" id="install-btn" data-act="install" hidden>홈 화면에 추가</button>
   </section>
 
-  <!-- ============ 1번 방: 분홍 리마인더 ============ -->
+  <!-- ============ 1번 방: 분홍 할일 ============ -->
   <section id="room-1" class="view room" data-theme="pink">
     <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="집으로 돌아가기">&#8592;</button>
+      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">1번 방</span>
-        <h1>리마인더</h1>
+        <h1>할일</h1>
       </div>
-      <span class="rh-emoji" aria-hidden="true">&#127799;</span>
+      <span class="rh-emoji" aria-hidden="true">&#128221;</span>
     </header>
     <div class="room-body" id="room-1-body"></div>
   </section>
 
-  <!-- ============ 2번 방: 주황 운세 ============ -->
-  <section id="room-2" class="view room" data-theme="orange">
+  <!-- ============ 2번 방: 노란 뷰티 ============ -->
+  <section id="room-2" class="view room" data-theme="yellow">
     <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="집으로 돌아가기">&#8592;</button>
+      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">2번 방</span>
-        <h1>오늘의 운세</h1>
+        <h1>뷰티</h1>
       </div>
-      <span class="rh-emoji" aria-hidden="true">&#127818;</span>
+      <span class="rh-emoji" aria-hidden="true">&#129524;</span>
     </header>
     <div class="room-body" id="room-2-body"></div>
   </section>
 
-  <!-- ============ 3번 방: 노란 뷰티룸 ============ -->
-  <section id="room-3" class="view room" data-theme="yellow">
+  <!-- ============ 3번 방: 연두 빈방 ============ -->
+  <section id="room-3" class="view room" data-theme="green">
     <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="집으로 돌아가기">&#8592;</button>
+      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">3번 방</span>
-        <h1>뷰티룸</h1>
+        <h1>빈방</h1>
       </div>
-      <span class="rh-emoji" aria-hidden="true">&#129530;</span>
+      <span class="rh-emoji" aria-hidden="true">&#127793;</span>
     </header>
-    <div class="room-body" id="room-3-body"></div>
+    <div class="room-body">
+      <div class="empty-room green" role="img" aria-label="햇살이 드는 파스텔 연두색 빈방">
+        <div class="er-window">
+          <span class="er-cross"></span>
+          <span class="er-sun"></span>
+          <span class="er-cloud ec1"></span>
+          <span class="er-cloud ec2"></span>
+        </div>
+        <span class="er-lamp"></span>
+        <span class="er-frame"></span>
+        <div class="er-rug"></div>
+        <div class="er-plant">
+          <span class="stem"></span>
+          <span class="leaf lf1"></span>
+          <span class="leaf lf2"></span>
+          <span class="leaf lf3"></span>
+          <span class="leaf lf4"></span>
+          <span class="pot"></span>
+        </div>
+        <span class="er-dust d1"></span>
+        <span class="er-dust d2"></span>
+        <span class="er-dust d3"></span>
+      </div>
+      <p class="empty-text">아직 비어 있는 방이에요<small>햇살과 새 잎이 머무는 자리</small></p>
+    </div>
   </section>
 
   <!-- ============ 4번 방: 하늘 빈방 ============ -->
   <section id="room-4" class="view room" data-theme="sky">
     <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="집으로 돌아가기">&#8592;</button>
+      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">4번 방</span>
-        <h1>하늘방</h1>
+        <h1>빈방</h1>
       </div>
       <span class="rh-emoji" aria-hidden="true">&#9925;</span>
     </header>
@@ -133,43 +133,17 @@
     </div>
   </section>
 
-  <!-- ============ 5번 방: 보라 빈방 ============ -->
+  <!-- ============ 5번 방: 보라 NEW ============ -->
   <section id="room-5" class="view room" data-theme="purple">
     <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="집으로 돌아가기">&#8592;</button>
+      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">5번 방</span>
-        <h1>보라방</h1>
+        <h1>NEW</h1>
       </div>
-      <span class="rh-emoji" aria-hidden="true">&#127769;</span>
+      <span class="rh-emoji" aria-hidden="true">&#10024;</span>
     </header>
-    <div class="room-body">
-      <div class="empty-room purple" role="img" aria-label="달빛이 드는 파스텔 보라색 빈방">
-        <div class="er-window">
-          <span class="er-cross"></span>
-          <span class="er-moon"></span>
-          <span class="er-star s1"></span>
-          <span class="er-star s2"></span>
-          <span class="er-star s3"></span>
-          <span class="er-star s4"></span>
-        </div>
-        <span class="er-lamp"></span>
-        <span class="er-frame"></span>
-        <div class="er-rug"></div>
-        <div class="er-plant">
-          <span class="stem"></span>
-          <span class="leaf lf1"></span>
-          <span class="leaf lf2"></span>
-          <span class="leaf lf3"></span>
-          <span class="leaf lf4"></span>
-          <span class="pot"></span>
-        </div>
-        <span class="er-dust d1"></span>
-        <span class="er-dust d2"></span>
-        <span class="er-dust d3"></span>
-      </div>
-      <p class="empty-text">아직 비어 있는 방이에요<small>달빛이 머무는 자리</small></p>
-    </div>
+    <div class="room-body" id="room-5-body"></div>
   </section>
 
 </div>
