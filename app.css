@@ -174,7 +174,6 @@ body[data-view="home"] .app{max-width:none;padding-bottom:0}
   background:linear-gradient(90deg,#ffc3d6,#ffab8f);
   transition:width .45s cubic-bezier(.2,.8,.3,1);
 }
-.pc-note{font-size:11.5px;color:#ab97a1}
 
 /* ---------- 리스트 ---------- */
 .list{
@@ -634,8 +633,104 @@ details.products[open] summary::after{transform:rotate(180deg)}
 /* =========================================================
    1번 방 추가 요소
    ========================================================= */
-.pc-week{margin-top:8px;font-size:11.5px;color:#a08a95;padding-top:8px;border-top:1px dashed rgba(180,150,165,.24)}
-.pc-week b{color:var(--room-deep);font-weight:900}
+/* ---------- 일~토 가로 월간 달력 ---------- */
+.cal-card{
+  margin-top:14px;padding:13px 12px 11px;border-radius:var(--radius);
+  background:linear-gradient(165deg,#fffdfd 0%,#fff8fb 62%,#ffeef5 135%);
+  border:1px solid rgba(255,255,255,.95);box-shadow:var(--shadow);
+}
+.cal-head{display:flex;align-items:center;gap:6px;margin:0 2px 8px}
+.cal-nav{
+  width:28px;height:28px;flex:none;border-radius:10px;display:grid;place-items:center;
+  font-size:16px;font-weight:900;line-height:1;color:var(--room-deep);background:#fff;
+  box-shadow:0 2px 8px rgba(185,145,165,.16);
+}
+.cal-nav:active{transform:scale(.93)}
+.cal-month{flex:1;text-align:center;font-size:13.5px;font-weight:800;color:#8a6f7c;letter-spacing:-.01em}
+.cal-month b{font-weight:900;color:var(--room-deep)}
+.cal-today{
+  flex:none;font-size:11px;font-weight:900;color:#b3697f;background:#ffe1ec;
+  padding:6px 10px;border-radius:999px;line-height:1;
+}
+.cal-today.on{background:linear-gradient(120deg,#ffb7cd,#ffa3b7);color:#fff;box-shadow:0 3px 9px rgba(255,150,175,.35)}
+.cal-dow{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:3px}
+.cal-dow span{text-align:center;font-size:10.5px;font-weight:800;color:#a4919b;padding:2px 0}
+.cal-dow span:first-child{color:#dd6480}
+.cal-dow span:last-child{color:#7d9dc4}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cal-blank{display:block;min-height:46px}
+.cal-cell{
+  position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;
+  min-height:46px;padding:3px 1px 4px;border-radius:10px;line-height:1.12;text-align:center;
+  background:rgba(255,255,255,0);transition:background .15s;
+}
+.cal-cell:active{background:#ffe7f0}
+.cal-num{
+  display:grid;place-items:center;width:20px;height:20px;border-radius:50%;
+  font-size:11.5px;font-weight:800;color:#5f4c56;
+}
+.cal-cell.sun .cal-num{color:#dd6480}
+.cal-cell.sat .cal-num{color:#7d9dc4}
+.cal-cell.holiday .cal-num{color:#d34f6d}
+.cal-cell.today{background:#fff;box-shadow:0 2px 8px rgba(210,150,175,.2)}
+.cal-cell.today .cal-num{background:linear-gradient(140deg,#ffb0c8,#ff8cb0);color:#fff;box-shadow:0 3px 8px rgba(255,145,180,.42)}
+.cal-cell.sel{background:#fff0f6;box-shadow:inset 0 0 0 1.5px rgba(255,150,180,.55)}
+.cal-lbl{
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:8.5px;font-weight:700;color:#b08a98;letter-spacing:-.02em;
+}
+.cal-lbl.hol{color:#d34f6d;font-weight:800}
+.cal-lbl.ann{color:#8f77c9}
+.cal-lbl.sp{color:#b3697f}
+.cal-dots{display:flex;gap:2px;margin-top:auto;padding-top:1px}
+.cal-dots .cd{width:4px;height:4px;border-radius:50%;display:block;background:#c9b2bc}
+.cal-dots .cd.sp{background:#d98aa6}
+.cal-dots .cd.hol{background:#d34f6d}
+.cal-dots .cd.ann{background:#a98bdf}
+.cal-dots .cd.nt{background:#6fa8c9}
+.cal-legend{display:flex;flex-wrap:wrap;gap:8px;margin:9px 3px 0;font-size:9.5px;font-weight:700;color:#a4919b}
+.cal-legend span{display:inline-flex;align-items:center;gap:3px}
+.cal-legend .cd{width:5px;height:5px;border-radius:50%;display:block}
+.cal-legend .cd.hol{background:#d34f6d}
+.cal-legend .cd.ann{background:#a98bdf}
+.cal-legend .cd.sp{background:#d98aa6}
+.cal-legend .cd.nt{background:#6fa8c9}
+
+/* ---------- 달력 날짜 창모드 ---------- */
+.day-modal{padding-top:10px}
+.day-modal-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:4px}
+.day-modal-title-wrap{flex:1;min-width:0}
+.day-modal-head h2{font-size:17px;font-weight:900;color:#5b4a52;letter-spacing:-.01em}
+.day-badges{display:flex;gap:5px;margin-top:5px;flex-wrap:wrap}
+.day-badge{font-size:10px;font-weight:900;padding:3px 8px;border-radius:999px;background:#f3edf0;color:#8a737d}
+.day-badge.hol{background:#ffe1e6;color:#c8455f}
+.day-badge.today{background:#ffe3ee;color:#b3697f}
+.day-close{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-size:13px;color:#b39faa;background:rgba(150,120,135,.08)}
+.day-sec{display:flex;align-items:baseline;gap:6px;margin:16px 2px 7px;font-size:12px;font-weight:900;color:var(--room-deep,#b3697f)}
+.day-sec small{font-size:10.5px;font-weight:700;color:#a4919b}
+.day-list{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.day-row{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.day-row:last-child{border-bottom:0}
+.day-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.day-main b{display:flex;align-items:center;gap:5px;font-size:13.5px;font-weight:700;color:#4d4048;line-height:1.35}
+.day-main .cd{width:7px;height:7px;border-radius:50%;display:inline-block;flex:none}
+.day-sub{font-size:11px;color:#a4919b;line-height:1.35}
+.day-kind{flex:none;font-size:9.5px;font-weight:900;padding:2px 7px;border-radius:7px;background:#ffe1e6;color:#c8455f}
+.day-kind.ann{background:#efe7ff;color:#7c63b5}
+.day-empty{margin:0 2px;font-size:12px;color:#ab97a1;padding:2px 0 2px 2px}
+.day-add{
+  width:100%;margin-top:15px;padding:13px 0;border-radius:16px;
+  font-size:13.5px;font-weight:900;color:var(--room-deep,#b3697f);background:#fff0f5;
+  box-shadow:inset 0 0 0 1px rgba(255,170,195,.4);
+}
+.day-add:active{transform:scale(.98)}
+.day-form{margin-top:15px;background:#fff8fb;border:1px solid rgba(255,180,205,.4);border-radius:18px;padding:13px 13px 14px}
+.day-form-title{font-size:12.5px;font-weight:900;color:var(--room-deep,#b3697f);margin-bottom:10px}
+.day-form .field{margin-bottom:10px}
+.day-form-actions{display:flex;gap:8px;margin-top:4px}
+.day-form-actions .btn{padding:12px 0;font-size:13.5px}
+.day-hint{margin:10px 2px 0;font-size:10.5px;color:#b3a3ab;text-align:center}
+.icon-btn.del{color:#c9586d;background:#fff0f0}
 .sched-dot{
   flex:none;width:24px;height:24px;margin-top:2px;border-radius:9px;display:grid;place-items:center;
   font-size:13px;font-weight:900;color:#fff;background:var(--room-deep,#b3697f);opacity:.72;

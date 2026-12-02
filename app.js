@@ -9,9 +9,17 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '18';
+  var APP_VER = '19';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
+
+  /* 달력 기록 종류 — 색은 파스텔 톤 */
+  var CAL_CATS = [
+    { value: 'important', label: '중요한 날', color: '#d9597a' },
+    { value: 'birthday', label: '생일', color: '#f0a03c' },
+    { value: 'anniversary', label: '기념일', color: '#a98bdf' },
+    { value: 'schedule', label: '일정', color: '#6fa8c9' }
+  ];
 
   /* 정원의 16마리 MBTI 비서봇은 mbti-core.js(MbtiCore)에 있습니다. */
 
@@ -233,6 +241,7 @@
       weeks: {},
       aha: [],
       quads: DEFAULT_QUADS.map(function (t, i) { return { id: 'q' + (i + 1), text: t, note: '' }; }),
+      calendarNotes: [],
       phrases: DEFAULT_PHRASES.map(function (t, i) { return { id: 'ph' + (i + 1), text: t }; }),
       memos: DEFAULT_MEMOS.map(function (m) { return { id: m.id, title: m.title, text: m.text }; }),
       mbtiChat: emptyChat(),
@@ -261,7 +270,7 @@
     try { saved = JSON.parse(raw); } catch (e) { return base; }
     if (!saved || typeof saved !== 'object') return base;
 
-    ['tasks', 'routines', 'specials', 'products', 'days', 'weeks', 'aha', 'quads', 'phrases', 'memos'].forEach(function (k) {
+    ['tasks', 'routines', 'specials', 'products', 'days', 'weeks', 'aha', 'quads', 'phrases', 'memos', 'calendarNotes'].forEach(function (k) {
       if (saved[k] !== undefined && saved[k] !== null) base[k] = saved[k];
     });
     if (saved.mbtiChat && typeof saved.mbtiChat === 'object') base.mbtiChat = saved.mbtiChat;
@@ -345,6 +354,21 @@
     }
 
     base.specials.forEach(function (s) { if (s.repeatMonths === undefined) s.repeatMonths = 0; });
+
+    /* 달력 기록(중요한 날·생일·기념일·일정)은 이 폰의 localStorage에만 저장해요 */
+    if (!Array.isArray(base.calendarNotes)) base.calendarNotes = [];
+    base.calendarNotes = base.calendarNotes.filter(function (n) {
+      return n && typeof n === 'object' && typeof n.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(n.date);
+    }).map(function (n, i) {
+      var okCat = CAL_CATS.some(function (c) { return c.value === n.category; });
+      return {
+        id: n.id || 'cn-' + i,
+        date: n.date,
+        category: okCat ? n.category : 'important',
+        title: (typeof n.title === 'string' && n.title.trim()) ? n.title : '기록',
+        note: typeof n.note === 'string' ? n.note : ''
+      };
+    });
 
     return base;
   }
@@ -522,9 +546,10 @@
     html += '<div class="pc-top"><span class="pc-date">' + todayLabel() + '</span>';
     html += '<span class="pc-count">' + done + ' <small>/ ' + total + '</small></span></div>';
     html += '<div class="bar"><span style="width:' + pct + '%"></span></div>';
-    html += '<p class="pc-note">' + (total > 0 && done === total ? '오늘 할 일을 다 끝냈어요. 이대로만!' : '밤 12시가 지나면 오늘 체크가 새로 시작돼요') + '</p>';
-    html += '<p class="pc-week">이번 주 루틴 <b>' + routineCount() + ' / ' + state.routines.length + '</b> 완료 · 요일이 지나도 체크할 수 있어요</p>';
     html += '</div>';
+
+    /* 일~토 가로 월간 달력 */
+    html += renderCalendar();
 
     /* 네모 네 칸 */
     html += '<div class="quad-grid" aria-label="작은 네모 칸 네 개">';
@@ -642,6 +667,362 @@
     html += '</ul>';
 
     body.innerHTML = html;
+  }
+
+  /* ---------------------------------------------------------
+     6-1. 1번 방 달력 — 일~토 가로 · 공휴일/기념일/내 기록
+  --------------------------------------------------------- */
+  /* 공용 데이터(대한민국 법정 공휴일·주요 기념일)만 넣어요.
+     사용자의 생일·일정 같은 개인 기록은 localStorage(state.calendarNotes)에만 둡니다. */
+  var KR_HOLIDAYS = {
+    /* 2026년 */
+    '2026-01-01': '신정',
+    '2026-02-16': '설날 연휴',
+    '2026-02-17': '설날',
+    '2026-02-18': '설날 연휴',
+    '2026-03-01': '삼일절',
+    '2026-03-02': '삼일절 대체공휴일',
+    '2026-05-01': '노동절',
+    '2026-05-05': '어린이날',
+    '2026-05-24': '부처님오신날',
+    '2026-05-25': '부처님오신날 대체공휴일',
+    '2026-06-03': '지방선거일',
+    '2026-06-06': '현충일',
+    '2026-07-17': '제헌절',
+    '2026-08-15': '광복절',
+    '2026-08-17': '광복절 대체공휴일',
+    '2026-09-24': '추석 연휴',
+    '2026-09-25': '추석',
+    '2026-09-26': '추석 연휴',
+    '2026-10-03': '개천절',
+    '2026-10-05': '개천절 대체공휴일',
+    '2026-10-09': '한글날',
+    '2026-12-25': '크리스마스',
+    /* 2027년 */
+    '2027-01-01': '신정',
+    '2027-02-06': '설날 연휴',
+    '2027-02-07': '설날',
+    '2027-02-08': '설날 연휴',
+    '2027-02-09': '설날 대체공휴일',
+    '2027-03-01': '삼일절',
+    '2027-05-01': '노동절',
+    '2027-05-03': '노동절 대체공휴일',
+    '2027-05-05': '어린이날',
+    '2027-05-13': '부처님오신날',
+    '2027-06-06': '현충일',
+    '2027-07-17': '제헌절',
+    '2027-07-19': '제헌절 대체공휴일',
+    '2027-08-15': '광복절',
+    '2027-08-16': '광복절 대체공휴일',
+    '2027-09-14': '추석 연휴',
+    '2027-09-15': '추석',
+    '2027-09-16': '추석 연휴',
+    '2027-10-03': '개천절',
+    '2027-10-04': '개천절 대체공휴일',
+    '2027-10-09': '한글날',
+    '2027-10-11': '한글날 대체공휴일',
+    '2027-12-25': '크리스마스',
+    '2027-12-27': '크리스마스 대체공휴일'
+  };
+
+  /* 해마다 같은 날짜의 기념일 */
+  var FIXED_ANNIV = [
+    ['02-14', '발렌타인데이'],
+    ['03-14', '화이트데이'],
+    ['05-08', '어버이날'],
+    ['05-15', '스승의날'],
+    ['11-11', '빼빼로데이']
+  ];
+
+  function catInfo(cat) {
+    for (var i = 0; i < CAL_CATS.length; i++) if (CAL_CATS[i].value === cat) return CAL_CATS[i];
+    return CAL_CATS[0];
+  }
+
+  /* 그날의 공휴일 · 기념일 (공용) */
+  function builtinOn(k) {
+    var out = [];
+    if (KR_HOLIDAYS[k]) out.push({ kind: '공휴일', name: KR_HOLIDAYS[k] });
+    var md = k.slice(5);
+    for (var i = 0; i < FIXED_ANNIV.length; i++) {
+      if (FIXED_ANNIV[i][0] === md) out.push({ kind: '기념일', name: FIXED_ANNIV[i][1] });
+    }
+    return out;
+  }
+
+  /* 그날에 걸린 '특별한 일정' (반복 일정 포함) */
+  function specialsOnDate(k) {
+    var out = [];
+    state.specials.forEach(function (s) {
+      if (!s || !s.start) return;
+      if (s.repeatMonths) {
+        var gap = Number(s.repeatMonths) || 0;
+        if (!gap) return;
+        var d0 = parseKey(s.start);
+        var d1 = parseKey(k);
+        var months = (d1.getFullYear() - d0.getFullYear()) * 12 + (d1.getMonth() - d0.getMonth());
+        if (months < 0) return;
+        var idx = Math.floor(months / gap);
+        for (var i = Math.max(0, idx - 1); i <= idx + 1; i++) {
+          if (addMonthsKey(s.start, i * gap, d0.getDate()) === k) { out.push(s); return; }
+        }
+      } else {
+        var end = s.end || s.start;
+        if (k >= s.start && k <= end) out.push(s);
+      }
+    });
+    return out;
+  }
+
+  function notesOnDate(k) {
+    return (state.calendarNotes || []).filter(function (n) { return n.date === k; });
+  }
+
+  function calNoteById(id) {
+    var list = state.calendarNotes || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  var calYear = new Date().getFullYear();
+  var calMonth = new Date().getMonth();
+  var calMinYear = 2025;
+  var calMaxYear = 2028;
+
+  function calShift(delta) {
+    var y = calYear;
+    var m = calMonth + delta;
+    y += Math.floor(m / 12);
+    m = ((m % 12) + 12) % 12;
+    if (y < calMinYear) { y = calMinYear; m = 0; }
+    if (y > calMaxYear) { y = calMaxYear; m = 11; }
+    calYear = y;
+    calMonth = m;
+    renderRoom1();
+  }
+
+  function dayAria(k) {
+    var dt = parseKey(k);
+    var parts = [(dt.getMonth() + 1) + '월 ' + dt.getDate() + '일 ' + DAY_WORDS[dt.getDay()] + '요일'];
+    builtinOn(k).forEach(function (it) { parts.push(it.name); });
+    var sp = specialsOnDate(k);
+    if (sp.length) parts.push('특별한 일정 ' + sp.length + '개');
+    var nt = notesOnDate(k);
+    if (nt.length) parts.push('내 기록 ' + nt.length + '개');
+    return parts.join(', ');
+  }
+
+  function renderCalendar() {
+    var y = calYear;
+    var m = calMonth;
+    var startDow = new Date(y, m, 1).getDay();
+    var lastDay = new Date(y, m + 1, 0).getDate();
+    var tk = todayKey();
+    var now = new Date();
+    var isThisMonth = (y === now.getFullYear() && m === now.getMonth());
+    var html = '<div class="cal-card" aria-label="월간 달력">';
+
+    html += '<div class="cal-head">';
+    html += '<button class="cal-nav" data-act="cal-prev" aria-label="이전 달">&#8249;</button>';
+    html += '<div class="cal-month"><b>' + y + '</b>년 ' + (m + 1) + '월</div>';
+    html += '<button class="cal-nav" data-act="cal-next" aria-label="다음 달">&#8250;</button>';
+    html += '<button class="cal-today' + (isThisMonth ? ' on' : '') + '" data-act="cal-today">오늘</button>';
+    html += '</div>';
+
+    html += '<div class="cal-dow">';
+    DAY_WORDS.forEach(function (w) { html += '<span>' + w + '</span>'; });
+    html += '</div>';
+
+    html += '<div class="cal-grid">';
+    for (var b = 0; b < startDow; b++) html += '<span class="cal-blank" aria-hidden="true"></span>';
+
+    for (var d = 1; d <= lastDay; d++) {
+      var k = dayKey(new Date(y, m, d));
+      var dow = (startDow + d - 1) % 7;
+      var hol = KR_HOLIDAYS[k] || '';
+      var items = builtinOn(k);
+      var sp = specialsOnDate(k);
+      var nt = notesOnDate(k);
+      var cls = 'cal-cell';
+      if (dow === 0) cls += ' sun';
+      if (dow === 6) cls += ' sat';
+      if (hol) cls += ' holiday';
+      if (k === tk) cls += ' today';
+      if (k === daySheetDate) cls += ' sel';
+
+      html += '<button class="' + cls + '" data-act="cal-day" data-date="' + k + '" aria-label="' + esc(dayAria(k)) + '">';
+      html += '<span class="cal-num">' + d + '</span>';
+      if (hol) {
+        html += '<span class="cal-lbl hol">' + esc(hol) + '</span>';
+      } else if (items.length) {
+        html += '<span class="cal-lbl ann">' + esc(items[0].name) + '</span>';
+      } else {
+        var oneDay = null;
+        for (var si = 0; si < sp.length; si++) {
+          if (String(sp[si].start || '') === String(sp[si].end || sp[si].start || '')) { oneDay = sp[si]; break; }
+        }
+        if (oneDay) {
+          html += '<span class="cal-lbl sp">' + esc(oneDay.title) + '</span>';
+        } else if (nt.length) {
+          html += '<span class="cal-lbl nt" style="color:' + catInfo(nt[0].category).color + '">' + esc(nt[0].title) + '</span>';
+        }
+      }
+      var dots = '';
+      sp.forEach(function (s) { dots += '<i class="cd sp"></i>'; });
+      nt.forEach(function (n) { dots += '<i class="cd" style="background:' + catInfo(n.category).color + '"></i>'; });
+      if (dots) html += '<span class="cal-dots">' + dots + '</span>';
+      html += '</button>';
+    }
+    html += '</div>';
+
+    html += '<div class="cal-legend">'
+      + '<span><i class="cd hol"></i>공휴일</span>'
+      + '<span><i class="cd ann"></i>기념일</span>'
+      + '<span><i class="cd sp"></i>특별한 일정</span>'
+      + '<span><i class="cd nt"></i>내 기록</span>'
+      + '</div>';
+    html += '</div>';
+    return html;
+  }
+
+  /* ---------- 날짜 창모드(모달 시트) ---------- */
+  var daySheet = $('#day-sheet');
+  var daySheetDate = null;
+  var dayFormMode = null; /* null | 'add' | 'edit' */
+  var dayFormId = null;
+
+  function resetDayForm() {
+    dayFormMode = null;
+    dayFormId = null;
+  }
+
+  function openDayModal(k) {
+    daySheetDate = k;
+    resetDayForm();
+    if (!daySheet) return;
+    daySheet.hidden = false;
+    document.body.style.overflow = 'hidden';
+    renderDayModal();
+  }
+
+  function closeDayModal() {
+    if (daySheet) daySheet.hidden = true;
+    daySheetDate = null;
+    resetDayForm();
+    var genericOpen = sheet && !sheet.hidden;
+    document.body.style.overflow = genericOpen ? 'hidden' : '';
+  }
+
+  function daySpecialSub(s) {
+    var bits = [];
+    if (s.repeatMonths) bits.push(s.repeatMonths + '개월마다');
+    if (s.time) bits.push(ampm(s.time));
+    else if (s.alarm) bits.push(ampm(s.alarm) + ' 알림');
+    if (s.note) bits.push(s.note);
+    return bits.join(' · ');
+  }
+
+  function renderDayModal() {
+    if (!daySheetDate || !daySheet) return;
+    var k = daySheetDate;
+    var dt = parseKey(k);
+    var holiday = KR_HOLIDAYS[k] || '';
+    var items = builtinOn(k);
+    var sp = specialsOnDate(k);
+    var nt = notesOnDate(k);
+
+    $('#day-modal-title').textContent = (dt.getMonth() + 1) + '월 ' + dt.getDate() + '일 ' + DAY_WORDS[dt.getDay()] + '요일';
+    var badges = '';
+    if (holiday) badges += '<span class="day-badge hol">공휴일</span>';
+    if (k === todayKey()) badges += '<span class="day-badge today">오늘</span>';
+    $('#day-modal-badges').innerHTML = badges;
+
+    var html = '';
+
+    /* 공용 공휴일 · 기념일 */
+    html += '<div class="day-sec">공휴일 · 기념일</div>';
+    if (!items.length) {
+      html += '<p class="day-empty">공용으로 등록된 공휴일·기념일이 없어요.</p>';
+    } else {
+      html += '<ul class="day-list">';
+      items.forEach(function (it) {
+        html += '<li class="day-row">';
+        html += '<span class="day-kind' + (it.kind === '공휴일' ? '' : ' ann') + '">' + it.kind + '</span>';
+        html += '<span class="day-main"><b>' + esc(it.name) + '</b></span>';
+        html += '</li>';
+      });
+      html += '</ul>';
+    }
+
+    /* 특별한 일정 (DAILY 목록과 연동) */
+    html += '<div class="day-sec">특별한 일정' + (sp.length ? '<small>' + sp.length + '개</small>' : '') + '</div>';
+    if (!sp.length) {
+      html += '<p class="day-empty">이 날 잡힌 특별한 일정은 없어요.</p>';
+    } else {
+      html += '<ul class="day-list">';
+      sp.forEach(function (s) {
+        var sub = daySpecialSub(s);
+        html += '<li class="day-row">';
+        html += '<span class="day-main"><b>' + esc(s.title) + '</b>' + (sub ? '<span class="day-sub">' + esc(sub) + '</span>' : '') + '</span>';
+        html += '<button class="icon-btn" data-act="cal-special-edit" data-id="' + esc(s.id) + '" aria-label="' + esc(s.title) + ' 수정">✎</button>';
+        html += '<button class="icon-btn del" data-act="cal-special-del" data-id="' + esc(s.id) + '" aria-label="' + esc(s.title) + ' 삭제">🗑</button>';
+        html += '</li>';
+      });
+      html += '</ul>';
+    }
+
+    /* 내 달력 기록 */
+    html += '<div class="day-sec">내 달력<small>중요한 날 · 생일 · 기념일 · 일정</small></div>';
+    if (!nt.length) {
+      html += '<p class="day-empty">아직 적어 둔 기록이 없어요.</p>';
+    } else {
+      html += '<ul class="day-list">';
+      nt.forEach(function (n) {
+        var c = catInfo(n.category);
+        html += '<li class="day-row">';
+        html += '<span class="day-main"><b><i class="cd" style="background:' + c.color + '"></i>' + esc(n.title) + '</b>';
+        html += '<span class="day-sub">' + esc(c.label) + (n.note ? ' · ' + esc(n.note) : '') + '</span></span>';
+        html += '<button class="icon-btn" data-act="cal-note-edit" data-id="' + esc(n.id) + '" aria-label="' + esc(n.title) + ' 수정">✎</button>';
+        html += '<button class="icon-btn del" data-act="cal-note-del" data-id="' + esc(n.id) + '" aria-label="' + esc(n.title) + ' 삭제">🗑</button>';
+        html += '</li>';
+      });
+      html += '</ul>';
+    }
+
+    /* 추가/수정 폼 */
+    if (dayFormMode) {
+      var editing = dayFormMode === 'edit';
+      var cur = editing ? calNoteById(dayFormId) : null;
+      var cat = cur ? cur.category : 'important';
+      html += '<form id="day-note-form" class="day-form" autocomplete="off">';
+      html += '<div class="day-form-title">' + (editing ? '기록 수정' : '새 기록') + '</div>';
+      html += '<div class="field"><label for="day-note-cat">종류</label><select id="day-note-cat" name="category">';
+      CAL_CATS.forEach(function (c2) {
+        html += '<option value="' + c2.value + '"' + (c2.value === cat ? ' selected' : '') + '>' + c2.label + '</option>';
+      });
+      html += '</select></div>';
+      html += '<div class="field"><label for="day-note-title">이름</label>'
+        + '<input id="day-note-title" type="text" name="title" value="' + esc(cur ? cur.title : '') + '" placeholder="예) 마마 생일 · 쿠팡체험단"></div>';
+      html += '<div class="field"><label for="day-note-memo">메모 (선택)</label>'
+        + '<textarea id="day-note-memo" name="note" placeholder="작게 적어 둘 내용">' + esc(cur ? cur.note : '') + '</textarea></div>';
+      html += '<div class="day-form-actions">'
+        + '<button type="button" class="btn ghost" data-act="cal-note-cancel">취소</button>'
+        + '<button type="submit" class="btn primary">저장</button>'
+        + '</div>';
+      html += '</form>';
+    } else {
+      html += '<button class="day-add" data-act="cal-note-add">＋ 기념일 · 생일 · 일정 기록하기</button>';
+    }
+    html += '<p class="day-hint">여기 적은 기록은 이 폰에만 저장돼요.</p>';
+
+    $('#day-modal-body').innerHTML = html;
+  }
+
+  function focusDayForm() {
+    window.setTimeout(function () {
+      var el = $('#day-note-title');
+      if (el) el.focus();
+    }, 80);
   }
 
   /* ---------------------------------------------------------
@@ -2357,7 +2738,8 @@
   function closeSheet() {
     sheet.hidden = true;
     activeSheet = null;
-    document.body.style.overflow = '';
+    var dayOpen = !!(daySheetDate && daySheet && !daySheet.hidden);
+    document.body.style.overflow = dayOpen ? 'hidden' : '';
   }
 
   function findById(list, id) {
@@ -2407,6 +2789,51 @@
   }
 
   /* ---------------------------------------------------------
+     15-1. 특별한 일정 편집 시트 (DAILY 목록 · 달력 공용)
+  --------------------------------------------------------- */
+  function openSpecialSheet(target) {
+    openSheet({
+      title: target ? '특별한 일정 수정' : '특별한 일정 추가',
+      fields: [
+        { name: 'title', label: '일정 이름', type: 'text', value: target ? target.title : '', placeholder: '예) 강아지들 구충제 먹이기' },
+        { name: 'start', label: '시작일', type: 'date', value: target ? (target.start || '') : currentDay },
+        { name: 'end', label: '끝나는 날 (선택)', type: 'date', value: target ? (target.end || '') : '' },
+        { name: 'repeatMonths', label: '반복', type: 'select', value: target ? String(target.repeatMonths || 0) : '0', options: [
+          { value: '0', label: '반복 없음' }, { value: '1', label: '1개월마다' }, { value: '2', label: '2개월마다' },
+          { value: '3', label: '3개월마다' }, { value: '6', label: '6개월마다' }, { value: '12', label: '1년마다' }
+        ] },
+        { name: 'time', label: '시간 (선택)', type: 'time', value: target ? (target.time || '') : '' },
+        { name: 'alarm', label: '알림 시각 (선택)', type: 'time', value: target ? (target.alarm || '') : '', hint: '예) 오후 4시 일정에 3:58 알림' },
+        { name: 'note', label: '메모 (선택)', type: 'textarea', value: target ? (target.note || '') : '' }
+      ],
+      onSubmit: function (v) {
+        if (!v.title.trim()) return;
+        var data = {
+          title: v.title.trim(), start: v.start, end: v.end || v.start,
+          repeatMonths: Number(v.repeatMonths) || 0, time: v.time || '', alarm: v.alarm || '',
+          note: v.note.trim()
+        };
+        if (target) {
+          target.title = data.title; target.start = data.start; target.end = data.end;
+          target.repeatMonths = data.repeatMonths; target.time = data.time; target.alarm = data.alarm;
+          target.note = data.note;
+        } else {
+          state.specials.push({
+            id: uid('s-'), title: data.title, start: data.start, end: data.end,
+            repeatMonths: data.repeatMonths, time: data.time, alarm: data.alarm,
+            note: data.note, done: false
+          });
+        }
+        save(); rerender();
+      },
+      onDelete: target ? function () {
+        state.specials = state.specials.filter(function (x) { return x.id !== target.id; });
+        save(); rerender();
+      } : null
+    });
+  }
+
+  /* ---------------------------------------------------------
      16. 이벤트
   --------------------------------------------------------- */
   function rerender() {
@@ -2417,6 +2844,7 @@
     if (currentRoom === '4') renderWOW();
     if (currentRoom === '5') renderNew();
     if (currentRoom === 'garden') renderGarden();
+    if (daySheetDate && daySheet && !daySheet.hidden) renderDayModal();
   }
 
   document.addEventListener('click', function (e) {
@@ -2436,6 +2864,72 @@
       case 'close-sheet':
         closeSheet();
         break;
+
+      /* ---- DAILY: 월간 달력 ---- */
+      case 'cal-prev':
+        calShift(-1);
+        break;
+      case 'cal-next':
+        calShift(1);
+        break;
+      case 'cal-today': {
+        var nd = new Date();
+        calYear = nd.getFullYear();
+        calMonth = nd.getMonth();
+        renderRoom1();
+        break;
+      }
+      case 'cal-day':
+        openDayModal(el.getAttribute('data-date'));
+        break;
+      case 'day-close':
+        closeDayModal();
+        break;
+      case 'cal-note-add':
+        dayFormMode = 'add';
+        dayFormId = null;
+        renderDayModal();
+        focusDayForm();
+        break;
+      case 'cal-note-cancel':
+        resetDayForm();
+        renderDayModal();
+        break;
+      case 'cal-note-edit': {
+        var cn = calNoteById(id);
+        if (!cn) break;
+        dayFormMode = 'edit';
+        dayFormId = id;
+        renderDayModal();
+        focusDayForm();
+        break;
+      }
+      case 'cal-note-del': {
+        var cn2 = calNoteById(id);
+        if (!cn2) break;
+        if (window.confirm('"' + cn2.title + '" 기록을 지울까요?')) {
+          state.calendarNotes = state.calendarNotes.filter(function (x) { return x.id !== id; });
+          resetDayForm();
+          save();
+          rerender();
+        }
+        break;
+      }
+      case 'cal-special-edit': {
+        var csp = findById(state.specials, id);
+        if (csp) openSpecialSheet(csp);
+        break;
+      }
+      case 'cal-special-del': {
+        var csp2 = findById(state.specials, id);
+        if (!csp2) break;
+        if (window.confirm('특별한 일정에서 "' + csp2.title + '"을(를) 지울까요?')) {
+          state.specials = state.specials.filter(function (x) { return x.id !== id; });
+          save();
+          rerender();
+        }
+        break;
+      }
 
       /* ---- DAILY: 네모 네 칸 ---- */
       case 'toggle-quad': {
@@ -2748,48 +3242,11 @@
         break;
       }
       case 'add-special':
+        openSpecialSheet(null);
+        break;
       case 'edit-special': {
-        var target = act === 'edit-special' ? findById(state.specials, id) : null;
-        if (act === 'edit-special' && !target) break;
-        openSheet({
-          title: act === 'edit-special' ? '특별한 일정 수정' : '특별한 일정 추가',
-          fields: [
-            { name: 'title', label: '일정 이름', type: 'text', value: target ? target.title : '', placeholder: '예) 강아지들 구충제 먹이기' },
-            { name: 'start', label: '시작일', type: 'date', value: target ? (target.start || '') : currentDay },
-            { name: 'end', label: '끝나는 날 (선택)', type: 'date', value: target ? (target.end || '') : '' },
-            { name: 'repeatMonths', label: '반복', type: 'select', value: target ? String(target.repeatMonths || 0) : '0', options: [
-              { value: '0', label: '반복 없음' }, { value: '1', label: '1개월마다' }, { value: '2', label: '2개월마다' },
-              { value: '3', label: '3개월마다' }, { value: '6', label: '6개월마다' }, { value: '12', label: '1년마다' }
-            ] },
-            { name: 'time', label: '시간 (선택)', type: 'time', value: target ? (target.time || '') : '' },
-            { name: 'alarm', label: '알림 시각 (선택)', type: 'time', value: target ? (target.alarm || '') : '', hint: '예) 오후 4시 일정에 3:58 알림' },
-            { name: 'note', label: '메모 (선택)', type: 'textarea', value: target ? (target.note || '') : '' }
-          ],
-          onSubmit: function (v) {
-            if (!v.title.trim()) return;
-            var data = {
-              title: v.title.trim(), start: v.start, end: v.end || v.start,
-              repeatMonths: Number(v.repeatMonths) || 0, time: v.time || '', alarm: v.alarm || '',
-              note: v.note.trim()
-            };
-            if (target) {
-              target.title = data.title; target.start = data.start; target.end = data.end;
-              target.repeatMonths = data.repeatMonths; target.time = data.time; target.alarm = data.alarm;
-              target.note = data.note;
-            } else {
-              state.specials.push({
-                id: uid('s-'), title: data.title, start: data.start, end: data.end,
-                repeatMonths: data.repeatMonths, time: data.time, alarm: data.alarm,
-                note: data.note, done: false
-              });
-            }
-            save(); rerender();
-          },
-          onDelete: target ? function () {
-            state.specials = state.specials.filter(function (x) { return x.id !== target.id; });
-            save(); rerender();
-          } : null
-        });
+        var targetSp = findById(state.specials, id);
+        if (targetSp) openSpecialSheet(targetSp);
         break;
       }
 
@@ -2914,6 +3371,38 @@
   document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form) return;
+    if (form.id === 'day-note-form') {
+      e.preventDefault();
+      if (!daySheetDate) return;
+      var catEl = form.querySelector('[name=category]');
+      var titleEl = form.querySelector('[name=title]');
+      var noteEl = form.querySelector('[name=note]');
+      var cat = catEl ? catEl.value : 'important';
+      var title = titleEl ? String(titleEl.value || '').trim() : '';
+      var memo = noteEl ? String(noteEl.value || '').trim() : '';
+      if (!title) {
+        toast('이름을 적어 주세요');
+        if (titleEl) titleEl.focus();
+        return;
+      }
+      if (!CAL_CATS.some(function (c) { return c.value === cat; })) cat = 'important';
+      var wasEdit = dayFormMode === 'edit' && !!calNoteById(dayFormId);
+      if (wasEdit) {
+        var editNote = calNoteById(dayFormId);
+        editNote.category = cat;
+        editNote.title = title;
+        editNote.note = memo;
+      } else {
+        state.calendarNotes.push({
+          id: uid('cn-'), date: daySheetDate, category: cat, title: title, note: memo
+        });
+      }
+      resetDayForm();
+      save();
+      rerender();
+      toast(wasEdit ? '기록을 고쳤어요' : '달력에 기록했어요');
+      return;
+    }
     if (form.id === 'ai-key-form') {
       e.preventDefault();
       var keyInput = $('#ai-key-input');
@@ -2982,6 +3471,12 @@
   }
 
   window.addEventListener('popstate', routeFromHash);
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (daySheetDate && daySheet && !daySheet.hidden) closeDayModal();
+    else if (activeSheet) closeSheet();
+  });
 
   /* ---------------------------------------------------------
      17. 자정 리셋 · 날짜 감시
