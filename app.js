@@ -3759,7 +3759,6 @@
       + '<span class="dz-pct">' + Math.round((cups / 8) * 100) + '%</span></div>';
     html += '<p class="dzc-hint">잔을 누르면 채워지고, 마지막 잔을 다시 누르면 한 칸 비워요.</p>';
     html += '</div>';
-    html += '</div>';
 
     /* ③ 체중 · 목표 체중 · 꺾은선 그래프 */
     var todayKg = weighOfDate(todayKey());
@@ -3784,6 +3783,7 @@
       html += '<div class="dz-delta">오늘 체중을 적어 주세요</div>';
     }
     html += dietGraphHtml();
+    html += '</div>';
     html += '</div>';
 
     html += '</section>';
@@ -3839,7 +3839,7 @@
     fastHold.t0 = Date.now();
     btn.classList.add('holding');
     var fill = btn.querySelector('.dz-end-fill');
-    var dur = 1; /* TEMP-CHECK */
+    var dur = 520;
     function step() {
       if (!fastHold.btn) return;
       var p = Math.min(1, (Date.now() - fastHold.t0) / dur);
