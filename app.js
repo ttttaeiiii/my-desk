@@ -2747,7 +2747,7 @@
   var workDraft = { text: '', due: '', dueAt: 0 };
   /* 기한 날짜는 한 번 고르면 등록하고 나서도 그대로 남아 연달아 등록할 수 있어요.
      마지막으로 고르거나 등록한 뒤 1시간(3,600,000ms)이 지나거나 앱을 새로 열면 비워요. */
-  var WORK_DUE_KEEP_MS = 3600000;
+  var WORK_DUE_KEEP_MS = 5000; /* TEMP TEST */
   /* 리스트 검색어 — 다시 그려도 남아 있게 */
   var workSearch = '';
 
