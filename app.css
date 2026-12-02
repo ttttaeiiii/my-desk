@@ -1040,6 +1040,30 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .wl-del:active{transform:scale(.9);color:#c9586d;background:#fdeef1}
 .wl-empty{font-size:11.5px;color:#a8b8a9;padding:8px 4px;line-height:1.5}
 
+/* 리스트 검색 — 글자만 치면 바로 걸러요 */
+.wl-search{
+  display:flex;align-items:center;gap:6px;margin:0 0 9px;padding:4px 6px 4px 12px;
+  background:var(--card);border-radius:14px;
+  box-shadow:0 4px 12px rgba(186,148,165,.07),inset 0 0 0 1px rgba(255,255,255,.9);
+}
+.wl-search-input{
+  flex:1;min-width:0;border:0;background:transparent;padding:7px 0;
+  font-size:12.5px;font-family:inherit;color:#4b5c50;
+}
+.wl-search-input:focus{outline:none}
+.wl-search-input::placeholder{color:#b0c0ad;font-size:11.5px}
+.wl-search-clear{
+  flex:none;display:none;width:24px;height:24px;border-radius:8px;place-items:center;
+  font-size:10.5px;color:#a8b8ab;background:rgba(140,180,150,.14);
+}
+.wl-search-clear.on{display:grid}
+.wl-search-clear:active{transform:scale(.9);color:#c9586d;background:#fdeef1}
+.wl-hit{
+  display:flex;align-items:center;gap:5px;margin:0 0 7px;padding:0 3px;
+  font-size:10.5px;font-weight:800;color:#93a68f;
+}
+.wl-hit b{color:#5c8f74;max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
 /* =========================================================
    NEW · 부산·근교 행사
    ========================================================= */

@@ -1690,6 +1690,8 @@
       var customOn = CAL_PALETTE.indexOf(color) < 0;
       var startV = cur ? cur.start : daySheetDate;
       var endV = (cur && cur.end && cur.end !== cur.start) ? cur.end : '';
+      /* 종료일은 '시작일 다음 날'부터만 터치할 수 있어요 (시작일 당일·이전 날짜는 비활성) */
+      var endMinV = /^\d{4}-\d{2}-\d{2}$/.test(String(startV || '')) ? dayKey(addDays(parseKey(startV), 1)) : '';
 
       html += '<form id="day-note-form" class="day-form" autocomplete="off">';
       html += '<div class="day-form-title">' + (editing ? '기록 수정' : '새 기록') + '</div>';
@@ -1711,7 +1713,8 @@
 
       html += '<div class="field two">'
         + '<div><label for="day-note-start">시작일</label><input id="day-note-start" type="date" name="start" value="' + esc(startV) + '"></div>'
-        + '<div><label for="day-note-end">종료일 (선택)</label><input id="day-note-end" type="date" name="end" value="' + esc(endV) + '"></div>'
+        + '<div><label for="day-note-end">종료일 (선택)</label><input id="day-note-end" type="date" name="end" value="' + esc(endV) + '"'
+        + (endMinV ? ' min="' + endMinV + '"' : '') + '></div>'
         + '</div>';
       html += '<p class="day-form-hint">종료일을 고르면 그날까지 달력에 형광펜 줄이 이어져요.</p>';
 
@@ -2741,7 +2744,12 @@
   /* ---------------------------------------------------------
      9-2. 3번 방 — 리스트 (할 일 · 기한 · 체크하면 내려갔다가 다음 날 자동 삭제)
   --------------------------------------------------------- */
-  var workDraft = { text: '', due: '' };
+  var workDraft = { text: '', due: '', dueAt: 0 };
+  /* 기한 날짜는 한 번 고르면 등록하고 나서도 그대로 남아 연달아 등록할 수 있어요.
+     마지막으로 고르거나 등록한 뒤 1시간(3,600,000ms)이 지나거나 앱을 새로 열면 비워요. */
+  var WORK_DUE_KEEP_MS = 3600000;
+  /* 리스트 검색어 — 다시 그려도 남아 있게 */
+  var workSearch = '';
 
   /* 체크한 날(checkedAt)이 오늘이 아니면 지워요 — 다음 날 자동 삭제 */
   function purgeWorkList() {
@@ -2808,7 +2816,55 @@
     return html;
   }
 
-  function renderWorkList() {
+  /* ---------- 3번 방 리스트 검색 (글자만 치면 바로) ---------- */
+  /* 기한 날짜 고정이 1시간을 넘겼으면 비워요 (화면에 남은 날짜 칸도 함께 비움) */
+  function workDraftExpire() {
+    if (!workDraft.due) return false;
+    if (workDraft.dueAt && Date.now() - workDraft.dueAt < WORK_DUE_KEEP_MS) return false;
+    workDraft.due = '';
+    workDraft.dueAt = 0;
+    var dueEl = $('#work-list-form [name=due]');
+    if (dueEl) dueEl.value = '';
+    return true;
+  }
+
+  function workSearchNorm() {
+    return String(workSearch || '').trim().toLowerCase();
+  }
+
+  /* 글자(text) 또는 날짜(due · 12/03 처럼 짧게 쳐도)에 검색어가 들어 있으면 맞아요 */
+  function workMatch(it, q) {
+    if (!q) return true;
+    if (String(it.text || '').toLowerCase().indexOf(q) >= 0) return true;
+    var due = String(it.due || '');
+    if (due && due.indexOf(q) >= 0) return true;
+    if (due && md(due).indexOf(q) >= 0) return true;
+    return false;
+  }
+
+  /* 검색 중일 때 매칭된 항목 (없으면 null) */
+  function workSearchHits() {
+    var q = workSearchNorm();
+    if (!q) return null;
+    return workSorted().filter(function (it) { return workMatch(it, q); });
+  }
+
+  /* 결과 영역(#work-list-results) 안쪽 — 검색 중이면 매칭된 항목과 건수만 */
+  function workListResultsHtml() {
+    var hits = workSearchHits();
+    var html = '';
+    if (hits) {
+      html += '<p class="wl-hit">🔍 <b>' + esc(String(workSearch).trim()) + '</b> · ' + hits.length + '건</p>';
+      html += '<ul class="wl-list">';
+      if (!hits.length) {
+        html += '<li class="wl-empty">맞는 리스트가 없어요. 다른 글자로 찾아보세요.</li>';
+      } else {
+        hits.forEach(function (it) { html += workItemHtml(it); });
+      }
+      html += '</ul>';
+      return html;
+    }
+
     var t = todayKey();
     var ends = workWeekEnd();
     var open = (state.workList || []).filter(function (it) { return !it.done; }).sort(function (a, b) {
@@ -2839,13 +2895,6 @@
       }
     });
 
-    var html = '';
-    html += '<h2 class="sec-title">리스트</h2>';
-    html += '<form class="wl-form" id="work-list-form" autocomplete="off">';
-    html += '<input class="wl-input" type="text" name="text" value="' + esc(workDraft.text) + '" placeholder="할 일 입력" aria-label="할 일 입력">';
-    html += '<input class="wl-datepick" type="date" name="due" value="' + esc(workDraft.due) + '" aria-label="기한 날짜">';
-    html += '<button class="wl-add" type="submit">등록</button>';
-    html += '</form>';
     html += '<ul class="wl-list">';
     if (!open.length && !done.length) {
       html += '<li class="wl-empty">아직 등록한 일이 없어요. 위에 적고 등록을 눌러 주세요.</li>';
@@ -2865,6 +2914,35 @@
     }
     html += '</ul>';
     return html;
+  }
+
+  function renderWorkList() {
+    workDraftExpire();
+    var html = '';
+    html += '<h2 class="sec-title">리스트</h2>';
+    html += '<form class="wl-form" id="work-list-form" autocomplete="off">';
+    html += '<input class="wl-input" type="text" name="text" value="' + esc(workDraft.text) + '" placeholder="할 일 입력" aria-label="할 일 입력">';
+    html += '<input class="wl-datepick" type="date" name="due" value="' + esc(workDraft.due) + '" aria-label="기한 날짜">';
+    html += '<button class="wl-add" type="submit">등록</button>';
+    html += '</form>';
+    /* 검색창 — 버튼 없이 글자만 치면 바로 걸러요 */
+    html += '<div class="wl-search">';
+    html += '<input class="wl-search-input" id="work-list-search" type="text" value="' + esc(workSearch) + '"'
+      + ' placeholder="🔍 리스트 검색 (글자만 치면 바로 떠요)" aria-label="리스트 검색"'
+      + ' autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">';
+    html += '<button type="button" class="wl-search-clear' + (workSearchNorm() ? ' on' : '') + '"'
+      + ' id="work-list-search-clear" data-act="wl-search-clear" aria-label="검색어 지우기">✕</button>';
+    html += '</div>';
+    html += '<div id="work-list-results">' + workListResultsHtml() + '</div>';
+    return html;
+  }
+
+  /* 검색 중에는 결과 영역만 다시 그려요 — 입력칸 포커스와 한글 조합이 끊기지 않게 */
+  function paintWorkResults() {
+    var host = $('#work-list-results');
+    if (host) host.innerHTML = workListResultsHtml();
+    var btn = $('#work-list-search-clear');
+    if (btn) btn.classList.toggle('on', !!workSearchNorm());
   }
 
   /* 3번 방 '자주 쓰는 문구' 접힘 상태 — 이 기기에 기억해 둬요 (기본은 펼침) */
@@ -4564,6 +4642,13 @@
       }
 
       /* ---- WORK: 리스트 (할 일 · 기한) ---- */
+      case 'wl-search-clear': {
+        workSearch = '';
+        var searchEl = $('#work-list-search');
+        if (searchEl) { searchEl.value = ''; searchEl.focus(); }
+        paintWorkResults();
+        break;
+      }
       case 'wl-toggle': {
         var wl = findById(state.workList || [], id);
         if (!wl) break;
@@ -5091,6 +5176,12 @@
         if (endEl) endEl.focus();
         return;
       }
+      /* 종료일은 시작일 다음 날부터 — 종료일을 비우면 그대로 하루 일정 */
+      if (end !== start && end < dayKey(addDays(parseKey(start), 1))) {
+        toast('종료일은 시작일 다음 날부터 고를 수 있어요');
+        if (endEl) endEl.focus();
+        return;
+      }
       color = normCalColor(color);
 
       var wasEdit = dayFormMode === 'edit' && !!calNoteById(dayFormId);
@@ -5116,6 +5207,7 @@
     }
     if (form.id === 'work-list-form') {
       e.preventDefault();
+      workDraftExpire(); /* 1시간이 지났으면 기한 칸도 비우고 시작해요 */
       var wlTextEl = form.querySelector('[name=text]');
       var wlDueEl = form.querySelector('[name=due]');
       var wlText = wlTextEl ? String(wlTextEl.value || '').trim() : '';
@@ -5131,7 +5223,8 @@
         id: uid('wl-'), text: wlText, due: wlDue, done: false, checkedAt: '', created: Date.now()
       });
       workDraft.text = '';
-      workDraft.due = '';
+      /* 고른 기한은 그대로 남겨 연달아 등록할 수 있게 해요 (1시간 뒤 자동으로 비워짐) */
+      if (workDraft.due) workDraft.dueAt = Date.now();
       save(); renderWork();
       toast(wlDue ? '리스트에 등록했어요 · 기한 빠른 순으로 놓을게요' : '리스트에 등록했어요 · 기한이 없어 맨 뒤에 있어요');
       var wlNext = $('#work-list-form [name=text]');
@@ -5196,6 +5289,26 @@
     if (memoId) memoDraft[memoId] = el.value;
   });
 
+  /* 기록 폼: 시작일을 바꾸면 종료일은 '새 시작일 다음 날'부터 고를 수 있게 바로 맞춰요 */
+  function syncDayNoteEndMin() {
+    var startEl = $('#day-note-start');
+    var endEl = $('#day-note-end');
+    if (!startEl || !endEl) return;
+    var sv = String(startEl.value || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(sv)) { endEl.removeAttribute('min'); return; }
+    var next = dayKey(addDays(parseKey(sv), 1));
+    endEl.setAttribute('min', next);
+    /* 이미 고른 종료일이 새 시작일 다음 날보다 앞이면 그날로 옮겨 둬요 */
+    if (endEl.value && endEl.value < next) endEl.value = next;
+  }
+  ['input', 'change'].forEach(function (evName) {
+    document.addEventListener(evName, function (e) {
+      var el = e.target;
+      if (!el || el.id !== 'day-note-start') return;
+      syncDayNoteEndMin();
+    });
+  });
+
   /* 기록 폼: 직접 고른 색(+)을 쓰면 칸칸이 선택은 풀리고, 칸칸이를 다시 고르면 직접 색은 꺼져요 */
   document.addEventListener('input', function (e) {
     var el = e.target;
@@ -5223,14 +5336,36 @@
     }
   });
 
-  /* 리스트에 적던 글과 기한은 다시 그려도 남아 있게 */
+  /* 리스트에 적던 글과 기한은 다시 그려도 남아 있게 · 기한은 고른 시각을 적어 둬요 */
   document.addEventListener('input', function (e) {
     var el = e.target;
     if (!el || !el.getAttribute) return;
     var form = el.form;
     if (!form || form.id !== 'work-list-form') return;
     if (el.name === 'text') workDraft.text = el.value;
-    else if (el.name === 'due') workDraft.due = el.value;
+    else if (el.name === 'due') { workDraft.due = el.value; workDraft.dueAt = Date.now(); }
+  });
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el || !el.form || el.form.id !== 'work-list-form' || el.name !== 'due') return;
+    workDraft.due = el.value;
+    workDraft.dueAt = Date.now();
+  });
+
+  /* 3번 방 리스트 검색 — 글자를 칠 때마다 결과 영역(#work-list-results)만 다시 그려요.
+     입력칸은 건드리지 않으므로 포커스가 남고 한글 조합도 끊기지 않아요. */
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'work-list-search') return;
+    workSearch = el.value;
+    if (e.isComposing) return; /* 조합 중에는 조합이 끝난 뒤 다시 그려요 */
+    paintWorkResults();
+  });
+  document.addEventListener('compositionend', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'work-list-search') return;
+    workSearch = el.value;
+    paintWorkResults();
   });
 
   /* 체크리스트 항목 입력창에서 Enter → 항목 추가 */
