@@ -2038,9 +2038,9 @@ li.cb-hr .cb-divider{margin:9px 2px}
 /* =========================================================
    1번 방 · KERO BERO 핑크 다이어리 + D-DAY 2×2 네 칸
    ========================================================= */
-.dday-top{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;align-items:stretch;margin:2px 0 8px}
-.dday-top .dday-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
-.dd-diary{
+.dday-top{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;align-items:start;margin:2px 0 8px}
+.dday-top .dday-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0;max-width:420px}
+.dd-diary{align-self:stretch;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
   padding:7px 4px 6px;border-radius:16px;
   background:linear-gradient(160deg,#fff6fa,#ffe8f1 68%,#ffdbe9);
