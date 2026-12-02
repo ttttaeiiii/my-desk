@@ -639,6 +639,7 @@ details.products[open] summary::after{transform:rotate(180deg)}
   background:linear-gradient(165deg,#fffdfd 0%,#fff8fb 62%,#ffeef5 135%);
   border:1px solid rgba(255,255,255,.95);box-shadow:var(--shadow);
 }
+#room-1-body > .cal-card:first-child{margin-top:2px}
 .cal-head{display:flex;align-items:center;gap:6px;margin:0 2px 8px}
 .cal-nav{
   width:28px;height:28px;flex:none;border-radius:10px;display:grid;place-items:center;
@@ -661,8 +662,8 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .cal-blank{display:block;min-height:46px}
 .cal-cell{
   position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;
-  min-height:46px;padding:3px 1px 4px;border-radius:10px;line-height:1.12;text-align:center;
-  background:rgba(255,255,255,0);transition:background .15s;overflow:hidden;
+  min-height:54px;padding:3px 1px 4px;border-radius:10px;line-height:1.12;text-align:center;
+  background:rgba(255,255,255,0);transition:background .15s;overflow:visible;
 }
 .cal-cell:active{background:#ffe7f0}
 .cal-num{
@@ -683,6 +684,19 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .cal-lbl.hol{color:#d34f6d;font-weight:800}
 .cal-lbl.ann{color:#8f77c9}
 .cal-lbl.sp{color:#b3697f}
+
+/* ---------- 형광펜 줄 (시작일~종료일이 옆 칸과 이어져요) ---------- */
+.cal-band{
+  align-self:stretch;display:block;flex:none;
+  height:12px;line-height:12px;margin:1px -1px 0;
+  border-radius:1px;padding:0 4px;
+  font-size:8.2px;font-weight:800;letter-spacing:-.03em;
+  text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  position:relative;z-index:1;
+}
+.cal-band.gap{background:transparent!important}
+.cal-band.start{border-top-left-radius:6px;border-bottom-left-radius:6px;margin-left:0}
+.cal-band.end{border-top-right-radius:6px;border-bottom-right-radius:6px;margin-right:0}
 .cal-dots{display:flex;gap:2px;margin-top:auto;padding-top:1px}
 .cal-dots .cd{width:4px;height:4px;border-radius:50%;display:block;background:#c9b2bc}
 .cal-dots .cd.sp{background:#d98aa6}
@@ -695,7 +709,7 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .cal-legend .cd.hol{background:#d34f6d}
 .cal-legend .cd.ann{background:#a98bdf}
 .cal-legend .cd.sp{background:#d98aa6}
-.cal-legend .cd.nt{background:#6fa8c9}
+.cal-legend .cd.nt{background:rgba(255,158,190,.85)}
 
 /* ---------- 달력 날짜 창모드 ---------- */
 .day-modal{padding-top:10px}
@@ -719,6 +733,11 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .day-kind{flex:none;font-size:9.5px;font-weight:900;padding:2px 7px;border-radius:7px;background:#ffe1e6;color:#c8455f}
 .day-kind.ann{background:#efe7ff;color:#7c63b5}
 .day-empty{margin:0 2px;font-size:12px;color:#ab97a1;padding:2px 0 2px 2px}
+.day-emoji{
+  flex:none;width:28px;height:28px;border-radius:10px;display:grid;place-items:center;
+  font-size:14px;line-height:1;box-shadow:inset 0 0 0 1px rgba(255,255,255,.7);
+}
+.day-list{margin-top:4px}
 .day-add{
   width:100%;margin-top:15px;padding:13px 0;border-radius:16px;
   font-size:13.5px;font-weight:900;color:var(--room-deep,#b3697f);background:#fff0f5;
@@ -730,6 +749,41 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .day-form .field{margin-bottom:10px}
 .day-form-actions{display:flex;gap:8px;margin-top:4px}
 .day-form-actions .btn{padding:12px 0;font-size:13.5px}
+.day-form-hint{margin:-4px 0 11px;font-size:10.8px;color:#b3a3ab;line-height:1.45}
+
+/* ---------- 기록 폼: 이모지 피커 · 파스텔 색 스와치 · 시작/종료일 ---------- */
+.emoji-picker{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.emoji-picker input{position:absolute;opacity:0;pointer-events:none}
+.emoji-picker label{
+  display:grid;place-items:center;height:40px;border-radius:13px;cursor:pointer;
+  background:#fff;border:1.5px solid rgba(150,120,135,.13);
+  font-size:19px;line-height:1;box-shadow:0 2px 6px rgba(170,140,155,.08);
+  transition:transform .15s,border-color .15s,background .15s,box-shadow .15s;
+}
+.emoji-picker label:active{transform:scale(.94)}
+.emoji-picker input:checked + label{
+  border-color:#ff9dbb;background:#fff4f8;transform:translateY(-1px);
+  box-shadow:0 4px 12px rgba(255,150,185,.28);
+}
+.color-picker{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.color-picker input{position:absolute;opacity:0;pointer-events:none}
+.color-picker label{
+  display:grid;place-items:center;height:34px;border-radius:12px;cursor:pointer;
+  font-size:11px;font-weight:900;letter-spacing:-.02em;
+  border:1.5px solid rgba(255,255,255,.9);box-shadow:0 2px 6px rgba(170,140,155,.1);
+  transition:box-shadow .15s,transform .15s;
+}
+.color-picker label:active{transform:scale(.96)}
+.color-picker input:checked + label{
+  box-shadow:0 0 0 2px #fff,0 0 0 3.5px rgba(255,150,185,.75),0 4px 10px rgba(255,150,185,.25);
+}
+.day-form .field.two{display:flex;gap:8px}
+.day-form .field.two > div{flex:1;min-width:0}
+.day-form .field.two label{display:block;font-size:12px;font-weight:800;color:#9a8790;margin-bottom:5px}
+.day-form .field.two input{
+  width:100%;padding:11px 9px;border-radius:14px;border:1px solid rgba(150,120,135,.22);
+  background:#fff;font-size:13px;color:#4a3d44;font-family:inherit;
+}
 .day-hint{margin:10px 2px 0;font-size:10.5px;color:#b3a3ab;text-align:center}
 .icon-btn.del{color:#c9586d;background:#fff0f0}
 .sched-dot{
@@ -1181,34 +1235,81 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .idea-tip{margin:0;font-size:11px;color:#9bb39f;text-align:center;line-height:1.5}
 
 /* =========================================================
-   3번 방 · 접이식 메모장 게시판
+   4번 방 · 메모장 (일반 메모장 / 체크리스트)
    ========================================================= */
 .memo-list{display:flex;flex-direction:column;gap:8px;margin-top:2px}
-details.memo-board{background:var(--card);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+details.memo-board{background:var(--card);border-radius:18px;box-shadow:var(--shadow);overflow:hidden;border:1px solid rgba(255,255,255,.9)}
 details.memo-board summary{
   padding:13px 15px;display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;
-  font-size:13px;font-weight:900;color:#3f6b45;
+  font-size:13px;font-weight:900;color:var(--room-deep,#33627d);
 }
 details.memo-board summary::-webkit-details-marker{display:none}
 details.memo-board summary::after{
   content:"";width:0;height:0;flex:none;margin-left:2px;
-  border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #8fb894;
+  border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #8fb4cc;
   transition:transform .22s;
 }
 details.memo-board[open] summary::after{transform:rotate(180deg)}
 .mb-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mb-tag{
-  flex:none;font-size:9.5px;font-weight:800;color:#8aa38e;
-  background:rgba(167,220,166,.2);padding:2px 7px;border-radius:999px;
+  flex:none;font-size:9.5px;font-weight:800;color:#6f8ea6;
+  background:rgba(159,210,242,.24);padding:2px 7px;border-radius:999px;
 }
+.mb-tag.cb-tag{color:#4f7d69;background:rgba(150,220,190,.26)}
+.mb-tag.cb-tag.all{color:#fff;background:linear-gradient(120deg,#9fd8bf,#6fc4a0)}
 .mb-body{padding:0 15px 13px}
 .mb-tools{display:flex;justify-content:flex-end;gap:6px;margin-bottom:5px}
-.mb-edit{font-size:10.5px;font-weight:900;color:#4f7a52;padding:4px 10px;border-radius:999px;background:#eef7ec}
+.mb-edit{font-size:10.5px;font-weight:900;color:#3f6b8a;padding:4px 10px;border-radius:999px;background:#eaf4fc}
 .mb-edit:active{transform:scale(.95)}
 .mb-del{font-size:10.5px;font-weight:900;color:#b0717f;padding:4px 10px;border-radius:999px;background:#fdeef1}
 .mb-del:active{transform:scale(.95)}
-.mb-text{margin:0;font-size:12.6px;line-height:1.7;color:#51624f;white-space:pre-wrap;word-break:break-word}
-.mb-text.empty{color:#a8b8a9;font-size:11.5px}
+.mb-text{margin:0;font-size:12.6px;line-height:1.7;color:#4f5f6b;white-space:pre-wrap;word-break:break-word}
+.mb-text.empty{color:#a5b5c0;font-size:11.5px}
+
+/* ---------- 체크리스트 ---------- */
+.cb-list{display:flex;flex-direction:column;gap:2px;margin:2px 0 8px}
+.cb-item{display:flex;align-items:center;gap:9px;padding:7px 2px;border-bottom:1px dashed rgba(120,160,190,.18)}
+.cb-item:last-child{border-bottom:0}
+.cb-tick{
+  flex:none;width:23px;height:23px;border-radius:8px;display:grid;place-items:center;
+  border:1.6px solid rgba(110,150,180,.35);background:#fff;
+  font-size:12px;font-weight:900;color:transparent;transition:all .18s;
+}
+.cb-tick:active{transform:scale(.9)}
+.cb-item.done .cb-tick{
+  background:linear-gradient(140deg,#a7dcf5,#7cc3e8);border-color:transparent;color:#fff;
+  box-shadow:0 3px 9px rgba(120,180,220,.35);
+}
+.cb-text{flex:1;min-width:0;font-size:13.4px;font-weight:600;color:#46586a;line-height:1.45;word-break:break-word}
+.cb-item.done .cb-text{color:#a9b8c3;text-decoration:line-through;text-decoration-color:rgba(140,170,190,.7)}
+.cb-del{flex:none;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:10.5px;color:#b9c6d0;background:rgba(140,180,205,.1)}
+.cb-del:active{transform:scale(.9);color:#c9586d;background:#fdeef1}
+.cb-empty{font-size:11.5px;color:#a8b8c4;padding:4px 2px 8px;line-height:1.4}
+.mb-additem{display:flex;gap:6px}
+.mb-newitem{
+  flex:1;min-width:0;padding:10px 12px;border-radius:13px;border:1px solid rgba(120,160,190,.24);
+  background:#fbfeff;font-size:13px;color:#3f5566;font-family:inherit;
+}
+.mb-newitem:focus{outline:none;border-color:#9fd2f2;box-shadow:0 0 0 3px rgba(159,210,242,.28)}
+.mb-addbtn{
+  flex:none;width:44px;border-radius:13px;display:grid;place-items:center;
+  font-size:15px;font-weight:900;color:#3f6b8a;background:#eaf4fc;
+}
+.mb-addbtn:active{transform:scale(.95)}
+
+/* ---------- 메모장 종류 고르기 시트 ---------- */
+.sheet-lead{margin:-4px 0 12px;font-size:12.5px;color:#8a7480;line-height:1.45}
+.memo-type{display:flex;flex-direction:column;gap:9px;margin-bottom:4px}
+.memo-type-btn{
+  display:flex;flex-direction:column;align-items:flex-start;gap:2px;
+  padding:14px 16px;border-radius:18px;text-align:left;
+  background:#fff;border:1.5px solid rgba(150,120,135,.14);
+  box-shadow:0 4px 12px rgba(170,140,155,.1);
+}
+.memo-type-btn:active{transform:scale(.985)}
+.memo-type-btn b{font-size:14px;font-weight:900;color:#5b4a52}
+.memo-type-btn small{font-size:11.5px;color:#a3909a}
+.mt-ico{font-size:20px;line-height:1;margin-bottom:2px}
 
 @media (prefers-reduced-motion:reduce){
   .tg-msg.in,.tgd{animation:none!important}

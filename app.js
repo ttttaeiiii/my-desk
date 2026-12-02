@@ -9,17 +9,27 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '21';
+  var APP_VER = '22';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
-  /* 달력 기록 종류 — 색은 파스텔 톤 */
-  var CAL_CATS = [
-    { value: 'important', label: '중요한 날', color: '#d9597a' },
-    { value: 'birthday', label: '생일', color: '#f0a03c' },
-    { value: 'anniversary', label: '기념일', color: '#a98bdf' },
-    { value: 'schedule', label: '일정', color: '#6fa8c9' }
+  /* 달력 기록 — 종류 대신 귀여운 이모지 + 파스텔 배경색으로 적어요 */
+  var CAL_EMOJIS = ['🎂', '❤️', '🌟', '✈️', '🐶', '📌', '💊', '🎉', '🌷', '☕', '🛍️', '✨'];
+  var CAL_COLORS = [
+    { value: 'pink', label: '파스텔 핑크', bg: '#ffd9e6', soft: 'rgba(255,173,199,.26)', band: 'rgba(255,158,190,.55)', ink: '#b8527a' },
+    { value: 'peach', label: '피치', bg: '#ffe2cd', soft: 'rgba(255,190,150,.26)', band: 'rgba(255,180,135,.55)', ink: '#b96a33' },
+    { value: 'lemon', label: '레몬', bg: '#fff1c2', soft: 'rgba(255,228,130,.3)', band: 'rgba(255,222,110,.6)', ink: '#96801c' },
+    { value: 'mint', label: '민트', bg: '#d5f3e4', soft: 'rgba(150,222,190,.26)', band: 'rgba(142,218,185,.55)', ink: '#2b7f61' },
+    { value: 'sky', label: '하늘', bg: '#d8ecfd', soft: 'rgba(155,203,242,.26)', band: 'rgba(150,200,240,.55)', ink: '#356a98' },
+    { value: 'lilac', label: '연보라', bg: '#e9e0fc', soft: 'rgba(193,172,243,.3)', band: 'rgba(190,168,242,.6)', ink: '#645098' }
   ];
+  /* 예전에 '종류'로 적어 둔 기록을 이모지·색으로 옮길 때 쓰는 표 */
+  var LEGACY_CAL_CATS = {
+    important: { emoji: '📌', color: 'pink' },
+    birthday: { emoji: '🎂', color: 'lemon' },
+    anniversary: { emoji: '❤️', color: 'lilac' },
+    schedule: { emoji: '✈️', color: 'sky' }
+  };
 
   /* 정원의 16마리 MBTI 비서봇은 mbti-core.js(MbtiCore)에 있습니다. */
 
@@ -66,10 +76,33 @@
 
   var DEFAULT_QUADS = ['내용', '내용', '내용', '내용'];
 
+  /* 4번 방 메모장 — 처음부터 체크리스트 세 개가 들어 있어요 */
   var DEFAULT_MEMOS = [
-    { id: 'memo1', title: '메모장 1', text: '' },
-    { id: 'memo2', title: '메모장 2', text: '' },
-    { id: 'memo3', title: '메모장 3', text: '' }
+    {
+      id: 'memo-basket', title: '장바구니', type: 'check', text: '',
+      items: [
+        { id: 'bi1', text: '배변패드', done: false },
+        { id: 'bi2', text: '사료', done: false },
+        { id: 'bi3', text: '물티슈', done: false }
+      ]
+    },
+    {
+      id: 'memo-trip', title: '여행 준비물', type: 'check', text: '',
+      items: [
+        { id: 'ti1', text: '충전기 · 보조배터리', done: false },
+        { id: 'ti2', text: '세면도구', done: false },
+        { id: 'ti3', text: '상비약', done: false },
+        { id: 'ti4', text: '신분증', done: false }
+      ]
+    },
+    {
+      id: 'memo-pick', title: '추천', type: 'check', text: '',
+      items: [
+        { id: 'pi1', text: '보고 싶은 영화', done: false },
+        { id: 'pi2', text: '읽을 책', done: false },
+        { id: 'pi3', text: '가보고 싶은 카페', done: false }
+      ]
+    }
   ];
 
   /* 정원 단톡방 첫 저장값 */
@@ -243,13 +276,24 @@
       quads: DEFAULT_QUADS.map(function (t, i) { return { id: 'q' + (i + 1), text: t, note: '' }; }),
       calendarNotes: [],
       phrases: DEFAULT_PHRASES.map(function (t, i) { return { id: 'ph' + (i + 1), text: t }; }),
-      memos: DEFAULT_MEMOS.map(function (m) { return { id: m.id, title: m.title, text: m.text }; }),
+      memos: DEFAULT_MEMOS.map(cloneMemo),
       mbtiChat: emptyChat(),
       anchor: '2026-12-05',
       quoteIndex: -1,
       ideaBoard: null,
       migratedV2: true,
-      migratedXmas2026: true
+      migratedXmas2026: true,
+      migratedChecklists: true
+    };
+  }
+
+  function cloneMemo(m) {
+    return {
+      id: m.id, title: m.title, type: m.type === 'check' ? 'check' : 'note',
+      text: m.text || '',
+      items: (m.items || []).map(function (it, i) {
+        return { id: it.id || ('ci-' + i), text: it.text || '', done: !!it.done };
+      })
     };
   }
 
@@ -289,16 +333,40 @@
     if (!base.weeks || typeof base.weeks !== 'object') base.weeks = {};
     if (!Array.isArray(base.aha)) base.aha = [];
 
-    /* 3번 방 메모장은 ＋ 추가·삭제로 늘리고 줄일 수 있어요 (기본 세 개) */
+    /* 4번 방 메모장 — 일반 메모장과 체크리스트 두 가지예요 */
     if (!Array.isArray(base.memos)) {
-      base.memos = DEFAULT_MEMOS.map(function (m) { return { id: m.id, title: m.title, text: m.text }; });
+      base.memos = DEFAULT_MEMOS.map(cloneMemo);
     }
     base.memos = base.memos.filter(function (m) { return m && typeof m === 'object'; });
     base.memos.forEach(function (m, i) {
       if (!m.id) m.id = 'memo' + (i + 1);
       if (typeof m.title !== 'string' || !m.title.trim()) m.title = '메모장 ' + (i + 1);
       if (typeof m.text !== 'string') m.text = '';
+      if (m.type !== 'check' && m.type !== 'note') m.type = 'note';
+      if (!Array.isArray(m.items)) m.items = [];
+      m.items = m.items.filter(function (it) { return it && typeof it === 'object'; }).map(function (it, j) {
+        return {
+          id: it.id || (m.id + '-i' + j),
+          text: typeof it.text === 'string' ? it.text : '',
+          done: !!it.done
+        };
+      });
     });
+
+    /* 장바구니 · 여행 준비물 · 추천 체크리스트는 예전 저장본에도 한 번만 합쳐요
+       (사용자가 지운 체크리스트는 되살아나지 않도록 저장본에 표시를 남깁니다) */
+    if (!saved.migratedChecklists) {
+      DEFAULT_MEMOS.forEach(function (dm) {
+        var def = cloneMemo(dm);
+        var already = base.memos.some(function (m) {
+          if (!m) return false;
+          if (m.id === def.id) return true;
+          return m.type === 'check' && normTitle(m.title) === normTitle(def.title);
+        });
+        if (!already) base.memos.push(def);
+      });
+      base.migratedChecklists = true;
+    }
 
     /* 정원 단톡방 저장본 확인 */
     if (!base.mbtiChat || typeof base.mbtiChat !== 'object' || !Array.isArray(base.mbtiChat.messages)) {
@@ -355,20 +423,29 @@
 
     base.specials.forEach(function (s) { if (s.repeatMonths === undefined) s.repeatMonths = 0; });
 
-    /* 달력 기록(중요한 날·생일·기념일·일정)은 이 폰의 localStorage에만 저장해요 */
+    /* 달력 기록(이모지 · 파스텔 색 · 시작일~종료일)은 이 폰의 localStorage에만 저장해요 */
     if (!Array.isArray(base.calendarNotes)) base.calendarNotes = [];
     base.calendarNotes = base.calendarNotes.filter(function (n) {
-      return n && typeof n === 'object' && typeof n.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(n.date);
+      return n && typeof n === 'object';
     }).map(function (n, i) {
-      var okCat = CAL_CATS.some(function (c) { return c.value === n.category; });
+      var start = (typeof n.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(n.start)) ? n.start
+        : ((typeof n.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(n.date)) ? n.date : '');
+      var end = (typeof n.end === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(n.end)) ? n.end : start;
+      if (start && end < start) end = start;
+      var legacy = LEGACY_CAL_CATS[n.category] || LEGACY_CAL_CATS.important;
+      var color = legacy.color;
+      CAL_COLORS.forEach(function (c) { if (c.value === n.color) color = c.value; });
+      var emoji = CAL_EMOJIS.indexOf(n.emoji) >= 0 ? n.emoji : legacy.emoji;
       return {
         id: n.id || 'cn-' + i,
-        date: n.date,
-        category: okCat ? n.category : 'important',
         title: (typeof n.title === 'string' && n.title.trim()) ? n.title : '기록',
-        note: typeof n.note === 'string' ? n.note : ''
+        note: typeof n.note === 'string' ? n.note : '',
+        start: start,
+        end: end,
+        emoji: emoji,
+        color: color
       };
-    });
+    }).filter(function (n) { return !!n.start; });
 
     return base;
   }
@@ -533,22 +610,12 @@
     if (!body) return;
 
     var d = day();
-    var total = state.tasks.length;
-    var done = state.tasks.filter(function (t) { return d.tasks[t.id]; }).length;
-    var pct = total ? Math.round((done / total) * 100) : 0;
     var now = new Date();
     var dow = now.getDay();
     var otherOn = isOtherWeekOn(now);
     var html = '';
 
-    /* 진행 카드 */
-    html += '<div class="progress-card">';
-    html += '<div class="pc-top"><span class="pc-date">' + todayLabel() + '</span>';
-    html += '<span class="pc-count">' + done + ' <small>/ ' + total + '</small></span></div>';
-    html += '<div class="bar"><span style="width:' + pct + '%"></span></div>';
-    html += '</div>';
-
-    /* 일~토 가로 월간 달력 */
+    /* 일~토 가로 월간 달력 — 방 상단은 바로 달력으로 시작해요 */
     html += renderCalendar();
 
     /* 네모 네 칸 */
@@ -734,9 +801,10 @@
     ['11-11', '빼빼로데이']
   ];
 
-  function catInfo(cat) {
-    for (var i = 0; i < CAL_CATS.length; i++) if (CAL_CATS[i].value === cat) return CAL_CATS[i];
-    return CAL_CATS[0];
+  function calColorOf(n) {
+    var want = n && n.color;
+    for (var i = 0; i < CAL_COLORS.length; i++) if (CAL_COLORS[i].value === want) return CAL_COLORS[i];
+    return CAL_COLORS[0];
   }
 
   /* 그날의 공휴일 · 기념일 (공용) */
@@ -774,8 +842,13 @@
     return out;
   }
 
+  /* 그날에 걸린 내 기록 — 시작일~종료일 사이면 모두 나옵니다 */
   function notesOnDate(k) {
-    return (state.calendarNotes || []).filter(function (n) { return n.date === k; });
+    return (state.calendarNotes || []).filter(function (n) {
+      if (!n || !n.start) return false;
+      var end = n.end || n.start;
+      return k >= n.start && k <= end;
+    });
   }
 
   function calNoteById(id) {
@@ -812,6 +885,51 @@
     return parts.join(', ');
   }
 
+  /* 달력에 형광펜 띠로 이어 그릴 기간 항목 — 내 기록 전부 + 여러 날 특별한 일정 */
+  function calRangeItems() {
+    var out = [];
+    (state.calendarNotes || []).forEach(function (n) {
+      if (!n || !n.start) return;
+      var c = calColorOf(n);
+      out.push({
+        key: 'note-' + n.id, kind: 'note', id: n.id, title: n.title || '기록',
+        start: n.start, end: n.end || n.start, emoji: n.emoji || '📌',
+        soft: c.soft, band: c.band, ink: c.ink
+      });
+    });
+    (state.specials || []).forEach(function (s) {
+      if (!s || !s.start) return;
+      var end = s.end || s.start;
+      if (end === s.start) return; /* 하루짜리 일정은 지금처럼 라벨·점으로 보여요 */
+      out.push({
+        key: 'sp-' + s.id, kind: 'special', id: s.id, title: s.title || '일정',
+        start: s.start, end: end, emoji: '📌',
+        soft: 'rgba(255,175,205,.22)', band: 'rgba(255,168,200,.5)', ink: '#a95f78'
+      });
+    });
+    return out;
+  }
+
+  /* 겹치는 기간도 줄이 엉키지 않도록 위에서부터 빈 줄(lane)을 잡아요 */
+  function calLaneMap(items) {
+    var MAX_LANES = 3;
+    var sorted = items.slice().sort(function (a, b) {
+      if (a.start !== b.start) return a.start < b.start ? -1 : 1;
+      if (a.end !== b.end) return a.end < b.end ? -1 : 1;
+      return a.key < b.key ? -1 : 1;
+    });
+    var laneEnds = [];
+    sorted.forEach(function (it) {
+      var lane = -1;
+      for (var i = 0; i < MAX_LANES; i++) {
+        if (!laneEnds[i] || laneEnds[i] < it.start) { lane = i; break; }
+      }
+      it.lane = lane;
+      if (lane >= 0) laneEnds[lane] = it.end;
+    });
+    return sorted;
+  }
+
   function renderCalendar() {
     var y = calYear;
     var m = calMonth;
@@ -820,6 +938,7 @@
     var tk = todayKey();
     var now = new Date();
     var isThisMonth = (y === now.getFullYear() && m === now.getMonth());
+    var ranges = calLaneMap(calRangeItems());
     var html = '<div class="cal-card" aria-label="월간 달력">';
 
     html += '<div class="cal-head">';
@@ -850,7 +969,14 @@
       if (k === tk) cls += ' today';
       if (k === daySheetDate) cls += ' sel';
 
-      html += '<button class="' + cls + '" data-act="cal-day" data-date="' + k + '" aria-label="' + esc(dayAria(k)) + '">';
+      /* 하루짜리 내 기록은 칸 배경도 고른 파스텔색으로 살짝 물들여요 */
+      var wash = '';
+      for (var wi = 0; wi < nt.length; wi++) {
+        if (!nt[wi].end || nt[wi].start === nt[wi].end) { wash = calColorOf(nt[wi]).soft; break; }
+      }
+
+      html += '<button class="' + cls + '" data-act="cal-day" data-date="' + k + '" aria-label="' + esc(dayAria(k)) + '"'
+        + (wash ? ' style="background:' + wash + '"' : '') + '>';
       html += '<span class="cal-num">' + d + '</span>';
       if (hol) {
         html += '<span class="cal-lbl hol">' + esc(hol) + '</span>';
@@ -863,13 +989,27 @@
         }
         if (oneDay) {
           html += '<span class="cal-lbl sp">' + esc(oneDay.title) + '</span>';
-        } else if (nt.length) {
-          html += '<span class="cal-lbl nt" style="color:' + catInfo(nt[0].category).color + '">' + esc(nt[0].title) + '</span>';
         }
       }
+
+      /* 형광펜 줄 — 시작일부터 종료일까지 옆 칸과 끊기지 않게 이어져요 */
+      var bands = [];
+      ranges.forEach(function (it) { if (it.lane >= 0 && k >= it.start && k <= it.end) bands.push(it); });
+      var maxLane = -1;
+      bands.forEach(function (it) { if (it.lane > maxLane) maxLane = it.lane; });
+      for (var ln = 0; ln <= maxLane; ln++) {
+        var band = null;
+        for (var bi = 0; bi < bands.length; bi++) if (bands[bi].lane === ln) band = bands[bi];
+        if (!band) { html += '<span class="cal-band gap" aria-hidden="true"></span>'; continue; }
+        var atStart = (k === band.start) || dow === 0 || d === 1;
+        var atEnd = (k === band.end) || dow === 6 || d === lastDay;
+        html += '<span class="cal-band' + (atStart ? ' start' : '') + (atEnd ? ' end' : '') + '"'
+          + ' style="background:' + band.band + ';color:' + band.ink + '" aria-hidden="true">'
+          + (atStart ? esc(band.emoji + ' ' + band.title) : '') + '</span>';
+      }
+
       var dots = '';
       sp.forEach(function (s) { dots += '<i class="cd sp"></i>'; });
-      nt.forEach(function (n) { dots += '<i class="cd" style="background:' + catInfo(n.category).color + '"></i>'; });
       if (dots) html += '<span class="cal-dots">' + dots + '</span>';
       html += '</button>';
     }
@@ -900,17 +1040,25 @@
     daySheetDate = k;
     resetDayForm();
     if (!daySheet) return;
+    var wasHidden = daySheet.hidden;
     daySheet.hidden = false;
     document.body.style.overflow = 'hidden';
     renderDayModal();
+    if (wasHidden) ovPush('day');
   }
 
-  function closeDayModal() {
+  function hideDayModal() {
     if (daySheet) daySheet.hidden = true;
     daySheetDate = null;
     resetDayForm();
     var genericOpen = sheet && !sheet.hidden;
     document.body.style.overflow = genericOpen ? 'hidden' : '';
+  }
+
+  function closeDayModal() {
+    var top = ovStack[ovStack.length - 1];
+    if (top && top.kind === 'day') { ovPopTop(); return; }
+    hideDayModal();
   }
 
   function daySpecialSub(s) {
@@ -937,72 +1085,80 @@
     if (k === todayKey()) badges += '<span class="day-badge today">오늘</span>';
     $('#day-modal-badges').innerHTML = badges;
 
+    /* 구분 제목 없이 한 줄씩 깔끔하게 — 내 기록 · 특별한 일정 · 공휴일·기념일 */
+    var rows = '';
+
+    nt.forEach(function (n) {
+      var c = calColorOf(n);
+      var sub = '';
+      if (n.end && n.end !== n.start) sub = shortDate(n.start) + ' ~ ' + shortDate(n.end);
+      if (n.note) sub += (sub ? ' · ' : '') + n.note;
+      rows += '<li class="day-row">';
+      rows += '<span class="day-emoji" style="background:' + c.bg + '">' + esc(n.emoji || '📌') + '</span>';
+      rows += '<span class="day-main"><b>' + esc(n.title) + '</b>' + (sub ? '<span class="day-sub">' + esc(sub) + '</span>' : '') + '</span>';
+      rows += '<button class="icon-btn" data-act="cal-note-edit" data-id="' + esc(n.id) + '" aria-label="' + esc(n.title) + ' 수정">✎</button>';
+      rows += '<button class="icon-btn del" data-act="cal-note-del" data-id="' + esc(n.id) + '" aria-label="' + esc(n.title) + ' 삭제">🗑</button>';
+      rows += '</li>';
+    });
+
+    sp.forEach(function (s) {
+      var sub = daySpecialSub(s);
+      rows += '<li class="day-row">';
+      rows += '<span class="day-emoji" style="background:rgba(255,175,205,.24)">📌</span>';
+      rows += '<span class="day-main"><b>' + esc(s.title) + '</b>' + (sub ? '<span class="day-sub">' + esc(sub) + '</span>' : '') + '</span>';
+      rows += '<button class="icon-btn" data-act="cal-special-edit" data-id="' + esc(s.id) + '" aria-label="' + esc(s.title) + ' 수정">✎</button>';
+      rows += '<button class="icon-btn del" data-act="cal-special-del" data-id="' + esc(s.id) + '" aria-label="' + esc(s.title) + ' 삭제">🗑</button>';
+      rows += '</li>';
+    });
+
+    items.forEach(function (it) {
+      rows += '<li class="day-row">';
+      rows += '<span class="day-emoji" style="background:' + (it.kind === '공휴일' ? 'rgba(255,224,230,.85)' : 'rgba(239,231,255,.85)') + '">'
+        + (it.kind === '공휴일' ? '📅' : '🌷') + '</span>';
+      rows += '<span class="day-main"><b>' + esc(it.name) + '</b><span class="day-sub">' + esc(it.kind) + '</span></span>';
+      rows += '</li>';
+    });
+
     var html = '';
+    if (rows) html += '<ul class="day-list">' + rows + '</ul>';
+    else html += '<p class="day-empty">이 날 적어 둔 기록이 없어요.</p>';
 
-    /* 공용 공휴일 · 기념일 */
-    html += '<div class="day-sec">공휴일 · 기념일</div>';
-    if (!items.length) {
-      html += '<p class="day-empty">공용으로 등록된 공휴일·기념일이 없어요.</p>';
-    } else {
-      html += '<ul class="day-list">';
-      items.forEach(function (it) {
-        html += '<li class="day-row">';
-        html += '<span class="day-kind' + (it.kind === '공휴일' ? '' : ' ann') + '">' + it.kind + '</span>';
-        html += '<span class="day-main"><b>' + esc(it.name) + '</b></span>';
-        html += '</li>';
-      });
-      html += '</ul>';
-    }
-
-    /* 특별한 일정 (DAILY 목록과 연동) */
-    html += '<div class="day-sec">특별한 일정' + (sp.length ? '<small>' + sp.length + '개</small>' : '') + '</div>';
-    if (!sp.length) {
-      html += '<p class="day-empty">이 날 잡힌 특별한 일정은 없어요.</p>';
-    } else {
-      html += '<ul class="day-list">';
-      sp.forEach(function (s) {
-        var sub = daySpecialSub(s);
-        html += '<li class="day-row">';
-        html += '<span class="day-main"><b>' + esc(s.title) + '</b>' + (sub ? '<span class="day-sub">' + esc(sub) + '</span>' : '') + '</span>';
-        html += '<button class="icon-btn" data-act="cal-special-edit" data-id="' + esc(s.id) + '" aria-label="' + esc(s.title) + ' 수정">✎</button>';
-        html += '<button class="icon-btn del" data-act="cal-special-del" data-id="' + esc(s.id) + '" aria-label="' + esc(s.title) + ' 삭제">🗑</button>';
-        html += '</li>';
-      });
-      html += '</ul>';
-    }
-
-    /* 내 달력 기록 */
-    html += '<div class="day-sec">내 달력<small>중요한 날 · 생일 · 기념일 · 일정</small></div>';
-    if (!nt.length) {
-      html += '<p class="day-empty">아직 적어 둔 기록이 없어요.</p>';
-    } else {
-      html += '<ul class="day-list">';
-      nt.forEach(function (n) {
-        var c = catInfo(n.category);
-        html += '<li class="day-row">';
-        html += '<span class="day-main"><b><i class="cd" style="background:' + c.color + '"></i>' + esc(n.title) + '</b>';
-        html += '<span class="day-sub">' + esc(c.label) + (n.note ? ' · ' + esc(n.note) : '') + '</span></span>';
-        html += '<button class="icon-btn" data-act="cal-note-edit" data-id="' + esc(n.id) + '" aria-label="' + esc(n.title) + ' 수정">✎</button>';
-        html += '<button class="icon-btn del" data-act="cal-note-del" data-id="' + esc(n.id) + '" aria-label="' + esc(n.title) + ' 삭제">🗑</button>';
-        html += '</li>';
-      });
-      html += '</ul>';
-    }
-
-    /* 추가/수정 폼 */
+    /* 추가/수정 폼 — 이모지 · 파스텔 색 · 제목 · 시작일~종료일 */
     if (dayFormMode) {
       var editing = dayFormMode === 'edit';
       var cur = editing ? calNoteById(dayFormId) : null;
-      var cat = cur ? cur.category : 'important';
+      var emoji = cur ? (cur.emoji || '📌') : '🎂';
+      var color = cur ? (cur.color || 'pink') : 'pink';
+      var startV = cur ? cur.start : daySheetDate;
+      var endV = (cur && cur.end && cur.end !== cur.start) ? cur.end : '';
+
       html += '<form id="day-note-form" class="day-form" autocomplete="off">';
       html += '<div class="day-form-title">' + (editing ? '기록 수정' : '새 기록') + '</div>';
-      html += '<div class="field"><label for="day-note-cat">종류</label><select id="day-note-cat" name="category">';
-      CAL_CATS.forEach(function (c2) {
-        html += '<option value="' + c2.value + '"' + (c2.value === cat ? ' selected' : '') + '>' + c2.label + '</option>';
+
+      html += '<div class="field"><label>이모지</label><div class="emoji-picker" role="radiogroup" aria-label="이모지 고르기">';
+      CAL_EMOJIS.forEach(function (em, i) {
+        html += '<input type="radio" name="emoji" id="em-' + i + '" value="' + em + '"' + (em === emoji ? ' checked' : '') + '>'
+          + '<label for="em-' + i + '">' + em + '</label>';
       });
-      html += '</select></div>';
-      html += '<div class="field"><label for="day-note-title">이름</label>'
+      html += '</div></div>';
+
+      html += '<div class="field"><label>배경색</label><div class="color-picker" role="radiogroup" aria-label="파스텔 색 고르기">';
+      CAL_COLORS.forEach(function (c2) {
+        html += '<input type="radio" name="color" id="co-' + c2.value + '" value="' + c2.value + '"' + (c2.value === color ? ' checked' : '') + '>'
+          + '<label for="co-' + c2.value + '" style="background:' + c2.bg + ';color:' + c2.ink + '" title="' + c2.label + '">'
+          + c2.label.replace('파스텔 ', '') + '</label>';
+      });
+      html += '</div></div>';
+
+      html += '<div class="field"><label for="day-note-title">제목</label>'
         + '<input id="day-note-title" type="text" name="title" value="' + esc(cur ? cur.title : '') + '" placeholder="예) 생일 · 시험일 · 여행"></div>';
+
+      html += '<div class="field two">'
+        + '<div><label for="day-note-start">시작일</label><input id="day-note-start" type="date" name="start" value="' + esc(startV) + '"></div>'
+        + '<div><label for="day-note-end">종료일 (선택)</label><input id="day-note-end" type="date" name="end" value="' + esc(endV) + '"></div>'
+        + '</div>';
+      html += '<p class="day-form-hint">종료일을 고르면 그날까지 달력에 형광펜 줄이 이어져요.</p>';
+
       html += '<div class="field"><label for="day-note-memo">메모 (선택)</label>'
         + '<textarea id="day-note-memo" name="note" placeholder="작게 적어 둘 내용">' + esc(cur ? cur.note : '') + '</textarea></div>';
       html += '<div class="day-form-actions">'
@@ -1011,7 +1167,7 @@
         + '</div>';
       html += '</form>';
     } else {
-      html += '<button class="day-add" data-act="cal-note-add">＋ 기념일 · 생일 · 일정 기록하기</button>';
+      html += '<button class="day-add" data-act="cal-note-add">＋ 기록하기</button>';
     }
     html += '<p class="day-hint">여기 적은 기록은 이 폰에만 저장돼요.</p>';
 
@@ -1140,22 +1296,13 @@
     return 60 + (n % 36);
   }
 
-  function renderWOW() {
-    var body = $('#room-4-body');
-    if (!body) return;
-    var data = fortuneData;
-    var f = fortuneFor(data);
-    var q = quoteFor(data);
-    var pct = luckyPctFor(f);
+  /* 오늘의 운세 카드 — 5번 방 두 번째 자리에서도 그대로 써요 (연보라 톤) */
+  function renderFortuneBlock(f, pct) {
     var html = '';
-
-    html += renderWeather(data);
-
     if (!f) {
       html += '<h2 class="sec-title">오늘의 운세<span class="lucky-pct">행운 ' + pct + '%</span></h2>';
       html += '<div class="card"><p class="card-sub">' + (fortuneState === 'fail' ? '운세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.' : '운세를 불러오는 중이에요…') + '</p></div>';
-      body.innerHTML = html;
-      return;
+      return html;
     }
 
     html += '<h2 class="sec-title">오늘의 운세<span class="lucky-pct">행운 ' + pct + '%</span></h2>';
@@ -1177,7 +1324,12 @@
     }
     if (f.tip) html += '<div class="fh-tip">' + esc(f.tip) + '</div>';
     html += '</div>';
+    return html;
+  }
 
+  /* 오늘의 명언 · 좋은 말 */
+  function renderQuoteBlock(q) {
+    var html = '';
     html += '<h2 class="sec-title">오늘의 명언 · 좋은 말</h2>';
     if (q) {
       html += '<div class="quote-card">';
@@ -1189,12 +1341,144 @@
     } else {
       html += '<div class="card"><p class="card-sub">명언을 불러오지 못했어요.</p></div>';
     }
+    return html;
+  }
 
-    html += '<div style="display:flex;justify-content:center;margin-top:16px">';
-    html += '<button class="small-btn" data-act="reload-fortune">날씨 · 운세 새로고침</button>';
+  /* ---------------------------------------------------------
+     8-1. 4번 방 — 메모장 (일반 메모장 · 체크리스트)
+  --------------------------------------------------------- */
+  function memoCardHtml(memo) {
+    var open = !!memoOpen[memo.id];
+    var html = '';
+
+    if (memo.type === 'check') {
+      var items = memo.items || [];
+      var done = items.filter(function (it) { return it.done; }).length;
+      html += '<details class="memo-board check"' + (open ? ' open' : '') + ' data-memo="' + esc(memo.id) + '">';
+      html += '<summary><span class="mb-title">' + esc(memo.title) + '</span>'
+        + '<span class="mb-tag cb-tag' + (items.length && done === items.length ? ' all' : '') + '">' + done + '/' + items.length + '</span></summary>';
+      html += '<div class="mb-body">';
+      html += '<div class="mb-tools">'
+        + '<button class="mb-del" data-act="delete-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 지우기">🗑 지우기</button>'
+        + '<button class="mb-edit" data-act="edit-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 제목 수정">✎ 제목</button></div>';
+      html += '<ul class="cb-list">';
+      items.forEach(function (it) {
+        html += '<li class="cb-item' + (it.done ? ' done' : '') + '">';
+        html += '<button class="cb-tick" data-act="memo-check" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" aria-pressed="' + !!it.done + '" aria-label="' + esc(it.text) + ' 체크">✓</button>';
+        html += '<span class="cb-text">' + esc(it.text) + '</span>';
+        html += '<button class="cb-del" data-act="memo-item-del" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 항목 삭제">✕</button>';
+        html += '</li>';
+      });
+      if (!items.length) html += '<li class="cb-empty">아직 항목이 없어요. 아래에 하나씩 적어 보세요.</li>';
+      html += '</ul>';
+      html += '<div class="mb-additem">'
+        + '<input type="text" class="mb-newitem" data-memo-input="' + esc(memo.id) + '" value="' + esc(memoDraft[memo.id] || '') + '" placeholder="항목 추가" aria-label="' + esc(memo.title) + ' 항목 추가">'
+        + '<button class="mb-addbtn" data-act="memo-item-add" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 항목 추가">＋</button></div>';
+      html += '</div></details>';
+      return html;
+    }
+
+    var body = String(memo.text || '');
+    html += '<details class="memo-board"' + (open ? ' open' : '') + ' data-memo="' + esc(memo.id) + '">';
+    html += '<summary><span class="mb-title">' + esc(memo.title) + '</span>'
+      + '<span class="mb-tag">' + (body.trim() ? '메모 ' + body.trim().length + '자' : '비어 있음') + '</span></summary>';
+    html += '<div class="mb-body">';
+    html += '<div class="mb-tools">'
+      + '<button class="mb-del" data-act="delete-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 지우기">🗑 지우기</button>'
+      + '<button class="mb-edit" data-act="edit-memo" data-id="' + esc(memo.id) + '">✎ 수정</button></div>';
+    if (body.trim()) html += '<p class="mb-text">' + esc(body) + '</p>';
+    else html += '<p class="mb-text empty">비어 있어요. ✎ 수정을 눌러 첫 메모를 적어 보세요.</p>';
+    html += '</div></details>';
+    return html;
+  }
+
+  function renderMemoRoom() {
+    var body = $('#room-4-body');
+    if (!body) return;
+    var html = '';
+
+    html += '<h2 class="sec-title">메모장<button class="sec-add" data-act="add-memo">＋ 추가</button></h2>';
+    html += '<div class="memo-list">';
+    if (!state.memos.length) {
+      html += '<div class="card"><p class="card-sub">메모장이 없어요. ＋ 추가로 만들어 보세요.</p></div>';
+    }
+    state.memos.forEach(function (memo) {
+      html += memoCardHtml(memo);
+    });
     html += '</div>';
+    html += '<p class="data-note">메모는 이 기기에만 저장돼요.</p>';
 
     body.innerHTML = html;
+  }
+
+  /* ＋ 추가 → 일반 메모장 / 체크리스트 고르기 */
+  function openMemoTypeSheet() {
+    openSheet({
+      title: '메모장 추가',
+      hideActions: true,
+      body: '<p class="sheet-lead">어떤 메모장을 만들까요?</p>'
+        + '<div class="memo-type">'
+        + '<button type="button" class="memo-type-btn" data-act="memo-create" data-type="note">'
+        + '<span class="mt-ico" aria-hidden="true">📝</span><b>일반 메모장</b><small>자유롭게 글을 적어 둬요</small></button>'
+        + '<button type="button" class="memo-type-btn" data-act="memo-create" data-type="check">'
+        + '<span class="mt-ico" aria-hidden="true">✅</span><b>체크리스트</b><small>항목을 하나씩 체크해요</small></button>'
+        + '</div>'
+    });
+  }
+
+  /* 고른 종류로 새 메모장 만들기 — 같은 시트 자리에서 바로 바뀌어요 */
+  function openMemoCreateSheet(type) {
+    var isCheck = type === 'check';
+    var n = state.memos.length + 1;
+    openSheet({
+      title: isCheck ? '체크리스트 추가' : '일반 메모장 추가',
+      fields: isCheck ? [
+        { name: 'title', label: '제목', type: 'text', value: '체크리스트 ' + n, placeholder: '예) 장바구니' }
+      ] : [
+        { name: 'title', label: '제목', type: 'text', value: '메모장 ' + n, placeholder: '예) 메모장 1' },
+        { name: 'text', label: '메모 (선택)', type: 'textarea', value: '', placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.' }
+      ],
+      onSubmit: function (v) {
+        var made = {
+          id: uid('memo-'),
+          title: String(v.title || '').trim() || (isCheck ? '체크리스트' : '메모장'),
+          type: isCheck ? 'check' : 'note',
+          text: isCheck ? '' : String(v.text || '').replace(/\r/g, ''),
+          items: []
+        };
+        state.memos.push(made);
+        memoOpen[made.id] = true;
+        save(); renderMemoRoom();
+        toast(isCheck ? '체크리스트를 추가했어요' : '메모장을 추가했어요');
+        if (isCheck) {
+          window.setTimeout(function () {
+            var input = $('[data-memo-input="' + made.id + '"]');
+            if (input) input.focus();
+          }, 120);
+        }
+      }
+    });
+  }
+
+  function addMemoItem(memoId) {
+    var memo = findById(state.memos, memoId);
+    if (!memo) return;
+    if (!Array.isArray(memo.items)) memo.items = [];
+    var input = $('[data-memo-input="' + memoId + '"]');
+    var text = String((input ? input.value : memoDraft[memoId]) || '').trim();
+    if (!text) {
+      if (input) input.focus();
+      toast('넣을 항목을 먼저 적어 주세요');
+      return;
+    }
+    memo.items.push({ id: uid('ci-'), text: text, done: false });
+    memoDraft[memoId] = '';
+    memoOpen[memoId] = true;
+    save(); renderMemoRoom();
+    window.setTimeout(function () {
+      var next = $('[data-memo-input="' + memoId + '"]');
+      if (next) next.focus();
+    }, 60);
   }
 
   /* ---------------------------------------------------------
@@ -1239,26 +1523,34 @@
     if (!body) return;
     var data = fortuneData;
     var news = data && data.news;
+    var f = fortuneFor(data);
+    var q = quoteFor(data);
+    var pct = luckyPctFor(f);
     var html = '';
 
+    /* 1번째 — 오늘의 신문 */
     html += '<div class="new-hero">';
     html += '<div class="nh-date">' + todayLabel() + '</div>';
-    html += '<div class="nh-title">오늘의 빅뉴스 · 부산 소식</div>';
+    html += '<div class="nh-title">오늘의 신문</div>';
     html += '<p class="nh-sub">' + esc((news && news.summary) || '오늘 대한민국과 부산에서 꼭 알아야 할 소식만 골라 담았어요.') + '</p>';
     html += '</div>';
 
+    /* 2번째 — 오늘의 날씨 → 일주일 날씨 → 오늘의 운세 → 명언 */
+    html += renderWeather(data);
+    html += renderFortuneBlock(f, pct);
+    html += renderQuoteBlock(q);
+
+    /* 3번째 — 오늘의 빅뉴스 · 부산 소식 · 부산·근교 행사 */
     if (!news) {
       html += '<div class="card" style="margin-top:14px"><p class="card-sub">' + (fortuneState === 'fail' ? '뉴스를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.' : '뉴스를 불러오는 중이에요…') + '</p></div>';
-      body.innerHTML = html;
-      return;
+    } else {
+      html += newsList('오늘의 빅뉴스 Top 10', news.national, 'news-item', 'news-rank');
+      html += newsList('부산 주요소식 Top 10', news.busan, 'busan-item', 'busan-mark');
+      html += renderEvents(data);
     }
 
-    html += newsList('오늘의 빅뉴스 Top 10', news.national, 'news-item', 'news-rank');
-    html += newsList('부산 주요소식 Top 10', news.busan, 'busan-item', 'busan-mark');
-    html += renderEvents(data);
-
     html += '<div style="display:flex;justify-content:center;margin-top:16px">';
-    html += '<button class="small-btn" data-act="reload-fortune">뉴스 새로고침</button>';
+    html += '<button class="small-btn" data-act="reload-fortune">날씨 · 운세 · 뉴스 새로고침</button>';
     html += '</div>';
 
     body.innerHTML = html;
@@ -1434,6 +1726,7 @@
   }
 
   var memoOpen = {};
+  var memoDraft = {};
 
   function renderWork() {
     var body = $('#room-3-body');
@@ -1480,28 +1773,6 @@
     html += '</div>';
     var snsDone = SNS_ITEMS.filter(function (s) { return d.sns[s.id]; }).length;
     html += '<p class="sns-note">오늘 ' + snsDone + ' / ' + SNS_ITEMS.length + ' 올렸어요</p>';
-
-    /* 메모장 게시판 — 접었다 폈다, ＋ 추가·삭제, 체크 없음 */
-    html += '<h2 class="sec-title">메모장<button class="sec-add" data-act="add-memo">＋ 추가</button></h2>';
-    html += '<div class="memo-list">';
-    if (!state.memos.length) {
-      html += '<div class="card"><p class="card-sub">메모장이 없어요. ＋ 추가로 만들어 보세요.</p></div>';
-    }
-    state.memos.forEach(function (memo, i) {
-      var open = !!memoOpen[memo.id];
-      var body = String(memo.text || '');
-      html += '<details class="memo-board"' + (open ? ' open' : '') + ' data-memo="' + esc(memo.id) + '">';
-      html += '<summary><span class="mb-title">' + esc(memo.title) + '</span>'
-        + '<span class="mb-tag">' + (body.trim() ? '메모 ' + body.trim().length + '자' : '비어 있음') + '</span></summary>';
-      html += '<div class="mb-body">';
-      html += '<div class="mb-tools">'
-        + '<button class="mb-del" data-act="delete-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 지우기">🗑 지우기</button>'
-        + '<button class="mb-edit" data-act="edit-memo" data-id="' + esc(memo.id) + '">✎ 수정</button></div>';
-      if (body.trim()) html += '<p class="mb-text">' + esc(body) + '</p>';
-      else html += '<p class="mb-text empty">비어 있어요. ✎ 수정을 눌러 첫 메모를 적어 보세요.</p>';
-      html += '</div></details>';
-    });
-    html += '</div>';
 
     /* 문구 복사 */
     html += '<h2 class="sec-title">자주 쓰는 문구<button class="sec-add" data-act="add-phrase">＋ 추가</button></h2>';
@@ -2652,14 +2923,51 @@
   }
 
   /* ---------------------------------------------------------
-     13. 화면 이동
+     13. 화면 이동 · 창모드 히스토리
   --------------------------------------------------------- */
+  /* 창모드(달력 날짜 창 · 편집 시트)를 열면 히스토리에 한 칸 쌓아 두고,
+     휴대폰 뒤로가기(popstate)를 누르면 방을 나가지 않고 열린 창부터 닫아요. */
+  var ovSeq = 0;
+  var ovStack = [];
+  var pendingPop = 0;
+
+  function ovPush(kind) {
+    ovSeq++;
+    ovStack.push({ id: ovSeq, kind: kind });
+    try { window.history.pushState({ pastelSheet: ovSeq }, ''); } catch (e) { /* file:// 등 */ }
+  }
+
+  function ovPopTop() {
+    var top = ovStack[ovStack.length - 1];
+    if (!top) return false;
+    ovStack.pop();
+    if (top.kind === 'day') hideDayModal();
+    else hideSheet();
+    if (window.history.state && window.history.state.pastelSheet === top.id) {
+      pendingPop++;
+      try { window.history.back(); } catch (e) { pendingPop--; }
+    }
+    return true;
+  }
+
+  function handlePopState() {
+    if (pendingPop > 0) { pendingPop--; return; }
+    var top = ovStack[ovStack.length - 1];
+    if (top && !(window.history.state && window.history.state.pastelSheet === top.id)) {
+      ovStack.pop();
+      if (top.kind === 'day') hideDayModal();
+      else hideSheet();
+      return;
+    }
+    routeFromHash();
+  }
+
   function go(target, push) {
     var viewId = target === 'home' ? 'home' : (target === 'garden' ? 'garden' : 'room-' + target);
     var view = document.getElementById(viewId);
     if (!view) return;
     if (target === '3') renderWork();
-    if (target === '4') renderWOW();
+    if (target === '4') renderMemoRoom();
     if (target === '5') renderNew();
     if (target === 'garden') renderGarden();
     $all('.view').forEach(function (v) { v.classList.remove('active'); });
@@ -2719,27 +3027,40 @@
   }
 
   function openSheet(opts) {
+    var wasHidden = sheet.hidden;
     activeSheet = opts;
     sheetTitle.textContent = opts.title || '수정';
-    sheetBodyEl.innerHTML = (opts.fields || []).map(fieldHtml).join('');
+    if (opts.body !== undefined) sheetBodyEl.innerHTML = opts.body;
+    else sheetBodyEl.innerHTML = (opts.fields || []).map(fieldHtml).join('');
     var buttons = '';
-    if (opts.onDelete) buttons += '<button type="button" class="btn danger" data-act="sheet-delete">' + esc(opts.deleteLabel || '삭제') + '</button>';
-    buttons += '<button type="button" class="btn ghost" data-act="close-sheet">취소</button>';
-    buttons += '<button type="submit" class="btn primary">저장</button>';
+    if (!opts.hideActions) {
+      if (opts.onDelete) buttons += '<button type="button" class="btn danger" data-act="sheet-delete">' + esc(opts.deleteLabel || '삭제') + '</button>';
+      buttons += '<button type="button" class="btn ghost" data-act="close-sheet">취소</button>';
+      buttons += '<button type="submit" class="btn primary">저장</button>';
+    } else {
+      buttons += '<button type="button" class="btn ghost" data-act="close-sheet">닫기</button>';
+    }
     sheetActions.innerHTML = buttons;
     sheet.hidden = false;
     document.body.style.overflow = 'hidden';
+    if (wasHidden) ovPush('sheet');
     setTimeout(function () {
       var first = sheetBodyEl.querySelector('input, textarea, select');
       if (first) first.focus();
     }, 120);
   }
 
-  function closeSheet() {
+  function hideSheet() {
     sheet.hidden = true;
     activeSheet = null;
     var dayOpen = !!(daySheetDate && daySheet && !daySheet.hidden);
     document.body.style.overflow = dayOpen ? 'hidden' : '';
+  }
+
+  function closeSheet() {
+    var top = ovStack[ovStack.length - 1];
+    if (top && top.kind === 'sheet') { ovPopTop(); return; }
+    hideSheet();
   }
 
   function findById(list, id) {
@@ -2841,7 +3162,7 @@
     renderRoom1();
     renderBeauty();
     if (currentRoom === '3') renderWork();
-    if (currentRoom === '4') renderWOW();
+    if (currentRoom === '4') renderMemoRoom();
     if (currentRoom === '5') renderNew();
     if (currentRoom === 'garden') renderGarden();
     if (daySheetDate && daySheet && !daySheet.hidden) renderDayModal();
@@ -3027,55 +3348,67 @@
         break;
       }
 
-      /* ---- 3번 방 메모장 ---- */
+      /* ---- 4번 방 메모장 (일반 메모장 · 체크리스트) ---- */
       case 'add-memo': {
-        var memoNum = state.memos.length + 1;
-        openSheet({
-          title: '메모장 추가',
-          fields: [
-            { name: 'title', label: '게시판 제목', type: 'text', value: '메모장 ' + memoNum, placeholder: '예) 메모장 4' },
-            { name: 'text', label: '메모 내용 (선택)', type: 'textarea', value: '', placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.' }
-          ],
-          onSubmit: function (v) {
-            var made = {
-              id: uid('memo-'),
-              title: String(v.title || '').trim() || ('메모장 ' + memoNum),
-              text: String(v.text || '').replace(/\r/g, '')
-            };
-            state.memos.push(made);
-            memoOpen[made.id] = true;
-            save(); renderWork();
-            toast('메모장을 추가했어요');
-          }
-        });
+        openMemoTypeSheet();
+        break;
+      }
+      case 'memo-create': {
+        openMemoCreateSheet(el.getAttribute('data-type') === 'check' ? 'check' : 'note');
         break;
       }
       case 'delete-memo': {
         var gone = findById(state.memos, id);
         if (!gone) break;
-        if (!window.confirm('"' + gone.title + '" 게시판을 지울까요?')) break;
+        if (!window.confirm('"' + gone.title + '" 메모장을 지울까요?')) break;
         state.memos = state.memos.filter(function (x) { return x.id !== gone.id; });
         delete memoOpen[gone.id];
-        save(); renderWork();
+        delete memoDraft[gone.id];
+        save(); renderMemoRoom();
         toast('메모장을 지웠어요');
         break;
       }
       case 'edit-memo': {
         var memo = findById(state.memos, id);
         if (!memo) break;
+        var isCheck = memo.type === 'check';
         openSheet({
-          title: '메모장 수정',
-          fields: [
-            { name: 'title', label: '게시판 제목', type: 'text', value: memo.title, placeholder: '예) 메모장 1' },
+          title: isCheck ? '체크리스트 제목 수정' : '메모장 수정',
+          fields: isCheck ? [
+            { name: 'title', label: '제목', type: 'text', value: memo.title, placeholder: '예) 장바구니' }
+          ] : [
+            { name: 'title', label: '제목', type: 'text', value: memo.title, placeholder: '예) 메모장 1' },
             { name: 'text', label: '메모 내용', type: 'textarea', value: memo.text, placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.' }
           ],
           onSubmit: function (v) {
-            memo.title = String(v.title || '').trim() || '메모장';
-            memo.text = String(v.text || '').replace(/\r/g, '');
+            memo.title = String(v.title || '').trim() || (isCheck ? '체크리스트' : '메모장');
+            if (!isCheck) memo.text = String(v.text || '').replace(/\r/g, '');
             memoOpen[memo.id] = true;
-            save(); renderWork();
+            save(); renderMemoRoom();
           }
         });
+        break;
+      }
+      case 'memo-check': {
+        var mCheck = findById(state.memos, id);
+        if (!mCheck || !Array.isArray(mCheck.items)) break;
+        var itemId = el.getAttribute('data-item');
+        mCheck.items.forEach(function (it) { if (it.id === itemId) it.done = !it.done; });
+        memoOpen[mCheck.id] = true;
+        save(); renderMemoRoom();
+        break;
+      }
+      case 'memo-item-del': {
+        var mDel = findById(state.memos, id);
+        if (!mDel || !Array.isArray(mDel.items)) break;
+        var delId = el.getAttribute('data-item');
+        mDel.items = mDel.items.filter(function (it) { return it.id !== delId; });
+        memoOpen[mDel.id] = true;
+        save(); renderMemoRoom();
+        break;
+      }
+      case 'memo-item-add': {
+        addMemoItem(id);
         break;
       }
 
@@ -3348,7 +3681,7 @@
         if (cur < 0 || cur >= total) cur = dayOfYear(new Date()) % Math.max(1, total);
         state.quoteIndex = total ? (cur + 1) % total : 0;
         save();
-        if (currentRoom === '4') renderWOW();
+        if (currentRoom === '5') renderNew();
         break;
       }
       case 'reload-fortune':
@@ -3374,27 +3707,50 @@
     if (form.id === 'day-note-form') {
       e.preventDefault();
       if (!daySheetDate) return;
-      var catEl = form.querySelector('[name=category]');
       var titleEl = form.querySelector('[name=title]');
       var noteEl = form.querySelector('[name=note]');
-      var cat = catEl ? catEl.value : 'important';
+      var startEl = form.querySelector('[name=start]');
+      var endEl = form.querySelector('[name=end]');
+      var emojiEl = form.querySelector('[name=emoji]:checked');
+      var colorEl = form.querySelector('[name=color]:checked');
       var title = titleEl ? String(titleEl.value || '').trim() : '';
       var memo = noteEl ? String(noteEl.value || '').trim() : '';
+      var start = startEl ? String(startEl.value || '') : daySheetDate;
+      var end = endEl ? String(endEl.value || '') : '';
+      var emoji = emojiEl ? emojiEl.value : '📌';
+      var color = colorEl ? colorEl.value : 'pink';
       if (!title) {
-        toast('이름을 적어 주세요');
+        toast('제목을 적어 주세요');
         if (titleEl) titleEl.focus();
         return;
       }
-      if (!CAL_CATS.some(function (c) { return c.value === cat; })) cat = 'important';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) {
+        toast('시작일을 골라 주세요');
+        if (startEl) startEl.focus();
+        return;
+      }
+      if (!end) end = start;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) end = start;
+      if (end < start) {
+        toast('종료일이 시작일보다 빨라요');
+        if (endEl) endEl.focus();
+        return;
+      }
+      if (CAL_EMOJIS.indexOf(emoji) < 0) emoji = '📌';
+      if (!CAL_COLORS.some(function (c) { return c.value === color; })) color = 'pink';
+
       var wasEdit = dayFormMode === 'edit' && !!calNoteById(dayFormId);
       if (wasEdit) {
         var editNote = calNoteById(dayFormId);
-        editNote.category = cat;
         editNote.title = title;
         editNote.note = memo;
+        editNote.start = start;
+        editNote.end = end;
+        editNote.emoji = emoji;
+        editNote.color = color;
       } else {
         state.calendarNotes.push({
-          id: uid('cn-'), date: daySheetDate, category: cat, title: title, note: memo
+          id: uid('cn-'), title: title, note: memo, start: start, end: end, emoji: emoji, color: color
         });
       }
       resetDayForm();
@@ -3447,6 +3803,24 @@
     if (e.target && e.target.id === 'mbti-input') mbtiDraft = e.target.value;
   });
 
+  /* 체크리스트에 적던 항목도 다시 그려도 남아 있게 */
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute) return;
+    var memoId = el.getAttribute('data-memo-input');
+    if (memoId) memoDraft[memoId] = el.value;
+  });
+
+  /* 체크리스트 항목 입력창에서 Enter → 항목 추가 */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || !e.target || !e.target.getAttribute) return;
+    var memoId = e.target.getAttribute('data-memo-input');
+    if (!memoId) return;
+    e.preventDefault();
+    if (memoDraft[memoId] === undefined) memoDraft[memoId] = e.target.value;
+    addMemoItem(memoId);
+  });
+
   /* 메모장을 펼친 상태도 기억해요 */
   document.addEventListener('toggle', function (e) {
     var d = e.target;
@@ -3470,7 +3844,7 @@
     });
   }
 
-  window.addEventListener('popstate', routeFromHash);
+  window.addEventListener('popstate', handlePopState);
 
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
