@@ -2832,14 +2832,16 @@
     return String(workSearch || '').trim().toLowerCase();
   }
 
-  /* 글자(text) 또는 날짜(due · 12/03 처럼 짧게 쳐도)에 검색어가 들어 있으면 맞아요 */
+  /* 글자(text) 또는 날짜(due · 12/5 처럼 짧게 쳐도)에 검색어가 들어 있으면 맞아요.
+     띄어서 여러 단어를 치면 그 단어가 모두 들어 있는 항목만 남깁니다. */
   function workMatch(it, q) {
     if (!q) return true;
-    if (String(it.text || '').toLowerCase().indexOf(q) >= 0) return true;
-    var due = String(it.due || '');
-    if (due && due.indexOf(q) >= 0) return true;
-    if (due && md(due).indexOf(q) >= 0) return true;
-    return false;
+    var hay = String(it.text || '').toLowerCase() + ' ' + String(it.due || '') + (it.due ? ' ' + md(it.due) : '');
+    var words = q.split(/\s+/);
+    for (var i = 0; i < words.length; i++) {
+      if (words[i] && hay.indexOf(words[i]) < 0) return false;
+    }
+    return true;
   }
 
   /* 검색 중일 때 매칭된 항목 (없으면 null) */
