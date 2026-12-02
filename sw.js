@@ -1,5 +1,5 @@
 /* 파스텔 하우스 비서실 · 서비스 워커 */
-var CACHE_NAME = 'pastel-desk-v33';
+var CACHE_NAME = 'pastel-desk-v34';
 var PRECACHE = [
   './',
   './index.html',
