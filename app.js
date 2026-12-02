@@ -658,17 +658,20 @@
   --------------------------------------------------------- */
   function renderHome() {
     /* 입구는 성 그림 하나뿐이라 다시 그릴 것이 없어요. */
-    if (!keroLineNow) keroSay();
+    if (!petState.kero.line) petSpeak('kero');
   }
 
   /* ---------------------------------------------------------
-     5-1. 성 앞 정원의 케로 — 14가지 랜덤 모션 · 왕국 데이터 말풍선
+     5-1. 성 앞 정원의 케로 · 베로 — 14가지 랜덤 모션 · 말풍선 교대
+     · 두 마리는 같은 14가지 표정을 쓰되, 서로 같은 표정을 고르지 않아요.
+     · 말풍선은 한 번에 한 마리만 — 케로 ↔ 베로 번갈아 말해요.
   --------------------------------------------------------- */
   var KERO_MOODS = ['sleep', 'ball', 'eat', 'shower', 'work', 'cook', 'sleepy', 'bored',
     'annoyed', 'angry', 'sad', 'baffled', 'surprised', 'peek'];
-  var keroMoodTimer = null;
-  var keroLineNow = '';
-  var keroMoodNow = '';
+  var PETS = ['kero', 'vero'];
+  var petMoodTimer = null;
+  var petState = { kero: { mood: '', line: '' }, vero: { mood: '', line: '' } };
+  var petSpeaker = 'kero';
 
   function keroTrim(s, n) {
     s = String(s || '').replace(/\s+/g, ' ').trim();
@@ -765,59 +768,152 @@
     return lines;
   }
 
-  function keroPickLine() {
-    var pool = keroLines();
-    if (!pool.length) return '케로가 지켜보고 있어요 🐾';
+  /* 베로가 한 마디 — 케로 동생다운 애교 말투로, 1~5번 방과 정원의 실제 내용을 골라요 */
+  function veroLines() {
+    var t = todayKey();
+    var lines = [];
+
+    var dd = keroUpcomingDday();
+    if (dd) {
+      lines.push(dd.gap === 0
+        ? '오늘이 「' + keroTrim(dd.title, 12) + '」 날이래요! 베로가 응원할게요 🤍'
+        : '「' + keroTrim(dd.title, 12) + '」까지 ' + dd.gap + '일~ 베로가 세어 봤어요 🐾');
+    }
+
+    var sp = keroTodaySpecials();
+    if (sp.length) lines.push('「' + keroTrim(sp[0].title, 12) + '」 하는 날이에요~ 잊으면 안 돼요!');
+
+    var notes = notesOnDate(t);
+    if (notes.length) lines.push('달력에 「' + keroTrim(notes[0].title, 12) + '」 적혀 있어요 ✎ 베로가 봤어요!');
+
+    var cream = day().cream;
+    if (cream) lines.push('오늘 밤 크림은 「' + keroTrim(cream, 14) + '」래요~ 촉촉해지겠다! 🧴');
+
+    var open = (state.workList || []).filter(function (it) { return !it.done; });
+    if (open.length) {
+      lines.push(open.length === 1
+        ? '할 일이 하나 남았어요~ 「' + keroTrim(open[0].text, 12) + '」 화이팅! 💪'
+        : '할 일이 ' + open.length + '개 있어요~ 베로가 같이 할게요! 🐾');
+    }
+
+    var phs = state.phrases || [];
+    var ph = phs[Math.floor(Math.random() * phs.length)];
+    if (ph && ph.text) lines.push('3번 방 문구 「' + keroTrim(ph.text, 14) + '」 복사해 보세요~');
+
+    var pick = null;
+    (state.memos || []).forEach(function (m) {
+      if (pick || !m || m.type !== 'check' || !Array.isArray(m.items)) return;
+      var left = m.items.filter(function (it) { return !it.divider && !it.done; }).length;
+      if (left > 0) pick = { title: m.title, left: left };
+    });
+    if (pick) {
+      lines.push(String(pick.title).indexOf('장바구니') >= 0
+        ? '장바구니에 ' + pick.left + '개 남았대요~ 베로가 세어 봤어요 🛒'
+        : '「' + keroTrim(pick.title, 10) + '」에 ' + pick.left + '개 남았어요! ✅');
+    }
+
+    var ideas = ideaStore();
+    if (ideas && ideas.items && ideas.items[0]) {
+      lines.push('5번 방에 「' + keroTrim(ideas.items[0].idea, 16) + '」 아이디어가 떴어요! ✨');
+    }
+
+    if (state.mbtiChat && state.mbtiChat.topic) {
+      lines.push('정원에서 「' + keroTrim(state.mbtiChat.topic, 12) + '」 이야기해요~ 베로도 낄래요 🌿');
+    }
+
+    var w = fortuneData && fortuneData.weather;
+    if (w) lines.push('부산은 오늘 ' + (w.cond || '') + '래요~ ' + (w.icon || '🌈'));
+
+    lines.push('케로 형아가 제일 좋아요 🤍');
+    lines.push('베로도 쓰다듬어 주세요~ 🐶');
+    lines.push('에헴~ 베로는 말티즈예요! ✨');
+    lines.push('심심해요… 베로를 눌러 줘요 🤍');
+    lines.push('베로랑 놀아요~ 꼬리 흔들흔들 🐾');
+    return lines;
+  }
+
+  function petEl(id, suffix) {
+    return document.getElementById(id + '-' + suffix);
+  }
+
+  function petPickLine(id) {
+    var pool = id === 'vero' ? veroLines() : keroLines();
+    if (!pool.length) return id === 'vero' ? '베로도 왔어요 🤍' : '케로가 지켜보고 있어요 🐾';
     var pick = pool[Math.floor(Math.random() * pool.length)];
-    if (pool.length > 1 && pick === keroLineNow) pick = pool[(pool.indexOf(pick) + 1) % pool.length];
+    if (pool.length > 1 && pick === petState[id].line) pick = pool[(pool.indexOf(pick) + 1) % pool.length];
     return pick;
   }
 
-  function keroSay() {
-    var line = keroPickLine();
-    keroLineNow = line;
-    var el = $('#kero-line');
-    if (el) el.textContent = line;
-    var bub = $('#kero-bubble');
-    if (bub) {
+  /* 한 마리만 말해요 — 다른 아이 말풍선은 감춰서 절대 겹치지 않게 */
+  function petSpeak(id) {
+    var line = petPickLine(id);
+    petState[id].line = line;
+    petSpeaker = id;
+    PETS.forEach(function (pid) {
+      var bub = petEl(pid, 'bubble');
+      if (!bub) return;
+      var on = pid === id;
+      bub.classList.toggle('on', on);
       bub.classList.remove('pop');
+      if (!on) return;
       void bub.offsetWidth;
       bub.classList.add('pop');
-    }
+    });
+    var lineEl = petEl(id, 'line');
+    if (lineEl) lineEl.textContent = line;
   }
 
-  function keroNextMood() {
-    var stage = $('#kero-stage');
+  function petNextMood(id) {
+    var stage = petEl(id, 'stage');
     if (!stage) return;
-    var pool = KERO_MOODS.filter(function (m) { return m !== keroMoodNow; });
-    var mood = pool[Math.floor(Math.random() * pool.length)] || 'ball';
-    keroMoodNow = mood;
+    var other = id === 'kero' ? 'vero' : 'kero';
+    var pool = KERO_MOODS.filter(function (m) {
+      return m !== petState[id].mood && m !== petState[other].mood;
+    });
+    var mood = pool[Math.floor(Math.random() * pool.length)] || KERO_MOODS[0];
+    petState[id].mood = mood;
     stage.setAttribute('data-mood', mood);
-    keroSay();
     stage.classList.remove('tap');
     void stage.offsetWidth;
     stage.classList.add('tap');
   }
 
-  function keroStart() {
-    var stage = $('#kero-stage');
+  /* 표정을 바꾸고 그 아이가 말해요 */
+  function petTurn(id) {
+    petNextMood(id);
+    petSpeak(id);
+  }
+
+  function petStart() {
+    var stage = petEl('kero', 'stage');
     if (!stage) return;
-    if (!keroMoodNow) {
-      keroMoodNow = KERO_MOODS[Math.floor(Math.random() * KERO_MOODS.length)];
-      stage.setAttribute('data-mood', keroMoodNow);
+    if (!petState.kero.mood) {
+      petState.kero.mood = KERO_MOODS[Math.floor(Math.random() * KERO_MOODS.length)];
+      stage.setAttribute('data-mood', petState.kero.mood);
     }
-    keroSay();
-    if (keroMoodTimer) window.clearInterval(keroMoodTimer);
-    keroMoodTimer = window.setInterval(function () {
+    var vstage = petEl('vero', 'stage');
+    if (vstage && !petState.vero.mood) {
+      var pool = KERO_MOODS.filter(function (m) { return m !== petState.kero.mood; });
+      petState.vero.mood = pool[Math.floor(Math.random() * pool.length)] || KERO_MOODS[0];
+      vstage.setAttribute('data-mood', petState.vero.mood);
+    }
+    if (!petState.kero.line) petSpeak('kero');
+    if (petMoodTimer) window.clearInterval(petMoodTimer);
+    petMoodTimer = window.setInterval(function () {
       if (document.hidden) return;
-      keroNextMood();
+      petTurn(petSpeaker === 'kero' ? 'vero' : 'kero');
     }, 8500);
-    stage.addEventListener('click', function () { keroNextMood(); });
-    stage.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
-        e.preventDefault();
-        keroNextMood();
-      }
+    PETS.forEach(function (id) {
+      var st = petEl(id, 'stage');
+      if (!st || st.getAttribute('data-pet-bound')) return;
+      st.setAttribute('data-pet-bound', '1');
+      st.addEventListener('click', function () { petTurn(id); });
+      st.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+          e.preventDefault();
+          petTurn(id);
+        }
+      });
     });
   }
 
@@ -1796,8 +1892,8 @@
     if (memo.type === 'hr') {
       html += '<div class="memo-board memo-hr-card" data-memo="' + esc(memo.id) + '">';
       html += dragDotsHtml(memo.id);
-      html += '<hr class="mb-hr-line" aria-hidden="true">';
-      html += '<button class="mb-hr-del" data-act="delete-memo" data-id="' + esc(memo.id) + '" aria-label="구분선 지우기">✕</button>';
+      html += '<hr class="mb-hr-line" data-hr="card" data-memo="' + esc(memo.id) + '" tabindex="0" role="button"'
+        + ' aria-label="구분선 · 살짝 꾹 누르면 삭제" title="살짝 꾹 누르면 삭제할 수 있어요">';
       html += '</div>';
       return html;
     }
@@ -1819,8 +1915,8 @@
         if (it.divider) {
           html += '<li class="cb-item cb-hr" data-item="' + esc(it.id) + '">';
           html += '<span class="drag-dots cb-drag" data-drag="item" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" role="button" tabindex="0" aria-label="구분선 순서 바꾸기" title="잡고 위아래로 끌어 순서 바꾸기">⋮⋮</span>';
-          html += '<hr class="cb-divider" aria-hidden="true">';
-          html += '<button class="cb-del" data-act="memo-item-del" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" aria-label="구분선 지우기">✕</button>';
+          html += '<hr class="cb-divider" data-hr="item" data-memo="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" tabindex="0" role="button"'
+            + ' aria-label="구분선 · 살짝 꾹 누르면 삭제" title="살짝 꾹 누르면 삭제할 수 있어요">';
           html += '</li>';
           return;
         }
@@ -2158,6 +2254,111 @@
       else if (kind === 'item') itemKeyMove(handle, dir);
       else stepKeyMove(handle, dir);
     }
+  });
+
+  /* ---------- 구분선 — 오른쪽 ✕ 대신, 살짝 꾹 누르면(약 450ms) 삭제할까요? ---------- */
+  var hrPress = null;
+
+  function hrInfoOf(el) {
+    if (!el || !el.getAttribute) return null;
+    var kind = el.getAttribute('data-hr');
+    if (!kind) return null;
+    return { kind: kind, memoId: el.getAttribute('data-memo') || '', itemId: el.getAttribute('data-item') || '' };
+  }
+
+  /* 구분선 카드·구분선 줄을 눌렀는지 (⋮⋮ 핸들은 빼고) */
+  function hrLineOf(target) {
+    if (!target || !target.closest) return null;
+    if (target.closest('.drag-dots')) return null;
+    var box = target.closest('.memo-hr-card') || target.closest('li.cb-hr');
+    if (!box) return null;
+    return box.querySelector('[data-hr]');
+  }
+
+  function hrPressCancel() {
+    if (!hrPress) return;
+    if (hrPress.timer) window.clearTimeout(hrPress.timer);
+    hrPress = null;
+  }
+
+  function askDeleteDivider(info) {
+    if (!info) return;
+    if (!window.confirm('이 구분선을 삭제할까요?')) return;
+    if (info.kind === 'card') {
+      var before = state.memos.length;
+      state.memos = state.memos.filter(function (m) { return m.id !== info.memoId; });
+      if (state.memos.length === before) return;
+      save(); renderMemoRoom();
+      toast('구분선을 지웠어요');
+      return;
+    }
+    var memo = findById(state.memos, info.memoId);
+    if (!memo || !Array.isArray(memo.items)) return;
+    var b = memo.items.length;
+    memo.items = memo.items.filter(function (it) { return it.id !== info.itemId; });
+    if (memo.items.length === b) return;
+    memoOpen[memo.id] = true;
+    save(); renderMemoRoom();
+    toast('구분선을 지웠어요');
+  }
+
+  document.addEventListener('pointerdown', function (e) {
+    var line = hrLineOf(e.target);
+    if (!line) return;
+    if (e.button !== undefined && e.button > 0) return;
+    var box = line.closest('.memo-hr-card') || line.closest('li.cb-hr');
+    var info = hrInfoOf(line);
+    if (!box || !info) return;
+    hrPressCancel();
+    hrPress = {
+      info: info, box: box, pointerId: e.pointerId,
+      x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(function () {
+        if (!hrPress) return;
+        var target = hrPress.box;
+        var kept = hrPress.info;
+        hrPress = null;
+        if (target && target.classList) target.classList.remove('pressing');
+        askDeleteDivider(kept);
+      }, 450)
+    };
+    box.classList.add('pressing');
+  });
+
+  document.addEventListener('pointermove', function (e) {
+    if (!hrPress || e.pointerId !== hrPress.pointerId) return;
+    if (Math.abs(e.clientX - hrPress.x) > 10 || Math.abs(e.clientY - hrPress.y) > 10) {
+      if (hrPress.box) hrPress.box.classList.remove('pressing');
+      hrPressCancel();
+    }
+  }, { passive: true });
+
+  document.addEventListener('pointerup', function (e) {
+    if (!hrPress) return;
+    if (e.pointerId !== undefined && e.pointerId !== hrPress.pointerId) return;
+    if (hrPress.box) hrPress.box.classList.remove('pressing');
+    hrPressCancel();
+  });
+
+  document.addEventListener('pointercancel', function () {
+    if (!hrPress) return;
+    if (hrPress.box) hrPress.box.classList.remove('pressing');
+    hrPressCancel();
+  });
+
+  /* 모바일에서 꾹 누를 때 뜨는 메뉴는 막아요 */
+  document.addEventListener('contextmenu', function (e) {
+    var line = hrLineOf(e.target);
+    if (line) e.preventDefault();
+  });
+
+  /* 키보드 — 구분선에 포커스를 두고 Enter·Space·Delete */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar' && e.key !== 'Delete' && e.key !== 'Backspace') return;
+    var line = e.target && e.target.closest ? e.target.closest('[data-hr]') : null;
+    if (!line) return;
+    e.preventDefault();
+    askDeleteDivider(hrInfoOf(line));
   });
 
   /* ＋ 추가 → 일반 메모장 / 체크리스트 / 구분선 고르기 */
@@ -2620,6 +2821,21 @@
     return html;
   }
 
+  /* 3번 방 '자주 쓰는 문구' 접힘 상태 — 이 기기에 기억해 둬요 (기본은 펼침) */
+  var PHRASES_OPEN_KEY = 'kk-phrases-open-v1';
+  var phrasesOpenMemo = null;
+  function phrasesOpen() {
+    if (phrasesOpenMemo !== null) return phrasesOpenMemo;
+    var v = null;
+    try { v = window.localStorage.getItem(PHRASES_OPEN_KEY); } catch (e) { v = null; }
+    phrasesOpenMemo = (v === null) ? true : (v === '1');
+    return phrasesOpenMemo;
+  }
+  function setPhrasesOpen(on) {
+    phrasesOpenMemo = !!on;
+    try { window.localStorage.setItem(PHRASES_OPEN_KEY, on ? '1' : '0'); } catch (e) { /* 무시 */ }
+  }
+
   function renderWork() {
     var body = $('#room-3-body');
     if (!body) return;
@@ -2669,9 +2885,13 @@
     var snsDone = SNS_ITEMS.filter(function (s) { return d.sns[s.id]; }).length;
     html += '<p class="sns-note">오늘 ' + snsDone + ' / ' + SNS_ITEMS.length + ' 올렸어요</p>';
 
-    /* 문구 복사 */
+    /* 문구 복사 — 4번 방 메모장처럼 접었다 펼 수 있어요 (접힘 상태도 기억) */
     html += '</div><div class="pane pane-phrases">';
-    html += '<h2 class="sec-title">자주 쓰는 문구<button class="sec-add" data-act="add-phrase">＋ 추가</button></h2>';
+    html += '<details class="phrase-acc"' + (phrasesOpen() ? ' open' : '') + '>';
+    html += '<summary><span class="pa-title">자주 쓰는 문구</span>'
+      + '<span class="pa-count">' + state.phrases.length + '</span></summary>';
+    html += '<div class="pa-body">';
+    html += '<div class="pa-tools"><button class="sec-add" data-act="add-phrase">＋ 추가</button></div>';
     html += '<div class="phrase-list">';
     if (!state.phrases.length) {
       html += '<div class="card"><p class="card-sub">저장된 문구가 없어요. ＋ 추가로 만들어 보세요.</p></div>';
@@ -2685,7 +2905,7 @@
       html += '</div>';
       html += '</div>';
     });
-    html += '</div>';
+    html += '</div></div></details>';
 
     /* 맨 아래 리스트 — 할 일 등록 · 기한 · 체크 */
     if (purgeWorkList()) save();
@@ -4481,12 +4701,22 @@
       case 'gist-push':
         gistPush(false);
         break;
+      case 'open-backup':
+        openBackupSheet();
+        break;
+      case 'backup-copy':
+        copyText(backupJson(), '데이터를 복사했어요 · 메모장이나 메일에 붙여 두세요');
+        break;
+      case 'backup-restore-form':
+        openBackupRestoreSheet();
+        break;
+      case 'backup-restore': {
+        var ta = $('#backup-json');
+        restoreBackup(ta ? ta.value : '');
+        break;
+      }
       case 'gist-disconnect':
         if (window.confirm('이 기기에서 동기화 연결을 해제할까요? Gist에 저장된 내용은 지워지지 않아요.')) gistDisconnect();
-        break;
-      case 'gist-reauth':
-        gistDisconnect();
-        toast('새 토큰을 붙여 넣고 연결해 주세요');
         break;
       case 'mbti-new':
         resetMbtiChat(false);
@@ -4966,13 +5196,22 @@
     addMemoItem(memoId);
   });
 
-  /* 메모장을 펼친 상태도 기억해요 */
+  /* 메모장을 펼친 상태도 기억해요 · 3번 방 문구 접힘도 기억해요 */
   document.addEventListener('toggle', function (e) {
     var d = e.target;
-    if (d && d.tagName === 'DETAILS' && d.classList.contains('memo-board')) {
+    if (!d || d.tagName !== 'DETAILS') return;
+    if (d.classList.contains('memo-board')) {
       var memoId = d.getAttribute('data-memo');
       if (memoId) memoOpen[memoId] = d.open;
+    } else if (d.classList.contains('phrase-acc')) {
+      setPhrasesOpen(d.open);
     }
+  }, true);
+
+  /* 3번 방 문구 머리줄의 ＋ 추가를 눌러도 접히지 않고 추가만 되게 */
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('.phrase-acc > summary [data-act]') : null;
+    if (el) e.preventDefault();
   }, true);
 
   if (sheetForm) {
@@ -5195,10 +5434,10 @@
     gist.timer = window.setTimeout(function () {
       gist.timer = null;
       gistPush(true);
-    }, 1500);
+    }, 60000);
   }
 
-  /* 어느 기기에서든 저장할 때마다 — 로컬 시각을 남기고 연결돼 있으면 1.5초 뒤 올려요 */
+  /* 어느 기기에서든 저장할 때마다 — 로컬 시각을 남기고 연결돼 있으면 1분 뒤 올려요 */
   function gistLocalChanged() {
     if (gist.applying) return;
     gist.stamp = new Date().toISOString();
@@ -5377,16 +5616,16 @@
       html += '<button class="ai-btn ghost" data-act="gist-push"' + (gist.busy ? ' disabled' : '') + '>이 기기 내용 올리기</button>';
       html += '<button class="ai-btn danger" data-act="gist-disconnect">연결 해제</button>';
       html += '</div>';
-      if (gist.state === 'fail') {
-        html += '<div class="ai-actions"><button class="ai-btn ghost" data-act="gist-reauth">토큰 다시 넣기</button></div>';
-      }
-      html += '<p class="ai-note">체크·메모·달력·D-DAY·화장품·리스트를 바꾸면 1.5초 뒤 비공개 Gist에 자동으로 저장하고, 앱을 열면 Gist가 더 최신일 때 가만히 불러와요. 단톡방 대화는 이 기기에만 남겨요. 토큰은 이 기기(브라우저 localStorage)에만 있어요.</p>';
+      html += '<div class="ai-actions"><button class="ai-btn backup" data-act="open-backup">📋 백업하기</button></div>';
+      html += '<p class="ai-note">체크·메모·달력·D-DAY·화장품·리스트를 바꾸면 1분 뒤 비공개 Gist에 자동으로 저장하고, 앱을 열면 Gist가 더 최신일 때 가만히 불러와요. 단톡방 대화는 이 기기에만 남겨요. 토큰은 이 기기(브라우저 localStorage)에만 있어요.</p>';
     } else {
       html += '<form class="ai-form" id="gist-form">'
         + '<input id="gist-token-input" type="password" placeholder="ghp_… · gist 권한만 있는 토큰" autocomplete="off" spellcheck="false" aria-label="GitHub 개인 토큰">'
         + '<button type="submit">연결</button></form>';
       html += '<p class="ai-keyhint">토큰은 이 기기(브라우저 localStorage)에만 저장되고 공개 저장소·페이지에는 절대 올라가지 않아요. 토큰이 없는 사람은 이 앱의 데이터를 볼 수 없어요.</p>';
       html += '<div class="ai-actions"><a class="ai-btn ghost gist-token-link" href="' + GIST_TOKEN_URL + '" target="_blank" rel="noopener">gist 토큰 만들기 ↗</a></div>';
+      html += '<div class="ai-actions"><button class="ai-btn backup" data-act="open-backup">📋 백업하기</button></div>';
+      html += '<p class="ai-note">백업은 연결 없이도 쓸 수 있어요. ‘📋 백업하기’에서 데이터를 복사해 두거나 붙여넣어 되살릴 수 있어요.</p>';
       html += '<p class="ai-note">연결하면 내 계정에서 ‘' + GIST_FILE + '’ 파일이 들어 있는 비공개 Gist를 찾아 쓰고, 없으면 새 비공개 Gist를 만들어요. Gist 내용이 이 기기보다 최신이면 불러오고, 이 기기 내용이 더 최신이면 이 기기 것을 올려요(직접 고르려면 연결 뒤 ‘지금 동기화’·‘이 기기 내용 올리기’).</p>';
     }
     html += '</div>';
@@ -5397,6 +5636,73 @@
     if (!gist.panelOpen || currentRoom !== 'garden') return;
     var host = $('#gist-panel-host');
     if (host) host.innerHTML = gistPanelHtml();
+  }
+
+  /* ---------------------------------------------------------
+     18-1. 📋 백업 · 복원 — GitHub 연결과 상관없이 이 기기 데이터를 통째로
+     · 백업 JSON은 이 브라우저(localStorage) 안에서만 만들어지고 어디로도 보내지 않아요.
+  --------------------------------------------------------- */
+  function backupJson() {
+    return JSON.stringify({
+      app: 'kerokingdom', kind: 'backup', version: 1,
+      exportedAt: new Date().toISOString(), data: state
+    }, null, 2);
+  }
+
+  function openBackupSheet() {
+    openSheet({
+      title: '📋 백업 · 복원',
+      hideActions: true,
+      body: '<p class="sheet-lead">이 기기의 체크·메모·달력·리스트를 통째로 백업해 두고, 나중에 그대로 되살릴 수 있어요. GitHub 연결과 상관없이 쓸 수 있고, 만든 백업은 어디로도 보내지 않아요.</p>'
+        + '<div class="backup-actions">'
+        + '<button type="button" class="backup-btn copy" data-act="backup-copy">데이터 복사하기</button>'
+        + '<button type="button" class="backup-btn restore" data-act="backup-restore-form">데이터 붙여넣어 복원</button>'
+        + '</div>'
+        + '<p class="ai-note">복사한 글은 메모장·메일·카톡 나에게 보내기 어디든 붙여 두세요. 되살릴 때는 ‘데이터 붙여넣어 복원’에 그 글을 그대로 붙여 넣으면 돼요.</p>'
+    });
+  }
+
+  function openBackupRestoreSheet() {
+    openSheet({
+      title: '데이터 붙여넣어 복원',
+      hideActions: true,
+      body: '<p class="sheet-lead">백업해 둔 JSON 글을 아래에 붙여 넣고 ‘복원하기’를 눌러 주세요. 지금 이 기기의 데이터는 백업 내용으로 바뀌어요.</p>'
+        + '<div class="field"><label>백업 데이터 (JSON)</label>'
+        + '<textarea name="backup" id="backup-json" rows="7" spellcheck="false" autocapitalize="off" placeholder="여기에 백업 JSON을 붙여 넣으세요"></textarea></div>'
+        + '<div class="backup-actions">'
+        + '<button type="button" class="backup-btn restore" data-act="backup-restore">복원하기</button>'
+        + '<button type="button" class="backup-btn ghost" data-act="open-backup">돌아가기</button>'
+        + '</div>'
+    });
+  }
+
+  function restoreBackup(text) {
+    var raw = String(text || '').trim();
+    if (!raw) { toast('붙여 넣은 백업이 없어요'); return; }
+    var parsed = null;
+    try { parsed = JSON.parse(raw); } catch (e) { toast('백업 JSON을 읽지 못했어요 · 글 전체를 그대로 붙여 넣어 주세요'); return; }
+    var data = (parsed && typeof parsed === 'object')
+      ? ((parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed)
+      : null;
+    var KNOWN = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
+      'quads', 'ddays', 'phrases', 'memos', 'calendarNotes', 'workList', 'mbtiChat', 'anchor',
+      'quoteIndex', 'ideaBoard'];
+    var looksRight = !!data && KNOWN.some(function (k) { return data[k] !== undefined; });
+    if (!looksRight) { toast('이 앱의 백업 파일이 아니에요'); return; }
+    if (!window.confirm('이 기기의 데이터를 백업 내용으로 바꿀까요? 지금 데이터는 덮어써요.')) return;
+    try {
+      window.localStorage.setItem(KEY, JSON.stringify(data));
+    } catch (e) {
+      toast('저장 공간이 부족해 복원하지 못했어요');
+      return;
+    }
+    state = loadState();
+    currentDay = todayKey();
+    day();
+    save();
+    closeSheet();
+    rerender();
+    toast('📋 백업에서 복원했어요');
   }
 
   /* ---------------------------------------------------------
@@ -5415,7 +5721,7 @@
     gistLoadCfg();
     day();
     renderHome();
-    keroStart();
+    petStart();
     renderRoom1();
     renderBeauty();
     renderWork();
