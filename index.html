@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="케로왕국">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="app.css?v=28">
+<link rel="stylesheet" href="app.css?v=29">
 </head>
 <body data-view="home">
 <div class="app">
@@ -22,8 +22,93 @@
   <section id="home" class="view home active">
     <div class="house-wrap">
       <div class="house-stage">
-        <img class="house-img" src="house.jpg?v=5"
-             alt="파스텔 하늘색 지붕과 흰 성벽의 동화 같은 성. 위층에 분홍·노랑·연두 창문이 왼쪽부터 나란히, 아래층에 하늘색과 보라색 창문이 문 양옆에 있고, 흰 요리사 모자를 쓴 황갈색 강아지가 성 앞 돌길 가운데에 앉아 있다. 성 앞 양옆으로 파스텔 꽃밭이 펼쳐져 있다.">
+        <img class="house-img" src="house.jpg?v=6"
+             alt="파스텔 하늘색 지붕과 흰 성벽의 동화 같은 성. 위층에 분홍·노랑·연두 창문이 왼쪽부터 나란히, 아래층에 하늘색과 보라색 창문이 문 양옆에 있고, 성 앞으로 하얀 돌길이 이어진다. 양옆으로 파스텔 꽃밭이 펼쳐져 있다.">
+
+        <!-- 성 앞 정원의 케로 — 14가지 랜덤 모션 · 표정 · 말풍선 -->
+        <div class="kero-stage" id="kero-stage" data-mood="idle" role="button" tabindex="0"
+             aria-label="케로 — 누르면 표정과 한 마디가 바뀌어요">
+          <div class="kero-bubble" id="kero-bubble"><span id="kero-line">케로가 기다리고 있어요 🐾</span></div>
+          <span class="kero-prop" aria-hidden="true"></span>
+          <span class="kero-prop2" aria-hidden="true"></span>
+          <svg class="kero" viewBox="0 0 120 150" role="img" aria-label="성 앞 정원에 앉은 황갈색 강아지 케로">
+            <defs>
+              <linearGradient id="kFur" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#f7d7a2"/>
+                <stop offset="1" stop-color="#e4ac66"/>
+              </linearGradient>
+              <linearGradient id="kFurHead" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#fadfab"/>
+                <stop offset="1" stop-color="#e9b674"/>
+              </linearGradient>
+            </defs>
+
+            <ellipse class="k-shadow" cx="60" cy="146" rx="31" ry="4.6" fill="#7a5a70" opacity=".15"/>
+
+            <g class="k-body">
+              <path class="k-tail" d="M84 119 C95 119 102 111 100 100" fill="none" stroke="#e7b26d" stroke-width="9.5" stroke-linecap="round"/>
+              <ellipse class="k-haunch" cx="60" cy="117" rx="31" ry="26" fill="url(#kFur)"/>
+              <ellipse class="k-chest" cx="60" cy="110" rx="16" ry="23" fill="#fff2de"/>
+              <g class="k-legs">
+                <rect x="41" y="112" width="14" height="28" rx="7" fill="#f2c98e"/>
+                <rect x="65" y="112" width="14" height="28" rx="7" fill="#f2c98e"/>
+                <ellipse class="k-paw k-paw-l" cx="48" cy="138" rx="8.5" ry="5.8" fill="#fff2de"/>
+                <ellipse class="k-paw k-paw-r" cx="72" cy="138" rx="8.5" ry="5.8" fill="#fff2de"/>
+              </g>
+
+              <g class="k-head">
+                <path class="k-ear k-ear-l" d="M37 45 C31 38 24 30 24 23 C24 17 32 17 39 25 C45 32 49 40 50 44 Z" fill="#eab576"/>
+                <path class="k-ear k-ear-l k-ear-in" d="M38 42 C33.5 36 28.5 30 28.5 25 C28.5 21 33.5 21 38 27 C42.5 33 46 38 47 42 Z" fill="#f6c9bd"/>
+                <path class="k-ear k-ear-r" d="M83 45 C89 38 96 30 96 23 C96 17 88 17 81 25 C75 32 71 40 70 44 Z" fill="#eab576"/>
+                <path class="k-ear k-ear-r k-ear-in" d="M82 42 C86.5 36 91.5 30 91.5 25 C91.5 21 86.5 21 82 27 C77.5 33 74 38 73 42 Z" fill="#f6c9bd"/>
+
+                <ellipse class="k-face" cx="60" cy="58" rx="33" ry="31" fill="url(#kFurHead)"/>
+                <ellipse class="k-blush" cx="39" cy="67" rx="6.4" ry="4" fill="#ffb3c0" opacity=".5"/>
+                <ellipse class="k-blush" cx="81" cy="67" rx="6.4" ry="4" fill="#ffb3c0" opacity=".5"/>
+                <ellipse class="k-muzzle" cx="60" cy="72" rx="18" ry="13.5" fill="#fff6e8"/>
+
+                <path class="k-brow brow-l" d="M41.5 41.5c3.4-2.6 7-3 10.6-1.4" fill="none" stroke="#a9793f" stroke-width="2" stroke-linecap="round"/>
+                <path class="k-brow brow-r" d="M78.5 41.5c-3.4-2.6-7-3-10.6-1.4" fill="none" stroke="#a9793f" stroke-width="2" stroke-linecap="round"/>
+
+                <g class="k-eyes">
+                  <g class="k-eye k-eye-l">
+                    <circle class="e-open" cx="47" cy="52" r="5.6" fill="#3b2f2b"/>
+                    <circle class="e-shine" cx="45.2" cy="50.1" r="1.8" fill="#fff"/>
+                    <path class="e-shut" d="M41.5 53Q47 48.4 52.5 53" fill="none" stroke="#3b2f2b" stroke-width="2.8" stroke-linecap="round"/>
+                    <path class="e-happy" d="M41.5 54.5Q47 47.4 52.5 54.5" fill="none" stroke="#3b2f2b" stroke-width="2.8" stroke-linecap="round"/>
+                    <circle class="e-wide" cx="47" cy="52" r="7.2" fill="#fff" stroke="#3b2f2b" stroke-width="2.1"/>
+                    <circle class="e-pupil" cx="47" cy="52.4" r="2.9" fill="#3b2f2b"/>
+                  </g>
+                  <g class="k-eye k-eye-r">
+                    <circle class="e-open" cx="73" cy="52" r="5.6" fill="#3b2f2b"/>
+                    <circle class="e-shine" cx="71.2" cy="50.1" r="1.8" fill="#fff"/>
+                    <path class="e-shut" d="M67.5 53Q73 48.4 78.5 53" fill="none" stroke="#3b2f2b" stroke-width="2.8" stroke-linecap="round"/>
+                    <path class="e-happy" d="M67.5 54.5Q73 47.4 78.5 54.5" fill="none" stroke="#3b2f2b" stroke-width="2.8" stroke-linecap="round"/>
+                    <circle class="e-wide" cx="73" cy="52" r="7.2" fill="#fff" stroke="#3b2f2b" stroke-width="2.1"/>
+                    <circle class="e-pupil" cx="73" cy="52.4" r="2.9" fill="#3b2f2b"/>
+                  </g>
+                </g>
+
+                <ellipse class="k-nose" cx="60" cy="64.5" rx="6" ry="4.6" fill="#4a3a33"/>
+                <ellipse class="k-nose-shine" cx="58" cy="63" rx="1.7" ry="1.3" fill="#fff" opacity=".75"/>
+
+                <g class="k-mouths">
+                  <path class="m-smile" d="M52 72.5Q60 79.5 68 72.5" fill="none" stroke="#8a5c4a" stroke-width="2.4" stroke-linecap="round"/>
+                  <path class="m-flat" d="M53.5 75.5h13" fill="none" stroke="#8a5c4a" stroke-width="2.4" stroke-linecap="round"/>
+                  <path class="m-frown" d="M52 78Q60 71.5 68 78" fill="none" stroke="#8a5c4a" stroke-width="2.4" stroke-linecap="round"/>
+                  <path class="m-wavy" d="M52.5 75.5q3.8-3.2 7.5 0t7.5 0" fill="none" stroke="#8a5c4a" stroke-width="2.2" stroke-linecap="round"/>
+                  <g class="m-open">
+                    <ellipse cx="60" cy="76" rx="7" ry="5.6" fill="#8c4a48"/>
+                    <ellipse cx="60" cy="79" rx="3.6" ry="2.2" fill="#ff9fb0"/>
+                  </g>
+                </g>
+
+                <path class="k-tear" d="M39 60c2.2 3.4 3.4 5.4 0 7.4-3.4-2-2.2-4 0-7.4z" fill="#8fd0f0" opacity="0"/>
+              </g>
+            </g>
+          </svg>
+        </div>
+
         <button class="hotspot hs-1" data-act="room" data-room="1" aria-label="1번 방 DAILY"><span>1</span></button>
         <button class="hotspot hs-2" data-act="room" data-room="2" aria-label="2번 방 BEAUTY"><span>2</span></button>
         <button class="hotspot hs-3" data-act="room" data-room="3" aria-label="3번 방 WORK"><span>3</span></button>
@@ -166,6 +251,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="mbti-core.js?v=2"></script>
-<script src="app.js?v=36"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>

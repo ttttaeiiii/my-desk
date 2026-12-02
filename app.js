@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '23';
+  var APP_VER = '24';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -307,7 +307,7 @@
 
   function cloneMemo(m) {
     return {
-      id: m.id, title: m.title, type: m.type === 'check' ? 'check' : 'note',
+      id: m.id, title: m.title, type: m.type === 'check' ? 'check' : (m.type === 'hr' ? 'hr' : 'note'),
       text: m.text || '',
       items: (m.items || []).map(function (it, i) {
         return { id: it.id || ('ci-' + i), text: it.text || '', done: !!it.done, divider: !!it.divider };
@@ -361,7 +361,7 @@
       if (!m.id) m.id = 'memo' + (i + 1);
       if (typeof m.title !== 'string' || !m.title.trim()) m.title = '메모장 ' + (i + 1);
       if (typeof m.text !== 'string') m.text = '';
-      if (m.type !== 'check' && m.type !== 'note') m.type = 'note';
+      if (m.type !== 'check' && m.type !== 'note' && m.type !== 'hr') m.type = 'note';
       if (!Array.isArray(m.items)) m.items = [];
       m.items = m.items.filter(function (it) { return it && typeof it === 'object'; }).map(function (it, j) {
         return {
@@ -658,6 +658,167 @@
   --------------------------------------------------------- */
   function renderHome() {
     /* 입구는 성 그림 하나뿐이라 다시 그릴 것이 없어요. */
+    if (!keroLineNow) keroSay();
+  }
+
+  /* ---------------------------------------------------------
+     5-1. 성 앞 정원의 케로 — 14가지 랜덤 모션 · 왕국 데이터 말풍선
+  --------------------------------------------------------- */
+  var KERO_MOODS = ['sleep', 'ball', 'eat', 'shower', 'work', 'cook', 'sleepy', 'bored',
+    'annoyed', 'angry', 'sad', 'baffled', 'surprised', 'peek'];
+  var keroMoodTimer = null;
+  var keroLineNow = '';
+  var keroMoodNow = '';
+
+  function keroTrim(s, n) {
+    s = String(s || '').replace(/\s+/g, ' ').trim();
+    return s.length > n ? s.slice(0, n - 1) + '…' : s;
+  }
+
+  function keroUpcomingDday() {
+    var t = todayKey();
+    var best = null;
+    (state.ddays || []).forEach(function (dd) {
+      if (!dd || !dd.date || !dd.title) return;
+      var gap = diffDays(t, dd.date);
+      if (gap < 0) return;
+      if (!best || dd.date < best.date) best = { title: dd.title, date: dd.date, gap: gap };
+    });
+    return best;
+  }
+
+  function keroTodaySpecials() {
+    var t = todayKey();
+    return (state.specials || []).filter(function (s) {
+      if (!s || s.done) return false;
+      var a = s.start || '';
+      var b = s.end || a;
+      return !!a && a <= t && b >= t;
+    });
+  }
+
+  /* 케로가 한 마디 — 1~5번 방과 정원에 실제로 들어 있는 내용에서 골라요 */
+  function keroLines() {
+    var t = todayKey();
+    var lines = [];
+
+    var dd = keroUpcomingDday();
+    if (dd) {
+      lines.push(dd.gap === 0
+        ? '오늘이 바로 「' + dd.title + '」 날이에요! 🎉'
+        : '「' + dd.title + '」까지 ' + dd.gap + '일 남았어요 🐾');
+    }
+
+    var sp = keroTodaySpecials();
+    if (sp.length) {
+      lines.push('오늘 「' + sp[0].title + '」 잊지 마세요!' + (sp[0].time ? ' ' + ampm(sp[0].time) : ''));
+    }
+
+    var notes = notesOnDate(t);
+    if (notes.length) lines.push('오늘 달력에 「' + keroTrim(notes[0].title, 14) + '」 적혀 있어요 ✎');
+
+    var dow = new Date().getDay();
+    var routines = (state.routines || []).filter(function (r) { return Number(r.weekday) === dow; });
+    if (routines.length) lines.push('오늘이 「' + keroTrim(routines[0].title, 14) + '」 하는 날이에요!');
+
+    var open = (state.workList || []).filter(function (it) { return !it.done; });
+    var late = open.filter(function (it) { return it.due && it.due < t; }).length;
+    var todayW = open.filter(function (it) { return it.due && it.due === t; }).length;
+    var weekW = open.filter(function (it) { return it.due && it.due > t && it.due <= workWeekEnd().sunday; }).length;
+    if (late) lines.push('지난 리스트에 ' + late + '개가 밀려 있어요… 같이 할까요? 😥');
+    if (todayW) lines.push('오늘 리스트에 ' + todayW + '개! 하나씩 해봐요 💪');
+    if (weekW) lines.push('이번 주 안에 끝낼 일이 ' + weekW + '개 남았어요');
+    if (!open.length && (state.workList || []).length) lines.push('리스트 다 끝냈어요! 케로랑 놀아요 🎾');
+
+    (state.memos || []).forEach(function (m) {
+      if (!m || m.type !== 'check' || !Array.isArray(m.items)) return;
+      var left = m.items.filter(function (it) { return !it.divider && !it.done; }).length;
+      if (!left) return;
+      if (String(m.title).indexOf('장바구니') >= 0) lines.push('장바구니에 아직 ' + left + '개 담겨 있어요 🛒');
+      else if (left === 1) lines.push('「' + keroTrim(m.title, 12) + '」에 하나만 남았어요 ✅');
+    });
+
+    var w = fortuneData && fortuneData.weather;
+    if (w) {
+      lines.push('부산은 오늘 ' + (w.cond || '') + ' · 낮 ' + w.high + '° / 밤 ' + w.low + '° ' + (w.icon || '🌈'));
+      if (String(w.rain || '').indexOf('비') >= 0) lines.push('밤에 비 소식이 있어요. 우산 챙겨요 ☔');
+    }
+
+    var f = fortuneFor(fortuneData);
+    if (f && f.headline) lines.push('오늘의 운세 — ' + keroTrim(f.headline, 22));
+
+    var news = fortuneData && fortuneData.news;
+    if (news && news.national && news.national.length) {
+      lines.push('오늘 뉴스: ' + keroTrim(news.national[0].title, 26));
+    }
+
+    if (state.mbtiChat && state.mbtiChat.topic) {
+      lines.push('정원 단톡방에서 「' + keroTrim(state.mbtiChat.topic, 14) + '」 이야기 중이에요 🌿');
+    }
+
+    var cream = day().cream;
+    if (cream) lines.push('오늘 밤 크림은 「' + keroTrim(cream, 16) + '」! 🧴');
+
+    lines.push('케로가 지켜보고 있어요 🐾');
+    lines.push('오늘도 화이팅이에요!');
+    lines.push('심심해요… 케로를 눌러 줘요 🐶');
+    return lines;
+  }
+
+  function keroPickLine() {
+    var pool = keroLines();
+    if (!pool.length) return '케로가 지켜보고 있어요 🐾';
+    var pick = pool[Math.floor(Math.random() * pool.length)];
+    if (pool.length > 1 && pick === keroLineNow) pick = pool[(pool.indexOf(pick) + 1) % pool.length];
+    return pick;
+  }
+
+  function keroSay() {
+    var line = keroPickLine();
+    keroLineNow = line;
+    var el = $('#kero-line');
+    if (el) el.textContent = line;
+    var bub = $('#kero-bubble');
+    if (bub) {
+      bub.classList.remove('pop');
+      void bub.offsetWidth;
+      bub.classList.add('pop');
+    }
+  }
+
+  function keroNextMood() {
+    var stage = $('#kero-stage');
+    if (!stage) return;
+    var pool = KERO_MOODS.filter(function (m) { return m !== keroMoodNow; });
+    var mood = pool[Math.floor(Math.random() * pool.length)] || 'ball';
+    keroMoodNow = mood;
+    stage.setAttribute('data-mood', mood);
+    keroSay();
+    stage.classList.remove('tap');
+    void stage.offsetWidth;
+    stage.classList.add('tap');
+  }
+
+  function keroStart() {
+    var stage = $('#kero-stage');
+    if (!stage) return;
+    if (!keroMoodNow) {
+      keroMoodNow = KERO_MOODS[Math.floor(Math.random() * KERO_MOODS.length)];
+      stage.setAttribute('data-mood', keroMoodNow);
+    }
+    keroSay();
+    if (keroMoodTimer) window.clearInterval(keroMoodTimer);
+    keroMoodTimer = window.setInterval(function () {
+      if (document.hidden) return;
+      keroNextMood();
+    }, 8500);
+    stage.addEventListener('click', function () { keroNextMood(); });
+    stage.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+        e.preventDefault();
+        keroNextMood();
+      }
+    });
   }
 
   /* ---------------------------------------------------------
@@ -688,8 +849,11 @@
     });
     html += '</div>';
 
-    /* 일~토 가로 월간 달력 */
+    /* 달력 + POINT — 넓은 화면에서는 두 칸으로 나란히 */
+    html += '<div class="pane-grid">';
+    html += '<div class="pane">';
     html += renderCalendar();
+    html += '</div><div class="pane">';
 
     /* POINT 네모 네 칸 */
     html += '<div class="sec-title">POINT</div>';
@@ -708,6 +872,7 @@
       html += '</div>';
     });
     html += '</div>';
+    html += '</div><div class="pane">';
 
     /* 매일 할 일 */
     html += '<div class="sec-title">매일 할 일<button class="sec-add" data-act="add-task">＋ 추가</button></div>';
@@ -758,6 +923,7 @@
       html += '</li>';
     });
     html += '</ul>';
+    html += '</div></div>';
 
     /* 특별한 일정 */
     html += '<div class="sec-title">특별한 일정<button class="sec-add" data-act="add-special">＋ 추가</button></div>';
@@ -1625,6 +1791,16 @@
     var open = !!memoOpen[memo.id];
     var html = '';
 
+    /* 큰 틀을 나누는 심플한 가로 구분선 카드 — 내용 없이 선만 있어요 */
+    if (memo.type === 'hr') {
+      html += '<div class="memo-board memo-hr-card" data-memo="' + esc(memo.id) + '">';
+      html += dragDotsHtml(memo.id);
+      html += '<hr class="mb-hr-line" aria-hidden="true">';
+      html += '<button class="mb-hr-del" data-act="delete-memo" data-id="' + esc(memo.id) + '" aria-label="구분선 지우기">✕</button>';
+      html += '</div>';
+      return html;
+    }
+
     if (memo.type === 'check') {
       var items = memo.items || [];
       var realItems = items.filter(function (it) { return !it.divider; });
@@ -1740,7 +1916,7 @@
   }
 
   function memoDragStart(handle, e) {
-    var card = handle.closest('details.memo-board');
+    var card = handle.closest('.memo-board');
     if (!card) return;
     memoDrag = { card: card, handle: handle, pointerId: e.pointerId, startY: e.clientY };
     card.classList.add('dragging');
@@ -1759,7 +1935,7 @@
   }
 
   function memoKeyMove(handle, dir) {
-    var card = handle.closest('details.memo-board');
+    var card = handle.closest('.memo-board');
     if (!card) return;
     var sib = dir < 0 ? card.previousElementSibling : card.nextElementSibling;
     if (!sib || !sib.classList || !sib.classList.contains('memo-board')) return;
@@ -1983,19 +2159,29 @@
     }
   });
 
-  /* ＋ 추가 → 일반 메모장 / 체크리스트 고르기 */
+  /* ＋ 추가 → 일반 메모장 / 체크리스트 / 구분선 고르기 */
   function openMemoTypeSheet() {
     openSheet({
       title: '메모장 추가',
       hideActions: true,
-      body: '<p class="sheet-lead">어떤 메모장을 만들까요?</p>'
+      body: '<p class="sheet-lead">무엇을 더할까요?</p>'
         + '<div class="memo-type">'
         + '<button type="button" class="memo-type-btn" data-act="memo-create" data-type="note">'
         + '<span class="mt-ico" aria-hidden="true">📝</span><b>일반 메모장</b><small>자유롭게 글을 적어 둬요</small></button>'
         + '<button type="button" class="memo-type-btn" data-act="memo-create" data-type="check">'
         + '<span class="mt-ico" aria-hidden="true">✅</span><b>체크리스트</b><small>항목을 하나씩 체크해요</small></button>'
+        + '<button type="button" class="memo-type-btn" data-act="memo-create" data-type="hr">'
+        + '<span class="mt-ico" aria-hidden="true">➖</span><b>구분선</b><small>메모장 사이를 가로로 나눠요</small></button>'
         + '</div>'
     });
+  }
+
+  /* 큰 틀 구분선 카드 만들기 — ⋮⋮ 로 옮기고 ✕ 로 지울 수 있어요 */
+  function addMemoDivider() {
+    var made = { id: uid('memo-hr-'), title: '구분선', type: 'hr', text: '', items: [] };
+    state.memos.push(made);
+    save(); renderMemoRoom();
+    toast('구분선을 넣었어요 · ⋮⋮ 로 위치를 옮겨 보세요');
   }
 
   /* 고른 종류로 새 메모장 만들기 — 같은 시트 자리에서 바로 바뀌어요 */
@@ -2008,7 +2194,7 @@
         { name: 'title', label: '제목', type: 'text', value: '체크리스트 ' + n, placeholder: '예) 장바구니' }
       ] : [
         { name: 'title', label: '제목', type: 'text', value: '메모장 ' + n, placeholder: '예) 메모장 1' },
-        { name: 'text', label: '메모 (선택)', type: 'textarea', value: '', placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.', hr: true }
+        { name: 'text', label: '메모 (선택)', type: 'textarea', value: '', placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.' }
       ],
       onSubmit: function (v) {
         var made = {
@@ -2107,17 +2293,21 @@
     html += '<p class="nh-sub">' + esc((news && news.summary) || '오늘 대한민국과 부산에서 꼭 알아야 할 소식만 골라 담았어요.') + '</p>';
     html += '</div>';
 
-    /* 2번째 — 오늘의 날씨 → 일주일 날씨 → 오늘의 운세 → 명언 */
-    html += renderWeather(data);
-    html += renderFortuneBlock(f, pct);
+    /* 2번째 — 오늘의 날씨 → 일주일 날씨 / 오늘의 운세 → 명언 (넓은 화면은 두 칸) */
+    html += '<div class="pane-grid">';
+    html += '<div class="pane">' + renderWeather(data) + '</div>';
+    html += '<div class="pane">' + renderFortuneBlock(f, pct) + '</div>';
+    html += '</div>';
     html += renderQuoteBlock(q);
 
     /* 3번째 — 오늘의 빅뉴스 · 부산 소식 · 부산·근교 행사 */
     if (!news) {
       html += '<div class="card" style="margin-top:14px"><p class="card-sub">' + (fortuneState === 'fail' ? '뉴스를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.' : '뉴스를 불러오는 중이에요…') + '</p></div>';
     } else {
-      html += newsList('오늘의 빅뉴스 Top 10', news.national, 'news-item', 'news-rank');
-      html += newsList('부산 주요소식 Top 10', news.busan, 'busan-item', 'busan-mark');
+      html += '<div class="pane-grid">';
+      html += '<div class="pane">' + newsList('오늘의 빅뉴스 Top 10', news.national, 'news-item', 'news-rank') + '</div>';
+      html += '<div class="pane">' + newsList('부산 주요소식 Top 10', news.busan, 'busan-item', 'busan-mark') + '</div>';
+      html += '</div>';
       html += renderEvents(data);
     }
 
@@ -2335,6 +2525,20 @@
     return open.concat(done);
   }
 
+  /* 기한 구간의 끝 — 이번 주 일요일과 다음 주 월요일 */
+  function workWeekEnd() {
+    var ws = parseKey(weekStartKey());
+    return { sunday: dayKey(addDays(ws, 6)), nextMon: dayKey(addDays(ws, 7)) };
+  }
+
+  function workBucketOf(it, t, ends) {
+    if (!it.due) return 'next';
+    if (it.due < t) return 'late';
+    if (it.due === t) return 'today';
+    if (it.due <= ends.sunday) return 'week';
+    return 'next';
+  }
+
   function workDueBadge(due) {
     if (!due) return '';
     var gap = diffDays(todayKey(), due);
@@ -2343,8 +2547,50 @@
     return '<span class="wl-date">' + esc(md(due)) + '</span><span class="wl-dday' + cls + '">' + label + '</span>';
   }
 
+  function workItemHtml(it) {
+    var html = '<li class="wl-item' + (it.done ? ' done' : '') + '">';
+    html += '<button class="wl-check" data-act="wl-toggle" data-id="' + esc(it.id) + '" aria-pressed="' + !!it.done
+      + '" aria-label="' + esc(it.text) + ' 완료">✓</button>';
+    html += '<span class="wl-main"><span class="wl-text">' + esc(it.text) + '</span></span>';
+    html += '<button class="wl-due" data-act="wl-due" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 기한 바꾸기" title="기한 바꾸기">';
+    html += it.due ? workDueBadge(it.due) : '<span class="wl-date add">＋ 날짜</span>';
+    html += '</button>';
+    html += '<button class="wl-del" data-act="wl-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 삭제">✕</button>';
+    html += '</li>';
+    return html;
+  }
+
   function renderWorkList() {
-    var items = workSorted();
+    var t = todayKey();
+    var ends = workWeekEnd();
+    var open = (state.workList || []).filter(function (it) { return !it.done; }).sort(function (a, b) {
+      var ad = a.due || '';
+      var bd = b.due || '';
+      if (ad && bd && ad !== bd) return ad < bd ? -1 : 1;
+      if (ad && !bd) return -1;
+      if (!ad && bd) return 1;
+      return (a.created || 0) - (b.created || 0);
+    });
+    var done = (state.workList || []).filter(function (it) { return it.done; }).sort(function (a, b) {
+      if (String(a.checkedAt || '') !== String(b.checkedAt || '')) {
+        return String(a.checkedAt || '') < String(b.checkedAt || '') ? 1 : -1;
+      }
+      return (b.created || 0) - (a.created || 0);
+    });
+
+    var groups = [
+      { key: 'late', label: '지난 리스트', items: [] },
+      { key: 'today', label: '오늘 리스트', items: [] },
+      { key: 'week', label: '이번 주 리스트', items: [] },
+      { key: 'next', label: '다음 리스트', items: [] }
+    ];
+    open.forEach(function (it) {
+      var key = workBucketOf(it, t, ends);
+      for (var i = 0; i < groups.length; i++) {
+        if (groups[i].key === key) { groups[i].items.push(it); return; }
+      }
+    });
+
     var html = '';
     html += '<h2 class="sec-title">리스트</h2>';
     html += '<form class="wl-form" id="work-list-form" autocomplete="off">';
@@ -2353,19 +2599,22 @@
     html += '<button class="wl-add" type="submit">등록</button>';
     html += '</form>';
     html += '<ul class="wl-list">';
-    if (!items.length) {
+    if (!open.length && !done.length) {
       html += '<li class="wl-empty">아직 등록한 일이 없어요. 위에 적고 등록을 눌러 주세요.</li>';
     }
-    items.forEach(function (it) {
-      html += '<li class="wl-item' + (it.done ? ' done' : '') + '">';
-      html += '<button class="wl-check" data-act="wl-toggle" data-id="' + esc(it.id) + '" aria-pressed="' + !!it.done
-        + '" aria-label="' + esc(it.text) + ' 완료">✓</button>';
-      html += '<span class="wl-main"><span class="wl-text">' + esc(it.text) + '</span>';
-      if (it.due) html += '<span class="wl-meta">' + workDueBadge(it.due) + '</span>';
-      html += '</span>';
-      html += '<button class="wl-del" data-act="wl-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 삭제">✕</button>';
-      html += '</li>';
+    groups.forEach(function (g) {
+      if (!g.items.length) return;
+      html += '<li class="wl-sep ' + g.key + '" role="presentation"><span class="wl-sep-line"></span>'
+        + '<span class="wl-sep-label">' + g.label + '</span>'
+        + '<span class="wl-sep-n">' + g.items.length + '</span><span class="wl-sep-line"></span></li>';
+      g.items.forEach(function (it) { html += workItemHtml(it); });
     });
+    if (done.length) {
+      html += '<li class="wl-sep done" role="presentation"><span class="wl-sep-line"></span>'
+        + '<span class="wl-sep-label">완료</span>'
+        + '<span class="wl-sep-n">' + done.length + '</span><span class="wl-sep-line"></span></li>';
+      done.forEach(function (it) { html += workItemHtml(it); });
+    }
     html += '</ul>';
     return html;
   }
@@ -2377,6 +2626,8 @@
     var html = '';
 
     /* 타이머 */
+    html += '<div class="pane-grid">';
+    html += '<div class="pane pane-timer">';
     html += '<h2 class="sec-title">집중 타이머</h2>';
     html += '<div class="timer-card' + (timer.running ? ' running' : '') + (timer.done ? ' done' : '') + '" id="timer-card">';
     html += '<div class="timer-presets" role="group" aria-label="타이머 시간 고르기">';
@@ -2400,6 +2651,7 @@
     html += '</div>';
     html += timer.done ? '<div class="timer-badge">⏰ 시간 종료! 물 한 잔 마시고 돌아와요</div>' : '';
     html += '</div>';
+    html += '</div><div class="pane pane-sns">';
 
     /* SNS 체크 */
     html += '<h2 class="sec-title">SNS 작성</h2>';
@@ -2417,6 +2669,7 @@
     html += '<p class="sns-note">오늘 ' + snsDone + ' / ' + SNS_ITEMS.length + ' 올렸어요</p>';
 
     /* 문구 복사 */
+    html += '</div><div class="pane pane-phrases">';
     html += '<h2 class="sec-title">자주 쓰는 문구<button class="sec-add" data-act="add-phrase">＋ 추가</button></h2>';
     html += '<div class="phrase-list">';
     if (!state.phrases.length) {
@@ -2435,7 +2688,10 @@
 
     /* 맨 아래 리스트 — 할 일 등록 · 기한 · 체크 */
     if (purgeWorkList()) save();
-    html += renderWorkList();
+    var workHtml = renderWorkList();
+    html += '</div><div class="pane pane-list">';
+    html += workHtml;
+    html += '</div></div>';
 
     body.innerHTML = html;
     paintTimer();
@@ -2480,6 +2736,9 @@
 
     var list = state.cosmetics[beautyTab] || [];
     var titles = { morning: '아침 순서', night: '저녁 순서', caution: '조심할 점' };
+    /* 넓은 화면에서는 단계와 크림·아하 카드를 두 칸에 나란히 */
+    html += '<div class="pane-grid">';
+    html += '<div class="pane">';
     html += '<div class="sec-title">' + titles[beautyTab] + '<button class="sec-add" data-act="add-step" data-section="' + beautyTab + '">＋ 추가</button></div>';
 
     html += '<ul class="list">';
@@ -2500,6 +2759,7 @@
       html += stepRow(step, i, beautyTab, cls, tag);
     });
     html += '</ul>';
+    html += '</div><div class="pane">';
 
     if (beautyTab === 'night') {
       html += '<h2 class="sec-title">오늘 밤 크림 1종</h2>';
@@ -2538,6 +2798,7 @@
     html += '</div>';
     html += '<div style="padding:0 12px 12px"><button class="sec-add" data-act="add-product">＋ 화장품 추가</button></div>';
     html += '</details>';
+    html += '</div></div>';
 
     body.innerHTML = html;
   }
@@ -3681,11 +3942,7 @@
       inner = '<input type="text" name="' + f.name + '" value="' + esc(f.value) + '" placeholder="' + esc(f.placeholder || '') + '">';
     }
     var hint = f.hint ? '<div class="hint">' + esc(f.hint) + '</div>' : '';
-    var tools = (f.type === 'textarea' && f.hr)
-      ? '<div class="field-tools"><button type="button" class="field-hr" data-act="insert-hr" data-name="' + esc(f.name) + '">― 구분선</button>'
-        + '<span class="field-tools-note">줄 하나에 <b>----</b> 이 들어가요</span></div>'
-      : '';
-    return '<div class="field"><label>' + esc(f.label) + '</label>' + inner + tools + hint + '</div>';
+    return '<div class="field"><label>' + esc(f.label) + '</label>' + inner + hint + '</div>';
   }
 
   function openSheet(opts) {
@@ -4053,6 +4310,45 @@
         save(); renderWork();
         break;
       }
+      case 'wl-due': {
+        var wlDue = findById(state.workList || [], id);
+        if (!wlDue) break;
+        var wlEnds = workWeekEnd();
+        var quick = [
+          { label: '오늘', val: todayKey() },
+          { label: '내일', val: dayKey(addDays(new Date(), 1)) },
+          { label: '이번 주 일요일', val: wlEnds.sunday },
+          { label: '기한 없음', val: '' }
+        ];
+        var quickHtml = '';
+        quick.forEach(function (q) {
+          quickHtml += '<button type="button" class="wl-quick-btn' + (String(wlDue.due || '') === q.val ? ' on' : '') + '"'
+            + ' data-act="wl-due-set" data-id="' + esc(wlDue.id) + '" data-due="' + esc(q.val) + '">' + q.label + '</button>';
+        });
+        openSheet({
+          title: '기한 바꾸기',
+          body: '<p class="sheet-lead">' + esc(wlDue.text) + '</p>'
+            + '<div class="wl-quick">' + quickHtml + '</div>'
+            + '<div class="field"><label>날짜</label><input type="date" name="due" value="' + esc(wlDue.due || '') + '"></div>'
+            + '<p class="hint">날짜를 비우고 저장하면 기한 없는 리스트(다음 리스트)로 가요.</p>',
+          onSubmit: function (v) {
+            var vd = String(v.due || '');
+            wlDue.due = /^\d{4}-\d{2}-\d{2}$/.test(vd) ? vd : '';
+            save(); renderWork();
+            toast(wlDue.due ? '기한을 ' + md(wlDue.due) + '로 바꿨어요' : '기한을 지웠어요');
+          }
+        });
+        break;
+      }
+      case 'wl-due-set': {
+        var wlPick = findById(state.workList || [], id);
+        if (!wlPick) break;
+        var pickDue = String(el.getAttribute('data-due') || '');
+        wlPick.due = /^\d{4}-\d{2}-\d{2}$/.test(pickDue) ? pickDue : '';
+        save(); closeSheet(); renderWork();
+        toast(wlPick.due ? '기한을 ' + md(wlPick.due) + '로 바꿨어요' : '기한을 지웠어요');
+        break;
+      }
 
       /* ---- 4번 방 메모장 (일반 메모장 · 체크리스트) ---- */
       case 'add-memo': {
@@ -4060,12 +4356,21 @@
         break;
       }
       case 'memo-create': {
-        openMemoCreateSheet(el.getAttribute('data-type') === 'check' ? 'check' : 'note');
+        var memoType = el.getAttribute('data-type');
+        if (memoType === 'hr') { closeSheet(); addMemoDivider(); break; }
+        openMemoCreateSheet(memoType === 'check' ? 'check' : 'note');
         break;
       }
       case 'delete-memo': {
         var gone = findById(state.memos, id);
         if (!gone) break;
+        if (gone.type === 'hr') {
+          state.memos = state.memos.filter(function (x) { return x.id !== gone.id; });
+          delete memoOpen[gone.id];
+          save(); renderMemoRoom();
+          toast('구분선을 지웠어요');
+          break;
+        }
         if (!window.confirm('"' + gone.title + '" 메모장을 지울까요?')) break;
         state.memos = state.memos.filter(function (x) { return x.id !== gone.id; });
         delete memoOpen[gone.id];
@@ -4084,7 +4389,7 @@
             { name: 'title', label: '제목', type: 'text', value: memo.title, placeholder: '예) 장바구니' }
           ] : [
             { name: 'title', label: '제목', type: 'text', value: memo.title, placeholder: '예) 메모장 1' },
-            { name: 'text', label: '메모 내용', type: 'textarea', value: memo.text, placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.', hr: true }
+            { name: 'text', label: '메모 내용', type: 'textarea', value: memo.text, placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.' }
           ],
           onSubmit: function (v) {
             memo.title = String(v.title || '').trim() || (isCheck ? '체크리스트' : '메모장');
@@ -4145,19 +4450,6 @@
         memoOpen[mHr.id] = true;
         save(); renderMemoRoom();
         toast('구분선을 넣었어요 · ⋮⋮ 로 옮길 수 있어요');
-        break;
-      }
-      case 'insert-hr': {
-        var hrTa = sheetBodyEl.querySelector('textarea[name="' + (el.getAttribute('data-name') || 'text') + '"]');
-        if (!hrTa) break;
-        var hrVal = hrTa.value || '';
-        var hrPos = (typeof hrTa.selectionStart === 'number') ? hrTa.selectionStart : hrVal.length;
-        var hrBefore = hrVal.slice(0, hrPos);
-        var hrAfter = hrVal.slice(hrPos);
-        var hrIns = (hrBefore && !/\n$/.test(hrBefore) ? '\n' : '') + '----\n';
-        hrTa.value = hrBefore + hrIns + hrAfter;
-        var hrCaret = (hrBefore + hrIns).length;
-        try { hrTa.focus(); hrTa.setSelectionRange(hrCaret, hrCaret); } catch (err) { /* 무시 */ }
         break;
       }
       case 'memo-item-add': {
@@ -5122,6 +5414,7 @@
     gistLoadCfg();
     day();
     renderHome();
+    keroStart();
     renderRoom1();
     renderBeauty();
     renderWork();
