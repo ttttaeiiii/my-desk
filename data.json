@@ -624,5 +624,10 @@
         "link": "https://ulsansnow.com/"
       }
     ]
+  },
+  "mosquito": {
+    "active": false,
+    "note": "부산 모기 비활동기(12~3월)예요. 4월부터 모기 소식이 뜨면 알려 드릴게요.",
+    "updated": "2026-12-03"
   }
 }

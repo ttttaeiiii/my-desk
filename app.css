@@ -119,6 +119,9 @@ body[data-view="home"] .app{max-width:none;padding-bottom:0}
 .room[data-theme="purple"]{
   --room-a:#ece3ff;--room-b:#f8f5ff;--room-deep:#54407e;--room-soft:#dccdfb;--room-line:rgba(140,116,196,.22);
 }
+.room[data-theme="cloud"]{
+  --room-a:#e9f4ff;--room-b:#f8fcff;--room-deep:#456d8b;--room-soft:#dbeefe;--room-line:rgba(120,165,198,.22);
+}
 .room[data-theme]{
   background:linear-gradient(178deg, var(--room-a) 0%, var(--room-b) 34%, #fffaf7 100%);
   padding-bottom:calc(28px + var(--safe-b));
@@ -2233,3 +2236,90 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .dday-more-row{display:flex;justify-content:flex-end;margin:-4px 2px 8px}
 .dday-more{font-size:9.5px;font-weight:800;color:#b3697f;background:rgba(255,255,255,.8);padding:3px 9px;border-radius:999px;box-shadow:0 2px 7px rgba(190,150,175,.14)}
 .dday-more:active{transform:scale(.95)}
+
+/* =========================================================
+   성 위 하늘의 작은 흰 구름방 (집중 타이머)
+   ========================================================= */
+.cloud-room{
+  position:absolute;left:65.5%;top:5.6%;z-index:4;
+  width:13%;max-width:96px;min-width:40px;padding:0;
+  display:block;border-radius:24px;
+  filter:drop-shadow(0 7px 12px rgba(120,150,180,.22));
+  cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent;
+}
+.cloud-room-art{display:block;width:100%;height:auto;animation:cloudDrift 5.8s ease-in-out infinite}
+.cloud-room:active{transform:scale(.94)}
+.cloud-room:hover{filter:drop-shadow(0 9px 16px rgba(110,145,180,.3)) brightness(1.02)}
+.cloud-room:focus-visible{box-shadow:0 0 0 3px rgba(255,255,255,.92)}
+.cloud-room-spark{
+  position:absolute;right:6%;top:2%;width:34%;aspect-ratio:1;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,rgba(255,255,255,.95),rgba(255,255,255,0) 68%);
+  animation:cloudSpark 3.6s ease-in-out infinite;
+}
+@keyframes cloudDrift{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes cloudSpark{0%,100%{opacity:.45;transform:scale(.9)}50%{opacity:.9;transform:scale(1.08)}}
+
+/* ---------- 구름방 화면 ---------- */
+.cloud-hero{
+  display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:22px;
+  background:linear-gradient(150deg,#ffffff,#f3f9ff 58%,#fdf1f7);
+  box-shadow:0 10px 24px rgba(140,170,200,.16),inset 0 0 0 1px rgba(255,255,255,.92);
+}
+.cloud-hero-art{flex:none;width:90px}
+.cloud-art{display:block;width:100%;height:auto}
+.cloud-hero-text{min-width:0}
+.cloud-kicker{display:block;font-size:9.5px;font-weight:900;letter-spacing:.16em;color:#95b6cf}
+.cloud-hero-text b{display:block;margin-top:3px;font-size:16px;font-weight:900;color:#3f647f;letter-spacing:-.02em}
+.cloud-hero-text small{display:block;margin-top:4px;font-size:11px;font-weight:700;color:#8ba4b6;line-height:1.45;word-break:keep-all}
+.cloud-stage{max-width:480px;margin:16px auto 0}
+.cloud-note{margin:12px 2px 0;text-align:center;font-size:10.5px;font-weight:700;color:#9cb2c2;line-height:1.5;word-break:keep-all}
+
+#room-6 .timer-card{padding:20px 18px 18px;border-radius:24px;background:linear-gradient(158deg,#ffffff,#f7fcff 72%);box-shadow:0 12px 28px rgba(130,165,195,.16),inset 0 0 0 1px rgba(255,255,255,.9)}
+#room-6 .timer-card.running{background:linear-gradient(158deg,#eef8ff,#ffffff 72%);box-shadow:0 14px 30px rgba(120,170,205,.24)}
+#room-6 .timer-card.done{background:linear-gradient(158deg,#fff5e6,#ffffff 72%)}
+#room-6 .timer-preset{background:rgba(150,200,235,.16);color:#4f7694}
+#room-6 .timer-preset.on{background:linear-gradient(130deg,#8cc4e8,#5f9cc4);color:#fff;box-shadow:0 5px 14px rgba(95,150,190,.28)}
+#room-6 .timer-time{font-size:52px;color:#3b6482}
+#room-6 .timer-card.done .timer-time{color:#a97a26}
+#room-6 .timer-bar{background:rgba(120,170,205,.16)}
+#room-6 .timer-bar span{background:linear-gradient(90deg,#bfe3f7,#7bb4d6)}
+#room-6 .timer-state{color:#8fadc1}
+#room-6 .timer-toggle{background:linear-gradient(120deg,#8cc4e8,#5a94bd);box-shadow:0 7px 18px rgba(95,150,190,.26)}
+#room-6 .timer-reset{background:#eef5fa;color:#6a8ea6}
+@media (min-width:760px){
+  .cloud-room{left:64%;width:12%;max-width:118px}
+  .cloud-stage{max-width:520px}
+  #room-6 .room-body{max-width:760px;margin:0 auto}
+}
+
+/* ---------- 여권 · 여아 배지 · 구충제 다음 예정 · 모기 알림 ---------- */
+.pp-sex{
+  display:inline-grid;place-items:center;flex:none;min-width:18px;height:18px;padding:0 4px;
+  border-radius:999px;font-size:11px;font-weight:900;line-height:1;color:#fff;
+  background:linear-gradient(130deg,#ffa8c2,#ff7f9f);
+  box-shadow:0 2px 7px rgba(255,140,175,.36),inset 0 0 0 1px rgba(255,255,255,.55);
+}
+.pp-card.vero .pp-sex{background:linear-gradient(130deg,#ffb9cd,#ff8cac)}
+.pp-next{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:1px 0 6px;padding:5px 9px;
+  border-radius:11px;font-size:10.5px;color:#8c5d70;
+  background:linear-gradient(120deg,#fff2f8,#fff 82%);box-shadow:inset 0 0 0 1px rgba(214,131,160,.2);
+}
+.pp-next-label{font-weight:800;color:#bb93a2}
+.pp-next-date{font-weight:900;color:#b3496e}
+.pp-next-sub{font-size:9.5px;font-weight:700;color:#bcA6ae}
+.pp-card.vero .pp-next{background:linear-gradient(120deg,#f2f9ff,#fff 82%);box-shadow:inset 0 0 0 1px rgba(120,160,200,.22);color:#4c6d88}
+.pp-card.vero .pp-next-label{color:#8aa8bd}
+.pp-card.vero .pp-next-date{color:#2f6d96}
+.pp-mosquito{
+  margin:1px 0 6px;padding:6px 9px;border-radius:11px;font-size:10px;font-weight:700;line-height:1.45;
+  color:#9b8a9b;background:rgba(255,255,255,.74);box-shadow:inset 0 0 0 1px rgba(190,170,190,.22);
+  word-break:keep-all;
+}
+.pp-mosquito.season{color:#8a7748;background:rgba(255,244,201,.5);box-shadow:inset 0 0 0 1px rgba(214,190,120,.28)}
+.pp-mosquito.on{
+  color:#fff;font-weight:900;background:linear-gradient(120deg,#ff9d7a,#ff7c92);
+  box-shadow:0 5px 14px rgba(255,140,130,.32),inset 0 0 0 1px rgba(255,255,255,.35);
+  animation:mosquitoPing 2.6s ease-in-out infinite;
+}
+@keyframes mosquitoPing{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}

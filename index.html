@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=42">
+<link rel="stylesheet" href="app.css?v=43">
 </head>
 <body data-view="home">
 
@@ -233,6 +233,37 @@
         <button class="hotspot hs-garden" data-act="nav" data-to="garden" aria-label="성 앞 정원으로 들어가기">
           <span class="hs-leaf" aria-hidden="true">🌿</span>
         </button>
+
+        <!-- 성 위 오른쪽 하늘의 작은 흰 구름 — 누르면 구름방(집중 타이머)으로 -->
+        <button class="cloud-room" data-act="nav" data-to="6" title="구름방 · 집중 타이머" aria-label="구름방 열기 · 집중 타이머">
+        <svg class="cloud-room-art" viewBox="0 0 120 84" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="cruF" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#fbfdff"/><stop offset="1" stop-color="#e6f1fa"/>
+            </linearGradient>
+            <linearGradient id="cruR" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#e6f3ff"/><stop offset="1" stop-color="#ffeaf4"/>
+            </linearGradient>
+          </defs>
+          <ellipse cx="60" cy="77" rx="34" ry="4" fill="#8fb6d4" opacity=".2"/>
+          <circle cx="60" cy="40" r="31" fill="url(#cruR)" opacity=".5"/>
+          <g fill="url(#cruF)" stroke="#e4eef8" stroke-width="1.2">
+            <circle cx="38" cy="50" r="15"/><circle cx="60" cy="40" r="19"/>
+            <circle cx="82" cy="50" r="14"/><rect x="26" y="50" width="68" height="16" rx="8"/>
+          </g>
+          <g fill="#ffffff" opacity=".85"><circle cx="50" cy="38" r="5"/><circle cx="62" cy="32" r="4"/></g>
+          <g transform="translate(60 50)">
+            <circle r="10.5" fill="#fff" stroke="#a9cde6" stroke-width="1.7"/>
+            <g stroke="#6f9dbc" stroke-width="1.5" stroke-linecap="round"><path d="M0 -5V0l3.4 2.6"/></g>
+            <circle r="1.1" fill="#6f9dbc"/>
+          </g>
+          <g fill="#ffd3e3">
+            <path d="M23 26l1.6 3.1 3.3 1.1-3.3 1.1L23 34.4l-1.6-3.1-3.3-1.1 3.3-1.1z"/>
+            <path d="M98 22l1.2 2.3 2.4.8-2.4.8-1.2 2.3-1.2-2.3-2.4-.8 2.4-.8z"/>
+          </g>
+        </svg>
+        <span class="cloud-room-spark" aria-hidden="true"></span>
+      </button>
       </div>
     </div>
   </section>
@@ -309,6 +340,21 @@
     </header>
     <div class="room-body">
       <div id="room-5-body"></div>
+    </div>
+  </section>
+
+  <!-- ============ 구름방: 하늘 위 집중 타이머 ============ -->
+  <section id="room-6" class="view room" data-theme="cloud">
+    <header class="room-head">
+      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
+      <div class="rh-text">
+        <span class="rh-kicker">구름방</span>
+        <h1>집중 타이머</h1>
+      </div>
+      <span class="rh-emoji" aria-hidden="true">&#9729;&#65039;</span>
+    </header>
+    <div class="room-body">
+      <div id="room-6-body"></div>
     </div>
   </section>
 
@@ -396,6 +442,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="mbti-core.js?v=2"></script>
-<script src="app.js?v=50"></script>
+<script src="app.js?v=51"></script>
 </body>
 </html>

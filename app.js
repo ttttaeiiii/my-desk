@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '24';
+  var APP_VER = '25';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -1183,7 +1183,6 @@
     return '<button class="dd-diary" data-act="open-passport" aria-label="케로베로 수첩 열기 · 케로·베로 여권과 구충제·심장사상충약 기록">'
       + '<span class="dd-diary-frame">' + svg + '</span>'
       + '<span class="dd-diary-name">KERO BERO</span>'
-      + '<span class="dd-diary-sub">수첩</span>'
       + '</button>';
   }
 
@@ -1428,12 +1427,88 @@
     return '<div class="pp-row"><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>';
   }
 
+  /* 특별한 일정 속 '구충제' 일정 — 여권 구충제약 바와 같은 날짜를 봐요 */
+  function dewormSpecial() {
+    var list = state.specials || [];
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].title || '').indexOf('구충제') >= 0) return list[i];
+    }
+    return null;
+  }
+  function dewormNextKey() {
+    var sp = dewormSpecial();
+    if (!sp || !sp.start) return '';
+    return sp.repeatMonths ? (nextOccurrence(sp) || '') : sp.start;
+  }
+  /* 구충제약 기록을 저장하면 특별한 일정 날짜도 다음 주기(+3개월)로 함께 옮겨요.
+     일정이 없을 때는 새로 만들지 않아요. */
+  function syncDewormSpecial(dateKey) {
+    var sp = dewormSpecial();
+    if (!sp || !dateKey) return false;
+    var months = Number(sp.repeatMonths) || 3;
+    var next = addMonthsKey(dateKey, months);
+    sp.start = next;
+    sp.end = next;
+    sp.done = false;
+    return true;
+  }
+  /* 두 아이의 구충제약 기록 중 가장 최근 복용일 */
+  function latestDewormDate() {
+    var best = '';
+    ['kero', 'vero'].forEach(function (pet) {
+      if (!state.petPassport || !state.petPassport[pet]) return;
+      (state.petPassport[pet].deworm || []).forEach(function (r) {
+        if (r && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date)) && String(r.date) > best) best = String(r.date);
+      });
+    });
+    return best;
+  }
+
+  /* 부산 모기 소식 — data.json의 mosquito 상태를 먼저 보고, 없으면 계절로 판단해요 */
+  function mosquitoStatus() {
+    var src = (fortuneData && typeof fortuneData === 'object') ? fortuneData : {};
+    var m = (src.mosquito && typeof src.mosquito === 'object') ? src.mosquito : {};
+    var active = false;
+    if (typeof m.active === 'boolean') active = m.active;
+    else if (typeof m.mosquitoActive === 'boolean') active = m.mosquitoActive;
+    else if (typeof src.mosquitoActive === 'boolean') active = src.mosquitoActive;
+    else if (typeof src.mosquitoAlert === 'boolean') active = src.mosquitoAlert;
+    var note = String(m.note || src.mosquitoNote || '');
+    var month = new Date().getMonth() + 1;
+    return { active: active, note: note, offSeason: (month >= 12 || month <= 3) };
+  }
+
+  function petSexBadge() {
+    return '<span class="pp-sex" title="여아" aria-label="여아">\u2640</span>';
+  }
+
   function petTrackHtml(pet, kind, label) {
     var p = petOf(pet);
     var list = p[kind] || [];
-    var html = '<div class="pp-track">';
+    var html = '<div class="pp-track' + (kind === 'heart' ? ' pp-track-heart' : ' pp-track-deworm') + '">';
     html += '<div class="pp-track-head"><span class="pp-track-name">' + esc(label) + '</span>'
       + '<button class="pp-track-add" data-act="pp-rec-add" data-pet="' + pet + '" data-kind="' + kind + '">＋ 기록</button></div>';
+
+    if (kind === 'deworm') {
+      /* 특별한 일정의 '구충제' 날짜와 같은 다음 예정을 보여 줘요 */
+      var nextKey = dewormNextKey();
+      if (nextKey) {
+        html += '<div class="pp-next"><span class="pp-next-label">다음 예정</span>'
+          + '<b class="pp-next-date">' + esc(shortDate(nextKey)) + '</b>'
+          + '<span class="pp-next-sub">특별한 일정과 함께 맞춰져요</span></div>';
+      }
+    } else {
+      /* 심장사상충약 — 부산 모기 시즌에 맞춰 시작할 때를 알려 줘요 */
+      var mo = mosquitoStatus();
+      if (mo.active) {
+        html += '<div class="pp-mosquito on">🦟 부산 모기 출현! 심장사상충약 급여를 시작하세요</div>';
+      } else if (mo.offSeason) {
+        html += '<div class="pp-mosquito">모기 비활동기 · 부산 모기 소식 뜨면 급여 시작 알려 드려요</div>';
+      } else {
+        html += '<div class="pp-mosquito season">모기 시즌이에요 · 한 달에 한 번 급여일을 챙겨요</div>';
+      }
+    }
+
     if (!list.length) {
       html += '<p class="pp-track-empty">아직 기록이 없어요</p>';
     } else {
@@ -1463,6 +1538,7 @@
     html += '<div class="pp-info">';
     html += '<div class="pp-name-row"><h3 class="pp-name">' + esc(petName(pet)) + '</h3>'
       + '<span class="pp-species">' + (kero ? '믹스견 · 6kg' : '말티즈 · 3kg') + '</span>'
+      + petSexBadge()
       + '<button class="pp-edit" data-act="pp-edit" data-pet="' + pet + '" aria-label="' + esc(petName(pet)) + ' 정보 수정">✎</button></div>';
     html += '<dl class="pp-rows">';
     html += ppRow('나이', age || '아직 몰라요');
@@ -1483,7 +1559,6 @@
     var body = $('#passport-body');
     if (!body) return;
     var html = '';
-    html += '<p class="passport-lead">케로와 베로의 여권이에요. 증명사진 옆 ✎로 기본 정보를, 아래 기록 바로 구충제·심장사상충약을 적어 두세요.</p>';
     html += passportCardHtml('kero');
     html += passportCardHtml('vero');
     body.innerHTML = html;
@@ -1555,15 +1630,20 @@
           p[kind].push({ id: uid('pr-'), date: date, note: String(v.note || '').trim() });
         }
         p[kind].sort(function (a, b) { return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0); });
+        /* 구충제약 날짜는 1번 방 특별한 일정과 함께 움직여요 (가장 최근 복용일 + 3개월) */
+        var synced = (kind === 'deworm') ? syncDewormSpecial(latestDewormDate()) : false;
         save();
         renderPassport();
-        toast(label + ' 기록을 저장했어요');
+        if (synced && currentRoom === '1') renderRoom1();
+        toast(label + ' 기록을 저장했어요' + (synced ? ' · 특별한 일정도 ' + shortDate(dewormNextKey()) + '로 맞췄어요' : ''));
       },
       onDelete: rec ? function () {
         var p2 = petOf(pet);
         p2[kind] = (p2[kind] || []).filter(function (x) { return x.id !== rec.id; });
+        var synced2 = (kind === 'deworm') ? syncDewormSpecial(latestDewormDate()) : false;
         save();
         renderPassport();
+        if (synced2 && currentRoom === '1') renderRoom1();
         toast(label + ' 기록을 지웠어요');
       } : null
     });
@@ -3402,7 +3482,7 @@
     if (phrasesOpenMemo !== null) return phrasesOpenMemo;
     var v = null;
     try { v = window.localStorage.getItem(PHRASES_OPEN_KEY); } catch (e) { v = null; }
-    phrasesOpenMemo = (v === null) ? true : (v === '1');
+    phrasesOpenMemo = (v === null) ? false : (v === '1');
     return phrasesOpenMemo;
   }
   function setPhrasesOpen(on) {
@@ -3424,7 +3504,7 @@
   }
   function wnOpen(id) {
     var m = wnOpenAll();
-    return m[id] === undefined ? true : !!m[id];
+    return m[id] === undefined ? false : !!m[id];
   }
   function setWnOpen(id, on) {
     var m = wnOpenAll();
@@ -3482,7 +3562,6 @@
       html += '<div class="phrase wn-item">';
       html += '<p class="phrase-text">' + esc(it.text) + '</p>';
       html += '<div class="phrase-actions">';
-      html += '<button class="phrase-copy" data-act="wn-item-copy" data-id="' + esc(note.id) + '" data-item="' + esc(it.id) + '">복사</button>';
       html += '<button class="icon-btn" data-act="wn-item-edit" data-id="' + esc(note.id) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 수정">✎</button>';
       html += '<button class="wn-delitem" data-act="wn-item-del" data-id="' + esc(note.id) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 지우기">✕</button>';
       html += '</div></div>';
@@ -3494,16 +3573,8 @@
     return html;
   }
 
-  function renderWork() {
-    var body = $('#room-3-body');
-    if (!body) return;
-    var d = day();
+  function timerCardHtml() {
     var html = '';
-
-    /* 타이머 */
-    html += '<div class="pane-grid">';
-    html += '<div class="pane pane-timer">';
-    html += '<h2 class="sec-title">집중 타이머</h2>';
     html += '<div class="timer-card' + (timer.running ? ' running' : '') + (timer.done ? ' done' : '') + '" id="timer-card">';
     html += '<div class="timer-presets" role="group" aria-label="타이머 시간 고르기">';
     TIMER_PRESETS.forEach(function (p) {
@@ -3526,7 +3597,17 @@
     html += '</div>';
     html += timer.done ? '<div class="timer-badge">⏰ 시간 종료! 물 한 잔 마시고 돌아와요</div>' : '';
     html += '</div>';
-    html += '</div><div class="pane pane-sns">';
+    return html;
+  }
+
+  function renderWork() {
+    var body = $('#room-3-body');
+    if (!body) return;
+    var d = day();
+    var html = '';
+
+    html += '<div class="pane-grid">';
+    html += '<div class="pane pane-sns">';
 
     /* SNS 체크 */
     html += '<h2 class="sec-title">SNS 작성</h2>';
@@ -3548,7 +3629,7 @@
     html += '</div><div class="pane pane-phrases">';
     html += phraseCardHtml();
     state.workNotes.forEach(function (note) { html += workNoteCardHtml(note); });
-    html += '<div class="wn-addrow"><button class="sec-add" data-act="wn-add">＋ 메모 칸 추가</button></div>';
+    html += '<div class="wn-addrow"><button class="sec-add" data-act="wn-add">＋ 추가</button></div>';
 
     /* 맨 아래 리스트 — 할 일 등록 · 기한 · 체크 */
     if (purgeWorkList()) save();
@@ -3557,6 +3638,58 @@
     html += workHtml;
     html += '</div></div>';
 
+    body.innerHTML = html;
+  }
+
+  /* ---------------------------------------------------------
+     10-0. 구름방 — 메인 성 오른쪽 위 작은 흰 구름, 집중 타이머만 있는 방
+  --------------------------------------------------------- */
+  var CLOUD_ART = ''
+    + '<svg class="cloud-art" viewBox="0 0 200 128" aria-hidden="true" focusable="false">'
+    + '<defs>'
+    + '<linearGradient id="clBody" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#f6fbff"/><stop offset="1" stop-color="#e2eff9"/></linearGradient>'
+    + '<linearGradient id="clSky" x1="0" y1="0" x2="1" y2="1">'
+    + '<stop offset="0" stop-color="#dff0ff"/><stop offset="1" stop-color="#ffe8f2"/></linearGradient>'
+    + '<radialGradient id="clGlow" cx=".5" cy=".4" r=".6">'
+    + '<stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>'
+    + '</defs>'
+    + '<ellipse cx="100" cy="116" rx="62" ry="7" fill="#9ec4de" opacity=".18"/>'
+    + '<circle cx="100" cy="58" r="52" fill="url(#clSky)" opacity=".55"/>'
+    + '<circle cx="100" cy="58" r="40" fill="url(#clGlow)"/>'
+    + '<g fill="url(#clBody)" stroke="#e2eefa" stroke-width="1.6">'
+    + '<circle cx="62" cy="78" r="26"/><circle cx="100" cy="62" r="32"/>'
+    + '<circle cx="138" cy="78" r="25"/><rect x="42" y="78" width="116" height="26" rx="13"/>'
+    + '</g>'
+    + '<g fill="#ffffff" opacity=".9">'
+    + '<circle cx="76" cy="58" r="9"/><circle cx="100" cy="48" r="7"/>'
+    + '</g>'
+    + '<g transform="translate(100 76)">'
+    + '<circle r="18" fill="#fff" stroke="#b9d8ec" stroke-width="2.4"/>'
+    + '<circle r="13.6" fill="#f5fbff"/>'
+    + '<g stroke="#7fa8c6" stroke-width="2" stroke-linecap="round">'
+    + '<path d="M0 -8.4V0l5.6 4.4"/></g>'
+    + '<circle r="1.8" fill="#7fa8c6"/></g>'
+    + '<g fill="#ffd7e5">'
+    + '<path d="M44 44l2.4 4.6 4.8 1.6-4.8 1.6L44 56l-2.4-4.2-4.8-1.6 4.8-1.6z"/>'
+    + '<path d="M160 40l1.8 3.4 3.6 1.2-3.6 1.2L160 49l-1.8-3.2-3.6-1.2 3.6-1.2z"/>'
+    + '</g>'
+    + '<g fill="#cfe6f7"><circle cx="150" cy="104" r="2.4"/><circle cx="158" cy="110" r="1.6"/><circle cx="48" cy="102" r="2"/></g>'
+    + '</svg>';
+
+  function renderCloud() {
+    var body = $('#room-6-body');
+    if (!body) return;
+    var html = '';
+    html += '<div class="cloud-hero">';
+    html += '<div class="cloud-hero-art">' + CLOUD_ART + '</div>';
+    html += '<div class="cloud-hero-text">'
+      + '<span class="cloud-kicker">CLOUD ROOM</span>'
+      + '<b>구름 위 작은 방</b>'
+      + '<small>한 번에 한 가지에만 집중하는 시간이에요</small></div>';
+    html += '</div>';
+    html += '<div class="cloud-stage">' + timerCardHtml() + '</div>';
+    html += '<p class="cloud-note">폰을 꺼도 시간은 계속 흘러요 · 돌아왔을 때 남은 시간을 그대로 보여 드려요</p>';
     body.innerHTML = html;
     paintTimer();
   }
@@ -3568,7 +3701,7 @@
      10-1-1. 2번 방 맨 위 — 다이어트 존 (단식 타이머 · 물 2L · 체중 그래프)
   --------------------------------------------------------- */
   var FAST_PRESETS = [
-    { key: 'free', label: '그냥 시작', sub: '무제한', hours: 0 },
+    { key: 'free', label: '시작', sub: '무제한', hours: 0 },
     { key: '16', label: '16:8', sub: '16시간', hours: 16 },
     { key: '18', label: '18:6', sub: '18시간', hours: 18 },
     { key: '20', label: '20:4', sub: '20시간', hours: 20 }
@@ -3734,7 +3867,6 @@
     var preset = fastPreset();
     var ms = running ? fastElapsedMs() : 0;
     var html = '<section class="diet-zone" aria-label="다이어트 존">';
-    html += '<div class="dz-head"><span class="dz-title">다이어트 존</span><span class="dz-sub">단식 · 물 · 체중</span></div>';
     html += '<div class="dz-grid">';
 
     /* ① 단식 타이머 */
@@ -3757,7 +3889,6 @@
           + '<b>' + esc(p.label) + '</b><small>' + esc(p.sub) + '</small></button>';
       });
       html += '</div>';
-      html += '<p class="dzc-hint">마지막으로 먹은 때를 기준으로 세요. 폰을 꺼도 이어서 계산해요.</p>';
       if (d.last && d.last.ms > 0) {
         html += '<div class="dz-last">지난 단식 <b>' + fmtDaysHours(d.last.ms) + '</b>'
           + (d.last.startAt ? ' · ' + stampClock(d.last.startAt) + '~' + stampClock(d.last.endAt) : '') + '</div>';
@@ -3778,7 +3909,6 @@
     html += '</div>';
     html += '<div class="dz-total"><b>' + ml.toLocaleString('ko-KR') + '</b> / 2,000 ml'
       + '<span class="dz-pct">' + Math.round((cups / 8) * 100) + '%</span></div>';
-    html += '<p class="dzc-hint">잔을 누르면 채워지고, 마지막 잔을 다시 누르면 한 칸 비워요.</p>';
     html += '</div>';
 
     /* ③ 체중 · 목표 체중 · 꺾은선 그래프 */
@@ -5102,6 +5232,7 @@
     if (target === '3') renderWork();
     if (target === '4') renderMemoRoom();
     if (target === '5') renderNew();
+    if (target === '6') renderCloud();
     if (target === 'garden') renderGarden();
     $all('.view').forEach(function (v) { v.classList.remove('active'); });
     view.classList.add('active');
@@ -5119,7 +5250,7 @@
   function routeFromHash() {
     var h = window.location.hash || '';
     if (/^#\/garden$/.test(h)) { go('garden', false); return; }
-    var m = h.match(/^#\/room\/([1-5])$/);
+    var m = h.match(/^#\/room\/([1-6])$/);
     if (m) go(m[1], false);
     else go('home', false);
   }
@@ -5328,6 +5459,7 @@
     if (currentRoom === '3') renderWork();
     if (currentRoom === '4') renderMemoRoom();
     if (currentRoom === '5') renderNew();
+    if (currentRoom === '6') renderCloud();
     if (currentRoom === 'garden') renderGarden();
     if (daySheetDate && daySheet && !daySheet.hidden) renderDayModal();
   }
@@ -5509,10 +5641,7 @@
         break;
       }
       case 'wn-item-copy': {
-        var wnCopyNote = workNoteById(id);
-        if (!wnCopyNote) break;
-        var wnCopy = findById(wnCopyNote.items, el.getAttribute('data-item'));
-        if (wnCopy) copyText(wnCopy.text, '복사했어요 · 붙여 넣기만 하면 돼요');
+        /* 글감 소재·메모 칸은 복사 버튼을 두지 않아요 (예전 화면 호환용) */
         break;
       }
 
@@ -5638,7 +5767,7 @@
         break;
       }
 
-      /* ---- WORK: 타이머 · SNS · 문구 ---- */
+      /* ---- 구름방: 집중 타이머 ---- */
       case 'timer-preset': {
         var mins = Number(el.getAttribute('data-min')) || 60;
         if (timerTick) { window.clearInterval(timerTick); timerTick = null; }
@@ -5646,13 +5775,13 @@
         timer.remain = mins * 60;
         timer.running = false;
         timer.done = false;
-        renderWork();
+        renderCloud();
         break;
       }
       case 'timer-toggle': {
         if (timer.running) timerPause();
         else timerStart();
-        renderWork();
+        renderCloud();
         break;
       }
       case 'timer-reset': {
@@ -5660,7 +5789,7 @@
         timer.remain = timerTotal();
         timer.running = false;
         timer.done = false;
-        renderWork();
+        renderCloud();
         break;
       }
       case 'toggle-sns': {
@@ -6492,7 +6621,7 @@
       var memoId = d.getAttribute('data-memo');
       if (memoId) memoOpen[memoId] = d.open;
     } else if (d.classList.contains('phrase-acc')) {
-      setPhrasesOpen(d.open);
+      if (!d.classList.contains('wn-card')) setPhrasesOpen(d.open);
     }
   }, true);
 
@@ -7226,6 +7355,7 @@
     renderRoom1();
     renderBeauty();
     renderWork();
+    renderCloud();
     renderGarden();
     loadFortune(false);
     scheduleMidnight();
