@@ -6663,6 +6663,8 @@
        · 올라와 있는 사본에 migratedBeautyV4 표시가 없거나 이 기기가 아직이면
          내용 비교 없이 무조건 갈아 끼워요. (한 번 맞추면 표시가 동기화돼요) */
     if (!remoteMigrated || !state.migratedBeautyV4) applyBeautyV4(state);
+    /* 예전 동기화본(글감 소재가 4번 방에 있던 시절)을 불러오면 3번 방으로 한 번 더 옮겨요 */
+    if (!data.migratedWorkNotes) state.migratedWorkNotes = false;
     gist.applying = true;
     try {
       save();
