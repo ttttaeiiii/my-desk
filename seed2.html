@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>시드2</title></head>
+<body>
+<script>
+(function () {
+  var KEY = 'pastel-desk-v1';
+  var now = Date.now();
+  var fastStart = now - (26 * 3600 + 10 * 60) * 1000; /* 1일 2시간 10분 전 */
+  var days = function (n) { var d = new Date(now - n * 86400000); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
+  var seed = {
+    memos: [{ id: 'memo-idea', title: '글감 소재', type: 'check', text: '',
+              items: [{ id: 'i1', text: '겨울 산책 준비물 글', done: false }, { id: 'i2', text: '케로 발바닥 관리', done: false }] },
+            { id: 'memo-basket', title: '장바구니', type: 'check', text: '', items: [{ id: 'b1', text: '사료', done: false }] }],
+    migratedChecklists: true, migratedBeautyV4: true, migratedV2: true, migratedXmas2026: true,
+    petPassport: {
+      kero: { name: '케로', birth: '2020-05-03', weight: '6.2', size: '등길이 30cm · 가슴둘레 40cm', note: '닭고기 알레르기 · 개금동물병원',
+              deworm: [{ id: 'r1', date: days(24), note: '넥스가드 스펙트라' }, { id: 'r2', date: days(114), note: '한 알 먹임' }],
+              heart: [{ id: 'r3', date: days(4), note: '심장사상충 예방' }] },
+      vero: { name: '베로', birth: '2023-03-15', weight: '3.1', size: '등길이 22cm', note: '',
+              deworm: [], heart: [{ id: 'r4', date: days(4), note: '예방약' }] }
+    },
+    diet: {
+      fast: { startAt: fastStart, preset: '20' },
+      water: {}, goal: 58,
+      weigh: [{ date: days(9), kg: 63.8 }, { date: days(7), kg: 63.5 }, { date: days(5), kg: 63.6 }, { date: days(3), kg: 63.1 }, { date: days(1), kg: 62.9 }],
+      last: { ms: (15 * 3600 + 40 * 60) * 1000, startAt: now - 40 * 3600000, endAt: now - 24 * 3600000, preset: '16' }
+    }
+  };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(seed));
+    localStorage.removeItem('kk-wn-open-v1');
+  } catch (e) {}
+  location.replace('test.html');
+})();
+</script>
+</body></html>

@@ -2148,6 +2148,10 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .dz-grid{display:grid;grid-template-columns:1fr;gap:8px}
 @media (min-width:520px){.dz-grid{grid-template-columns:1fr 1fr}}
 @media (min-width:760px){.dz-grid{grid-template-columns:1fr 1fr;gap:10px}}
+@media (min-width:900px){
+  .dz-grid{grid-template-columns:1fr 1fr 1.15fr}
+  .dz-grid .dz-weigh{grid-column:auto}
+}
 .dz-card{background:rgba(255,255,255,.84);border-radius:16px;padding:10px 11px 11px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),0 4px 12px rgba(190,170,120,.1)}
 .dz-weigh{grid-column:1/-1}
 .dzc-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:7px}
@@ -2160,7 +2164,7 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .dz-preset small{font-size:8px;font-weight:700;color:#b7a884}
 .dz-preset:active{transform:scale(.95)}
 .dz-time{
-  font-size:clamp(24px,7.4vw,31px);font-weight:900;color:#c2557a;letter-spacing:-.02em;
+  font-size:clamp(26px,6.4vw,40px);font-weight:900;color:#c2557a;letter-spacing:-.02em;
   font-variant-numeric:tabular-nums;text-align:center;line-height:1.08;margin:2px 0 3px;
 }
 .dz-days{font-size:8.5px;font-weight:800;color:#b08a98;text-align:center;line-height:1.4;margin-bottom:6px}

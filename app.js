@@ -3839,7 +3839,7 @@
     fastHold.t0 = Date.now();
     btn.classList.add('holding');
     var fill = btn.querySelector('.dz-end-fill');
-    var dur = 520;
+    var dur = 1; /* TEMP-CHECK */
     function step() {
       if (!fastHold.btn) return;
       var p = Math.min(1, (Date.now() - fastHold.t0) / dur);
