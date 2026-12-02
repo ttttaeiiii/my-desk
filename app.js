@@ -85,6 +85,13 @@
 
   var DEFAULT_QUADS = ['내용', '내용', '내용', '내용'];
 
+  /* 1번 방 맨 위 D-DAY 여섯 칸 — 제목과 목표 날짜만 적어 두는 작은 칸이에요 */
+  function makeDdays() {
+    var out = [];
+    for (var i = 0; i < 6; i++) out.push({ id: 'dday' + (i + 1), title: '', date: '' });
+    return out;
+  }
+
   /* 4번 방 메모장 — 처음부터 체크리스트 세 개가 들어 있어요 */
   var DEFAULT_MEMOS = [
     {
@@ -283,6 +290,7 @@
       weeks: {},
       aha: [],
       quads: DEFAULT_QUADS.map(function (t, i) { return { id: 'q' + (i + 1), text: t, note: '' }; }),
+      ddays: makeDdays(),
       calendarNotes: [],
       phrases: DEFAULT_PHRASES.map(function (t, i) { return { id: 'ph' + (i + 1), text: t }; }),
       memos: DEFAULT_MEMOS.map(cloneMemo),
@@ -302,7 +310,7 @@
       id: m.id, title: m.title, type: m.type === 'check' ? 'check' : 'note',
       text: m.text || '',
       items: (m.items || []).map(function (it, i) {
-        return { id: it.id || ('ci-' + i), text: it.text || '', done: !!it.done };
+        return { id: it.id || ('ci-' + i), text: it.text || '', done: !!it.done, divider: !!it.divider };
       })
     };
   }
@@ -325,7 +333,7 @@
     try { saved = JSON.parse(raw); } catch (e) { return base; }
     if (!saved || typeof saved !== 'object') return base;
 
-    ['tasks', 'routines', 'specials', 'products', 'days', 'weeks', 'aha', 'quads', 'phrases', 'memos', 'calendarNotes', 'workList'].forEach(function (k) {
+    ['tasks', 'routines', 'specials', 'products', 'days', 'weeks', 'aha', 'quads', 'ddays', 'phrases', 'memos', 'calendarNotes', 'workList'].forEach(function (k) {
       if (saved[k] !== undefined && saved[k] !== null) base[k] = saved[k];
     });
     if (saved.mbtiChat && typeof saved.mbtiChat === 'object') base.mbtiChat = saved.mbtiChat;
@@ -359,7 +367,8 @@
         return {
           id: it.id || (m.id + '-i' + j),
           text: typeof it.text === 'string' ? it.text : '',
-          done: !!it.done
+          done: !!it.done,
+          divider: !!it.divider
         };
       });
     });
@@ -399,6 +408,18 @@
       if (typeof q.text !== 'string') q.text = '내용';
       if (typeof q.note !== 'string') q.note = '';
     });
+
+    /* D-DAY 여섯 칸도 항상 여섯 개를 유지해요 */
+    var savedDdays = Array.isArray(base.ddays) ? base.ddays : [];
+    base.ddays = [];
+    for (var di = 0; di < 6; di++) {
+      var ddSrc = (savedDdays[di] && typeof savedDdays[di] === 'object') ? savedDdays[di] : {};
+      base.ddays.push({
+        id: 'dday' + (di + 1),
+        title: typeof ddSrc.title === 'string' ? ddSrc.title : '',
+        date: (typeof ddSrc.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ddSrc.date)) ? ddSrc.date : ''
+      });
+    }
     if (!Array.isArray(base.phrases)) {
       base.phrases = DEFAULT_PHRASES.map(function (t, i) { return { id: 'ph' + (i + 1), text: t }; });
     }
@@ -496,6 +517,7 @@
       state.mbtiChat.messages = state.mbtiChat.messages.slice(-160);
     }
     try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 저장 공간 부족 */ }
+    gistLocalChanged();
   }
 
   function day(k) {
@@ -590,6 +612,14 @@
     return '진행 중';
   }
 
+  /* 1번 방 D-DAY 칸 — 목표 날짜까지 남은 날 (D-23 · D-DAY · D+3) */
+  function ddayText(dateKey) {
+    if (!dateKey) return 'D-DAY';
+    var n = diffDays(todayKey(), dateKey);
+    if (n === 0) return 'D-DAY';
+    return n > 0 ? 'D-' + n : 'D+' + (-n);
+  }
+
   /* ---------------------------------------------------------
      4. 물방울 봇 그림
   --------------------------------------------------------- */
@@ -643,11 +673,27 @@
     var otherOn = isOtherWeekOn(now);
     var html = '';
 
-    /* 일~토 가로 월간 달력 — 방 상단은 바로 달력으로 시작해요 */
+    /* D-DAY 여섯 칸 — 방 맨 위 */
+    html += '<div class="dday-grid" aria-label="D-DAY 여섯 칸">';
+    state.ddays.forEach(function (dd, i) {
+      var on = !!(dd.title || dd.date);
+      var txt = dd.date ? ddayText(dd.date) : 'D-DAY';
+      var cls = 'dday-chip' + (on ? ' on' : '') + (dd.date && txt === 'D-DAY' ? ' today' : '');
+      html += '<button class="' + cls + '" data-act="edit-dday" data-index="' + i + '"'
+        + ' aria-label="' + esc((dd.title || 'D-DAY ' + (i + 1)) + ' ' + txt + ' 수정') + '">';
+      html += '<span class="dd-title">' + esc(dd.title || 'D-DAY') + '</span>';
+      html += '<span class="dd-badge">' + esc(txt) + '</span>';
+      html += '<span class="dd-date">' + esc(dd.date ? md(dd.date) : '날짜 없음') + '</span>';
+      html += '</button>';
+    });
+    html += '</div>';
+
+    /* 일~토 가로 월간 달력 */
     html += renderCalendar();
 
-    /* 네모 네 칸 */
-    html += '<div class="quad-grid" aria-label="작은 네모 칸 네 개">';
+    /* POINT 네모 네 칸 */
+    html += '<div class="sec-title">POINT</div>';
+    html += '<div class="quad-grid" aria-label="POINT 네모 칸 네 개">';
     state.quads.forEach(function (q, i) {
       var on = !!d.quads[q.id];
       html += '<div class="quad-cell">';
@@ -1008,6 +1054,8 @@
   var calMonth = new Date().getMonth();
   var calMinYear = 2025;
   var calMaxYear = 2028;
+  /* 좌우로 밀어 달을 바꿀 때 넘어가는 방향 (next · prev) */
+  var calSlideClass = '';
 
   function calShift(delta) {
     var y = calYear;
@@ -1020,6 +1068,54 @@
     calMonth = m;
     renderRoom1();
   }
+
+  /* ---------- 달력 좌우로 밀어 달 바꾸기 (터치·마우스 가로 45px) ---------- */
+  var calSwipe = null;
+  var calSwipeIgnoreClick = 0;
+
+  document.addEventListener('pointerdown', function (e) {
+    var card = e.target.closest ? e.target.closest('.cal-card') : null;
+    if (!card) return;
+    if (e.button !== undefined && e.button > 0) return;
+    calSwipe = { card: card, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+  });
+
+  document.addEventListener('pointermove', function (e) {
+    if (!calSwipe || e.pointerId !== calSwipe.id) return;
+    var dx = e.clientX - calSwipe.x;
+    var dy = e.clientY - calSwipe.y;
+    calSwipe.dx = dx;
+    calSwipe.dy = dy;
+    if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
+    if (e.cancelable) e.preventDefault();
+    calSwipe.card.classList.add('swiping');
+    calSwipe.card.style.transform = 'translateX(' + Math.max(-64, Math.min(64, dx * 0.34)) + 'px)';
+  }, { passive: false });
+
+  function calSwipeEnd(e) {
+    if (!calSwipe) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== calSwipe.id) return;
+    var s = calSwipe;
+    calSwipe = null;
+    s.card.classList.remove('swiping');
+    s.card.style.transform = '';
+    if (Math.abs(s.dx) >= 45 && Math.abs(s.dx) > Math.abs(s.dy)) {
+      calSwipeIgnoreClick = Date.now();
+      calSlideClass = s.dx < 0 ? 'slide-next' : 'slide-prev';
+      calShift(s.dx < 0 ? 1 : -1);
+    }
+  }
+  document.addEventListener('pointerup', calSwipeEnd);
+  document.addEventListener('pointercancel', calSwipeEnd);
+
+  /* 밀고 난 뒤 손을 떼면 날짜 칸이 눌리지 않게 */
+  document.addEventListener('click', function (e) {
+    if (!calSwipeIgnoreClick) return;
+    if (Date.now() - calSwipeIgnoreClick > 420) { calSwipeIgnoreClick = 0; return; }
+    calSwipeIgnoreClick = 0;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
 
   function dayAria(k) {
     var dt = parseKey(k);
@@ -1095,7 +1191,9 @@
     var gridFrom = dayKey(addDays(new Date(y, m, 1), -startDow));
     var gridTo = dayKey(addDays(new Date(y, m, lastDay), 6));
     var ranges = calLaneMap(calRangeItems(gridFrom, gridTo));
-    var html = '<div class="cal-card" aria-label="월간 달력">';
+    var slide = calSlideClass ? ' ' + calSlideClass : '';
+    calSlideClass = '';
+    var html = '<div class="cal-card' + slide + '" aria-label="월간 달력">';
 
     html += '<div class="cal-head">';
     html += '<button class="cal-nav" data-act="cal-prev" aria-label="이전 달">&#8249;</button>';
@@ -1509,6 +1607,20 @@
       + ' aria-label="순서 바꾸기" title="잡고 위아래로 끌어 순서 바꾸기">⋮⋮</span>';
   }
 
+  /* 일반 메모장에서 ---- 처럼 하이픈만 있는 줄은 심플한 가로 구분선으로 그려요 */
+  function memoHrLine(line) {
+    return /^\s*-{3,}\s*$/.test(String(line || ''));
+  }
+  function memoTextHtml(text) {
+    var lines = String(text || '').replace(/\r/g, '').split('\n');
+    var out = '';
+    lines.forEach(function (line) {
+      if (memoHrLine(line)) out += '<hr class="memo-hr">';
+      else out += '<div class="mb-line">' + (line ? esc(line) : '') + '</div>';
+    });
+    return out;
+  }
+
   function memoCardHtml(memo) {
     var open = !!memoOpen[memo.id];
     var html = '';
@@ -1523,13 +1635,23 @@
       html += '<div class="mb-body">';
       html += '<div class="mb-tools">'
         + '<button class="mb-del" data-act="delete-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 지우기">🗑 지우기</button>'
-        + '<button class="mb-edit" data-act="edit-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 제목 수정">✎ 제목</button></div>';
+        + '<button class="mb-edit" data-act="edit-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 수정">✎ 수정</button></div>';
       html += '<ul class="cb-list">';
       items.forEach(function (it) {
-        html += '<li class="cb-item' + (it.done ? ' done' : '') + '">';
+        if (it.divider) {
+          html += '<li class="cb-item cb-hr" data-item="' + esc(it.id) + '">';
+          html += '<span class="drag-dots cb-drag" data-drag="item" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" role="button" tabindex="0" aria-label="구분선 순서 바꾸기" title="잡고 위아래로 끌어 순서 바꾸기">⋮⋮</span>';
+          html += '<hr class="cb-divider" aria-hidden="true">';
+          html += '<button class="cb-del" data-act="memo-item-del" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" aria-label="구분선 지우기">✕</button>';
+          html += '</li>';
+          return;
+        }
+        html += '<li class="cb-item' + (it.done ? ' done' : '') + '" data-item="' + esc(it.id) + '">';
+        html += '<span class="drag-dots cb-drag" data-drag="item" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" role="button" tabindex="0" aria-label="' + esc(it.text) + ' 순서 바꾸기" title="잡고 위아래로 끌어 순서 바꾸기">⋮⋮</span>';
         html += '<button class="cb-tick" data-act="memo-check" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" aria-pressed="' + !!it.done + '" aria-label="' + esc(it.text) + ' 체크">✓</button>';
         html += '<span class="cb-text">' + esc(it.text) + '</span>';
-        html += '<button class="cb-del" data-act="memo-item-del" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 항목 삭제">✕</button>';
+        html += '<button class="cb-edit" data-act="memo-item-edit" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 수정">✎</button>';
+        html += '<button class="cb-del" data-act="memo-item-del" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 항목 지우기">✕</button>';
         html += '</li>';
       });
       if (!items.length) html += '<li class="cb-empty">아직 항목이 없어요. 아래에 하나씩 적어 보세요.</li>';
@@ -1537,6 +1659,7 @@
       html += '<div class="mb-additem">'
         + '<input type="text" class="mb-newitem" data-memo-input="' + esc(memo.id) + '" value="' + esc(memoDraft[memo.id] || '') + '" placeholder="항목 추가" aria-label="' + esc(memo.title) + ' 항목 추가">'
         + '<button class="mb-addbtn" data-act="memo-item-add" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 항목 추가">＋</button></div>';
+      html += '<div class="mb-hrrow"><button class="mb-hrbtn" data-act="memo-item-hr" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + '에 구분선 넣기">― 구분선</button></div>';
       html += '</div></details>';
       return html;
     }
@@ -1550,7 +1673,7 @@
     html += '<div class="mb-tools">'
       + '<button class="mb-del" data-act="delete-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 지우기">🗑 지우기</button>'
       + '<button class="mb-edit" data-act="edit-memo" data-id="' + esc(memo.id) + '">✎ 수정</button></div>';
-    if (body.trim()) html += '<p class="mb-text">' + esc(body) + '</p>';
+    if (body.trim()) html += '<div class="mb-text">' + memoTextHtml(body) + '</div>';
     else html += '<p class="mb-text empty">비어 있어요. ✎ 수정을 눌러 첫 메모를 적어 보세요.</p>';
     html += '</div></details>';
     return html;
@@ -1645,45 +1768,217 @@
     if (handle.focus) handle.focus();
   }
 
+  /* ---------- 체크리스트 항목 · 화장품 단계 순서 바꾸기 (⋮⋮) ---------- */
+  var itemDrag = null;
+  var stepDrag = null;
+
+  function cbItemsOf(list) {
+    if (!list) return [];
+    return Array.prototype.filter.call(list.children, function (c) {
+      return c && c.classList && c.classList.contains('cb-item');
+    });
+  }
+
+  function itemDragStart(handle, e) {
+    var li = handle.closest('li.cb-item');
+    if (!li) return;
+    var board = li.closest('details.memo-board');
+    itemDrag = {
+      li: li, list: li.closest('.cb-list'), handle: handle, pointerId: e.pointerId,
+      startY: e.clientY, memoId: board ? board.getAttribute('data-memo') : ''
+    };
+    li.classList.add('dragging');
+    try { handle.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
+  }
+
+  function itemDragTo(clientY) {
+    if (!itemDrag) return;
+    var items = cbItemsOf(itemDrag.list);
+    for (var i = 0; i < items.length; i++) {
+      var c = items[i];
+      if (c === itemDrag.li) continue;
+      var r = c.getBoundingClientRect();
+      if (clientY < r.top + r.height / 2) {
+        if (c !== itemDrag.li.nextElementSibling) itemDrag.list.insertBefore(itemDrag.li, c);
+        return;
+      }
+    }
+    if (itemDrag.list && itemDrag.list.lastElementChild !== itemDrag.li) itemDrag.list.appendChild(itemDrag.li);
+  }
+
+  function saveItemOrder(memoId, list) {
+    var memo = findById(state.memos, memoId);
+    if (!memo || !Array.isArray(memo.items) || !list) return;
+    var byId = {};
+    memo.items.forEach(function (it) { byId[it.id] = it; });
+    var next = [];
+    cbItemsOf(list).forEach(function (c) {
+      var id = c.getAttribute('data-item');
+      if (byId[id]) { next.push(byId[id]); delete byId[id]; }
+    });
+    memo.items.forEach(function (it) { if (byId[it.id]) next.push(it); });
+    var changed = next.length !== memo.items.length || next.some(function (it, i) { return memo.items[i] !== it; });
+    if (changed) { memo.items = next; save(); }
+  }
+
+  function itemDragFinish() {
+    if (!itemDrag) return;
+    var d = itemDrag;
+    itemDrag = null;
+    d.li.classList.remove('dragging');
+    try { if (d.handle && d.handle.releasePointerCapture) d.handle.releasePointerCapture(d.pointerId); } catch (err) { /* 무시 */ }
+    saveItemOrder(d.memoId, d.list);
+  }
+
+  function itemKeyMove(handle, dir) {
+    var li = handle.closest('li.cb-item');
+    if (!li) return;
+    var sib = dir < 0 ? li.previousElementSibling : li.nextElementSibling;
+    if (!sib || !sib.classList || !sib.classList.contains('cb-item')) return;
+    if (dir < 0) li.parentNode.insertBefore(li, sib);
+    else li.parentNode.insertBefore(sib, li);
+    var board = li.closest('details.memo-board');
+    saveItemOrder(board ? board.getAttribute('data-memo') : '', li.parentNode);
+    if (handle.focus) handle.focus();
+  }
+
+  function stepRowsOf(list) {
+    if (!list) return [];
+    return Array.prototype.filter.call(list.children, function (c) {
+      return c && c.classList && c.classList.contains('row') && c.getAttribute('data-step-id');
+    });
+  }
+
+  function stepDragStart(handle, e) {
+    var li = handle.closest('li.row');
+    if (!li) return;
+    stepDrag = {
+      li: li, list: li.closest('ul.list'), handle: handle, pointerId: e.pointerId,
+      startY: e.clientY, section: handle.getAttribute('data-section') || ''
+    };
+    li.classList.add('dragging');
+    try { handle.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
+  }
+
+  function stepDragTo(clientY) {
+    if (!stepDrag) return;
+    var items = stepRowsOf(stepDrag.list);
+    for (var i = 0; i < items.length; i++) {
+      var c = items[i];
+      if (c === stepDrag.li) continue;
+      var r = c.getBoundingClientRect();
+      if (clientY < r.top + r.height / 2) {
+        if (c !== stepDrag.li.nextElementSibling) stepDrag.list.insertBefore(stepDrag.li, c);
+        return;
+      }
+    }
+    if (stepDrag.list && stepDrag.list.lastElementChild !== stepDrag.li) stepDrag.list.appendChild(stepDrag.li);
+  }
+
+  function saveStepOrder(section, list) {
+    var arr = state.cosmetics[section];
+    if (!Array.isArray(arr) || !list) return false;
+    var byId = {};
+    arr.forEach(function (s) { byId[s.id] = s; });
+    var next = [];
+    stepRowsOf(list).forEach(function (c) {
+      var id = c.getAttribute('data-step-id');
+      if (byId[id]) { next.push(byId[id]); delete byId[id]; }
+    });
+    arr.forEach(function (s) { if (byId[s.id]) next.push(s); });
+    var changed = next.length !== arr.length || next.some(function (s, i) { return arr[i] !== s; });
+    if (changed) { state.cosmetics[section] = next; save(); }
+    return changed;
+  }
+
+  function stepDragFinish() {
+    if (!stepDrag) return;
+    var d = stepDrag;
+    stepDrag = null;
+    d.li.classList.remove('dragging');
+    try { if (d.handle && d.handle.releasePointerCapture) d.handle.releasePointerCapture(d.pointerId); } catch (err) { /* 무시 */ }
+    var changed = saveStepOrder(d.section, d.list);
+    if (changed) renderBeauty();
+  }
+
+  function stepKeyMove(handle, dir) {
+    var li = handle.closest('li.row');
+    if (!li) return;
+    var sib = dir < 0 ? li.previousElementSibling : li.nextElementSibling;
+    if (!sib || !sib.classList || !sib.classList.contains('row') || !sib.getAttribute('data-step-id')) return;
+    if (dir < 0) li.parentNode.insertBefore(li, sib);
+    else li.parentNode.insertBefore(sib, li);
+    var changed = saveStepOrder(handle.getAttribute('data-section') || '', li.parentNode);
+    if (changed) renderBeauty();
+    else if (handle.focus) handle.focus();
+  }
+
+  function dragHandleOf(target) {
+    if (!target || !target.closest) return null;
+    return target.closest('[data-drag="memo"]') || target.closest('[data-drag="item"]') || target.closest('[data-drag="step"]');
+  }
+
   document.addEventListener('pointerdown', function (e) {
-    var handle = e.target.closest ? e.target.closest('[data-drag="memo"]') : null;
+    var handle = dragHandleOf(e.target);
     if (!handle) return;
     if (e.button !== undefined && e.button > 0) return;
     e.preventDefault();
-    memoDragStart(handle, e);
+    var kind = handle.getAttribute('data-drag');
+    if (kind === 'memo') memoDragStart(handle, e);
+    else if (kind === 'item') itemDragStart(handle, e);
+    else stepDragStart(handle, e);
   });
 
   document.addEventListener('pointermove', function (e) {
-    if (!memoDrag || e.pointerId !== memoDrag.pointerId) return;
-    if (e.cancelable) e.preventDefault();
-    if (Math.abs(e.clientY - memoDrag.startY) < 4) return;
-    memoDragTo(e.clientY);
+    if (memoDrag && e.pointerId === memoDrag.pointerId) {
+      if (e.cancelable) e.preventDefault();
+      if (Math.abs(e.clientY - memoDrag.startY) < 4) return;
+      memoDragTo(e.clientY);
+      return;
+    }
+    if (itemDrag && e.pointerId === itemDrag.pointerId) {
+      if (e.cancelable) e.preventDefault();
+      if (Math.abs(e.clientY - itemDrag.startY) < 4) return;
+      itemDragTo(e.clientY);
+      return;
+    }
+    if (stepDrag && e.pointerId === stepDrag.pointerId) {
+      if (e.cancelable) e.preventDefault();
+      if (Math.abs(e.clientY - stepDrag.startY) < 4) return;
+      stepDragTo(e.clientY);
+    }
   }, { passive: false });
 
   document.addEventListener('pointerup', function (e) {
-    if (!memoDrag || e.pointerId !== memoDrag.pointerId) return;
-    memoDragFinish();
+    if (memoDrag && e.pointerId === memoDrag.pointerId) memoDragFinish();
+    else if (itemDrag && e.pointerId === itemDrag.pointerId) itemDragFinish();
+    else if (stepDrag && e.pointerId === stepDrag.pointerId) stepDragFinish();
   });
 
   document.addEventListener('pointercancel', function (e) {
-    if (!memoDrag || e.pointerId !== memoDrag.pointerId) return;
-    memoDragFinish();
+    if (memoDrag && e.pointerId === memoDrag.pointerId) memoDragFinish();
+    else if (itemDrag && e.pointerId === itemDrag.pointerId) itemDragFinish();
+    else if (stepDrag && e.pointerId === stepDrag.pointerId) stepDragFinish();
   });
 
-  /* ⋮⋮ 를 톡 누르거나 눌러도 카드가 펼쳐지지 않게 (키보드는 ↑↓ 로 순서 이동) */
+  /* ⋮⋮ 를 톡 눌러도 카드가 펼쳐지거나 항목이 체크되지 않게 (키보드는 ↑↓ 로 순서 이동) */
   document.addEventListener('click', function (e) {
-    var handle = e.target.closest ? e.target.closest('[data-drag="memo"]') : null;
+    var handle = dragHandleOf(e.target);
     if (!handle) return;
     e.preventDefault();
     e.stopPropagation();
   }, true);
 
   document.addEventListener('keydown', function (e) {
-    var handle = e.target.closest ? e.target.closest('[data-drag="memo"]') : null;
+    var handle = dragHandleOf(e.target);
     if (!handle) return;
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
-      memoKeyMove(handle, e.key === 'ArrowUp' ? -1 : 1);
+      var dir = e.key === 'ArrowUp' ? -1 : 1;
+      var kind = handle.getAttribute('data-drag');
+      if (kind === 'memo') memoKeyMove(handle, dir);
+      else if (kind === 'item') itemKeyMove(handle, dir);
+      else stepKeyMove(handle, dir);
     }
   });
 
@@ -1712,7 +2007,7 @@
         { name: 'title', label: '제목', type: 'text', value: '체크리스트 ' + n, placeholder: '예) 장바구니' }
       ] : [
         { name: 'title', label: '제목', type: 'text', value: '메모장 ' + n, placeholder: '예) 메모장 1' },
-        { name: 'text', label: '메모 (선택)', type: 'textarea', value: '', placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.' }
+        { name: 'text', label: '메모 (선택)', type: 'textarea', value: '', placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.', hr: true }
       ],
       onSubmit: function (v) {
         var made = {
@@ -2158,7 +2453,8 @@
   }
 
   function stepRow(step, index, section, extraClass, tag) {
-    var html = '<li class="row' + (extraClass ? ' ' + extraClass : '') + '">';
+    var html = '<li class="row step-row' + (extraClass ? ' ' + extraClass : '') + '" data-step-id="' + esc(step.id) + '" data-section="' + esc(section) + '">';
+    html += '<span class="drag-dots step-drag" data-drag="step" data-section="' + esc(section) + '" role="button" tabindex="0" aria-label="' + esc(step.product) + ' 순서 바꾸기" title="잡고 위아래로 끌어 순서 바꾸기">⋮⋮</span>';
     html += '<span class="step-num">' + (index + 1) + '</span>';
     html += '<div class="row-main"><span class="row-text">' + esc(step.product) + '</span>';
     if (step.note) html += '<span class="row-note">' + esc(step.note) + '</span>';
@@ -3091,6 +3387,15 @@
     var lbl = $('#garden-key-label');
     if (lbl) lbl.textContent = key ? '연결됨' : '키 연결';
 
+    /* 헤더의 ☁️ 동기화 버튼 상태 */
+    var sbtn = $('#garden-sync-toggle');
+    if (sbtn) {
+      sbtn.classList.toggle('on', gistOn());
+      sbtn.setAttribute('aria-expanded', gist.panelOpen ? 'true' : 'false');
+    }
+    var slbl = $('#garden-sync-label');
+    if (slbl) slbl.textContent = gistOn() ? '연결됨' : '동기화';
+
     var html = '';
     html += '<div class="tg-hero">';
     html += '<span class="tg-sun" aria-hidden="true"></span><span class="tg-leaf tl1" aria-hidden="true">✿</span><span class="tg-leaf tl2" aria-hidden="true">✿</span>';
@@ -3098,6 +3403,7 @@
     html += '</div>';
 
     if (gardenKeyOpen) html += aiKeyPanel();
+    if (gist.panelOpen) html += '<div id="gist-panel-host">' + gistPanelHtml() + '</div>';
 
     if (!key) {
       html += '<div class="tg-cta">'
@@ -3373,7 +3679,11 @@
       inner = '<input type="text" name="' + f.name + '" value="' + esc(f.value) + '" placeholder="' + esc(f.placeholder || '') + '">';
     }
     var hint = f.hint ? '<div class="hint">' + esc(f.hint) + '</div>' : '';
-    return '<div class="field"><label>' + esc(f.label) + '</label>' + inner + hint + '</div>';
+    var tools = (f.type === 'textarea' && f.hr)
+      ? '<div class="field-tools"><button type="button" class="field-hr" data-act="insert-hr" data-name="' + esc(f.name) + '">― 구분선</button>'
+        + '<span class="field-tools-note">줄 하나에 <b>----</b> 이 들어가요</span></div>'
+      : '';
+    return '<div class="field"><label>' + esc(f.label) + '</label>' + inner + tools + hint + '</div>';
   }
 
   function openSheet(opts) {
@@ -3614,7 +3924,7 @@
         var quad = findById(state.quads, id);
         if (!quad) break;
         openSheet({
-          title: '네모 칸 수정',
+          title: 'POINT',
           fields: [
             { name: 'text', label: '제목', type: 'text', value: quad.text, placeholder: '예) 물 2L' },
             { name: 'note', label: '리스트 내용 (한 줄에 하나씩, 선택)', type: 'textarea', value: quad.note || '', placeholder: '예)\n오전 한 잔\n오후 한 잔' }
@@ -3624,6 +3934,33 @@
             quad.note = String(v.note || '').replace(/\r/g, '').trim();
             save(); renderRoom1();
           }
+        });
+        break;
+      }
+
+      /* ---- DAILY: D-DAY 여섯 칸 ---- */
+      case 'edit-dday': {
+        var ddayCell = state.ddays[Number(el.getAttribute('data-index'))];
+        if (!ddayCell) break;
+        openSheet({
+          title: 'D-DAY',
+          fields: [
+            { name: 'title', label: '제목', type: 'text', value: ddayCell.title, placeholder: '예) 제주 여행' },
+            { name: 'date', label: '목표 날짜', type: 'date', value: ddayCell.date }
+          ],
+          onSubmit: function (v) {
+            var t = String(v.title || '').trim();
+            ddayCell.title = t;
+            ddayCell.date = /^\d{4}-\d{2}-\d{2}$/.test(String(v.date || '')) ? v.date : '';
+            save(); renderRoom1();
+          },
+          onDelete: function () {
+            ddayCell.title = '';
+            ddayCell.date = '';
+            save(); renderRoom1();
+            toast('D-DAY 칸을 비웠어요');
+          },
+          deleteLabel: '비우기'
         });
         break;
       }
@@ -3745,7 +4082,7 @@
             { name: 'title', label: '제목', type: 'text', value: memo.title, placeholder: '예) 장바구니' }
           ] : [
             { name: 'title', label: '제목', type: 'text', value: memo.title, placeholder: '예) 메모장 1' },
-            { name: 'text', label: '메모 내용', type: 'textarea', value: memo.text, placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.' }
+            { name: 'text', label: '메모 내용', type: 'textarea', value: memo.text, placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.', hr: true }
           ],
           onSubmit: function (v) {
             memo.title = String(v.title || '').trim() || (isCheck ? '체크리스트' : '메모장');
@@ -3774,6 +4111,53 @@
         save(); renderMemoRoom();
         break;
       }
+      case 'memo-item-edit': {
+        var mEdit = findById(state.memos, id);
+        if (!mEdit || !Array.isArray(mEdit.items)) break;
+        var editItemId = el.getAttribute('data-item');
+        var editItem = findById(mEdit.items, editItemId);
+        if (!editItem) break;
+        openSheet({
+          title: '항목 수정',
+          fields: [
+            { name: 'text', label: '항목', type: 'text', value: editItem.text }
+          ],
+          onSubmit: function (v) {
+            var t = String(v.text || '').trim();
+            if (t) editItem.text = t;
+            memoOpen[mEdit.id] = true;
+            save(); renderMemoRoom();
+          },
+          onDelete: function () {
+            mEdit.items = mEdit.items.filter(function (x) { return x.id !== editItemId; });
+            memoOpen[mEdit.id] = true;
+            save(); renderMemoRoom();
+          }
+        });
+        break;
+      }
+      case 'memo-item-hr': {
+        var mHr = findById(state.memos, id);
+        if (!mHr || !Array.isArray(mHr.items)) break;
+        mHr.items.push({ id: uid('ci-'), text: '', done: false, divider: true });
+        memoOpen[mHr.id] = true;
+        save(); renderMemoRoom();
+        toast('구분선을 넣었어요 · ⋮⋮ 로 옮길 수 있어요');
+        break;
+      }
+      case 'insert-hr': {
+        var hrTa = sheetBodyEl.querySelector('textarea[name="' + (el.getAttribute('data-name') || 'text') + '"]');
+        if (!hrTa) break;
+        var hrVal = hrTa.value || '';
+        var hrPos = (typeof hrTa.selectionStart === 'number') ? hrTa.selectionStart : hrVal.length;
+        var hrBefore = hrVal.slice(0, hrPos);
+        var hrAfter = hrVal.slice(hrPos);
+        var hrIns = (hrBefore && !/\n$/.test(hrBefore) ? '\n' : '') + '----\n';
+        hrTa.value = hrBefore + hrIns + hrAfter;
+        var hrCaret = (hrBefore + hrIns).length;
+        try { hrTa.focus(); hrTa.setSelectionRange(hrCaret, hrCaret); } catch (err) { /* 무시 */ }
+        break;
+      }
       case 'memo-item-add': {
         addMemoItem(id);
         break;
@@ -3787,6 +4171,23 @@
           var kp = $('.key-panel');
           if (kp && kp.scrollIntoView) kp.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
+        break;
+      case 'toggle-sync':
+        gist.panelOpen = !gist.panelOpen;
+        renderGarden();
+        if (gist.panelOpen) {
+          var gp = $('.gist-panel');
+          if (gp && gp.scrollIntoView) gp.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        break;
+      case 'gist-sync-now':
+        gistSyncNow();
+        break;
+      case 'gist-push':
+        gistPush(false);
+        break;
+      case 'gist-disconnect':
+        if (window.confirm('이 기기에서 동기화 연결을 해제할까요? Gist에 저장된 내용은 지워지지 않아요.')) gistDisconnect();
         break;
       case 'mbti-new':
         resetMbtiChat(false);
@@ -4179,6 +4580,12 @@
       checkGeminiKey();
       return;
     }
+    if (form.id === 'gist-form') {
+      e.preventDefault();
+      var gistInput = $('#gist-token-input');
+      gistConnect(gistInput ? gistInput.value : '');
+      return;
+    }
     if (form.id === 'mbti-chat-form') {
       e.preventDefault();
       var inp = $('#mbti-input');
@@ -4326,7 +4733,357 @@
   window.addEventListener('focus', checkDayChange);
 
   /* ---------------------------------------------------------
-     18. PWA (설치 배너 없이, 브라우저 메뉴의 '홈 화면에 추가'로만 설치)
+     18. ☁️ 기기 동기화 — GitHub 비공개(Secret) Gist
+     · 토큰은 이 기기의 localStorage에만 두고, 페이지·저장소에는 절대 넣지 않아요.
+     · 데이터도 비공개 Gist에만 올라가고, 토큰 없는 사람은 볼 수 없어요.
+  --------------------------------------------------------- */
+  var GIST_FILE = 'kerokingdom-sync-data.json';
+  var GIST_DESC = 'kerokingdom sync data';
+  var GIST_TOKEN_KEY = 'kk-gist-token-v1';
+  var GIST_ID_KEY = 'kk-gist-id-v1';
+  var GIST_LOGIN_KEY = 'kk-gist-login-v1';
+  var GIST_STAMP_KEY = 'kk-gist-local-stamp-v1';
+  var GIST_AT_KEY = 'kk-gist-synced-at-v1';
+  var GIST_API = 'https://api.github.com';
+  var GIST_TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=kerokingdom-sync';
+  /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
+  var SYNC_KEYS = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
+    'quads', 'ddays', 'phrases', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard'];
+
+  var gist = {
+    token: '', id: '', login: '', stamp: '', at: '',
+    panelOpen: false, busy: false, applying: false, state: '', text: '', timer: null
+  };
+
+  function gistLoadCfg() {
+    try {
+      gist.token = window.localStorage.getItem(GIST_TOKEN_KEY) || '';
+      gist.id = window.localStorage.getItem(GIST_ID_KEY) || '';
+      gist.login = window.localStorage.getItem(GIST_LOGIN_KEY) || '';
+      gist.stamp = window.localStorage.getItem(GIST_STAMP_KEY) || '';
+      gist.at = window.localStorage.getItem(GIST_AT_KEY) || '';
+    } catch (e) { /* 무시 */ }
+  }
+  function gistSaveCfg() {
+    try {
+      var LS = window.localStorage;
+      if (gist.token) LS.setItem(GIST_TOKEN_KEY, gist.token); else LS.removeItem(GIST_TOKEN_KEY);
+      if (gist.id) LS.setItem(GIST_ID_KEY, gist.id); else LS.removeItem(GIST_ID_KEY);
+      if (gist.login) LS.setItem(GIST_LOGIN_KEY, gist.login); else LS.removeItem(GIST_LOGIN_KEY);
+      if (gist.stamp) LS.setItem(GIST_STAMP_KEY, gist.stamp); else LS.removeItem(GIST_STAMP_KEY);
+      if (gist.at) LS.setItem(GIST_AT_KEY, gist.at); else LS.removeItem(GIST_AT_KEY);
+    } catch (e) { /* 무시 */ }
+  }
+  function gistOn() { return !!(gist.token && gist.id); }
+
+  function gistHttpError(status, msg) {
+    var m = String(msg || '');
+    if (status === 401) return '토큰이 올바르지 않아요 · 새 토큰을 다시 넣어 주세요';
+    if (status === 403) {
+      return m.toLowerCase().indexOf('rate limit') >= 0
+        ? 'GitHub 요청 한도를 넘었어요 · 조금 뒤 다시 시도해 주세요'
+        : '권한이 없어요 · 토큰에 gist 권한이 들어 있는지 확인해 주세요';
+    }
+    if (status === 404) return 'Gist를 찾을 수 없어요 · 지워졌다면 연결을 해제하고 다시 연결해 주세요';
+    if (status === 422) return 'Gist 저장이 거부됐어요 · 잠시 뒤 다시 시도해 주세요';
+    return (m || 'GitHub에서 오류가 났어요') + ' (' + status + ')';
+  }
+
+  function gistApi(path, opts) {
+    opts = opts || {};
+    var headers = {
+      'Accept': 'application/vnd.github+json',
+      'Authorization': 'Bearer ' + gist.token,
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+    if (opts.body) headers['Content-Type'] = 'application/json';
+    return fetch(GIST_API + path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      cache: 'no-store'
+    }).then(function (res) {
+      if (res.ok) return res.json();
+      return res.text().then(function (raw) {
+        var msg = '';
+        try { msg = JSON.parse(raw || '{}').message || ''; } catch (e) { msg = ''; }
+        var err = new Error(gistHttpError(res.status, msg));
+        err.status = res.status;
+        throw err;
+      });
+    });
+  }
+
+  function gistPayload(stamp) {
+    var data = {};
+    SYNC_KEYS.forEach(function (k) { if (state[k] !== undefined) data[k] = state[k]; });
+    return { app: 'kerokingdom', version: 1, updatedAt: stamp || new Date().toISOString(), data: data };
+  }
+
+  /* 원격 내용을 이 기기에 앉히고 다시 그려요 (로컬 저장 → 다시 읽어 정리) */
+  function gistApplyRemote(payload) {
+    var data = (payload && payload.data) || {};
+    SYNC_KEYS.forEach(function (k) { if (data[k] !== undefined) state[k] = data[k]; });
+    gist.applying = true;
+    try {
+      save();
+      state = loadState();
+    } finally {
+      gist.applying = false;
+    }
+    currentDay = todayKey();
+    day();
+    rerender();
+  }
+
+  function gistFetchPayload() {
+    return gistApi('/gists/' + gist.id).then(function (g) {
+      var file = g && g.files ? g.files[GIST_FILE] : null;
+      if (!file) throw new Error('동기화 파일(' + GIST_FILE + ')이 없어요');
+      if (file.content && !file.truncated) return JSON.parse(file.content);
+      if (!file.raw_url) throw new Error('Gist 내용을 읽지 못했어요');
+      return fetch(file.raw_url, { cache: 'no-store' }).then(function (res) {
+        if (!res.ok) throw new Error('Gist 내용을 읽지 못했어요 (' + res.status + ')');
+        return res.text();
+      }).then(function (txt) { return JSON.parse(txt); });
+    }).then(function (payload) {
+      if (!payload || typeof payload !== 'object' || !payload.data) throw new Error('동기화 파일 형식이 달라요');
+      return payload;
+    });
+  }
+
+  function gistPush(silent) {
+    if (!gistOn()) return Promise.resolve(false);
+    var stamp = new Date().toISOString();
+    var body = { description: GIST_DESC, files: {} };
+    body.files[GIST_FILE] = { content: JSON.stringify(gistPayload(stamp)) };
+    if (!silent) {
+      gist.busy = true;
+      gist.state = 'wait';
+      gist.text = '비공개 Gist에 저장하는 중…';
+      renderGistPanel();
+    }
+    return gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function () {
+      gist.stamp = stamp;
+      gist.at = stamp;
+      gistSaveCfg();
+      gist.busy = false;
+      gist.state = 'ok';
+      gist.text = '비공개 Gist에 저장했어요 · ' + gistClock(stamp);
+      renderGistPanel();
+      if (!silent) toast('☁️ Gist에 저장했어요');
+      return true;
+    }).catch(function (err) {
+      gist.busy = false;
+      gist.state = 'fail';
+      gist.text = err.message || '동기화에 실패했어요';
+      renderGistPanel();
+      if (!silent) toast(gist.text);
+      return false;
+    });
+  }
+
+  function gistQueuePush() {
+    if (gist.timer) window.clearTimeout(gist.timer);
+    gist.timer = window.setTimeout(function () {
+      gist.timer = null;
+      gistPush(true);
+    }, 1500);
+  }
+
+  /* 어느 기기에서든 저장할 때마다 — 로컬 시각을 남기고 연결돼 있으면 1.5초 뒤 올려요 */
+  function gistLocalChanged() {
+    if (gist.applying) return;
+    gist.stamp = new Date().toISOString();
+    try { window.localStorage.setItem(GIST_STAMP_KEY, gist.stamp); } catch (e) { /* 무시 */ }
+    if (!gistOn()) return;
+    gistQueuePush();
+  }
+
+  function gistSyncNow() {
+    if (!gistOn()) return;
+    gist.busy = true;
+    gist.state = 'wait';
+    gist.text = 'Gist와 맞추는 중…';
+    renderGistPanel();
+    gistFetchPayload().then(function (payload) {
+      var remote = String(payload.updatedAt || '');
+      var local = gist.stamp || '';
+      if (remote && (!local || remote > local)) {
+        gist.stamp = remote;
+        gist.at = remote;
+        gistSaveCfg();
+        gistApplyRemote(payload);
+        gist.busy = false;
+        gist.state = 'ok';
+        gist.text = 'Gist의 최신 내용을 이 기기로 불러왔어요 · ' + gistClock(remote);
+        renderGistPanel();
+        toast('☁️ Gist에서 최신 내용을 불러왔어요');
+      } else {
+        gist.busy = false;
+        gistPush(false);
+      }
+    }).catch(function (err) {
+      gist.busy = false;
+      gist.state = 'fail';
+      gist.text = err.message || 'Gist를 읽지 못했어요';
+      renderGistPanel();
+      toast(gist.text);
+    });
+  }
+
+  function gistConnect(token) {
+    var t = String(token || '').trim();
+    if (!t) { toast('토큰을 먼저 붙여 넣어 주세요'); return; }
+    gist.token = t;
+    gist.busy = true;
+    gist.state = 'wait';
+    gist.text = 'GitHub에 연결하는 중…';
+    renderGistPanel();
+    gistApi('/user').then(function (u) {
+      gist.login = u && u.login ? u.login : '';
+      gistSaveCfg();
+      return gistApi('/gists?per_page=100');
+    }).then(function (list) {
+      var found = null;
+      (list || []).forEach(function (g) {
+        if (found || !g || !g.files) return;
+        if (g.files[GIST_FILE]) found = g;
+      });
+      if (found) {
+        gist.id = found.id;
+        gistSaveCfg();
+        return gistFetchPayload().then(function (payload) {
+          gist.stamp = String(payload.updatedAt || '');
+          gist.at = gist.stamp;
+          gistSaveCfg();
+          gistApplyRemote(payload);
+          gist.state = 'ok';
+          gist.text = '연결됐어요 · Gist에 저장된 내용을 이 기기로 불러왔어요';
+          toast('☁️ 연결됐어요 · Gist 내용을 불러왔어요');
+        });
+      }
+      /* 파일이 있는 비공개 Gist가 없으면 새로 만들어요 */
+      var stamp = new Date().toISOString();
+      var body = { description: GIST_DESC, public: false, files: {} };
+      body.files[GIST_FILE] = { content: JSON.stringify(gistPayload(stamp)) };
+      return gistApi('/gists', { method: 'POST', body: body }).then(function (made) {
+        gist.id = made.id;
+        gist.stamp = stamp;
+        gist.at = stamp;
+        gistSaveCfg();
+        gist.state = 'ok';
+        gist.text = '새 비공개 Gist를 만들고 이 기기의 내용을 올렸어요 · ' + gistClock(stamp);
+        toast('☁️ 비공개 Gist를 만들었어요');
+      });
+    }).then(function () {
+      gist.busy = false;
+      renderGistPanel();
+      if (currentRoom === 'garden') renderGarden();
+    }).catch(function (err) {
+      gist.busy = false;
+      gist.state = 'fail';
+      gist.text = err.message || '연결하지 못했어요';
+      if (err && err.status === 401) gist.token = '';
+      gistSaveCfg();
+      renderGistPanel();
+      if (currentRoom === 'garden') renderGarden();
+      toast(gist.text);
+    });
+  }
+
+  function gistDisconnect() {
+    gist.token = '';
+    gist.id = '';
+    gist.login = '';
+    gist.stamp = '';
+    gist.at = '';
+    gist.state = '';
+    gist.text = '';
+    if (gist.timer) { window.clearTimeout(gist.timer); gist.timer = null; }
+    gistSaveCfg();
+    renderGistPanel();
+    if (currentRoom === 'garden') renderGarden();
+    toast('이 기기에서 동기화 연결만 해제했어요 · Gist는 그대로 있어요');
+  }
+
+  /* 앱을 열 때 — Gist가 이 기기보다 최신이면 가만히 불러와요 */
+  function gistBoot() {
+    gistLoadCfg();
+    if (!gistOn()) return;
+    gistFetchPayload().then(function (payload) {
+      var remote = String(payload.updatedAt || '');
+      if (remote && (!gist.stamp || remote > gist.stamp)) {
+        gist.stamp = remote;
+        gist.at = remote;
+        gistSaveCfg();
+        gistApplyRemote(payload);
+        gist.state = 'ok';
+        gist.text = 'Gist의 최신 내용을 불러왔어요 · ' + gistClock(remote);
+      } else {
+        gist.state = 'ok';
+        gist.text = '최신 상태예요' + (gist.at ? ' · ' + gistClock(gist.at) : '');
+      }
+      renderGistPanel();
+    }).catch(function (err) {
+      gist.state = 'fail';
+      gist.text = (err && err.status === 401)
+        ? '토큰이 만료됐어요 · 새 토큰으로 다시 연결해 주세요'
+        : (err.message || 'Gist를 불러오지 못했어요');
+      renderGistPanel();
+    });
+  }
+
+  function gistClock(stamp) {
+    var d = new Date(stamp);
+    if (!stamp || isNaN(d.getTime())) return '';
+    return (d.getMonth() + 1) + '월 ' + d.getDate() + '일 ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function gistMask(t) {
+    if (!t) return '';
+    if (t.length <= 10) return t.slice(0, 2) + '••••';
+    return t.slice(0, 4) + '••••••' + t.slice(-4);
+  }
+
+  function gistPanelHtml() {
+    var on = gistOn();
+    var html = '<div class="ai-card gist-panel' + (on ? ' on' : '') + '">';
+    html += '<div class="ai-head"><span class="ai-title">☁️ 기기 동기화'
+      + ' <span class="ai-badge' + (on ? ' on' : '') + '">' + (on ? '연결됨' : '연결 안 됨') + '</span></span>';
+    html += '<button class="kp-close" data-act="toggle-sync" aria-label="동기화 설정 접기">✕</button></div>';
+    if (on) {
+      html += '<p class="ai-masked">' + esc((gist.login ? gist.login + ' · ' : '') + gistMask(gist.token))
+        + ' <span class="ai-keylen">Gist …' + esc(String(gist.id).slice(-6)) + '</span></p>';
+      if (gist.busy) html += '<p class="ai-check">' + esc(gist.text || '동기화하는 중…') + '</p>';
+      else if (gist.state === 'ok') html += '<p class="ai-ok">✓ ' + esc(gist.text || '연결됐어요') + '</p>';
+      else if (gist.state === 'fail') html += '<p class="ai-warn">' + esc(gist.text) + '</p>';
+      html += '<p class="ai-usage">마지막 동기화 <b>' + esc(gist.at ? gistClock(gist.at) : '아직 없음') + '</b></p>';
+      html += '<div class="ai-actions">';
+      html += '<button class="ai-btn ghost" data-act="gist-sync-now"' + (gist.busy ? ' disabled' : '') + '>지금 동기화</button>';
+      html += '<button class="ai-btn ghost" data-act="gist-push"' + (gist.busy ? ' disabled' : '') + '>이 기기 내용 올리기</button>';
+      html += '<button class="ai-btn danger" data-act="gist-disconnect">연결 해제</button>';
+      html += '</div>';
+      html += '<p class="ai-note">체크·메모·달력·D-DAY·화장품·리스트를 바꾸면 1.5초 뒤 비공개 Gist에 자동으로 저장하고, 앱을 열면 Gist가 더 최신일 때 가만히 불러와요. 단톡방 대화는 이 기기에만 남겨요. 토큰은 이 기기(브라우저 localStorage)에만 있어요.</p>';
+    } else {
+      html += '<form class="ai-form" id="gist-form">'
+        + '<input id="gist-token-input" type="password" placeholder="ghp_… · gist 권한만 있는 토큰" autocomplete="off" spellcheck="false" aria-label="GitHub 개인 토큰">'
+        + '<button type="submit">연결</button></form>';
+      html += '<p class="ai-keyhint">토큰은 이 기기(브라우저 localStorage)에만 저장되고 공개 저장소·페이지에는 절대 올라가지 않아요. 토큰이 없는 사람은 이 앱의 데이터를 볼 수 없어요.</p>';
+      html += '<div class="ai-actions"><a class="ai-btn ghost gist-token-link" href="' + GIST_TOKEN_URL + '" target="_blank" rel="noopener">gist 토큰 만들기 ↗</a></div>';
+      html += '<p class="ai-note">연결하면 내 계정에서 ‘' + GIST_FILE + '’ 파일이 들어 있는 비공개 Gist를 찾아 쓰고, 없으면 새 비공개 Gist를 만들어요. Gist에 저장된 내용이 있으면 그 내용을 이 기기로 먼저 불러와요(이 기기 내용으로 덮어쓰려면 연결 뒤 ‘이 기기 내용 올리기’).</p>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function renderGistPanel() {
+    if (!gist.panelOpen || currentRoom !== 'garden') return;
+    var host = $('#gist-panel-host');
+    if (host) host.innerHTML = gistPanelHtml();
+  }
+
+  /* ---------------------------------------------------------
+     19. PWA (설치 배너 없이, 브라우저 메뉴의 '홈 화면에 추가'로만 설치)
   --------------------------------------------------------- */
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
@@ -4335,9 +5092,10 @@
   }
 
   /* ---------------------------------------------------------
-     19. 시작
+     20. 시작
   --------------------------------------------------------- */
   function init() {
+    gistLoadCfg();
     day();
     renderHome();
     renderRoom1();
@@ -4348,6 +5106,7 @@
     scheduleMidnight();
     routeFromHash();
     if (timer.running) runTimerLoop();
+    gistBoot();
   }
 
   if (document.readyState === 'loading') {

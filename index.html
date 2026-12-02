@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="케로왕국">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="app.css?v=24">
+<link rel="stylesheet" href="app.css?v=25">
 </head>
 <body data-view="home">
 <div class="app">
@@ -119,6 +119,9 @@
         <span class="rh-kicker">성 앞 정원</span>
         <h1>비서 단톡방</h1>
       </div>
+      <button class="rh-key rh-sync" id="garden-sync-toggle" data-act="toggle-sync" aria-expanded="false" aria-controls="gist-panel-host">
+        <span aria-hidden="true">☁️</span><span id="garden-sync-label">동기화</span>
+      </button>
       <button class="rh-key" id="garden-key-toggle" data-act="toggle-key" aria-expanded="false" aria-controls="garden-body">
         <span aria-hidden="true">🔑</span><span id="garden-key-label">키 연결</span>
       </button>
@@ -163,6 +166,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="mbti-core.js?v=2"></script>
-<script src="app.js?v=33"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>
