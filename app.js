@@ -5166,7 +5166,8 @@
     sheet.hidden = true;
     activeSheet = null;
     var dayOpen = !!(daySheetDate && daySheet && !daySheet.hidden);
-    document.body.style.overflow = dayOpen ? 'hidden' : '';
+    var passOpen = !!(passportEl && !passportEl.hidden);
+    document.body.style.overflow = (dayOpen || passOpen) ? 'hidden' : '';
   }
 
   function closeSheet() {
