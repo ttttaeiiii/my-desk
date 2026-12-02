@@ -661,8 +661,8 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
 .cal-blank{display:block;min-height:46px}
 .cal-cell{
-  position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;
-  min-height:54px;padding:3px 1px 4px;border-radius:10px;line-height:1.12;text-align:center;
+  position:relative;display:flex;flex-direction:column;align-items:center;gap:0;
+  min-height:50px;padding:3px 1px 4px;border-radius:10px;line-height:1.12;text-align:center;
   background:rgba(255,255,255,0);transition:background .15s;overflow:visible;
 }
 .cal-cell:active{background:#ffe7f0}
@@ -688,7 +688,7 @@ details.products[open] summary::after{transform:rotate(180deg)}
 /* ---------- 형광펜 줄 (시작일~종료일이 옆 칸과 이어져요) ---------- */
 .cal-band{
   align-self:stretch;display:block;flex:none;
-  height:12px;line-height:12px;margin:1px -1px 0;
+  height:11px;line-height:11px;margin:1px -1px 0;
   border-radius:1px;padding:0 4px;
   font-size:8.2px;font-weight:800;letter-spacing:-.03em;
   text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
@@ -697,7 +697,7 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .cal-band.gap{background:transparent!important}
 .cal-band.start{border-top-left-radius:6px;border-bottom-left-radius:6px;margin-left:0}
 .cal-band.end{border-top-right-radius:6px;border-bottom-right-radius:6px;margin-right:0}
-.cal-dots{display:flex;gap:2px;margin-top:auto;padding-top:1px}
+.cal-dots{display:flex;gap:2px;margin-top:2px;padding-top:1px}
 .cal-dots .cd{width:4px;height:4px;border-radius:50%;display:block;background:#c9b2bc}
 .cal-dots .cd.sp{background:#d98aa6}
 .cal-dots .cd.hol{background:#d34f6d}
