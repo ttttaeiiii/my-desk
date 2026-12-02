@@ -2102,7 +2102,7 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .pp-edit:active{transform:scale(.93)}
 .pp-rows{display:flex;flex-direction:column;gap:2px;margin:0}
 .pp-row{display:flex;gap:6px;font-size:10.5px;line-height:1.45}
-.pp-row dt{flex:none;width:38px;font-weight:800;color:#bb93a2}
+.pp-row dt{flex:none;width:46px;font-weight:800;color:#bb93a2}
 .pp-row dd{margin:0;min-width:0;color:#5c4a54;font-weight:700;word-break:break-word}
 .pp-track{margin:0 12px;padding:8px 0 10px;border-top:1px dashed rgba(214,131,160,.3)}
 .pp-card.vero .pp-track{border-top-color:rgba(120,160,200,.3)}

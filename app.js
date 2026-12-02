@@ -1451,6 +1451,7 @@
     html += ppRow('특이사항', p.note || '—');
     html += '</dl>';
     html += '</div>';
+    html += '</div>';
     html += petTrackHtml(pet, 'deworm', '구충제약');
     html += petTrackHtml(pet, 'heart', '심장사상충약');
     html += '</article>';
