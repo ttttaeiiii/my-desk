@@ -132,15 +132,15 @@
   ];
 
   var MORNING_STEPS = [
-    ['어스봄 어성초 토너', '1단계 · 오일 프리 진정·수분 결 정돈 (T존 번들거림 방지)'],
-    ['디렉소 글루타치온 앰플 또는 뷰 에센스', '2단계 · 화사한 날엔 디렉소, 속건조 당길 땐 뷰 에센스 (택 1)'],
-    ['가벼운 수분 크림 1종 (고져스킨 또는 르누아트)', '3단계 · 딱 1개만 소량 (T존은 스치듯, 볼 위주로!)'],
+    ['어스봄 어성초 수분 진정 봄날 토너', '1단계 · 오일 프리 진정·수분 결 정돈 (건조할 땐 데일리바이 미스트 가볍게)'],
+    ['디렉소 글루타치온 토닝 솔루션 앰플 또는 뷰 에센스', '2단계 · 화사한 날엔 디렉소, 속건조 당길 땐 뷰 에센스 (택 1)'],
+    ['가벼운 수분 크림 1종 (고져스킨 또는 리뉴엣)', '3단계 · 딱 1개만 소량 (T존은 스치듯, 볼 위주로!)'],
     ['선크림', '4단계 · 외출 시 자외선 차단 필수']
   ];
 
   var NIGHT_STEPS = [
-    ['어스봄 어성초 토너', '1단계 · 아바파하 미스트 쓰는 밤엔 건너뛰기'],
-    ['뷰 에센스 또는 베이비셀 앰플', '2단계 · 수분은 뷰 에센스, 탄력 재생은 베이비셀 (1개만)'],
+    ['어스봄 어성초 수분 진정 봄날 토너', '1단계 · 아바파하 미스트 쓰는 밤엔 건너뛰기'],
+    ['뷰 에센스 또는 베이비셀 스킨핏 앰플', '2단계 · 수분은 뷰 에센스, 탄력 재생은 베이비셀 (1개만)'],
     ['오늘 밤 크림 1종', '3단계 · 아래 선택창에서 하루 딱 1개만 선택 (1회 1크림!)']
   ];
 
@@ -148,38 +148,37 @@
     ['크림은 하루 딱 1종만 바르기', '복합성은 크림을 겹쳐 바르면 모공이 막히고 T존 트러블이 올라와요'],
     ['아바파하 미스트는 주 2~3회 밤에만 토너 대신', 'AHA·BHA·PHA 각질 케어라 어성초 토너·미백 앰플과 같은 날 병행 주의'],
     ['아바파하 쓴 다음 날 아침엔 선크림 필수', '각질 정돈 후엔 자외선에 취약해져요'],
-    ['무거운 크림은 목주름 케어용으로 양보', 'MA SOME+, 록키스 달팽이, 세라베라는 목까지 듬뿍 발라 소진하기'],
+    ['무거운 크림은 목주름 케어용으로 양보', '더마컴비안트 펩타이드, 록키스 스네일은 목까지 듬뿍 발라 소진하기'],
     ['T존과 U존 양 조절하기', '번들거리는 이마·코는 스치듯 바르고, 건조한 볼 위주로 보습하기']
   ];
 
   var CREAMS = [
-    ['고져스킨 PDRN 아쿠아 듀', '수분'],
-    ['르누아트 르클레어', '수분·톤업'],
-    ['리쥬베닐 PDRNEX+ 1500', '미백'],
-    ['코르네 멜라락티스', '미백'],
-    ['아델 PDRN 인텐시브 리커버리', '진정'],
-    ['록키스 달팽이 크림', '진정·목까지'],
-    ['타이드온스킨 펩타이드 배리어 크림', '장벽'],
-    ['세라베라 아토 세라마이드 집중 크림', '장벽·목까지'],
-    ['MA SOME+ 재조합 펩타이드 크림', '장벽·목까지']
+    ['고져스킨 피디알엔 아쿠아듀 하이드레이팅 크림', '수분'],
+    ['리뉴엣 리클레어 페이스 크림 포 브라이트닝 앤 글로우', '수분·톤업'],
+    ['리쥬베닐 리페어 피디알엔티엑스 플러스 1500 크림', '미백'],
+    ['크오르네 멜라락티스 크림', '미백'],
+    ['아오엘 PDRN 인텐시브 리커버리 크림', '진정'],
+    ['록키스 스네일크림', '진정·목까지'],
+    ['타이드온스킨 펩타이드 배리어 크림', '장벽·보습'],
+    ['더마컴비안트 펩타이드 크림', '탄력·장벽·목까지']
   ];
 
-  /* 복합성 기준 14종 — 역할까지 같이 보여 줘요 */
+  /* 실제 사진으로 확인한 보유 화장품 14종 — 역할까지 같이 보여 줘요 */
   var PRODUCTS = [
-    ['어스봄 어성초 토너', '토너 · 수분·진정 (오일프리)'],
+    ['어스봄 어성초 수분 진정 봄날 토너', '토너 · 수분·진정 (오일프리)'],
     ['뷰(VU) 오로라 프라임 에센스', '에센스 · 속건조 결 정돈'],
-    ['베이비셀 캡슐 앰플', '앰플 · 탄력·영양 재생'],
+    ['베이비셀 스킨핏 캡슐 앰플', '앰플 · 탄력·영양 재생'],
     ['디렉소 글루타치온 토닝 솔루션 앰플', '앰플 · 수분·미백 톤업'],
-    ['리쥬베닐 아바파하 샴페인 미스트 앰플', '각질 케어 · 주 2~3회 밤 전용'],
-    ['고져스킨 PDRN 아쿠아 듀', '크림 · 산뜻 수분 (복합성 낮 추천)'],
-    ['르누아트 르클레어', '크림 · 수분·화사한 톤업'],
-    ['리쥬베닐 PDRNEX+ 1500', '크림 · 기미·미백 집중'],
-    ['코르네 멜라락티스', '크림 · 잡티·미백 케어'],
-    ['아델 PDRN 인텐시브 리커버리', '크림 · 피부 진정·회복'],
-    ['록키스 달팽이 크림', '크림 · 진정·영양 (목까지)'],
-    ['타이드온스킨 펩타이드 배리어 크림', '크림 · 장벽 회복·보습'],
-    ['세라베라 아토 세라마이드 집중 크림', '크림 · 고보습 (목까지)'],
-    ['MA SOME+ 재조합 펩타이드 크림', '크림 · 탄력·장벽 (목까지)']
+    ['리쥬베닐 아바파하 샴페인 미스트 앰플', '미스트 · 각질 케어 (주 2~3회 밤)'],
+    ['고져스킨 피디알엔 아쿠아듀 하이드레이팅 크림', '크림 · 산뜻 수분 (낮 추천)'],
+    ['데일리바이 제라늄 모이스처 미스트', '미스트 · 수분 진정·보습'],
+    ['리쥬베닐 리페어 피디알엔티엑스 플러스 1500 크림', '크림 · 기미·미백 집중'],
+    ['크오르네 멜라락티스 크림', '크림 · 잡티·미백 케어'],
+    ['아오엘 PDRN 인텐시브 리커버리 크림', '크림 · 피부 진정·회복'],
+    ['록키스 스네일크림', '크림 · 진정·영양 (목까지)'],
+    ['더마컴비안트 펩타이드 크림', '크림 · 탄력·장벽 (목까지)'],
+    ['리뉴엣 리클레어 페이스 크림 포 브라이트닝 앤 글로우', '크림 · 수분·화사한 톤업'],
+    ['타이드온스킨 펩타이드 배리어 크림', '크림 · 장벽 회복·보습']
   ];
 
   /* ---------------------------------------------------------
@@ -285,17 +284,17 @@
 
   /* 복합성 14종 · 새 루틴으로 한 번만 갈아 끼워요
      (예전 저장본 · 동기화본 · 백업 복원에도 같이 적용)
-     · 내용이 아니라 migratedBeautyV3 표시로만 판단해요.
+     · 내용이 아니라 migratedBeautyV4 표시로만 판단해요.
        예전엔 제품 이름 14개만 보고 건너뛰어서, 사용자가 직접 넣어 둔
        14번째 제품 때문에 루틴이 바뀌지 않는 일이 있었어요. */
-  function applyBeautyV3(st) {
+  function applyBeautyV4(st) {
     st.products = beautyProductList();
     var fresh = beautyCosmetics();
     if (!st.cosmetics || typeof st.cosmetics !== 'object') st.cosmetics = {};
     st.cosmetics.morning = fresh.morning;
     st.cosmetics.night = fresh.night;
     st.cosmetics.caution = fresh.caution;
-    st.migratedBeautyV3 = true;
+    st.migratedBeautyV4 = true;
     return st;
   }
 
@@ -325,7 +324,7 @@
       migratedV2: true,
       migratedXmas2026: true,
       migratedChecklists: true,
-      migratedBeautyV3: true
+      migratedBeautyV4: true
     };
   }
 
@@ -376,10 +375,10 @@
     if (!base.weeks || typeof base.weeks !== 'object') base.weeks = {};
     if (!Array.isArray(base.aha)) base.aha = [];
 
-    /* 2번 방 — 예전 저장본도 복합성 14종·새 루틴으로 한 번만 갱신해요
-       · 내용 비교 없이 무조건 갈아 끼우고 migratedBeautyV3를 남겨요.
+    /* 2번 방 — 예전 저장본도 실제 사진 기준 14종·새 루틴으로 한 번만 갱신해요
+       · 내용 비교 없이 무조건 갈아 끼우고 migratedBeautyV4를 남겨요.
          그 뒤에 사용자가 직접 고친 내용은 다음부터 그대로 유지돼요. */
-    if (!saved.migratedBeautyV3) applyBeautyV3(base);
+    if (!saved.migratedBeautyV4) applyBeautyV4(base);
 
     /* 4번 방 메모장 — 일반 메모장과 체크리스트 두 가지예요 */
     if (!Array.isArray(base.memos)) {
@@ -3015,14 +3014,14 @@
       html += '<h2 class="sec-title">오늘 밤 크림 1종</h2>';
       html += '<div class="card">';
       html += '<div class="card-head"><div><div class="card-title">' + (d.cream ? esc(d.cream) : '아직 고르지 않았어요') + '</div>';
-      html += '<div class="card-sub">9종 중 하루에 하나만</div></div></div>';
+      html += '<div class="card-sub">8종 중 하루에 하나만</div></div></div>';
       html += '<select class="cream-select" data-change="cream" aria-label="오늘 밤 크림 선택">';
       html += '<option value="">— 크림 선택 —</option>';
       CREAMS.forEach(function (c) {
         html += '<option value="' + esc(c[0]) + '"' + (d.cream === c[0] ? ' selected' : '') + '>' + esc(c[0]) + ' · ' + esc(c[1]) + '</option>';
       });
       html += '</select>';
-      html += '<p class="cream-pick-note">9종 중 하루에 하나만 골라 주세요. 미백은 리쥬베닐·코르네, 진정은 아델·록키스, 장벽은 타이드온스킨·세라베라·펩타이드. 펩타이드·달팽이·세라베라 크림은 목까지 같이 발라 주세요.</p>';
+      html += '<p class="cream-pick-note">8종 중 하루에 하나만 골라 주세요. 미백은 리쥬베닐·크오르네, 진정은 아오엘·록키스, 장벽은 타이드온스킨·더마컴비안트. 펩타이드·스네일 크림은 목까지 같이 발라 주세요.</p>';
       html += '</div>';
 
       var on = ahaOn();
@@ -5316,7 +5315,7 @@
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
   var SYNC_KEYS = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
     'quads', 'ddays', 'phrases', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
-    'migratedBeautyV3'];
+    'migratedBeautyV4'];
 
   var gist = {
     token: '', id: '', login: '', stamp: '', at: '',
@@ -5392,12 +5391,12 @@
   /* 원격 내용을 이 기기에 앉히고 다시 그려요 (로컬 저장 → 다시 읽어 정리) */
   function gistApplyRemote(payload) {
     var data = (payload && payload.data) || {};
-    var remoteMigrated = !!data.migratedBeautyV3;
+    var remoteMigrated = !!data.migratedBeautyV4;
     SYNC_KEYS.forEach(function (k) { if (data[k] !== undefined) state[k] = data[k]; });
     /* 예전 형식으로 올라간 동기화본도 한 번은 새 14종·루틴으로 맞춰요
-       · 올라와 있는 사본에 migratedBeautyV3 표시가 없거나 이 기기가 아직이면
+       · 올라와 있는 사본에 migratedBeautyV4 표시가 없거나 이 기기가 아직이면
          내용 비교 없이 무조건 갈아 끼워요. (한 번 맞추면 표시가 동기화돼요) */
-    if (!remoteMigrated || !state.migratedBeautyV3) applyBeautyV3(state);
+    if (!remoteMigrated || !state.migratedBeautyV4) applyBeautyV4(state);
     gist.applying = true;
     try {
       save();
