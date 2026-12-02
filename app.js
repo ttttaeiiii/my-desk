@@ -682,7 +682,7 @@
       html += '<button class="' + cls + '" data-act="edit-dday" data-index="' + i + '"'
         + ' aria-label="' + esc((dd.title || 'D-DAY ' + (i + 1)) + ' ' + txt + ' 수정') + '">';
       html += '<span class="dd-title">' + esc(dd.title || 'D-DAY') + '</span>';
-      html += '<span class="dd-badge">' + esc(txt) + '</span>';
+      html += '<span class="dd-badge">' + esc(dd.date ? txt : '＋') + '</span>';
       html += '<span class="dd-date">' + esc(dd.date ? md(dd.date) : '날짜 없음') + '</span>';
       html += '</button>';
     });
@@ -1627,11 +1627,12 @@
 
     if (memo.type === 'check') {
       var items = memo.items || [];
-      var done = items.filter(function (it) { return it.done; }).length;
+      var realItems = items.filter(function (it) { return !it.divider; });
+      var done = realItems.filter(function (it) { return it.done; }).length;
       html += '<details class="memo-board check"' + (open ? ' open' : '') + ' data-memo="' + esc(memo.id) + '">';
       html += '<summary>' + dragDotsHtml(memo.id)
         + '<span class="mb-title">' + esc(memo.title) + '</span>'
-        + '<span class="mb-tag cb-tag' + (items.length && done === items.length ? ' all' : '') + '">' + done + '/' + items.length + '</span></summary>';
+        + '<span class="mb-tag cb-tag' + (realItems.length && done === realItems.length ? ' all' : '') + '">' + done + '/' + realItems.length + '</span></summary>';
       html += '<div class="mb-body">';
       html += '<div class="mb-tools">'
         + '<button class="mb-del" data-act="delete-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 지우기">🗑 지우기</button>'
@@ -3394,7 +3395,8 @@
       sbtn.setAttribute('aria-expanded', gist.panelOpen ? 'true' : 'false');
     }
     var slbl = $('#garden-sync-label');
-    if (slbl) slbl.textContent = gistOn() ? '연결됨' : '동기화';
+    if (slbl) slbl.textContent = '동기화';
+    if (sbtn) sbtn.setAttribute('aria-label', '기기 동기화' + (gistOn() ? ' 연결됨' : ''));
 
     var html = '';
     html += '<div class="tg-hero">';
@@ -4752,7 +4754,8 @@
 
   var gist = {
     token: '', id: '', login: '', stamp: '', at: '',
-    panelOpen: false, busy: false, applying: false, state: '', text: '', timer: null
+    panelOpen: false, busy: false, applying: false, pushing: false, pushAgain: false,
+    state: '', text: '', timer: null
   };
 
   function gistLoadCfg() {
@@ -4854,9 +4857,12 @@
 
   function gistPush(silent) {
     if (!gistOn()) return Promise.resolve(false);
+    /* 저장이 겹치지 않게 — 올리는 중에 또 바뀌면 끝난 뒤 한 번 더 올려요 */
+    if (gist.pushing) { gist.pushAgain = true; return Promise.resolve(false); }
     var stamp = new Date().toISOString();
     var body = { description: GIST_DESC, files: {} };
     body.files[GIST_FILE] = { content: JSON.stringify(gistPayload(stamp)) };
+    gist.pushing = true;
     if (!silent) {
       gist.busy = true;
       gist.state = 'wait';
@@ -4864,6 +4870,7 @@
       renderGistPanel();
     }
     return gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function () {
+      gist.pushing = false;
       gist.stamp = stamp;
       gist.at = stamp;
       gistSaveCfg();
@@ -4872,13 +4879,16 @@
       gist.text = '비공개 Gist에 저장했어요 · ' + gistClock(stamp);
       renderGistPanel();
       if (!silent) toast('☁️ Gist에 저장했어요');
+      if (gist.pushAgain) { gist.pushAgain = false; gistPush(true); }
       return true;
     }).catch(function (err) {
+      gist.pushing = false;
       gist.busy = false;
       gist.state = 'fail';
       gist.text = err.message || '동기화에 실패했어요';
       renderGistPanel();
       if (!silent) toast(gist.text);
+      gist.pushAgain = false;
       return false;
     });
   }

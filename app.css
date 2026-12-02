@@ -1425,7 +1425,6 @@ details.memo-board[open] summary::after{transform:rotate(180deg)}
 .dday-chip.today{background:linear-gradient(140deg,#ffb0c8,#ff8cb0);box-shadow:0 5px 14px rgba(255,145,180,.36)}
 .dday-chip.today .dd-title,.dday-chip.today .dd-date{color:rgba(255,255,255,.88)}
 .dday-chip.today .dd-badge{color:#fff}
-@media (min-width:430px){.dday-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
 
 /* 달력 · 좌우로 밀어 달 바꾸기 */
 .cal-card{touch-action:pan-y;transition:transform .18s ease-out}
@@ -1437,7 +1436,7 @@ details.memo-board[open] summary::after{transform:rotate(180deg)}
 
 /* 메모장 · ---- 구분선 */
 .mb-text .mb-line{min-height:1.15em}
-.memo-hr{border:0;height:1px;margin:10px 0;background:linear-gradient(90deg,rgba(120,160,190,.08),rgba(120,160,190,.4),rgba(120,160,190,.08))}
+.memo-hr{border:0;height:1px;margin:11px 0;background:linear-gradient(90deg,rgba(120,160,190,.04),rgba(120,160,190,.55),rgba(120,160,190,.04))}
 .field-tools{display:flex;align-items:center;gap:8px;margin-top:7px}
 .field-hr{flex:none;font-size:11.5px;font-weight:900;color:#3f6b8a;padding:6px 12px;border-radius:999px;background:#eaf4fc}
 .field-hr:active{transform:scale(.95)}
@@ -1450,7 +1449,7 @@ details.memo-board[open] summary::after{transform:rotate(180deg)}
 .cb-edit{flex:none;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:10.5px;color:#9fb6c6;background:rgba(140,180,205,.08)}
 .cb-edit:active{transform:scale(.9);color:#3f6b8a;background:#eaf4fc}
 .cb-item.cb-hr{align-items:center;padding:4px 2px}
-.cb-divider{flex:1;min-width:0;border:0;height:1px;margin:9px 2px;background:linear-gradient(90deg,rgba(120,160,190,.06),rgba(120,160,190,.38),rgba(120,160,190,.06))}
+.cb-divider{flex:1;min-width:0;border:0;height:1px;margin:10px 2px;background:linear-gradient(90deg,rgba(120,160,190,.04),rgba(120,160,190,.52),rgba(120,160,190,.04))}
 .mb-hrrow{display:flex;justify-content:flex-end;margin-top:6px}
 .mb-hrbtn{font-size:10.5px;font-weight:900;color:#5f89a6;padding:5px 11px;border-radius:999px;background:rgba(159,210,242,.18)}
 .mb-hrbtn:active{transform:scale(.95)}
@@ -1462,6 +1461,7 @@ details.memo-board[open] summary::after{transform:rotate(180deg)}
 .row.dragging{z-index:3;opacity:.92;background:#fffdf2;box-shadow:0 10px 22px rgba(190,163,74,.2)}
 
 /* 정원 헤더 · ☁️ 동기화 */
+.rh-key > span{flex:none;white-space:nowrap}
 .rh-sync{padding:8px 9px;font-size:10.5px;color:#4a7fa3;box-shadow:0 3px 10px rgba(110,150,180,.18),inset 0 0 0 1px rgba(159,210,242,.55)}
 .rh-sync.on{background:linear-gradient(130deg,#eaf6ff,#ffffff);color:#31708f}
 .gist-panel{margin-top:10px}
