@@ -1480,7 +1480,7 @@ details.memo-board[open] summary::after{transform:rotate(180deg)}
    ========================================================= */
 .kero-stage{
   position:absolute;left:50%;top:76%;z-index:3;
-  width:13.5%;max-width:118px;padding:4px;border-radius:16px;
+  width:18%;max-width:142px;padding:4px;border-radius:16px;
   transform:translateX(-50%);
   cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent;
 }
@@ -1522,11 +1522,11 @@ details.memo-board[open] summary::after{transform:rotate(180deg)}
 /* ---- 소품 ---- */
 .kero-prop,.kero-prop2{
   position:absolute;pointer-events:none;line-height:1;
-  font-size:clamp(15px,3.6vw,23px);
+  font-size:clamp(17px,3.8vw,26px);
   filter:drop-shadow(0 2px 3px rgba(90,60,80,.18));
 }
 .kero-prop{right:-6%;top:-13%}
-.kero-prop2{left:-8%;top:2%;font-size:clamp(10px,2.4vw,15px)}
+.kero-prop2{left:-9%;top:2%;font-size:clamp(11px,2.6vw,17px)}
 
 /* =========================================================
    케로 표정 · 모션
