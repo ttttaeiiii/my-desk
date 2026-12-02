@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '20';
+  var APP_VER = '21';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -1002,7 +1002,7 @@
       });
       html += '</select></div>';
       html += '<div class="field"><label for="day-note-title">이름</label>'
-        + '<input id="day-note-title" type="text" name="title" value="' + esc(cur ? cur.title : '') + '" placeholder="예) 마마 생일 · 쿠팡체험단"></div>';
+        + '<input id="day-note-title" type="text" name="title" value="' + esc(cur ? cur.title : '') + '" placeholder="예) 생일 · 시험일 · 여행"></div>';
       html += '<div class="field"><label for="day-note-memo">메모 (선택)</label>'
         + '<textarea id="day-note-memo" name="note" placeholder="작게 적어 둘 내용">' + esc(cur ? cur.note : '') + '</textarea></div>';
       html += '<div class="day-form-actions">'
