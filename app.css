@@ -1811,13 +1811,13 @@ details.memo-board[open] summary::after{transform:rotate(180deg)}
   display:flex;align-items:center;gap:8px;
   padding:9px 10px 9px 6px;border-radius:13px;
   background:rgba(255,255,255,.5);
-  border:1px dashed rgba(120,160,190,.32);
+  border:1px dashed rgba(120,160,190,.48);
   box-shadow:none;overflow:visible;
 }
 .memo-hr-card .drag-dots{margin:0;height:20px}
 .mb-hr-line{
   flex:1;min-width:0;border:0;height:1.6px;border-radius:2px;
-  background:linear-gradient(90deg,rgba(120,160,190,0),rgba(120,160,190,.55),rgba(120,160,190,0));
+  background:linear-gradient(90deg,rgba(120,160,190,.05),rgba(120,160,190,.75),rgba(120,160,190,.05));
 }
 .mb-hr-del{
   flex:none;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;
