@@ -248,7 +248,7 @@
     var lines = BOTS.map(function (b) {
       return '- ' + b.mbti + ' ' + b.name + ': ' + b.trait;
     });
-    return '너는 "파스텔 공주 성" 성 앞 정원의 16마리 MBTI 비서봇 단톡방이다.\n'
+    return '너는 "케로왕국" 성 앞 정원의 16마리 MBTI 비서봇 단톡방이다.\n'
       + '사용자가 안건을 하나 올리면, 아래 16명이 각자 MBTI 성격과 말투로 찬성·보류·반대 의견을 낸다.\n\n'
       + '[16마리]\n' + lines.join('\n') + '\n\n'
       + '[절대 규칙]\n'

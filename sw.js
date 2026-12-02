@@ -1,5 +1,5 @@
-/* 파스텔 하우스 비서실 · 서비스 워커 */
-var CACHE_NAME = 'pastel-desk-v34';
+/* 케로왕국 · 서비스 워커 */
+var CACHE_NAME = 'pastel-desk-v35';
 var PRECACHE = [
   './',
   './index.html',
