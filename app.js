@@ -1125,13 +1125,27 @@
   --------------------------------------------------------- */
   /* 화면에 보여 줄 D-DAY 네 칸 — 내용이 있는 칸부터, 남는 자리는 빈 칸으로 채워요.
      저장은 여섯 칸 그대로라 5·6번 칸에 적어 둔 것도 잃지 않습니다. */
+  var ddayPage = 0;
+  function ddayFilledCount() {
+    var n = 0;
+    state.ddays.forEach(function (dd) { if (dd && (dd.title || dd.date)) n++; });
+    return n;
+  }
+  function ddayPageCount() {
+    return Math.max(1, Math.ceil(ddayFilledCount() / 4));
+  }
   function ddayVisible() {
     var on = [], off = [];
     state.ddays.forEach(function (dd, i) {
       if (dd && (dd.title || dd.date)) on.push(i);
       else off.push(i);
     });
-    return on.concat(off).slice(0, 4);
+    if (on.length <= 4) {
+      ddayPage = 0;
+      return on.concat(off).slice(0, 4);
+    }
+    if (ddayPage >= ddayPageCount()) ddayPage = 0;
+    return on.slice(ddayPage * 4, ddayPage * 4 + 4);
   }
 
   /* 왼쪽 러블리 핑크 다이어리 — 누르면 케로베로 수첩이 열려요 */
@@ -1197,6 +1211,10 @@
       html += '</button>';
     });
     html += '</div></div>';
+    if (ddayFilledCount() > 4) {
+      html += '<div class="dday-more-row"><button class="dday-more" data-act="dday-page"'
+        + ' aria-label="D-DAY 칸 더 보기">D-DAY ' + (ddayPage + 1) + '/' + ddayPageCount() + ' ›</button></div>';
+    }
 
     /* 달력 + POINT — 넓은 화면에서는 두 칸으로 나란히 */
     html += '<div class="pane-grid">';
@@ -5587,6 +5605,10 @@
       }
 
       /* ---- DAILY: D-DAY 여섯 칸 ---- */
+      case 'dday-page':
+        ddayPage = (ddayPage + 1) % ddayPageCount();
+        renderRoom1();
+        break;
       case 'edit-dday': {
         var ddayCell = state.ddays[Number(el.getAttribute('data-index'))];
         if (!ddayCell) break;

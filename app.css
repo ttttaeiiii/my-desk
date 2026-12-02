@@ -2228,3 +2228,8 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .wn-additem .mb-newitem:focus{outline:none;border-color:#96dcbe;box-shadow:0 0 0 3px rgba(150,220,190,.22)}
 .wn-additem .mb-addbtn{flex:none;width:34px;height:34px;border-radius:11px;font-size:15px;font-weight:900;color:#fff;background:linear-gradient(120deg,#9adcb9,#6fc3a0)}
 .wn-addrow{display:flex;justify-content:center;margin:10px 0 2px}
+
+/* D-DAY가 다섯 칸 이상 찼을 때만 나오는 작은 넘김 버튼 */
+.dday-more-row{display:flex;justify-content:flex-end;margin:-4px 2px 8px}
+.dday-more{font-size:9.5px;font-weight:800;color:#b3697f;background:rgba(255,255,255,.8);padding:3px 9px;border-radius:999px;box-shadow:0 2px 7px rgba(190,150,175,.14)}
+.dday-more:active{transform:scale(.95)}
