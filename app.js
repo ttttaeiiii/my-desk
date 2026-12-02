@@ -1506,7 +1506,7 @@
   --------------------------------------------------------- */
   function dragDotsHtml(id) {
     return '<span class="drag-dots" data-drag="memo" data-id="' + esc(id) + '" role="button" tabindex="0"'
-      + ' aria-label="메모 순서 바꾸기 · 잡고 위아래로 끌어요" title="잡고 위아래로 끌어 순서 바꾸기">⋮⋮</span>';
+      + ' aria-label="순서 바꾸기" title="잡고 위아래로 끌어 순서 바꾸기">⋮⋮</span>';
   }
 
   function memoCardHtml(memo) {
