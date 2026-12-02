@@ -163,6 +163,24 @@
     ['더마컴비안트 펩타이드 크림', '탄력·장벽·목까지']
   ];
 
+  /* 사진으로 다시 읽기 전에 저장해 둔 크림 이름 — 오늘 밤 크림에 예전 이름이 남아 있어도
+     지금 이름으로 보여 주고, 지금 없는 크림(세라베라·MA SOME+ 등)은 고르지 않은 것으로 보여 줘요 */
+  var CREAM_ALIASES = {
+    '고져스킨 PDRN 아쿠아 듀': '고져스킨 피디알엔 아쿠아듀 하이드레이팅 크림',
+    '르누아트 르클레어': '리뉴엣 리클레어 페이스 크림 포 브라이트닝 앤 글로우',
+    '리쥬베닐 PDRNEX+ 1500': '리쥬베닐 리페어 피디알엔티엑스 플러스 1500 크림',
+    '코르네 멜라락티스': '크오르네 멜라락티스 크림',
+    '아델 PDRN 인텐시브 리커버리': '아오엘 PDRN 인텐시브 리커버리 크림',
+    '록키스 달팽이 크림': '록키스 스네일크림'
+  };
+  function creamLabel(name) {
+    var v = String(name || '').trim();
+    if (!v) return '';
+    if (CREAM_ALIASES[v]) v = CREAM_ALIASES[v];
+    for (var i = 0; i < CREAMS.length; i++) if (CREAMS[i][0] === v) return v;
+    return '';
+  }
+
   /* 실제 사진으로 확인한 보유 화장품 14종 — 역할까지 같이 보여 줘요 */
   var PRODUCTS = [
     ['어스봄 어성초 수분 진정 봄날 토너', '토너 · 수분·진정 (오일프리)'],
@@ -787,7 +805,7 @@
       lines.push('정원 단톡방에서 「' + keroTrim(state.mbtiChat.topic, 14) + '」 이야기 중이에요 🌿');
     }
 
-    var cream = day().cream;
+    var cream = creamLabel(day().cream);
     if (cream) lines.push('오늘 밤 크림은 「' + keroTrim(cream, 16) + '」! 🧴');
 
     lines.push('케로가 지켜보고 있어요 🐾');
@@ -814,7 +832,7 @@
     var notes = notesOnDate(t);
     if (notes.length) lines.push('달력에 「' + keroTrim(notes[0].title, 12) + '」 적혀 있어요 ✎ 베로가 봤어요!');
 
-    var cream = day().cream;
+    var cream = creamLabel(day().cream);
     if (cream) lines.push('오늘 밤 크림은 「' + keroTrim(cream, 14) + '」래요~ 촉촉해지겠다! 🧴');
 
     var open = (state.workList || []).filter(function (it) { return !it.done; });
@@ -2984,6 +3002,7 @@
     html += '</div>';
 
     var list = state.cosmetics[beautyTab] || [];
+    var creamNow = creamLabel(d.cream);
     var titles = { morning: '아침 순서', night: '저녁 순서', caution: '조심할 점' };
     /* 넓은 화면에서는 단계와 크림·아하 카드를 두 칸에 나란히 */
     html += '<div class="pane-grid">';
@@ -3002,7 +3021,7 @@
         tag = '건너뛰기';
       }
       if (beautyTab === 'night' && isCreamStep(step)) {
-        step = { id: step.id, product: step.product, note: d.cream ? '오늘 밤: ' + d.cream : step.note };
+        step = { id: step.id, product: step.product, note: creamNow ? '오늘 밤: ' + creamNow : step.note };
         cls = '';
       }
       html += stepRow(step, i, beautyTab, cls, tag);
@@ -3013,12 +3032,12 @@
     if (beautyTab === 'night') {
       html += '<h2 class="sec-title">오늘 밤 크림 1종</h2>';
       html += '<div class="card">';
-      html += '<div class="card-head"><div><div class="card-title">' + (d.cream ? esc(d.cream) : '아직 고르지 않았어요') + '</div>';
+      html += '<div class="card-head"><div><div class="card-title">' + (creamNow ? esc(creamNow) : '아직 고르지 않았어요') + '</div>';
       html += '<div class="card-sub">8종 중 하루에 하나만</div></div></div>';
       html += '<select class="cream-select" data-change="cream" aria-label="오늘 밤 크림 선택">';
       html += '<option value="">— 크림 선택 —</option>';
       CREAMS.forEach(function (c) {
-        html += '<option value="' + esc(c[0]) + '"' + (d.cream === c[0] ? ' selected' : '') + '>' + esc(c[0]) + ' · ' + esc(c[1]) + '</option>';
+        html += '<option value="' + esc(c[0]) + '"' + (creamNow === c[0] ? ' selected' : '') + '>' + esc(c[0]) + ' · ' + esc(c[1]) + '</option>';
       });
       html += '</select>';
       html += '<p class="cream-pick-note">8종 중 하루에 하나만 골라 주세요. 미백은 리쥬베닐·크오르네, 진정은 아오엘·록키스, 장벽은 타이드온스킨·더마컴비안트. 펩타이드·스네일 크림은 목까지 같이 발라 주세요.</p>';
