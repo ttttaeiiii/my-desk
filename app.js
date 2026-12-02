@@ -891,6 +891,7 @@
       html += '</li>';
     });
     html += '</ul>';
+    html += '</div><div class="pane">';
 
     /* 이번 주 루틴 */
     html += '<div class="sec-title">이번 주 루틴<button class="sec-add" data-act="add-routine">＋ 추가</button></div>';
