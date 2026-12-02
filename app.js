@@ -4191,6 +4191,10 @@
       case 'gist-disconnect':
         if (window.confirm('이 기기에서 동기화 연결을 해제할까요? Gist에 저장된 내용은 지워지지 않아요.')) gistDisconnect();
         break;
+      case 'gist-reauth':
+        gistDisconnect();
+        toast('새 토큰을 붙여 넣고 연결해 주세요');
+        break;
       case 'mbti-new':
         resetMbtiChat(false);
         break;
@@ -4964,13 +4968,21 @@
         gist.id = found.id;
         gistSaveCfg();
         return gistFetchPayload().then(function (payload) {
-          gist.stamp = String(payload.updatedAt || '');
-          gist.at = gist.stamp;
-          gistSaveCfg();
-          gistApplyRemote(payload);
+          var remote = String(payload.updatedAt || '');
+          /* Gist가 이 기기보다 최신이면 불러오고, 이 기기가 더 최신이면 이 기기 것을 올려요 */
+          if (!remote || !gist.stamp || remote > gist.stamp) {
+            gist.stamp = remote;
+            gist.at = remote;
+            gistSaveCfg();
+            gistApplyRemote(payload);
+            gist.state = 'ok';
+            gist.text = '연결됐어요 · Gist에 저장된 내용을 이 기기로 불러왔어요';
+            toast('☁️ 연결됐어요 · Gist 내용을 불러왔어요');
+            return null;
+          }
           gist.state = 'ok';
-          gist.text = '연결됐어요 · Gist에 저장된 내용을 이 기기로 불러왔어요';
-          toast('☁️ 연결됐어요 · Gist 내용을 불러왔어요');
+          gist.text = '연결됐어요 · 이 기기의 최신 내용을 Gist에 올리는 중이에요';
+          return gistPush(false);
         });
       }
       /* 파일이 있는 비공개 Gist가 없으면 새로 만들어요 */
@@ -5006,7 +5018,6 @@
     gist.token = '';
     gist.id = '';
     gist.login = '';
-    gist.stamp = '';
     gist.at = '';
     gist.state = '';
     gist.text = '';
@@ -5073,6 +5084,9 @@
       html += '<button class="ai-btn ghost" data-act="gist-push"' + (gist.busy ? ' disabled' : '') + '>이 기기 내용 올리기</button>';
       html += '<button class="ai-btn danger" data-act="gist-disconnect">연결 해제</button>';
       html += '</div>';
+      if (gist.state === 'fail') {
+        html += '<div class="ai-actions"><button class="ai-btn ghost" data-act="gist-reauth">토큰 다시 넣기</button></div>';
+      }
       html += '<p class="ai-note">체크·메모·달력·D-DAY·화장품·리스트를 바꾸면 1.5초 뒤 비공개 Gist에 자동으로 저장하고, 앱을 열면 Gist가 더 최신일 때 가만히 불러와요. 단톡방 대화는 이 기기에만 남겨요. 토큰은 이 기기(브라우저 localStorage)에만 있어요.</p>';
     } else {
       html += '<form class="ai-form" id="gist-form">'
@@ -5080,7 +5094,7 @@
         + '<button type="submit">연결</button></form>';
       html += '<p class="ai-keyhint">토큰은 이 기기(브라우저 localStorage)에만 저장되고 공개 저장소·페이지에는 절대 올라가지 않아요. 토큰이 없는 사람은 이 앱의 데이터를 볼 수 없어요.</p>';
       html += '<div class="ai-actions"><a class="ai-btn ghost gist-token-link" href="' + GIST_TOKEN_URL + '" target="_blank" rel="noopener">gist 토큰 만들기 ↗</a></div>';
-      html += '<p class="ai-note">연결하면 내 계정에서 ‘' + GIST_FILE + '’ 파일이 들어 있는 비공개 Gist를 찾아 쓰고, 없으면 새 비공개 Gist를 만들어요. Gist에 저장된 내용이 있으면 그 내용을 이 기기로 먼저 불러와요(이 기기 내용으로 덮어쓰려면 연결 뒤 ‘이 기기 내용 올리기’).</p>';
+      html += '<p class="ai-note">연결하면 내 계정에서 ‘' + GIST_FILE + '’ 파일이 들어 있는 비공개 Gist를 찾아 쓰고, 없으면 새 비공개 Gist를 만들어요. Gist 내용이 이 기기보다 최신이면 불러오고, 이 기기 내용이 더 최신이면 이 기기 것을 올려요(직접 고르려면 연결 뒤 ‘지금 동기화’·‘이 기기 내용 올리기’).</p>';
     }
     html += '</div>';
     return html;
