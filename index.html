@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=40">
+<link rel="stylesheet" href="app.css?v=41">
 </head>
 <body data-view="home">
 
@@ -350,6 +350,35 @@
   </div>
 </div>
 
+<!-- ============ 케로베로 수첩 (여권형) 창모드 ============ -->
+<div id="passport" class="sheet-wrap passport-wrap" hidden>
+  <div class="sheet-backdrop" data-act="close-passport"></div>
+  <div class="passport-sheet" role="dialog" aria-modal="true" aria-labelledby="passport-title">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="passport-head">
+      <div class="passport-head-text">
+        <span class="passport-kicker">KERO BERO</span>
+        <h2 id="passport-title">케로베로 수첩</h2>
+      </div>
+      <button type="button" class="day-close" data-act="close-passport" aria-label="닫기">✕</button>
+    </div>
+    <div id="passport-body" class="passport-body"></div>
+  </div>
+</div>
+
+<!-- ============ 앱 안 확인 모달 ============ -->
+<div id="kk-confirm" class="kk-confirm" hidden>
+  <div class="kcc-backdrop" data-act="ask-cancel"></div>
+  <div class="kcc-card" role="dialog" aria-modal="true" aria-live="polite">
+    <div class="kcc-ico" aria-hidden="true">⏳</div>
+    <p class="kcc-text" id="kk-confirm-text">계속할까요?</p>
+    <div class="kcc-btns">
+      <button type="button" class="kcc-cancel" id="kk-confirm-cancel" data-act="ask-cancel">취소</button>
+      <button type="button" class="kcc-ok" id="kk-confirm-ok" data-act="ask-ok">확인</button>
+    </div>
+  </div>
+</div>
+
 <!-- ============ 편집 시트 ============ -->
 <div id="sheet" class="sheet-wrap" hidden>
   <div class="sheet-backdrop" data-act="close-sheet"></div>
@@ -367,6 +396,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="mbti-core.js?v=2"></script>
-<script src="app.js?v=48"></script>
+<script src="app.js?v=49"></script>
 </body>
 </html>

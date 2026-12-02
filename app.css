@@ -2034,3 +2034,193 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .kk-lock-btn:active{transform:scale(.975);box-shadow:0 5px 12px rgba(255,160,190,.3)}
 
 .kk-lock-msg{min-height:19px;margin-top:12px;font-size:13px;font-weight:600;color:#e0607f}
+
+/* =========================================================
+   1번 방 · KERO BERO 핑크 다이어리 + D-DAY 2×2 네 칸
+   ========================================================= */
+.dday-top{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;align-items:stretch;margin:2px 0 8px}
+.dday-top .dday-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
+.dd-diary{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  padding:7px 4px 6px;border-radius:16px;
+  background:linear-gradient(160deg,#fff6fa,#ffe8f1 68%,#ffdbe9);
+  box-shadow:inset 0 0 0 1px rgba(255,190,214,.85),0 6px 16px rgba(255,150,185,.18);
+  transition:transform .14s;
+}
+.dd-diary:active{transform:scale(.965)}
+.dd-diary-frame{display:block;width:100%;max-width:72px}
+.dd-diary-art{display:block;width:100%;height:auto;filter:drop-shadow(0 4px 6px rgba(200,130,160,.2))}
+.dd-diary-name{font-size:8.5px;font-weight:900;letter-spacing:.03em;color:#c2557a;white-space:nowrap}
+.dd-diary-sub{font-size:8px;font-weight:800;color:#d391a9}
+@media (max-width:340px){
+  .dday-top{grid-template-columns:74px minmax(0,1fr);gap:6px}
+  .dd-diary-frame{max-width:60px}
+}
+@media (min-width:760px){
+  .dday-top{grid-template-columns:118px minmax(0,1fr);gap:12px}
+  .dd-diary-frame{max-width:96px}
+}
+
+/* =========================================================
+   케로베로 수첩 — 여권형 카드 창모드
+   ========================================================= */
+.passport-wrap{align-items:center;padding:12px}
+.passport-wrap[hidden]{display:none}
+.passport-sheet{
+  position:relative;width:100%;max-width:440px;max-height:92dvh;overflow:auto;
+  background:linear-gradient(180deg,#fffdfb,#fff6fb);
+  border-radius:26px;padding:8px 16px calc(18px + var(--safe-b));
+  box-shadow:0 18px 50px rgba(120,90,105,.28);
+  animation:sheetUp .28s cubic-bezier(.2,.85,.3,1) both;
+}
+.passport-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:4px}
+.passport-head-text{flex:1;min-width:0}
+.passport-kicker{font-size:10px;font-weight:900;letter-spacing:.16em;opacity:.6}
+.passport-head .passport-kicker{color:#c98aa6}
+#passport-title{font-size:17px;font-weight:900;color:#8a4e65;letter-spacing:-.01em}
+.passport-body{padding-bottom:4px}
+.passport-lead{margin:4px 2px 12px;font-size:11.5px;line-height:1.5;color:#a08a95}
+.pp-card{
+  position:relative;margin-bottom:14px;border-radius:18px;overflow:hidden;
+  background:linear-gradient(160deg,#fffdfb,#fff3f9 58%,#ffe8f1);
+  box-shadow:0 10px 24px rgba(190,150,175,.18),inset 0 0 0 1px rgba(255,255,255,.9);
+}
+.pp-card.vero{background:linear-gradient(160deg,#fffdfb,#f7fbff 58%,#e9f3ff)}
+.pp-band{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;background:linear-gradient(120deg,#ffd7e6,#ffc2d8);color:#8c3f5c}
+.pp-card.vero .pp-band{background:linear-gradient(120deg,#dbedff,#c9e2fb);color:#2f5d80}
+.pp-band-title{font-size:9px;font-weight:900;letter-spacing:.16em}
+.pp-band-code{font-size:8.5px;font-weight:800;opacity:.72}
+.pp-main{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;padding:12px 12px 10px}
+.pp-photo{border-radius:12px;overflow:hidden;background:#fff;align-self:start;box-shadow:0 4px 10px rgba(170,140,155,.2),0 0 0 3px #fff}
+.pp-photo-svg{display:block;width:100%;height:auto}
+.pp-photo-cap{display:block;text-align:center;font-size:8px;font-weight:900;letter-spacing:.07em;color:#b3697f;background:#fff;padding:2px 0 3px}
+.pp-info{min-width:0}
+.pp-name-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.pp-name{font-size:15px;font-weight:900;color:#6d3f52;line-height:1.2}
+.pp-species{font-size:9px;font-weight:800;color:#b18c9c;background:#fff;padding:1px 6px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(214,131,160,.2)}
+.pp-edit{margin-left:auto;flex:none;width:26px;height:26px;border-radius:9px;background:#fff;color:#b3697f;font-size:12px;box-shadow:0 2px 7px rgba(170,140,155,.2)}
+.pp-edit:active{transform:scale(.93)}
+.pp-rows{display:flex;flex-direction:column;gap:2px;margin:0}
+.pp-row{display:flex;gap:6px;font-size:10.5px;line-height:1.45}
+.pp-row dt{flex:none;width:38px;font-weight:800;color:#bb93a2}
+.pp-row dd{margin:0;min-width:0;color:#5c4a54;font-weight:700;word-break:break-word}
+.pp-track{margin:0 12px;padding:8px 0 10px;border-top:1px dashed rgba(214,131,160,.3)}
+.pp-card.vero .pp-track{border-top-color:rgba(120,160,200,.3)}
+.pp-track-head{display:flex;align-items:center;gap:6px;margin-bottom:5px}
+.pp-track-name{flex:1;font-size:10.5px;font-weight:900;color:#8c5d70}
+.pp-track-add{flex:none;font-size:10px;font-weight:900;color:#b3697f;background:#fff;padding:3px 9px;border-radius:999px;box-shadow:0 2px 7px rgba(190,150,175,.16)}
+.pp-track-add:active{transform:scale(.95)}
+.pp-track-empty{font-size:10px;color:#bca9b1;padding:1px 0 0}
+.pp-recs{display:flex;flex-direction:column;gap:4px}
+.pp-rec{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.76);border-radius:10px;padding:4px 6px;font-size:10.5px}
+.pp-rec-date{flex:none;font-weight:900;color:#a26a80}
+.pp-rec-note{flex:1;min-width:0;color:#6b5a62;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp-rec-edit{flex:none;width:22px;height:22px;border-radius:7px;font-size:10px;color:#9a7b88;background:rgba(255,255,255,.9)}
+
+/* =========================================================
+   앱 안 확인 모달
+   ========================================================= */
+.kk-confirm{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:26px}
+.kk-confirm[hidden]{display:none}
+.kcc-backdrop{position:absolute;inset:0;background:rgba(60,45,55,.42);backdrop-filter:blur(4px);animation:fadeIn .18s both}
+.kcc-card{position:relative;width:min(320px,100%);padding:22px 20px 18px;border-radius:22px;background:#fffdfb;box-shadow:0 20px 50px rgba(90,60,80,.3);text-align:center;animation:kccIn .26s cubic-bezier(.2,.9,.3,1.1) both}
+@keyframes kccIn{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
+.kcc-ico{font-size:26px;margin-bottom:6px;line-height:1}
+.kcc-text{font-size:14.5px;font-weight:800;color:#5b4a52;line-height:1.45;margin:0 0 16px}
+.kcc-btns{display:flex;gap:9px}
+.kcc-cancel,.kcc-ok{flex:1;padding:12px 0;border-radius:14px;font-size:13.5px;font-weight:900}
+.kcc-cancel{background:#f4eef1;color:#8a737d}
+.kcc-ok{background:linear-gradient(120deg,#ffb0c8,#ffa6a0);color:#fff;box-shadow:0 8px 18px rgba(255,150,175,.32)}
+.kcc-ok.danger{background:linear-gradient(120deg,#ff9d9d,#f77f8b);box-shadow:0 8px 18px rgba(240,120,140,.32)}
+.kcc-ok:active,.kcc-cancel:active{transform:scale(.98)}
+
+/* =========================================================
+   2번 방 · 다이어트 존 (단식 타이머 · 물 2L 8칸 · 체중 꺾은선)
+   ========================================================= */
+.diet-zone{
+  margin:2px 0 16px;padding:12px 12px 13px;border-radius:20px;
+  background:linear-gradient(165deg,#fffdf6,#fffae7 52%,#f1fbf4);
+  box-shadow:0 10px 24px rgba(190,170,120,.14),inset 0 0 0 1px rgba(255,255,255,.9);
+}
+.dz-head{display:flex;align-items:baseline;gap:6px;margin:0 2px 9px}
+.dz-title{font-size:12.5px;font-weight:900;color:#7a6a2a;letter-spacing:-.01em}
+.dz-sub{font-size:10px;font-weight:800;color:#bcad7f}
+.dz-grid{display:grid;grid-template-columns:1fr;gap:8px}
+@media (min-width:520px){.dz-grid{grid-template-columns:1fr 1fr}}
+@media (min-width:760px){.dz-grid{grid-template-columns:1fr 1fr;gap:10px}}
+.dz-card{background:rgba(255,255,255,.84);border-radius:16px;padding:10px 11px 11px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),0 4px 12px rgba(190,170,120,.1)}
+.dz-weigh{grid-column:1/-1}
+.dzc-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:7px}
+.dzc-head b{font-size:11.5px;font-weight:900;color:#6b6047}
+.dzc-tag{flex:none;font-size:9px;font-weight:800;color:#a4967a;background:#f7f3e6;padding:2px 7px;border-radius:999px}
+.dzc-tag.on{color:#c2557a;background:#ffe6ef}
+.dz-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.dz-preset{display:flex;flex-direction:column;gap:1px;align-items:center;padding:7px 2px;border-radius:11px;background:#fff;box-shadow:0 2px 8px rgba(190,170,120,.14)}
+.dz-preset b{font-size:10.5px;font-weight:900;color:#7a6a2a;white-space:nowrap}
+.dz-preset small{font-size:8px;font-weight:700;color:#b7a884}
+.dz-preset:active{transform:scale(.95)}
+.dz-time{
+  font-size:clamp(24px,7.4vw,31px);font-weight:900;color:#c2557a;letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums;text-align:center;line-height:1.08;margin:2px 0 3px;
+}
+.dz-days{font-size:8.5px;font-weight:800;color:#b08a98;text-align:center;line-height:1.4;margin-bottom:6px}
+.dz-bar{height:6px;border-radius:999px;background:#f4eeea;overflow:hidden;margin:4px 0 5px}
+.dz-bar span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#ffc2d4,#ff9fbc);transition:width .7s linear}
+.dz-start-line{font-size:8.5px;font-weight:700;color:#bdaab1;text-align:center;margin-bottom:6px}
+.dz-end{
+  position:relative;display:block;width:100%;padding:11px 0;border-radius:13px;overflow:hidden;
+  background:#fff0f4;color:#c2557a;font-size:12px;font-weight:900;
+  touch-action:none;-webkit-user-select:none;user-select:none;
+}
+.dz-end-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#ffd0e0,#ff9fc0);opacity:.9}
+.dz-end-label{position:relative;z-index:1;transition:color .12s}
+.dz-end.holding .dz-end-label{color:#fff;text-shadow:0 1px 2px rgba(170,70,105,.35)}
+.dz-end.holding{box-shadow:inset 0 0 0 1.4px rgba(255,150,185,.75)}
+.dzc-hint{margin-top:6px;font-size:9px;line-height:1.45;color:#b3a582}
+.dz-last{margin-top:5px;font-size:9px;font-weight:700;color:#a4967a;line-height:1.4}
+.dz-last b{color:#8a6c17}
+.dz-cups{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;margin:2px 0 7px}
+.dz-cup{position:relative;height:34px;border-radius:6px 6px 9px 9px;background:#f5f8fb;box-shadow:inset 0 0 0 1.2px rgba(150,180,200,.35);overflow:hidden;transition:transform .12s}
+.dz-cup .dz-cup-wave{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(180deg,#c8e9ff,#8fd0f2);transition:height .32s cubic-bezier(.2,.8,.3,1)}
+.dz-cup.on .dz-cup-wave{height:100%}
+.dz-cup.on{box-shadow:inset 0 0 0 1.2px rgba(120,180,220,.6)}
+.dz-cup:active{transform:scale(.92)}
+.dz-total{display:flex;align-items:baseline;gap:4px;font-size:10px;font-weight:800;color:#8aa4b8}
+.dz-total b{font-size:15px;font-weight:900;color:#3f7fa8;font-variant-numeric:tabular-nums}
+.dz-pct{margin-left:auto;font-size:9px;font-weight:800;color:#a8bccb}
+.dz-wform{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dz-field{display:flex;align-items:center;gap:4px;background:#fff;border-radius:11px;padding:3px 9px;box-shadow:inset 0 0 0 1px rgba(190,170,120,.22);flex:1 1 110px;min-width:0}
+.dz-field span{flex:none;font-size:9px;font-weight:900;color:#a4967a}
+.dz-field input{flex:1;min-width:0;width:100%;border:0;background:none;font-size:13px;font-weight:800;color:#5b5040;font-family:inherit;padding:5px 0}
+.dz-field input:focus{outline:none}
+.dz-field i{font-style:normal;font-size:9px;font-weight:800;color:#b8a97a}
+.dz-save{flex:none;padding:9px 15px;border-radius:11px;font-size:11.5px;font-weight:900;color:#fff;background:linear-gradient(120deg,#9ad9c4,#6fc3a8);box-shadow:0 4px 12px rgba(110,190,165,.28)}
+.dz-save:active{transform:scale(.97)}
+.dz-delta{margin:9px 2px 2px;font-size:10.5px;font-weight:800;color:#9aa9a3}
+.dz-delta b{font-weight:900}
+.dz-delta b.down{color:#3f9c7d}
+.dz-delta b.up{color:#d9825f}
+.dz-delta b.flat{color:#9aa9a3}
+.dz-delta-sub{font-size:9px;font-weight:700;color:#b3c0ba}
+.dz-graph{display:block;width:100%;height:auto;margin-top:4px;overflow:visible}
+.dz-empty{margin:12px 2px 6px;font-size:10px;color:#b0bdb6;text-align:center}
+
+/* =========================================================
+   3번 방 · 접이식 메모 칸 (글감 소재 · 내가 만든 칸)
+   ========================================================= */
+.wn-card{margin-top:8px}
+.wn-tools{gap:6px}
+.wn-tool{font-size:10.5px;font-weight:900;color:#4f7d69;background:rgba(255,255,255,.88);padding:4px 10px;border-radius:999px;box-shadow:0 2px 7px rgba(150,190,170,.16)}
+.wn-tool.del{color:#c9586d;background:#fff0f2}
+.wn-tool:active{transform:scale(.95)}
+.wn-text{background:rgba(255,255,255,.72);border-radius:13px;padding:10px 12px;margin-bottom:8px;font-size:12.4px;line-height:1.6;color:#5b6b5e;white-space:pre-wrap;word-break:break-word}
+.wn-text .mb-line{min-height:1.15em}
+.wn-empty{font-size:11px;color:#a8b8ae;line-height:1.55;padding:2px 2px 4px}
+.wn-item{margin-top:6px}
+.wn-delitem{flex:none;width:26px;height:26px;border-radius:9px;font-size:11px;color:#c9586d;background:#fff0f2}
+.wn-delitem:active{transform:scale(.93)}
+.wn-additem{display:flex;align-items:center;gap:6px;margin-top:8px}
+.wn-additem .mb-newitem{flex:1;min-width:0;height:34px;border-radius:11px;border:1px solid rgba(150,190,170,.3);padding:0 11px;font-size:12px;font-family:inherit;color:#4a5d50;background:#fff}
+.wn-additem .mb-newitem:focus{outline:none;border-color:#96dcbe;box-shadow:0 0 0 3px rgba(150,220,190,.22)}
+.wn-additem .mb-addbtn{flex:none;width:34px;height:34px;border-radius:11px;font-size:15px;font-weight:900;color:#fff;background:linear-gradient(120deg,#9adcb9,#6fc3a0)}
+.wn-addrow{display:flex;justify-content:center;margin:10px 0 2px}
