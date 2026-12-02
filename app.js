@@ -284,24 +284,19 @@
   }
 
   /* 복합성 14종 · 새 루틴으로 한 번만 갈아 끼워요
-     (예전 저장본 · 동기화본 · 백업 복원에도 같이 적용) */
-  function applyBeautyV2(st) {
+     (예전 저장본 · 동기화본 · 백업 복원에도 같이 적용)
+     · 내용이 아니라 migratedBeautyV3 표시로만 판단해요.
+       예전엔 제품 이름 14개만 보고 건너뛰어서, 사용자가 직접 넣어 둔
+       14번째 제품 때문에 루틴이 바뀌지 않는 일이 있었어요. */
+  function applyBeautyV3(st) {
     st.products = beautyProductList();
     var fresh = beautyCosmetics();
     if (!st.cosmetics || typeof st.cosmetics !== 'object') st.cosmetics = {};
     st.cosmetics.morning = fresh.morning;
     st.cosmetics.night = fresh.night;
     st.cosmetics.caution = fresh.caution;
-    st.migratedBeautyV2 = true;
+    st.migratedBeautyV3 = true;
     return st;
-  }
-
-  /* 이미 복합성 14종으로 맞춰진 저장본인지 (동기화본빈 덮어쓰지 않으려고) */
-  function isBeautyV2(st) {
-    var names = (st && Array.isArray(st.products))
-      ? st.products.map(function (p) { return p && p.name; })
-      : [];
-    return names.length === 14 && names.indexOf('타이드온스킨 펩타이드 배리어 크림') >= 0;
   }
 
   function defaultState() {
@@ -330,7 +325,7 @@
       migratedV2: true,
       migratedXmas2026: true,
       migratedChecklists: true,
-      migratedBeautyV2: true
+      migratedBeautyV3: true
     };
   }
 
@@ -381,11 +376,10 @@
     if (!base.weeks || typeof base.weeks !== 'object') base.weeks = {};
     if (!Array.isArray(base.aha)) base.aha = [];
 
-    /* 2번 방 — 예전 저장본도 복합성 14종·새 루틴으로 한 번만 갱신해요 */
-    if (!saved.migratedBeautyV2) {
-      if (isBeautyV2(base)) base.migratedBeautyV2 = true;
-      else applyBeautyV2(base);
-    }
+    /* 2번 방 — 예전 저장본도 복합성 14종·새 루틴으로 한 번만 갱신해요
+       · 내용 비교 없이 무조건 갈아 끼우고 migratedBeautyV3를 남겨요.
+         그 뒤에 사용자가 직접 고친 내용은 다음부터 그대로 유지돼요. */
+    if (!saved.migratedBeautyV3) applyBeautyV3(base);
 
     /* 4번 방 메모장 — 일반 메모장과 체크리스트 두 가지예요 */
     if (!Array.isArray(base.memos)) {
@@ -5321,7 +5315,8 @@
   var GIST_TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=kerokingdom-sync';
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
   var SYNC_KEYS = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
-    'quads', 'ddays', 'phrases', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard'];
+    'quads', 'ddays', 'phrases', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
+    'migratedBeautyV3'];
 
   var gist = {
     token: '', id: '', login: '', stamp: '', at: '',
@@ -5397,9 +5392,12 @@
   /* 원격 내용을 이 기기에 앉히고 다시 그려요 (로컬 저장 → 다시 읽어 정리) */
   function gistApplyRemote(payload) {
     var data = (payload && payload.data) || {};
+    var remoteMigrated = !!data.migratedBeautyV3;
     SYNC_KEYS.forEach(function (k) { if (data[k] !== undefined) state[k] = data[k]; });
-    /* 예전 형식으로 올라간 동기화본도 한 번은 새 14종·루틴으로 맞춰요 */
-    if (!isBeautyV2(state)) applyBeautyV2(state);
+    /* 예전 형식으로 올라간 동기화본도 한 번은 새 14종·루틴으로 맞춰요
+       · 올라와 있는 사본에 migratedBeautyV3 표시가 없거나 이 기기가 아직이면
+         내용 비교 없이 무조건 갈아 끼워요. (한 번 맞추면 표시가 동기화돼요) */
+    if (!remoteMigrated || !state.migratedBeautyV3) applyBeautyV3(state);
     gist.applying = true;
     try {
       save();

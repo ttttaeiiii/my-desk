@@ -1,5 +1,5 @@
 /* 케로왕국 · 서비스 워커 */
-var CACHE_NAME = 'pastel-desk-v50';
+var CACHE_NAME = 'pastel-desk-v51';
 var PRECACHE = [
   './',
   './index.html',
