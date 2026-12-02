@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '25';
+  var APP_VER = '26';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -649,7 +649,12 @@
       base.migratedXmas2026 = true;
     }
 
+    /* 같은 id를 가진 일정이 둘 이상이면 뒤엣것에 새 id를 줘요
+       (예전 저장본에서 생긴 중복 id 때문에 ✎가 엉똥한 일정을 열던 문제) */
+    var seenSpecialIds = {};
     base.specials.forEach(function (s) {
+      if (!s.id || seenSpecialIds[s.id]) s.id = uid('s-');
+      seenSpecialIds[s.id] = true;
       if (s.repeatMonths === undefined) s.repeatMonths = 0;
       if (s.showOnCalendar === undefined) s.showOnCalendar = true;
     });
@@ -3475,8 +3480,9 @@
     if (btn) btn.classList.toggle('on', !!workSearchNorm());
   }
 
-  /* 3번 방 '자주 쓰는 문구' 접힘 상태 — 이 기기에 기억해 둬요 (기본은 펼침) */
-  var PHRASES_OPEN_KEY = 'kk-phrases-open-v1';
+  /* 3번 방 '자주 쓰는 문구' 접힘 상태 — 이 기기에 기억해 둬요 (기본은 접힘)
+     · 기본이 펼침이던 예전 기억(v1)은 쓰지 않고, 처음엔 둘 다 접힌 채로 시작해요 */
+  var PHRASES_OPEN_KEY = 'kk-phrases-open-v2';
   var phrasesOpenMemo = null;
   function phrasesOpen() {
     if (phrasesOpenMemo !== null) return phrasesOpenMemo;
@@ -3491,7 +3497,7 @@
   }
 
   /* ---------- 3번 방 접이식 메모 칸 (자주 쓰는 문구 · 글감 소재 · 내가 만든 칸) ---------- */
-  var WN_OPEN_KEY = 'kk-wn-open-v1';
+  var WN_OPEN_KEY = 'kk-wn-open-v2';
   var wnOpenMap = null;
   var wnDraft = {};
   function wnOpenAll() {
