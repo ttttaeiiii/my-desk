@@ -16,12 +16,12 @@
   /* 달력 기록 — 종류 대신 귀여운 이모지 + 파스텔 배경색으로 적어요 */
   var CAL_EMOJIS = ['🎂', '❤️', '🌟', '✈️', '🐶', '📌', '💊', '🎉', '🌷', '☕', '🛍️', '✨'];
   var CAL_COLORS = [
-    { value: 'pink', label: '파스텔 핑크', bg: '#ffd9e6', soft: 'rgba(255,173,199,.26)', band: 'rgba(255,158,190,.55)', ink: '#b8527a' },
-    { value: 'peach', label: '피치', bg: '#ffe2cd', soft: 'rgba(255,190,150,.26)', band: 'rgba(255,180,135,.55)', ink: '#b96a33' },
-    { value: 'lemon', label: '레몬', bg: '#fff1c2', soft: 'rgba(255,228,130,.3)', band: 'rgba(255,222,110,.6)', ink: '#96801c' },
-    { value: 'mint', label: '민트', bg: '#d5f3e4', soft: 'rgba(150,222,190,.26)', band: 'rgba(142,218,185,.55)', ink: '#2b7f61' },
-    { value: 'sky', label: '하늘', bg: '#d8ecfd', soft: 'rgba(155,203,242,.26)', band: 'rgba(150,200,240,.55)', ink: '#356a98' },
-    { value: 'lilac', label: '연보라', bg: '#e9e0fc', soft: 'rgba(193,172,243,.3)', band: 'rgba(190,168,242,.6)', ink: '#645098' }
+    { value: 'pink', label: '파스텔 핑크', bg: '#ffd9e6', soft: 'rgba(255,173,199,.26)', band: 'rgba(255,158,190,.42)', ink: '#b8527a' },
+    { value: 'peach', label: '피치', bg: '#ffe2cd', soft: 'rgba(255,190,150,.26)', band: 'rgba(255,180,135,.42)', ink: '#b96a33' },
+    { value: 'lemon', label: '레몬', bg: '#fff1c2', soft: 'rgba(255,228,130,.3)', band: 'rgba(255,222,110,.46)', ink: '#96801c' },
+    { value: 'mint', label: '민트', bg: '#d5f3e4', soft: 'rgba(150,222,190,.26)', band: 'rgba(142,218,185,.42)', ink: '#2b7f61' },
+    { value: 'sky', label: '하늘', bg: '#d8ecfd', soft: 'rgba(155,203,242,.26)', band: 'rgba(150,200,240,.42)', ink: '#356a98' },
+    { value: 'lilac', label: '연보라', bg: '#e9e0fc', soft: 'rgba(193,172,243,.3)', band: 'rgba(190,168,242,.46)', ink: '#645098' }
   ];
   /* 예전에 '종류'로 적어 둔 기록을 이모지·색으로 옮길 때 쓰는 표 */
   var LEGACY_CAL_CATS = {
@@ -904,7 +904,7 @@
       out.push({
         key: 'sp-' + s.id, kind: 'special', id: s.id, title: s.title || '일정',
         start: s.start, end: end, emoji: '📌',
-        soft: 'rgba(255,175,205,.22)', band: 'rgba(255,168,200,.5)', ink: '#a95f78'
+        soft: 'rgba(255,175,205,.22)', band: 'rgba(255,168,200,.4)', ink: '#a95f78'
       });
     });
     return out;
@@ -978,19 +978,6 @@
       html += '<button class="' + cls + '" data-act="cal-day" data-date="' + k + '" aria-label="' + esc(dayAria(k)) + '"'
         + (wash ? ' style="background:' + wash + '"' : '') + '>';
       html += '<span class="cal-num">' + d + '</span>';
-      if (hol) {
-        html += '<span class="cal-lbl hol">' + esc(hol) + '</span>';
-      } else if (items.length) {
-        html += '<span class="cal-lbl ann">' + esc(items[0].name) + '</span>';
-      } else {
-        var oneDay = null;
-        for (var si = 0; si < sp.length; si++) {
-          if (String(sp[si].start || '') === String(sp[si].end || sp[si].start || '')) { oneDay = sp[si]; break; }
-        }
-        if (oneDay) {
-          html += '<span class="cal-lbl sp">' + esc(oneDay.title) + '</span>';
-        }
-      }
 
       /* 형광펜 줄 — 시작일부터 종료일까지 옆 칸과 끊기지 않게 이어져요 */
       var bands = [];
@@ -1006,6 +993,21 @@
         html += '<span class="cal-band' + (atStart ? ' start' : '') + (atEnd ? ' end' : '') + '"'
           + ' style="background:' + band.band + ';color:' + band.ink + '" aria-hidden="true">'
           + (atStart ? esc(band.emoji + ' ' + band.title) : '') + '</span>';
+      }
+
+      /* 공휴일·기념일·하루 일정 이름은 형광펜 줄 아래에 놓여요 (줄이 칸마다 같은 높이에 이어지도록) */
+      if (hol) {
+        html += '<span class="cal-lbl hol">' + esc(hol) + '</span>';
+      } else if (items.length) {
+        html += '<span class="cal-lbl ann">' + esc(items[0].name) + '</span>';
+      } else {
+        var oneDay = null;
+        for (var si = 0; si < sp.length; si++) {
+          if (String(sp[si].start || '') === String(sp[si].end || sp[si].start || '')) { oneDay = sp[si]; break; }
+        }
+        if (oneDay) {
+          html += '<span class="cal-lbl sp">' + esc(oneDay.title) + '</span>';
+        }
       }
 
       var dots = '';
