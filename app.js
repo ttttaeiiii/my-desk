@@ -1145,7 +1145,10 @@
       return on.concat(off).slice(0, 4);
     }
     if (ddayPage >= ddayPageCount()) ddayPage = 0;
-    return on.slice(ddayPage * 4, ddayPage * 4 + 4);
+    var slice = on.slice(ddayPage * 4, ddayPage * 4 + 4);
+    /* 마지막 장이 네 칸을 못 채우면 빈 칸으로 모양을 맞춰요 */
+    if (slice.length < 4) slice = slice.concat(off.slice(0, 4 - slice.length));
+    return slice;
   }
 
   /* 왼쪽 러블리 핑크 다이어리 — 누르면 케로베로 수첩이 열려요 */
