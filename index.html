@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" class="kk-locked">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -13,9 +13,35 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="케로왕국">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="app.css?v=34">
+<script>
+  /* 첫 입장 잠금 — 비밀번호 원문 대신 salt를 붙인 SHA-256 값만 비교해요 */
+  (function () {
+    var H = '392758b8949d1677f5dbc8381a8493e2d895d8590d6c9c2c3d8a646c44d2c46e';
+    var ok = false;
+    try { ok = window.localStorage.getItem('kk-lock-v1') === H; } catch (e) { ok = false; }
+    document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
+  })();
+</script>
+<link rel="stylesheet" href="app.css?v=35">
 </head>
 <body data-view="home">
+
+<!-- ============ 첫 입장 잠금 화면 ============ -->
+<div class="kk-lock" id="kk-lock">
+  <div class="kk-lock-card" id="kk-lock-card">
+    <div class="kk-lock-badge" aria-hidden="true">🔒</div>
+    <h1 class="kk-lock-title">케로왕국</h1>
+    <p class="kk-lock-sub">처음 방문하신 기기예요 · 비밀번호를 입력해 주세요</p>
+    <form class="kk-lock-form" id="kk-lock-form" autocomplete="off">
+      <input class="kk-lock-input" id="kk-lock-input" type="password" inputmode="numeric"
+             pattern="[0-9]*" maxlength="8" placeholder="비밀번호" aria-label="비밀번호"
+             autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="kk-lock-btn" id="kk-lock-btn" type="submit">입장하기</button>
+    </form>
+    <p class="kk-lock-msg" id="kk-lock-msg" role="status" aria-live="polite"></p>
+  </div>
+</div>
+
 <div class="app">
 
   <!-- ============ 입구: 케로왕국 ============ -->
@@ -341,6 +367,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="mbti-core.js?v=2"></script>
-<script src="app.js?v=39"></script>
+<script src="app.js?v=40"></script>
 </body>
 </html>
