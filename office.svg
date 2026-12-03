@@ -48,6 +48,18 @@
 <circle cx="524.7" cy="112.3" r="1.7" fill="#f5b8c4"/>
 <rect x="533.4" y="136.7" width="15" height="11" rx="2.4" fill="#fffdf8" stroke="#f0dfcd" stroke-width="1.1" transform="rotate(-3 540.9 142.2)"/>
 <circle cx="540.9" cy="137.2" r="1.7" fill="#f5b8c4"/>
+<polygon points="364.4,138.2 296.2,177.2 296.2,137.2 364.4,98.2" fill="#fffaf1" stroke="#e9d4bd" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="359.4,137 301.2,170.4 301.2,138.4 359.4,105" fill="#f7ece0"/>
+<polygon points="359.4,137 301.2,170.4 301.2,152.4 359.4,119" fill="#cfe0f2" opacity="0.8"/>
+<polygon points="265.2,204.9 159.8,265.3 150.8,265.3 256.2,204.9" fill="#f4e0c9"/>
+<polygon points="256.2,204.9 150.8,265.3 150.8,271.3 256.2,210.9" fill="#ecd4b9"/>
+<circle cx="234.9" cy="210" r="7" fill="#b8d8ae"/>
+<circle cx="232.9" cy="207" r="4.6" fill="#cfe7c3"/>
+<circle cx="192.7" cy="234.2" r="7" fill="#b8d8ae"/>
+<circle cx="190.7" cy="231.2" r="4.6" fill="#cfe7c3"/>
+<polygon points="141.2,262 79.2,297.5 79.2,263.5 141.2,228" fill="#fffaf1" stroke="#e9d4bd" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<polygon points="136.2,261.4 84.2,291.2 84.2,264 136.2,234.2" fill="#f7ece0"/>
+<polygon points="136.2,261.4 84.2,291.2 84.2,275.9 136.2,246.1" fill="#f7d9b8" opacity="0.8"/>
 <polygon points="572.1,156.8 665.1,210 665.1,218 572.1,164.8" fill="#f6e3cd"/>
 <polygon points="572.1,164.8 665.1,218 665.1,222 572.1,168.8" fill="#eed8bf"/>
 <polygon points="585.6,164.5 599.6,164.5 597.6,172.5 587.6,172.5" fill="#f2cdb2"/>
