@@ -2948,19 +2948,19 @@
     s += '<ellipse cx="60" cy="121" rx="16" ry="14" fill="#fffaf0"/>';
     s += '<path d="M34 108q26 16 52 0" fill="none" stroke="#f3d7a8" stroke-width="4" stroke-linecap="round"/>';
     /* 쫑긋한 큰 귀 · 둥근 이마 — 단모 치와와 */
-    s += '<path d="M40 52C32 44 24 24 24 14c0-6 7-8 11-2 6 8 10 22 11 33 1 5 0 7-6 7z" fill="' + fur2 + '" stroke="' + line + '" stroke-width=".9"/>';
-    s += '<path d="M38 46C33 38 28 24 28 16c0-4 4-5 7 0 4 6 7 16 8 25 1 4 0 5-5 5z" fill="#f6cfc4" opacity=".92"/>';
-    s += '<path d="M80 52C88 44 96 24 96 14c0-6-7-8-11-2-6 8-10 22-11 33-1 5 0 7 6 7z" fill="' + fur2 + '" stroke="' + line + '" stroke-width=".9"/>';
-    s += '<path d="M82 46C87 38 92 24 92 16c0-4-4-5-7 0-4 6-7 16-8 25-1 4 0 5 5 5z" fill="#f6cfc4" opacity=".92"/>';
+    s += '<path d="M42 54C34 44 21 18 16 5c-1-3 4-6 7-3 9 9 20 30 24 42 2 6-2 11-5 10z" fill="' + fur2 + '" stroke="' + line + '" stroke-width="1"/>';
+    s += '<path d="M40 47C34 37 25 20 22 12c-1-2 2-3 4-1 6 7 14 23 17 31 1 3-1 6-3 5z" fill="#f6cfc4" opacity=".95"/>';
+    s += '<path d="M78 54C86 44 99 18 104 5c1-3-4-6-7-3-9 9-20 30-24 42-2 6 2 11 5 10z" fill="' + fur2 + '" stroke="' + line + '" stroke-width="1"/>';
+    s += '<path d="M80 47C86 37 95 20 98 12c1-2-2-3-4-1-6 7-14 23-17 31-1 3 1 6 3 5z" fill="#f6cfc4" opacity=".95"/>';
     s += '<ellipse cx="60" cy="66" rx="33" ry="31" fill="url(#ppPFur)"/>';
     s += '<path d="M45 44c4-7 11-11 15-11s11 4 15 11" fill="none" stroke="#fffdf7" stroke-width="2.6" stroke-linecap="round" opacity=".9"/>';
     s += '<ellipse cx="37" cy="77" rx="6.6" ry="4.2" fill="#ffb3c0" opacity=".4"/>';
     s += '<ellipse cx="83" cy="77" rx="6.6" ry="4.2" fill="#ffb3c0" opacity=".4"/>';
     s += '<ellipse cx="60" cy="80" rx="15" ry="11" fill="#fffaf0"/>';
-    s += '<ellipse cx="47" cy="60" rx="5.8" ry="6.4" fill="#3b2f2b"/>';
-    s += '<circle cx="45.2" cy="57.6" r="1.9" fill="#ffffff"/>';
-    s += '<ellipse cx="73" cy="60" rx="5.8" ry="6.4" fill="#3b2f2b"/>';
-    s += '<circle cx="71.2" cy="57.6" r="1.9" fill="#ffffff"/>';
+    s += '<ellipse cx="46.5" cy="60" rx="7.4" ry="8.2" fill="#3b2f2b"/>';
+    s += '<circle cx="44.2" cy="57" r="2.5" fill="#ffffff"/>';
+    s += '<ellipse cx="73.5" cy="60" rx="7.4" ry="8.2" fill="#3b2f2b"/>';
+    s += '<circle cx="71.2" cy="57" r="2.5" fill="#ffffff"/>';
     s += '<ellipse cx="60" cy="73" rx="5" ry="3.8" fill="#4a3a33"/>';
     s += '<ellipse cx="58.4" cy="71.8" rx="1.4" ry="1.1" fill="#ffffff" opacity=".8"/>';
     s += '<path d="M53 80.5q7 6 14 0" fill="none" stroke="#8a5c4a" stroke-width="2.1" stroke-linecap="round"/>';
@@ -6262,6 +6262,16 @@
     return idea || '백수';
   }
 
+  /* 봇 이름이 바뀌면 이름을 쓰는 모든 화면을 한 번에 다시 그려요 */
+  function botNamesChanged() {
+    try { renderVero(); } catch (e) { /* 무시 */ }
+    try { if (currentRoom === '8') renderRoom8(); } catch (e) { /* 무시 */ }
+    try { if (ledgerEl && !ledgerEl.hidden) renderLedger(); } catch (e) { /* 무시 */ }
+    try { if (currentRoom === '3') renderWork(); } catch (e) { /* 무시 */ }
+    try { refreshTopics(); } catch (e) { /* 무시 */ }
+    try { if (window.KH && KH.refreshPeople) KH.refreshPeople(); } catch (e) { /* 무시 */ }
+  }
+
   function openBotRename(code) {
     var bot = mbtiBot(code);
     var cur = botName(code);
@@ -6277,18 +6287,14 @@
         if (name && name !== (BOT_NAME_DEFAULT[code] || bot.name)) d.botNames[code] = name;
         else delete d.botNames[code];
         save();
-        renderVero();
-        if (currentRoom === '8') renderRoom8();
-        if (ledgerEl && !ledgerEl.hidden) renderLedger();
+        botNamesChanged();
         toast(name ? code + ' 이름을 ' + name + '으로 바꿨어요' : '이름을 처음 이름으로 돌렸어요');
       },
       onDelete: (diyState().botNames && diyState().botNames[code]) ? function () {
         var d = diyState();
         delete d.botNames[code];
         save();
-        renderVero();
-        if (currentRoom === '8') renderRoom8();
-        if (ledgerEl && !ledgerEl.hidden) renderLedger();
+        botNamesChanged();
         toast('처음 이름으로 돌렸어요');
       } : null,
       deleteLabel: '처음 이름'
@@ -6675,7 +6681,7 @@
         + ' aria-label="' + esc(line) + '">';
       html += '<span class="topic-avatar" style="background:' + t.light + '">' + mbtiAvatar(bot, 'tp' + i) + '</span>';
       html += '<div class="topic-body">';
-      html += '<span class="topic-who" style="color:' + t.deep + '">' + esc(it.mbti) + ' ' + esc(bot.name || '') + '</span>';
+      html += '<span class="topic-who" style="color:' + t.deep + '">' + esc(it.mbti) + ' ' + esc(botName(it.mbti)) + '</span>';
       html += '<p class="topic-q">' + esc(line) + '</p>';
       html += '</div></article>';
     });
@@ -7409,6 +7415,11 @@
   function handlePopState() {
     if (pendingPop > 0) { pendingPop--; return; }
     var top = ovStack[ovStack.length - 1];
+    /* 베로톡에서 대화방을 열어 둔 채 뒤로가기를 누르면 대화방부터 닫아요 */
+    if (top && top.kind === 'briefing' && window.KH && KH.talkBackChat && KH.talkBackChat()) {
+      try { window.history.pushState({ pastelSheet: top.id }, ''); } catch (e) { /* file:// 등 */ }
+      return;
+    }
     if (top && !(window.history.state && window.history.state.pastelSheet === top.id)) {
       ovStack.pop();
       if (top.kind === 'day') hideDayModal();
@@ -7837,6 +7848,17 @@
       case 'cb-memo-edit':
         cbMemoEdit(el.getAttribute('data-key'));
         break;
+      case 'cb-memo-toggle': {
+        var box = el.closest('.cb-memo-box');
+        var willOpen = box ? box.classList.contains('closed') : false;
+        if (box) box.classList.toggle('closed', !willOpen);
+        el.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        el.setAttribute('aria-label', willOpen ? '메모 접기' : '메모 펼치기');
+        var chev = el.querySelector('.cbm-chev');
+        if (chev) chev.textContent = willOpen ? '▾' : '▸';
+        setCbMemoOpen(el.getAttribute('data-key'), willOpen);
+        break;
+      }
       case 'cb-item-add':
         cbItemAdd(el.getAttribute('data-key'));
         break;
@@ -10699,10 +10721,15 @@
     if (cb.type === 'memo') {
       var memoBody = String(cb.text || '');
       var memoChars = memoBody.trim().length;
-      html += '<details class="cb-memo-box" data-cbmemo="' + kid + '"' + (cbMemoOpen(cb.id) ? ' open' : '') + '>'
-        + '<summary><span class="cb-memo-n">' + (memoChars ? '메모 ' + memoChars + '자' : '비어 있음') + '</span></summary>'
+      var mOpen = cbMemoOpen(cb.id);
+      html += '<div class="cb-memo-box' + (mOpen ? '' : ' closed') + '" data-cbmemo="' + kid + '">'
+        + '<button type="button" class="cbm-head" data-act="cb-memo-toggle" data-key="' + kid + '"'
+        + ' aria-expanded="' + (mOpen ? 'true' : 'false') + '" aria-label="메모 ' + (mOpen ? '접기' : '펼치기') + '">'
+        + '<span class="cbm-chev" aria-hidden="true">' + (mOpen ? '▾' : '▸') + '</span>'
+        + '<span class="cb-memo-n">' + (memoChars ? '메모 ' + memoChars + '자' : '메모') + '</span>'
+        + '</button>'
         + '<div class="cb-memo">' + (memoBody ? memoTextHtml(memoBody) : '<span class="cb-empty">비어 있어요</span>') + '</div>'
-        + '</details>';
+        + '</div>';
     } else if (cb.type === 'check') {
       html += '<ul class="cb-check">';
       if (!cb.items.length) html += '<li class="cb-empty">항목이 없어요</li>';
@@ -11464,6 +11491,7 @@
       return out;
     },
     botName: botName, botRole: botRole, mbtiBot: mbtiBot, avatar: mbtiAvatar,
+    botNamesChanged: botNamesChanged,
     tone: function (b) { return Mbti.tone(b); },
     bots: function () { return Mbti.BOTS; },
     ledgerOf: ledgerOf, ledgerSum: ledgerSum, ledgerItemsOf: ledgerItemsOf,

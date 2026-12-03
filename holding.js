@@ -50,24 +50,31 @@
     intern: ['ISTP', 'ESFP', 'ENTP']
   };
 
-  /* 아이소메트릭 도면 — 격자 좌표(칸)로 방을 잡고 2:1 비율로 비스듬히 그려요 */
-  var ROOMS = {
-    finance: { x: 0, y: 0, w: 3, h: 2 },
-    beauty: { x: 3, y: 0, w: 2, h: 2 },
-    daily: { x: 0, y: 2, w: 2, h: 2 },
-    dog: { x: 2, y: 2, w: 1.6, h: 2 },
-    intern: { x: 3.6, y: 2, w: 1.4, h: 2 }
+  /* 단톡방 — 회사 · 부서별 4개 · 보고서방 · 투표 */
+  var GROUP_KEYS = {
+    company: 'g:company',
+    finance: 'g:dept-finance',
+    daily: 'g:dept-daily',
+    beauty: 'g:dept-beauty',
+    intern: 'g:dept-intern',
+    report: 'g:daily',
+    monthly: 'g:monthly',
+    vote: 'g:vote'
   };
-  var KX = 86, KY = 46, CX = 500, CY = 120, WALL_H = 90;
-  var VBW = 1000, VBH = 540;
-
-  var GROUP_KEYS = { company: 'g:company', daily: 'g:daily', monthly: 'g:monthly', vote: 'g:vote' };
   var GROUPS = [
     { key: 'g:company', name: '회사 단톡방', icon: '🏢' },
+    { key: 'g:dept-finance', name: '재무부서 단톡방', icon: '💰', dept: 'finance' },
+    { key: 'g:dept-daily', name: '데일리부서 단톡방', icon: '📅', dept: 'daily' },
+    { key: 'g:dept-beauty', name: '뷰티부서 단톡방', icon: '💗', dept: 'beauty' },
+    { key: 'g:dept-intern', name: '인턴 단톡방', icon: '☕', dept: 'intern' },
     { key: 'g:daily', name: '일간 보고서방', icon: '📋' },
     { key: 'g:monthly', name: '월간 보고서방', icon: '📊' },
     { key: 'g:vote', name: '실시간 투표집계', icon: '🗳' }
   ];
+  function groupByKey(key) {
+    for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].key === key) return GROUPS[i];
+    return null;
+  }
 
   function esc(s) { return K.esc(s == null ? '' : s); }
   function num(n, d) { var v = Number(n); return isFinite(v) ? v : (d || 0); }
@@ -104,7 +111,7 @@
       shopTab: 'want',
       inbody: [], meals: [], diary: [], study: [], workouts: {},
       dog: { checks: [], weights: [] },
-      chats: {}, unread: {},
+      chats: {}, unread: {}, talkSeed: {},
       lastProactive: '', monthlyAt: '', votes: null
     };
   }
@@ -134,6 +141,7 @@
     if (!h.unread || typeof h.unread !== 'object') h.unread = {};
     if (typeof h.lastProactive !== 'string') h.lastProactive = '';
     if (typeof h.monthlyAt !== 'string') h.monthlyAt = '';
+    if (!h.talkSeed || typeof h.talkSeed !== 'object') h.talkSeed = {};
     purgeDiary(h);
     return h;
   }
@@ -161,7 +169,7 @@
     var t = K.tone(bot);
     var s = size || 30;
     return '<span class="kh-av" style="width:' + s + 'px;height:' + s + 'px;background:' + t.light + '">'
-      + '<span class="kh-av-face" style="background:' + bot.base + '"><i></i><i></i><b></b></span></span>';
+      + K.avatar(bot, 'kh' + code + s) + '</span>';
   }
 
   function deptOfName(key) { return H().depts[key].name; }
@@ -324,7 +332,7 @@
   }
 
   function pushDailyGroup(dept, rep) {
-    var key = GROUP_KEYS.daily;
+    var key = GROUP_KEYS.report;
     var mark = 'r:' + K.todayKey() + ':' + dept;
     var chat = chatOf(key, true);
     var has = chat.some(function (m) { return m.mark === mark; });
@@ -719,6 +727,9 @@
       return deptName(botDept(code)) + ' · ' + botRole(code);
     }
     if (key === GROUP_KEYS.vote) return '16마리 투표';
+    var g = groupByKey(key);
+    if (g && g.dept) return deptName(g.dept) + ' · ' + botKeys(g.dept).length + '명';
+    if (key === GROUP_KEYS.company) return '부서 간 업무 전달';
     return '그룹톡';
   }
 
@@ -918,31 +929,247 @@
   /* ---------------------------------------------------------
      10. 그룹톡 — 회사 단톡방 · 월간 보고서 · 투표
   --------------------------------------------------------- */
-  function companyReply(text) {
+  /* ---------------------------------------------------------
+     10-1. 단톡방 — 회사 · 부서별 대화 만들기
+  --------------------------------------------------------- */
+  function todayData() {
+    var d = (K.state().days || {})[K.todayKey()] || {};
+    var tasks = K.state().tasks || [];
+    var left = tasks.filter(function (x) { return !(d.tasks && d.tasks[x.id]); });
+    var ym = K.todayKey().slice(0, 7);
+    var sum = K.ledgerSum(ym);
+    var budget = K.ledgerBudgetOf() || sum.income;
+    return {
+      ym: ym, sum: sum, budget: budget,
+      left: budget > 0 ? budget - sum.expense : 0,
+      tasksLeft: left.length, tasksAll: tasks.length,
+      want: (H().shop.want || []),
+      bought: (H().shop.bought || []),
+      fixed: K.ledgerFixedList(),
+      top: K.ledgerTopExpenses(ym, 2),
+      ib: latestInbody(),
+      dw: K.dewormNextKey(), hw: K.heartNextKey(),
+      meals: H().meals.filter(function (m) { return String(m.date).slice(0, 10) === K.todayKey(); }),
+      study: H().study.slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }),
+      diaryToday: H().diary.filter(function (e) { return e.date === K.todayKey(); }).length
+    };
+  }
+
+  function moneyLine(n) {
+    n = n || todayData();
+    if (!n.budget) return '이번 달 예산을 아직 안 정했어요. 수입을 적어 두면 남은 돈까지 바로 계산해 드려요.';
+    return '이번 달 예산 ' + won(n.budget) + ' 중 ' + won(n.sum.expense) + ' 썼어요. 남은 ' + won(Math.max(0, n.left)) + '이에요.';
+  }
+
+  function wantLine(n) {
+    n = n || todayData();
+    if (!n.want.length) return '살 것 목록은 비어 있어요. 소모품은 아직 넉넉해요.';
+    var w = n.want[0];
+    return "살 것에 '" + w.text + "'이 올라와 있어요" + (w.prio === 'high' ? ' — 우선순위 높음이에요.' : '.');
+  }
+
+  function fixedLine(n) {
+    n = n || todayData();
+    if (!n.fixed.length) return '고정지출은 아직 안 적혀 있어요. 통신·구독부터 넣어 두면 한 달 총액이 바로 보여요.';
+    var f = n.fixed[0];
+    return '고정지출 ' + n.fixed.length + '개, 한 달 ' + won(n.fixed.reduce(function (a, x) { return a + num(x.amount); }, 0)) + '이에요. 다음 결제는 ' + f.name + ' ' + f.day + '일이에요.';
+  }
+
+  function dogLine(n) {
+    n = n || todayData();
     var out = [];
-    var low = String(text || '');
-    if (/샴푸|사료|패드|물티슈|소모품|부족|떨어|약|영양제/.test(low)) {
-      var known = ['약용샴푸', '샴푸', '사료', '배변패드', '물티슈', '영양제', '구충제', '심장사상충약'];
-      var item = known.filter(function (k) { return low.indexOf(k) >= 0; })[0] || low.replace(/[^\w가-힣 ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 20);
-      if (item) addWant(item, 'high');
-      out.push({ code: 'ESTJ', text: "'" + item + "' 살 것 목록에 먼저 살 것으로 올렸습니다." });
-      out.push({ code: 'ISTJ', text: '이번 달 소모품 지출에 반영해 두겠습니다.' });
-    } else if (/지출|예산|돈|절약|저금/.test(low)) {
-      out.push({ code: 'ISTJ', text: budgetLine() });
-      out.push({ code: 'ENTJ', text: '이번 주에는 배달·간식부터 20% 줄이는 걸 제안합니다.' });
-    } else if (/체중|운동|식단|다이어트/.test(low)) {
-      out.push({ code: 'ENFJ', text: latestInbody() ? '최근 체중 ' + f1(latestInbody().weight) + 'kg·체지방률 ' + f1(latestInbody().bodyFat) + '%로 기록돼 있어요.' : '인바디 표를 붙여 주시면 기록해 둘게요.' });
-      out.push({ code: 'ESTP', text: '오늘은 「' + todayWorkout().title + '」 20분 어때요?' });
-    } else if (/일기|할일|할 일|스터디|공부/.test(low)) {
-      out.push({ code: 'ENFP', text: '오늘 할 일 ' + (function () {
-        var d = (K.state().days || {})[K.todayKey()] || {};
-        var n = (K.state().tasks || []).filter(function (x) { return d.tasks && d.tasks[x.id]; }).length;
-        return n + '/' + (K.state().tasks || []).length;
-      })() + ' 진행 중이에요.' });
-      out.push({ code: 'INFP', text: '오늘 있었던 일도 한 줄 남겨 두면 밤에 정리해 둘게요.' });
+    if (n.dw) out.push('구충 ' + ddayText(n.dw) + '이에요');
+    if (n.hw) out.push('심장사상충 ' + ddayText(n.hw));
+    if (!out.length) return '케로·베로 일정은 아직 비어 있어요.';
+    return out.join(' · ') + '.';
+  }
+
+  function beautyLine(n) {
+    n = n || todayData();
+    if (!n.ib) return '인바디 기록이 있으면 체지방률까지 같이 봐 드릴게요.';
+    return '체중 ' + f1(n.ib.weight) + 'kg · 체지방률 ' + f1(n.ib.bodyFat) + '%로 기록돼 있어요.';
+  }
+
+  /* 회사 단톡방 — 하루 한 번, 실제 데이터로 짧은 아침 회의 */
+  function companyThread() {
+    var n = todayData();
+    var out = [];
+    out.push(['ENFP', '다들 오늘 챙길 것만 짧게 공유해 주세요.']);
+    out.push(['ISTJ', moneyLine(n)]);
+    out.push(['ESTJ', wantLine(n)]);
+    if (n.dw || n.hw) out.push(['INFJ', dogLine(n)]);
+    if (n.ib) out.push(['ENFJ', beautyLine(n)]);
+    if (n.tasksLeft) out.push(['ENFP', '오늘 할 일 ' + n.tasksLeft + '개 남았어요. 저녁 전에 하나만 더 하면 좋겠어요.']);
+    if (n.top.length) out.push(['ENTJ', '가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 이번 주는 여기부터 줄여 봐요.']);
+    out.push(['ESFP', '회의는 10분 뒤에 시작할게요. 커피 준비해 둘게요.']);
+    if (n.want.length) out.push(['ESTJ', '그럼 살 것은 오늘 한 번에 주문할게요. 배송비 아끼려면 모아서요.']);
+    out.push(['ISTJ', '정리되면 보고서에 그대로 올릴게요.']);
+    return out.slice(0, 7);
+  }
+
+  /* 부서 단톡방 — 부서원끼리 업무 분담 */
+  function deptThread(dept) {
+    var n = todayData();
+    var out = [];
+    if (dept === 'finance') {
+      out.push(['ISTJ', moneyLine(n)]);
+      out.push(['ENTJ', n.top.length ? ('가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 다음 주엔 이 항목부터 줄여 볼게요.') : '이번 달 지출이 아직 적어요. 고정지출부터 채워 두면 분석이 쉬워져요.']);
+      out.push(['ISFJ', fixedLine(n)]);
+      out.push(['ESTJ', wantLine(n)]);
+      if (n.bought.length) {
+        var b = n.bought[n.bought.length - 1];
+        out.push(['ESFJ', "'" + b.text + "'은 만족도 " + (b.stars || 3) + '점으로 남겨 뒀어요.' + (b.noRebuy ? ' 재구매는 안 하는 걸로 해요.' : '')]);
+      } else {
+        out.push(['ESFJ', '산 것 목록이 비어 있어요. 사고 나면 만족도를 남겨 주세요.']);
+      }
+      if (n.want.length) out.push(['ISFJ', '그럼 ' + n.want[0].text + '은 이번 주 안에 주문하는 걸로 정리할게요.']);
+      out.push(['ISTJ', '예산 넘지 않게 제가 보고 있을게요.']);
+    } else if (dept === 'daily') {
+      out.push(['ENFP', n.tasksAll ? ('오늘 할 일 ' + n.tasksAll + '개 중 ' + (n.tasksAll - n.tasksLeft) + '개 했어요.') : '오늘 할 일이 아직 없어요.']);
+      out.push(['INFP', n.diaryToday ? '오늘 일기는 이미 남겨 뒀어요. 밤에 정리해서 올릴게요.' : '오늘 있었던 일 한 줄만 남겨 주시면 밤에 정리해 둘게요.']);
+      var st = n.study[0];
+      out.push(['INTJ', st ? ('스터디는 ' + st.name + ' ' + ddayText(st.date) + '이에요.') : '스터디 일정을 적어 두면 D-day로 챙겨 드릴게요.']);
+      out.push(['INTP', TIPS[hashStr('d-' + K.todayKey()) % TIPS.length]]);
+      out.push(['ENFP', '그럼 오늘은 남은 할 일부터 하나씩 지워 볼게요.']);
+    } else if (dept === 'beauty') {
+      out.push(['ENFJ', beautyLine(n)]);
+      var wk = todayWorkout();
+      out.push(['ESTP', '오늘 운동은 「' + wk.title + '」 20분 어때요?']);
+      out.push(['ISFP', n.meals.length ? ('오늘 식단은 ' + n.meals.length + '끼 기록됐어요. ' + Math.round(n.meals.reduce(function (a, m) { return a + num(m.kcal); }, 0)) + 'kcal예요.') : '오늘 먹은 것도 한 줄씩 적어 주시면 칼로리 계산해 둘게요.']);
+      if (n.ib) out.push(['ENFJ', '체지방률 ' + f1(n.ib.bodyFat) + '%면 이번 주는 단백질 위주가 좋아요.']);
+      out.push(['ESTP', '저는 점심 전에 스트레칭 영상 하나 찾아 둘게요.']);
     } else {
-      out.push({ code: 'INTP', text: TIPS[hashStr('g-' + K.todayKey() + low) % TIPS.length] });
-      out.push({ code: 'ESFP', text: '확인했어요. 다음 일정에 맞춰 볼게요!' });
+      out.push(['ESFP', '커피 다 됐어요. 탕비실에 컵 놔 뒀어요.']);
+      out.push(['ISTP', '회의실 정리하고 의자 맞춰 놨어요.']);
+      out.push(['ENTP', '택배 왔길래 현관에 올려 뒀어요.']);
+      out.push(['ESFP', '점심은 어디로 할까요? 가까운 데로 알아볼게요.']);
+      out.push(['ISTP', '저는 정리할 서류 마저 하고 있을게요.']);
+    }
+    return out;
+  }
+
+  function deptOfGroupKey(key) {
+    var g = groupByKey(key);
+    return g && g.dept ? g.dept : '';
+  }
+
+  /* 새 날이면 오늘 대화를 한 번 이어 붙여요 (지난 대화는 그대로) */
+  function ensureTeamTalk() {
+    var h = H();
+    var t = K.todayKey();
+    if (!h.talkSeed || typeof h.talkSeed !== 'object') h.talkSeed = {};
+    var made = false;
+    ['company', 'finance', 'beauty', 'daily', 'intern'].forEach(function (k) {
+      if (h.talkSeed[k] === t) return;
+      var key = k === 'company' ? GROUP_KEYS.company : (k === 'finance' ? GROUP_KEYS.finance : (k === 'beauty' ? GROUP_KEYS.beauty : (k === 'daily' ? GROUP_KEYS.daily : GROUP_KEYS.intern)));
+      var msgs = k === 'company' ? companyThread() : deptThread(k);
+      if (msgs.length) {
+        var base = nowMs() - (msgs.length + 1) * 45000;
+        msgs.forEach(function (m, i) {
+          pushMsg(key, { who: 'bot', code: m[0], text: m[1], at: base + i * 45000 }, true);
+        });
+        made = true;
+      }
+      h.talkSeed[k] = t;
+    });
+    if (made) saveH();
+  }
+
+  /* 사용자 말에 여러 봇이 이어서 답하는 회사 단톡방 */
+  function companyReply(text) {
+    var low = String(text || '');
+    var n = todayData();
+    var out = [];
+    var heads = ['ISTJ', 'ENFJ', 'ENFP'];
+
+    if (/샴푸|사료|패드|물티슈|소모품|부족|떨어|약|영양제|사다|주문|장보/.test(low)) {
+      var known = ['약용샴푸', '샴푸', '사료', '배변패드', '물티슈', '영양제', '구충제', '심장사상충약'];
+      var item = known.filter(function (k) { return low.indexOf(k) >= 0; })[0] || low.replace(/[^\w가-힣 ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 18);
+      if (item) addWant(item, 'high');
+      out.push(['ESTJ', "'" + item + "' 살 것에 올렸어요. 우선순위 높음으로요."]);
+      out.push(['ISFJ', '고정지출은 ' + (n.fixed.length ? n.fixed.length + '개예요. 이번 주 결제일만 피해서 주문하면 돼요.' : '아직 없어요. 이번 주에는 부담 없어요.')]);
+      out.push(['ISTJ', '이번 달 소모품 지출에 같이 넣어 둘게요.']);
+    } else if (/지출|예산|돈|절약|저금|가계부/.test(low)) {
+      out.push(['ISTJ', moneyLine(n)]);
+      out.push(['ENTJ', n.top.length ? ('가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 이번 주는 이 항목만 줄여도 차이가 커요.') : '지출이 아직 적어서 지금이 기준 잡기 좋아요.']);
+      out.push(['ISFJ', fixedLine(n)]);
+    } else if (/강아지|케로|베로|댕댕|구충|심장|샴푸|산책|사료/.test(low)) {
+      out.push(['INFJ', dogLine(n)]);
+      out.push(['ESTJ', '필요한 게 있으면 살 것에 바로 올릴게요.']);
+      out.push(['ENFP', '산책은 오늘 할 일에도 들어 있어요.']);
+    } else if (/체중|운동|식단|다이어트|인바디|체지방/.test(low)) {
+      out.push(['ENFJ', beautyLine(n)]);
+      out.push(['ESTP', '오늘은 「' + todayWorkout().title + '」 20분 어때요?']);
+      out.push(['ISFP', n.meals.length ? ('오늘 ' + n.meals.length + '끼 기록됐어요.') : '먹은 것은 한 줄만 적어도 계산해 둘게요.']);
+    } else if (/일기|할일|할 일|스터디|공부|공부|시험/.test(low)) {
+      out.push(['ENFP', '오늘 할 일 ' + (n.tasksAll - n.tasksLeft) + '/' + n.tasksAll + ' 했어요.']);
+      out.push(['INFP', '오늘 있었던 일도 한 줄 남겨 주시면 밤에 정리해 둘게요.']);
+      var st0 = n.study[0];
+      if (st0) out.push(['INTJ', '스터디는 ' + st0.name + ' ' + ddayText(st0.date) + '이에요.']);
+    } else if (/회의|안건|정하|어때|할까|괜찮|될까|의견/.test(low)) {
+      /* 회의 주제 — 팀장들이 각자 관점으로 의견 */
+      var topic = low.replace(/\s+/g, ' ').trim().slice(0, 40);
+      out.push(['ISTJ', '「' + topic + '」 말씀이시죠. 예산부터 보면 이번 달 남은 돈은 ' + won(Math.max(0, n.left)) + '이에요.']);
+      out.push(['ENFJ', '몸 쪽 일정과 겹치지 않게만 잡으면 좋겠어요.']);
+      out.push(['ENFP', '오늘 할 일 ' + n.tasksLeft + '개는 오전에 끝내 두고 오후에 붙는 걸 추천해요.']);
+      out.push(['INTP', '한 번에 다 하기보다 두 번에 나눠서 해 보는 쪽이 나아 보여요.']);
+    } else {
+      out.push(['ENFP', '확인했어요. 오늘 할 일에 넣어 둘까요?']);
+      out.push(['INTP', TIPS[hashStr('g-' + low) % TIPS.length]]);
+      out.push(['ESFP', '저는 자리 비우지 않고 있을게요.']);
+    }
+    return out;
+  }
+
+  /* 부서 단톡방 답장 — 부서원이 역할을 나눠 이어 말해요 */
+  function deptReply(dept, text) {
+    var low = String(text || '');
+    var n = todayData();
+    var out = [];
+    if (dept === 'finance') {
+      if (/샴푸|사료|패드|사다|주문|부족|떨어|소모품/.test(low)) {
+        var item = low.replace(/[^\w가-힣 ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 18) || '소모품';
+        addWant(item, 'high');
+        out.push(['ESTJ', "'" + item + "' 살 것에 올렸어요."]);
+        out.push(['ISFJ', '이번 주 결제일은 피해서 넣을게요.']);
+        out.push(['ISTJ', moneyLine(n)]);
+      } else if (/예산|절약|지출|저금/.test(low)) {
+        out.push(['ISTJ', moneyLine(n)]);
+        out.push(['ENTJ', n.top.length ? ('가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요.') : '지출이 적어서 지금 기준을 잡아 두면 좋아요.']);
+        out.push(['ESFJ', '쓴 것 만족도도 같이 남겨 두면 다음 선택이 쉬워져요.']);
+      } else {
+        out.push(['ISTJ', '네, 가계부에 반영해 둘게요. ' + moneyLine(n)]);
+        out.push(['ENTJ', '필요하면 이번 주 줄일 항목도 같이 골라 드릴게요.']);
+        out.push(['ESTJ', wantLine(n)]);
+      }
+    } else if (dept === 'daily') {
+      if (/일기|기록/.test(low)) {
+        out.push(['INFP', '오늘 일기로 남겨 둘게요.']);
+        out.push(['ENFP', '밤에 한 번에 정리해 올릴게요.']);
+      } else if (/공부|스터디|시험/.test(low)) {
+        out.push(['INTJ', '일정에 넣어 두고 D-day로 챙길게요.']);
+        out.push(['ENFP', '할 일에도 같이 올려 둘게요.']);
+      } else {
+        out.push(['ENFP', '오늘 할 일에 넣어 둘게요. 지금 ' + n.tasksLeft + '개 남아 있어요.']);
+        out.push(['INTP', TIPS[hashStr('d2-' + low) % TIPS.length]]);
+        out.push(['INFP', '밤에 정리해서 올릴게요.']);
+      }
+    } else if (dept === 'beauty') {
+      if (/운동|홈트|스트레칭/.test(low)) {
+        out.push(['ESTP', '「' + todayWorkout().title + '」 20분으로 잡아 둘게요.']);
+        out.push(['ENFJ', '무리하면 다음 날 못 하니 가볍게 가요.']);
+      } else if (/식단|먹|칼로리/.test(low)) {
+        out.push(['ISFP', '먹은 것 그대로 적어 주시면 칼로리 계산해 둘게요.']);
+        out.push(['ENFJ', '단백질 한 번 더 챙기면 좋아요.']);
+      } else {
+        out.push(['ENFJ', beautyLine(n)]);
+        out.push(['ESTP', '오늘은 「' + todayWorkout().title + '」 어때요?']);
+        out.push(['ISFP', '식단도 같이 볼게요.']);
+      }
+    } else {
+      out.push(['ESFP', '확인했어요. 제가 챙길게요.']);
+      out.push(['ISTP', '필요한 물건 있으면 말씀해 주세요.']);
+      out.push(['ENTP', '재밌는 방법 하나 생각해 볼게요.']);
     }
     return out;
   }
@@ -1095,103 +1322,65 @@
   }
 
   /* ---------------------------------------------------------
-     12. 3D 아이소메트릭 회사 도면
+     12. 3D 미니어처 오피스 도면 (파스텔 클레이 · office.svg 배경)
   --------------------------------------------------------- */
-  function proj(u, v) { return [CX + (u - v) * KX, CY + (u + v) * KY]; }
-  function pt(p, dy) { return (p[0]).toFixed(1) + ',' + ((p[1]) - (dy || 0)).toFixed(1); }
-  function polyStr(list, dy, close) {
-    return list.map(function (p) { return pt(p, dy); }).join(' ') + (close ? '' : '');
+  /* office.svg(1000x760) 위의 구역 좌상단·우상단·우하단·좌하단(%) */
+  var ZONE = {
+    finance: [[44.50, 24.24], [68.56, 42.37], [49.46, 56.76], [25.40, 38.63]],
+    beauty:  [[69.30, 42.93], [95.84, 62.92], [76.74, 77.31], [50.20, 57.32]],
+    daily:   [[24.66, 39.19], [45.00, 54.51], [24.66, 69.83], [4.32, 54.51]],
+    dog:     [[45.74, 55.07], [61.12, 66.66], [40.78, 81.98], [25.40, 70.39]],
+    intern:  [[61.86, 67.22], [76.00, 77.87], [55.66, 93.19], [41.52, 82.54]]
+  };
+  /* 말풍선이 위로 뜨므로 구역 안쪽으로 조금 좁혀 걷게 해요 */
+  function zoneQuad(key) {
+    var q = ZONE[key] || ZONE.intern;
+    var cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4;
+    var cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+    return q.map(function (p) {
+      return [cx + (p[0] - cx) * 0.72, cy + (p[1] - cy) * 0.66];
+    });
   }
 
-  function roomSvg(key) {
-    var r = ROOMS[key];
-    var d = DEPTS[key];
-    var A = proj(r.x, r.y), B = proj(r.x + r.w, r.y), C = proj(r.x + r.w, r.y + r.h), D = proj(r.x, r.y + r.h);
-    var out = '';
-    /* 바닥 */
-    out += '<polygon points="' + polyStr([A, B, C, D]) + '" fill="url(#khFloor-' + key + ')" stroke="rgba(255,255,255,.9)" stroke-width="1.6"/>';
-    /* 뒤쪽 두 벽 */
-    out += '<polygon points="' + polyStr([A, B]) + ' ' + pt(B, -WALL_H) + ' ' + pt(A, -WALL_H) + '" fill="' + d.deep + '" opacity=".40"/>';
-    out += '<polygon points="' + polyStr([A, D]) + ' ' + pt(D, -WALL_H) + ' ' + pt(A, -WALL_H) + '" fill="' + d.deep + '" opacity=".29"/>';
-    /* 벽 위 테두리 */
-    out += '<polyline points="' + pt(A, -WALL_H) + ' ' + pt(B, -WALL_H) + ' ' + pt(C) + ' ' + pt(D) + ' ' + pt(D, -WALL_H) + ' ' + pt(A, -WALL_H) + '" fill="none" stroke="rgba(255,255,255,.72)" stroke-width="2.2" stroke-linejoin="round"/>';
-    /* 책상 두 개 */
-    function desk(u, v, w, h) {
-      var p1 = proj(u, v), p2 = proj(u + w, v), p3 = proj(u + w, v + h), p4 = proj(u, v + h);
-      return '<polygon points="' + polyStr([p1, p2, p3, p4]) + '" fill="#fffdfa" stroke="' + d.deep + '" stroke-opacity=".35" stroke-width="1.2"/>'
-        + '<polygon points="' + polyStr([p4, p3]) + ' ' + pt(p3, -7) + ' ' + pt(p4, -7) + '" fill="' + d.deep + '" opacity=".28"/>';
-    }
-    var uw = r.w, uh = r.h;
-    out += desk(r.x + uw * 0.18, r.y + uh * 0.2, Math.min(0.62, uw * 0.3), Math.min(0.3, uh * 0.22));
-    if (uw >= 1.8) out += desk(r.x + uw * 0.56, r.y + uh * 0.42, Math.min(0.55, uw * 0.28), Math.min(0.28, uh * 0.2));
-    if (uw >= 2.6) out += desk(r.x + uw * 0.3, r.y + uh * 0.66, Math.min(0.55, uw * 0.25), Math.min(0.26, uh * 0.18));
-    /* 화분 */
-    var pl = proj(r.x + uw * 0.86, r.y + uh * 0.18);
-    out += '<ellipse cx="' + pl[0].toFixed(1) + '" cy="' + (pl[1] - 4).toFixed(1) + '" rx="7" ry="4" fill="rgba(120,150,110,.25)"/>'
-      + '<circle cx="' + pl[0].toFixed(1) + '" cy="' + (pl[1] - 12).toFixed(1) + '" r="7" fill="#b9d9b0"/>'
-      + '<circle cx="' + (pl[0] - 4).toFixed(1) + '" cy="' + (pl[1] - 15).toFixed(1) + '" r="4.6" fill="#cfe7c6"/>';
-    return out;
+  function uvPoint(key, u, v) {
+    var q = zoneQuad(key);
+    var top = [q[0][0] + (q[1][0] - q[0][0]) * u, q[0][1] + (q[1][1] - q[0][1]) * u];
+    var bot = [q[3][0] + (q[2][0] - q[3][0]) * u, q[3][1] + (q[2][1] - q[3][1]) * u];
+    return [top[0] + (bot[0] - top[0]) * v, top[1] + (bot[1] - top[1]) * v];
   }
 
-  function floorSvg() {
-    var defs = '<defs>';
-    DEPT_ORDER.forEach(function (key) {
-      var d = DEPTS[key];
-      defs += '<linearGradient id="khFloor-' + key + '" x1="0" y1="0" x2="0.7" y2="1">'
-        + '<stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="' + d.floor + '"/></linearGradient>';
-    });
-    defs += '</defs>';
-    /* 뒤에서 앞으로 그려요 */
-    var order = DEPT_ORDER.slice().sort(function (a, b) {
-      return (ROOMS[a].x + ROOMS[a].y) - (ROOMS[b].x + ROOMS[b].y);
-    });
-    var body = '';
-    order.forEach(function (key) {
-      body += '<g class="kh-room" id="kh-room-' + key + '">' + roomSvg(key) + '</g>';
-    });
-    return '<svg class="kh-iso" viewBox="0 0 ' + VBW + ' ' + VBH + '" aria-hidden="true" focusable="false">' + defs
-      + '<ellipse cx="500" cy="512" rx="360" ry="30" fill="rgba(150,130,150,.10)"/>'
-      + body + '</svg>';
-  }
-
-  function deptLabelsHtml() {
-    return DEPT_ORDER.map(function (key) {
-      var r = ROOMS[key];
-      var p = proj(r.x + r.w / 2, r.y + r.h / 2);
-      var label = key === 'intern' ? DEPTS.intern.zone : deptName(key);
-      return '<span class="kh-dept-label" style="left:' + (p[0] / VBW * 100).toFixed(2) + '%;top:' + ((p[1] - 16) / VBH * 100).toFixed(2) + '%">' + esc(label) + '</span>';
-    }).join('');
-  }
-
-  function hitStyle(key) {
-    var r = ROOMS[key];
-    var A = proj(r.x, r.y), B = proj(r.x + r.w, r.y), C = proj(r.x + r.w, r.y + r.h), D = proj(r.x, r.y + r.h);
-    var pts = [
-      [A[0], A[1] - WALL_H], [B[0], B[1] - WALL_H], [C[0], C[1]], [D[0], D[1]], [D[0], D[1] - WALL_H]
-    ].map(function (p) {
-      return (p[0] / VBW * 100).toFixed(2) + '% ' + (p[1] / VBH * 100).toFixed(2) + '%';
-    });
-    return 'clip-path:polygon(' + pts.join(',') + ')';
+  function zoneCenter(key) {
+    var q = ZONE[key] || ZONE.intern;
+    return [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4];
   }
 
   function floorHitHtml() {
     return DEPT_ORDER.map(function (key) {
-      return '<div class="kh-hit" data-dept-hit="' + key + '" style="' + hitStyle(key) + '" role="button" tabindex="0"'
-        + ' aria-label="' + esc(deptName(key)) + ' 직원 보기"></div>';
+      var q = ZONE[key];
+      var pts = q.map(function (p) { return p[0].toFixed(2) + '% ' + p[1].toFixed(2) + '%'; }).join(',');
+      return '<div class="kh-zone" data-dept-hit="' + key + '" style="clip-path:polygon(' + pts + ')"'
+        + ' role="button" tabindex="0" aria-label="' + esc(deptName(key)) + ' 직원 보기"></div>';
+    }).join('');
+  }
+
+  function deptLabelsHtml() {
+    return DEPT_ORDER.map(function (key) {
+      var c = zoneCenter(key);
+      var label = key === 'intern' ? DEPTS.intern.zone : deptName(key);
+      return '<span class="kh-dept-label" style="left:' + c[0].toFixed(2) + '%;top:' + c[1].toFixed(2) + '%">'
+        + esc(label) + '</span>';
     }).join('');
   }
 
   /* ---- 직원 자리 · 이동 ---- */
   var pos = {};
   var nextMove = {};
-  var bubbleTimer = null;
   var floorTimer = null;
 
   function seedPos(key) {
-    var r = ROOMS[key];
     return {
-      u: r.x + 0.25 + ((hashStr(key + 'u') % 1000) / 1000) * (r.w - 0.5),
-      v: r.y + 0.25 + ((hashStr(key + 'v') % 1000) / 1000) * (r.h - 0.5)
+      u: 0.15 + ((hashStr(key + 'u') % 1000) / 1000) * 0.7,
+      v: 0.15 + ((hashStr(key + 'v') % 1000) / 1000) * 0.7
     };
   }
 
@@ -1201,22 +1390,18 @@
     });
   }
 
-  function pctOfPoint(u, v) {
-    var p = proj(u, v);
-    return { x: p[0] / VBW * 100, y: p[1] / VBH * 100 };
-  }
-
   function botHtml(code) {
-    var p = pctOfPoint(pos[code].u, pos[code].v);
+    var d0 = pos[code].dept || botDept(code);
+    var p = uvPoint(d0, pos[code].u, pos[code].v);
     var bot = K.mbtiBot(code);
     var t = K.tone(bot);
     return '<button type="button" class="kh-bot" data-bot="' + code + '"'
-      + ' style="left:' + p.x.toFixed(2) + '%;top:' + p.y.toFixed(2) + '%;--b:' + bot.base + ';--bd:' + t.deep + '"'
+      + ' style="left:' + p[0].toFixed(2) + '%;top:' + p[1].toFixed(2) + '%;--b:' + bot.base + ';--bd:' + t.deep + '"'
       + ' title="' + esc(botName(code) + ' · ' + botRole(code)) + '" aria-label="' + esc(botName(code) + ' · ' + botRole(code)) + '">'
       + '<span class="kh-bub" aria-hidden="true"></span>'
       + '<span class="kh-bot-shadow"></span>'
       + '<span class="kh-bot-body"><i class="kh-eye e1"></i><i class="kh-eye e2"></i><i class="kh-mouth"></i></span>'
-+ '</button>';
+      + '</button>';
   }
 
   var BUBBLES = {
@@ -1267,24 +1452,27 @@
 
   function moveBot(code) {
     if (!pos[code]) pos[code] = seedPos(botDept(code));
-    var own = ROOMS[botDept(code)];
-    var target;
+    var dept = botDept(code);
     var roll = hashStr(code + String(Math.floor(nowMs() / 1000))) % 100;
-    if (roll < 26) {
-      var r = ROOMS.intern;
-      target = { u: r.x + 0.2 + (roll / 100) * (r.w - 0.4), v: r.y + 0.3 + ((roll * 7) % 60) / 100 * (r.h - 0.6) };
+    var target;
+    if (roll < 22) {
+      /* 가끔 탕비실로 커피 마시러 */
+      target = { u: 0.2 + (roll / 100) * 0.6, v: 0.25 + ((roll * 7) % 60) / 100 * 0.5 };
+      dept = 'intern';
     } else {
       var hash = hashStr(code + String(Math.floor(nowMs() / 1700)) + 'p');
-      var u = own.x + 0.22 + ((hash % 1000) / 1000) * (own.w - 0.44);
-      var v = own.y + 0.22 + ((Math.floor(hash / 1000) % 1000) / 1000) * (own.h - 0.44);
-      target = { u: u, v: v };
+      target = {
+        u: 0.08 + ((hash % 1000) / 1000) * 0.84,
+        v: 0.08 + ((Math.floor(hash / 1000) % 1000) / 1000) * 0.84
+      };
     }
-    pos[code] = target;
+    pos[code] = { u: target.u, v: target.v, dept: dept };
     var el = document.querySelector('.kh-bot[data-bot="' + code + '"]');
     if (!el) return;
-    var p = pctOfPoint(target.u, target.v);
-    el.style.left = p.x.toFixed(2) + '%';
-    el.style.top = p.y.toFixed(2) + '%';
+    var p = uvPoint(dept, target.u, target.v);
+    el.style.left = p[0].toFixed(2) + '%';
+    el.style.top = p[1].toFixed(2) + '%';
+    el.style.zIndex = String(6 + Math.round(p[1]));
   }
 
   function floorTick() {
@@ -1295,11 +1483,9 @@
       nextMove[code] = nextMove[code] || 0;
       if (nowMs() >= nextMove[code]) {
         moveBot(code);
-        nextMove[code] = nowMs() + 3500 + (hashStr(code + nowMs()) % 5200);
+        nextMove[code] = nowMs() + 4200 + (hashStr(code + nowMs()) % 5600);
       }
     });
-    /* 가끔 말풍선 — 서로 주고받는 것처럼 두 마리 */
-    if (!document.getElementById('holding-root')) return;
     if (hashStr('bub' + Math.floor(nowMs() / 2600)) % 100 < 46) {
       var a = codes[hashStr('a' + Math.floor(nowMs() / 2600)) % codes.length];
       showBubble(a);
@@ -1591,7 +1777,8 @@
     var t = K.todayKey();
     var html = '<div id="holding-root" class="kh-root">';
     html += '<div class="kh-sec-head kh-top-date"><b>오늘의 회사</b><span>' + K.md(t) + ' ' + weekdayOf(t) + '</span></div>';
-    html += '<div class="kh-floor" id="kh-floor">' + floorSvg()
+    html += '<div class="kh-floor" id="kh-floor">'
+      + '<div class="kh-art" aria-hidden="true"></div>'
       + '<div class="kh-hits">' + floorHitHtml() + '</div>'
       + allCodes().map(botHtml).join('')
       + deptLabelsHtml()
@@ -1794,6 +1981,7 @@
     ensureReports();
     ensureProactive();
     ensureMonthly();
+    ensureTeamTalk();
     var t = K.todayKey();
     var reps = H().reports[t] || {};
     REPORT_DEPTS.forEach(function (d) { if (reps[d]) pushDailyGroup(d, reps[d]); });
@@ -1817,6 +2005,8 @@
       return [];
     }
     if (key === GROUP_KEYS.company) return companyReply(text);
+    var dept = deptOfGroupKey(key);
+    if (dept) return deptReply(dept, text);
     if (key === GROUP_KEYS.monthly) {
       return [{ code: 'ISTJ', text: '[이번 달 다시 계산]\n' + monthlyLines().map(function (l) { return '· ' + l; }).join('\n') }];
     }
@@ -1848,10 +2038,20 @@
       saveH();
     } else {
       var replies = groupReply(key, text);
-      replies.forEach(function (r) {
-        pushMsg(key, { who: 'bot', code: r.code, text: r.text });
+      if (!replies.length) { renderTalk(); return; }
+      pushMsg(key, { who: 'bot', code: replies[0].code, text: replies[0].text });
+      saveH();
+      renderTalk();
+      /* 여러 봇이 이어 말하듯 조금씩 띄워요 */
+      replies.slice(1).forEach(function (r, i) {
+        window.setTimeout(function () {
+          if (!document.getElementById('briefing-body')) return;
+          pushMsg(key, { who: 'bot', code: r.code, text: r.text });
+          saveH();
+          if (openKey === key) renderTalk();
+        }, 750 * (i + 1));
       });
-      if (key !== GROUP_KEYS.vote) saveH();
+      return;
     }
     renderTalk();
   }
@@ -1904,6 +2104,35 @@
     html += '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div></form>';
     sheetOpen(html, true);
+  }
+
+  function openClearSheet(key) {
+    var isGroup = key.indexOf('g:') === 0;
+    var name = chatName(key);
+    var html = '<div class="kh-pop-head"><b>' + esc(name) + '</b><em>' + (isGroup ? '그룹톡' : '개인톡') + '</em></div>'
+      + '<div class="kh-pop-btns kh-clear-btns">'
+      + '<button type="button" class="kh-pop-edit danger" data-kh="chat-clear" data-key="' + esc(key) + '">대화 내용 지우기</button>'
+      + '<button type="button" class="kh-pop-close" data-kh="sheet-close">닫기</button>'
+      + '</div>';
+    sheetOpen(html);
+  }
+
+  function clearChat(key) {
+    var h = H();
+    h.chats[key] = [];
+    h.unread[key] = 0;
+    if (key === GROUP_KEYS.vote) h.votes = null;
+    /* 회사·부서 단톡방은 지운 뒤 오늘 대화가 다시 올라오지 않게 오늘 날짜로 표시해 둬요 */
+    if (key.indexOf('g:dept-') === 0 || key === GROUP_KEYS.company) {
+      var k = key === GROUP_KEYS.company ? 'company' : key.slice(7);
+      if (!h.talkSeed || typeof h.talkSeed !== 'object') h.talkSeed = {};
+      h.talkSeed[k] = K.todayKey();
+    }
+    saveH();
+    sheetClose();
+    if (openKey === key) openKey = '';
+    renderTalk();
+    K.toast('대화 내용을 지웠어요');
   }
 
   function openBotProfile(code) {
@@ -1970,9 +2199,17 @@
 
     switch (act) {
       case 'sheet-close': sheetClose(); break;
-      case 'tab': talkTab = el.getAttribute('data-tab') === 'friends' ? 'friends' : 'chats'; openKey = ''; renderTalk(); break;
+      case 'tab': {
+        var tb = el.getAttribute('data-tab') === 'friends' ? 'friends' : 'chats';
+        if (tb === 'chats' && talkTab === 'chats' && !openKey) {
+          chatFilter = chatFilter === 'dm' ? 'group' : 'dm';
+        }
+        talkTab = tb; openKey = ''; renderTalk(); break;
+      }
       case 'filter': chatFilter = el.getAttribute('data-v') === 'group' ? 'group' : 'dm'; renderTalk(); break;
-      case 'open-chat': openChat(el.getAttribute('data-key')); break;
+      case 'open-chat':
+        if (Date.now() - chatLongFired < 800) break;
+        openChat(el.getAttribute('data-key')); break;
       case 'talk-back': openKey = ''; renderTalk(); break;
       case 'profile': openBotProfile(el.getAttribute('data-bot')); break;
       case 'bot-chat': {
@@ -1985,6 +2222,7 @@
         break;
       }
       case 'dept-edit': openDeptEdit(el.getAttribute('data-dept')); break;
+      case 'chat-clear': clearChat(el.getAttribute('data-key')); break;
 
       case 'dtab': drawerTab = el.getAttribute('data-tab'); paintDrawer(); break;
       case 'shop-tab': H().shopTab = el.getAttribute('data-tab'); saveH(); paintDrawer(); break;
@@ -2141,8 +2379,6 @@
     if (!deptPress) return;
     window.clearTimeout(deptPress.timer);
     if (deptPress.el) deptPress.el.classList.remove('pressing');
-    var g = document.getElementById('kh-room-' + deptPress.key);
-    if (g) g.classList.remove('lit');
     deptPress = null;
   }
   document.addEventListener('pointerdown', function (e) {
@@ -2158,15 +2394,11 @@
         deptPress = null;
         if (!p) return;
         p.el.classList.remove('pressing');
-        var g = document.getElementById('kh-room-' + p.key);
-        if (g) g.classList.remove('lit');
         try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
         openDeptPop(p.key);
       }, 350)
     };
     hit.classList.add('pressing');
-    var grp = document.getElementById('kh-room-' + key);
-    if (grp) grp.classList.add('lit');
   });
   document.addEventListener('pointermove', function (e) {
     if (!deptPress) return;
@@ -2177,6 +2409,42 @@
   document.addEventListener('contextmenu', function (e) {
     if (e.target.closest && e.target.closest('[data-dept-hit], .kh-bot')) e.preventDefault();
   });
+
+  /* 채팅 목록을 350ms 꾹 누르면 대화 내용 지우기 */
+  var chatPress = null;
+  var chatLongFired = 0;
+  function chatPressCancel() {
+    if (!chatPress) return;
+    window.clearTimeout(chatPress.timer);
+    if (chatPress.el) chatPress.el.classList.remove('pressing');
+    chatPress = null;
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var row = e.target.closest ? e.target.closest('.kh-crow') : null;
+    if (!row) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    chatPressCancel();
+    chatPress = {
+      el: row, x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(function () {
+        var p = chatPress;
+        chatPress = null;
+        if (!p) return;
+        p.el.classList.remove('pressing');
+        chatLongFired = Date.now();
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
+        sheetClose();
+        openClearSheet(p.el.getAttribute('data-key'));
+      }, 350)
+    };
+    row.classList.add('pressing');
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!chatPress) return;
+    if (Math.abs(e.clientX - chatPress.x) > 10 || Math.abs(e.clientY - chatPress.y) > 10) chatPressCancel();
+  }, { passive: true });
+  document.addEventListener('pointerup', chatPressCancel);
+  document.addEventListener('pointercancel', chatPressCancel);
 
   /* 도면의 직원을 톡 누르면 프로필 */
   document.addEventListener('click', function (e) {
@@ -2204,6 +2472,20 @@
     return t.indexOf('홀딩스') >= 0 || t.indexOf('holding') >= 0;
   };
   K.holdUnread = unreadTotal;
+  /* 휴대폰 뒤로가기 — 대화방이 열려 있으면 채팅 목록으로 먼저 */
+  K.talkBackChat = function () {
+    if (!openKey) return false;
+    openKey = '';
+    renderTalk();
+    return true;
+  };
+  K.refreshPeople = function () {
+    try {
+      var b = document.getElementById('briefing');
+      if (b && !b.hidden) renderTalk();
+    } catch (e) { /* 무시 */ }
+    rerenderHolding();
+  };
 
   window.setTimeout(function () {
     try {
