@@ -6488,6 +6488,12 @@
       case 'diy-add-room':
         addRoomSheet();
         break;
+      case 'obj-open': {
+        var openId = el.getAttribute('data-obj');
+        closeSheet();
+        go(openId);
+        break;
+      }
       case 'diy-reset-main':
         resetMainPositions();
         break;
@@ -7802,6 +7808,10 @@
   });
 
   window.addEventListener('popstate', handlePopState);
+  window.addEventListener('hashchange', function () {
+    if (pendingPop > 0) return;
+    routeFromHash();
+  });
 
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
@@ -9246,6 +9256,8 @@
     if (!o) return;
     var isCustom = id.indexOf('rc-') === 0;
     var body = '<div class="obj-edit">';
+    body += '<button type="button" class="obj-open" data-act="obj-open" data-obj="' + esc(id) + '">'
+      + esc(o.name) + ' 방 열기</button>';
     body += '<div class="field"><label>이름</label><input type="text" name="name" maxlength="16" value="' + esc(o.name) + '"></div>';
     body += '<div class="field"><label>색</label><div class="obj-swatches">'
       + STAR_COLORS.map(function (c) {

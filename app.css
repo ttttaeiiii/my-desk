@@ -2851,3 +2851,10 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .diy-stack > .diy-block:last-child{margin-bottom:0}
 #room-6-body .diy-block{max-width:480px;margin-left:auto;margin-right:auto}
 #room-7-body .diy-block,#room-8-body .diy-block{max-width:520px;margin-left:auto;margin-right:auto}
+
+.obj-open{
+  display:block;width:100%;margin:0 0 14px;padding:13px 14px;border-radius:16px;
+  font-size:14px;font-weight:900;color:var(--room-deep,#6d5a63);
+  background:linear-gradient(140deg,#fff,#f7f2ff);box-shadow:0 6px 16px rgba(160,130,175,.16);
+}
+.obj-open:active{transform:scale(.98)}
