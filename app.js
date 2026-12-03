@@ -9500,7 +9500,8 @@
       });
     }
     c.goals = goals;
-    if (!Array.isArray(c.items) || !c.items.length) c.items = chItemDefaults();
+    /* 처음 열 때만 기본 네 개를 담아요 — 다 지우면 빈 채로 남겨 둡니다 */
+    if (!Array.isArray(c.items)) c.items = chItemDefaults();
     c.items = c.items.filter(function (it) { return it && typeof it === 'object'; }).map(function (it, i) {
       var o = {
         id: (typeof it.id === 'string' && it.id) ? it.id : ('ch-' + i + '-' + nowMs().toString(36)),
