@@ -8553,8 +8553,7 @@
         if (/^#[0-9a-fA-F]{6}$/.test(String(s.color || ''))) b.color = s.color;
         if (isFinite(Number(s.x))) b.x = Math.max(2, Math.min(98, Math.round(Number(s.x) * 10) / 10));
         if (isFinite(Number(s.y))) b.y = Math.max(2, Math.min(98, Math.round(Number(s.y) * 10) / 10));
-        if (!isFinite(Number(s.x)) && isFinite(Number(s.lon))) b.x = Math.max(2, Math.min(98, Math.round((50 + Number(s.lon) * 0.19) * 10) / 10));
-        if (!isFinite(Number(s.y)) && isFinite(Number(s.lat))) b.y = Math.max(2, Math.min(98, Math.round((48 - Number(s.lat) * 0.37) * 10) / 10));
+        /* 예전 3D 좌표(lon·lat)는 쓰지 않아요 — 새 2D 기본 자리를 그대로 써요 */
         if (isFinite(Number(s.size)) && Number(s.size) > 0.4 && Number(s.size) < 2.2) b.size = Number(s.size);
       });
     }
@@ -8566,10 +8565,8 @@
           id: r.id,
           name: (typeof r.name === 'string' && r.name.trim()) ? r.name.slice(0, 16) : '새 방',
           color: /^#[0-9a-fA-F]{6}$/.test(String(r.color || '')) ? r.color : STAR_COLORS[0],
-          x: isFinite(Number(r.x)) ? Math.max(2, Math.min(98, Math.round(Number(r.x) * 10) / 10))
-            : (isFinite(Number(r.lon)) ? Math.max(2, Math.min(98, Math.round((50 + Number(r.lon) * 0.19) * 10) / 10)) : 50),
-          y: isFinite(Number(r.y)) ? Math.max(2, Math.min(98, Math.round(Number(r.y) * 10) / 10))
-            : (isFinite(Number(r.lat)) ? Math.max(2, Math.min(98, Math.round((48 - Number(r.lat) * 0.37) * 10) / 10)) : 40),
+          x: isFinite(Number(r.x)) ? Math.max(2, Math.min(98, Math.round(Number(r.x) * 10) / 10)) : 50,
+          y: isFinite(Number(r.y)) ? Math.max(2, Math.min(98, Math.round(Number(r.y) * 10) / 10)) : 40,
           size: 1, kind: 'star'
         });
       });
