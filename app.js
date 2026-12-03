@@ -1023,8 +1023,8 @@
     var vmin = Math.min(w, h);
     world.w = w;
     world.h = h;
-    world.star = Math.max(52, Math.min(w * 0.185, vmin * 0.155, 104));
-    world.pet = Math.max(64, Math.min(w * 0.205, vmin * 0.175, 116));
+    world.star = Math.max(54, Math.min(w * 0.19, vmin * 0.168, 104));
+    world.pet = Math.max(68, Math.min(w * 0.21, vmin * 0.19, 118));
     if (worldItemsEl) worldItemsEl.style.setProperty('--wstar', world.star.toFixed(1) + 'px');
     if (keroStageEl) keroStageEl.style.width = world.pet.toFixed(1) + 'px';
     if (veroStageEl) veroStageEl.style.width = (world.pet * 0.74).toFixed(1) + 'px';
@@ -8761,8 +8761,8 @@
     return '<svg class="plush-art" viewBox="0 0 120 120" aria-hidden="true" focusable="false">'
       + '<defs>'
       + '<linearGradient id="' + g + '" x1=".28" y1=".04" x2=".72" y2="1">'
-      + '<stop offset="0" stop-color="' + t.lite + '"/>'
-      + '<stop offset=".46" stop-color="' + t.body + '"/>'
+      + '<stop offset="0" stop-color="' + t.body + '"/>'
+      + '<stop offset=".5" stop-color="' + t.body + '"/>'
       + '<stop offset="1" stop-color="' + t.base + '"/>'
       + '</linearGradient>'
       + '<radialGradient id="' + g + 's" cx="50%" cy="84%" r="58%">'
@@ -8776,11 +8776,11 @@
       + '<g stroke="' + t.ink + '" stroke-width="5" stroke-linejoin="round" fill="' + t.ink + '">' + leafs + '</g>'
       + '<g fill="url(#' + g + ')">' + leafs + '</g>'
       + '<g fill="url(#' + g + 's)">' + leafs + '</g>'
-      + '<g fill="none" stroke="' + t.pale + '" stroke-width="2.4" stroke-linecap="round" opacity=".5">'
+      + '<g fill="none" stroke="' + t.pale + '" stroke-width="2.4" stroke-linecap="round" opacity=".38">'
       + '<path d="M-5.4 -39.4C-8.6 -43.4 -11 -47.6 -10.6 -51"/>'
       + '<path d="M-39.4 -5.4C-43.4 -8.6 -47.6 -11 -51 -10.6"/>'
       + '</g>'
-      + '<circle r="4.6" fill="' + t.ink + '" opacity=".5"/>'
+      + '<circle r="3.8" fill="' + t.ink + '" opacity=".42"/>'
       + '</g>'
       + '</svg>';
   }
@@ -8795,19 +8795,21 @@
       + '<defs>'
       + '<linearGradient id="' + g + '" x1=".3" y1=".02" x2=".7" y2="1">'
       + '<stop offset="0" stop-color="#ffffff"/>'
-      + '<stop offset=".42" stop-color="' + t.body + '"/>'
+      + '<stop offset=".5" stop-color="' + t.body + '"/>'
       + '<stop offset="1" stop-color="' + t.base + '"/>'
       + '</linearGradient>'
       + '<radialGradient id="' + g + 's" cx="50%" cy="86%" r="60%">'
-      + '<stop offset="0" stop-color="' + t.shade + '" stop-opacity=".24"/>'
+      + '<stop offset="0" stop-color="' + t.shade + '" stop-opacity=".22"/>'
       + '<stop offset="1" stop-color="' + t.shade + '" stop-opacity="0"/>'
       + '</radialGradient>'
       + '</defs>'
       + '<g stroke="' + t.ink + '" stroke-width="4.4" fill="' + t.ink + '" stroke-linejoin="round">' + puffs + '</g>'
       + '<g fill="url(#' + g + ')">' + puffs + '</g>'
       + '<g fill="url(#' + g + 's)">' + puffs + '</g>'
-      + '<path d="M36 44C39 38 44 35 49 34" fill="none" stroke="' + t.pale + '" stroke-width="2.6"'
-      + ' stroke-linecap="round" opacity=".6"/>'
+      + '<g fill="none" stroke="' + t.ink + '" stroke-width="1.7" stroke-linecap="round" opacity=".4">'
+      + '<path d="M52 72c6.4 4.2 13.4 4.2 20 0"/>'
+      + '<path d="M94 66c3.4 3 6 6.6 7 10.4"/>'
+      + '</g>'
       + '</svg>';
   }
 
