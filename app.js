@@ -480,16 +480,18 @@
 
   var STAR_COLORS = ['#ffb3cd', '#ffdf8f', '#a9e6c3', '#aed6fa', '#c6b2f5', '#ffc59a', '#f6b6d2', '#9fd8f2'];
   var OBJ_DEFAULTS = {
-    '1': { name: 'DAILY', color: '#ffb3cd', lon: -76, lat: 16, size: 1, kind: 'star' },
-    '2': { name: 'BEAUTY', color: '#ffdf8f', lon: -38, lat: 35, size: 1, kind: 'star' },
-    '3': { name: 'WORK', color: '#a9e6c3', lon: 0, lat: 41, size: 1, kind: 'star' },
-    '4': { name: 'WOW', color: '#aed6fa', lon: 38, lat: 35, size: 1, kind: 'star' },
-    '5': { name: 'NEW', color: '#c6b2f5', lon: 76, lat: 16, size: 1, kind: 'star' },
-    '7': { name: '케로베로 수첩', color: '#a9e6c3', lon: -110, lat: -2, size: 1, kind: 'star' },
-    '8': { name: '가계부', color: '#ffc59a', lon: 110, lat: -2, size: 1, kind: 'star' },
-    'garden': { name: '정원', color: '#93dfb4', lon: -36, lat: -32, size: 1.02, kind: 'clover' },
-    '6': { name: '구름방', color: '#dcefff', lon: 36, lat: -32, size: 1.06, kind: 'cloud' }
+    '1': { name: 'DAILY', color: '#ffb3cd', x: 19, y: 33, size: 1, kind: 'star' },
+    '2': { name: 'BEAUTY', color: '#ffdf8f', x: 33, y: 21, size: 1, kind: 'star' },
+    '3': { name: 'WORK', color: '#a9e6c3', x: 50, y: 16, size: 1, kind: 'star' },
+    '4': { name: 'WOW', color: '#aed6fa', x: 67, y: 21, size: 1, kind: 'star' },
+    '5': { name: 'NEW', color: '#c6b2f5', x: 81, y: 33, size: 1, kind: 'star' },
+    '7': { name: '케로베로 수첩', color: '#a9e6c3', x: 12.5, y: 53, size: 1, kind: 'star' },
+    '8': { name: '가계부', color: '#ffc59a', x: 87.5, y: 53, size: 1, kind: 'star' },
+    'garden': { name: '정원', color: '#93dfb4', x: 30, y: 69, size: 1, kind: 'clover' },
+    '6': { name: '구름방', color: '#dcefff', x: 70, y: 69, size: 1, kind: 'cloud' }
   };
+  /* 케로·베로도 별 캐릭터 — 자리는 % 로 저장해요 */
+  var PET_DEFAULTS = { kero: { x: 44, y: 85 }, vero: { x: 58, y: 89 } };
   var OBJ_ORDER = ['1', '2', '3', '4', '5', '7', '8', 'garden', '6'];
   var ROOM_DEFS = {
     '1': { title: 'DAILY', color: '#ffb3cd' },
@@ -997,251 +999,169 @@
   }
 
   /* ---------------------------------------------------------
-     5-0. 입구 — 뽀숑 솜인형 별이 떠 있는 파스텔 3D 공간
-     · 배경 입자까지 한 덩어리로 3D 회전 (평소엔 자동, 손으로 돌리면 따라 돌아요)
-     · 누르면 그 방으로, 꾹 누르면(편집 모드에서는 톡) 별 고치기
+     5-0. 입구 — 손그림 통통 별이 떠 있는 2D 파스텔 하늘
+     · 3D 회전 없이 평면에 놓인 아이콘들이 아주 살짝만 떠 있어요
+     · 누르면 그 방으로, 꾹 누른 채 끌면 자리 이동(%), 길게 눌렀다 떼면 별 고치기
   --------------------------------------------------------- */
   var worldEl = $('#world');
-  var worldBgEl = $('#world-bg');
   var worldItemsEl = $('#world-items');
   var keroStageEl = $('#kero-stage');
   var veroStageEl = $('#vero-stage');
-  var PET_WORLD = { kero: { lon: -150, lat: -14 }, vero: { lon: 150, lat: -18 } };
+  var PET_IDS = ['kero', 'vero'];
+  var HOLD_DRAG_MS = 360;   /* 꾹 눌러 잡히는 시간 */
+  var HOLD_EDIT_MS = 720;   /* 제자리에서 길게 누르면 고치기 */
+
   var world = {
-    yaw: -0.06, pitch: 0.12, cp: 1, sp: 0,
-    R: 190, cam: 480, cx: 0, cy: 0, w: 0, h: 0, star: 76, pet: 96,
-    raf: null, lastT: 0, holdUntil: 0, hover: false, frame: 0,
-    drag: null, objDrag: null, hold: null, held: null, blockClick: 0,
-    objs: [], parts: [], ready: false
+    w: 0, h: 0, star: 76, pet: 96, objs: [], ready: false,
+    drag: null, armTimer: null, blockClick: 0
   };
 
   function worldMeasure() {
     if (!worldEl) return;
     var w = worldEl.clientWidth || window.innerWidth || 360;
     var h = worldEl.clientHeight || window.innerHeight || 640;
+    var vmin = Math.min(w, h);
     world.w = w;
     world.h = h;
-    world.cx = w / 2;
-    world.cy = h * 0.47;
-    world.R = Math.max(108, Math.min(w * 0.44, h * 0.32, 400));
-    world.cam = world.R * 2.5;
-    world.star = Math.max(54, Math.min(w * 0.19, h * 0.10, 104));
-    world.pet = Math.max(70, Math.min(w * 0.22, h * 0.15, 120));
+    world.star = Math.max(52, Math.min(w * 0.185, vmin * 0.155, 104));
+    world.pet = Math.max(64, Math.min(w * 0.205, vmin * 0.175, 116));
     if (worldItemsEl) worldItemsEl.style.setProperty('--wstar', world.star.toFixed(1) + 'px');
     if (keroStageEl) keroStageEl.style.width = world.pet.toFixed(1) + 'px';
-    if (veroStageEl) veroStageEl.style.width = (world.pet * 0.54).toFixed(1) + 'px';
+    if (veroStageEl) veroStageEl.style.width = (world.pet * 0.74).toFixed(1) + 'px';
   }
 
-  function worldProj(lonDeg, latDeg, rad) {
-    var lo = (lonDeg * Math.PI / 180) + world.yaw;
-    var la = latDeg * Math.PI / 180;
-    var cl = Math.cos(la);
-    var x = cl * Math.sin(lo) * rad;
-    var y = -Math.sin(la) * rad;
-    var z = cl * Math.cos(lo) * rad;
-    var y2 = y * world.cp - z * world.sp;
-    var z2 = y * world.sp + z * world.cp;
-    return { x: x, y: y2, z: z2 };
+  /* x · y 는 화면 기준 %(2~98) — 저장도 %로 해요 */
+  function pctOf(v, fallback) {
+    var n = Number(v);
+    if (!isFinite(n)) return fallback;
+    return Math.max(2, Math.min(98, n));
+  }
+  function objXY(o) {
+    return { x: pctOf(o && o.x, 50), y: pctOf(o && o.y, 50) };
+  }
+  function petXY(id) {
+    var d = diyState();
+    var p = (d.pets && d.pets[id]) || PET_DEFAULTS[id] || {};
+    return { x: pctOf(p.x, 50), y: pctOf(p.y, 80) };
+  }
+
+  function placeEl(el, p) {
+    if (!el) return;
+    el.style.left = p.x.toFixed(2) + '%';
+    el.style.top = p.y.toFixed(2) + '%';
   }
 
   function worldPlace() {
-    if (!worldEl) return;
-    world.cp = Math.cos(world.pitch);
-    world.sp = Math.sin(world.pitch);
-    var i, p, f, op, k;
-    for (i = 0; i < world.objs.length; i++) {
+    for (var i = 0; i < world.objs.length; i++) {
       var o = world.objs[i];
-      p = worldProj(o.lon, o.lat, world.R);
-      f = world.cam / Math.max(1, world.cam - p.z);
-      op = 0.30 + 0.70 * ((p.z / world.R + 1) / 2);
-      k = f * (o.size || 1);
-      if (o.kind === 'pet') k = Math.min(k, 1.22);
-      o.el.style.transform = 'translate(' + (world.cx + p.x * f).toFixed(1) + 'px,'
-        + (world.cy + p.y * f * 1.14).toFixed(1) + 'px) translate(-50%,-50%) scale(' + k.toFixed(3) + ')';
-      o.el.style.opacity = op.toFixed(3);
-      o.el.style.zIndex = String(600 + Math.round(p.z));
+      placeEl(o.el, objXY(o.o()));
     }
-    for (i = 0; i < world.parts.length; i++) {
-      var pt = world.parts[i];
-      p = worldProj(pt.lon, pt.lat, pt.rad);
-      op = (0.18 + 0.82 * ((p.z / pt.rad + 1) / 2)) * pt.op;
-      pt.el.style.transform = 'translate(' + (world.cx + p.x).toFixed(1) + 'px,'
-        + (world.cy + p.y).toFixed(1) + 'px) translate(-50%,-50%)';
-      pt.el.style.opacity = op.toFixed(3);
-    }
-  }
-
-  function worldTick(t) {
-    world.raf = window.requestAnimationFrame(worldTick);
-    var dt = world.lastT ? Math.min(0.06, (t - world.lastT) / 1000) : 0;
-    world.lastT = t;
-    world.frame++;
-    if (document.hidden) return;
-    if (document.body.getAttribute('data-view') !== 'home') return;
-    if (world.drag || world.objDrag) { worldPlace(); return; }
-    if (world.holdUntil > t) { worldPlace(); return; }
-    if (world.hover || diyReducedMotion()) { if (world.frame % 30 === 0) worldPlace(); return; }
-    world.yaw += dt * (Math.PI * 2 / 165);
-    if (world.yaw > Math.PI * 12) world.yaw -= Math.PI * 12;
-    worldPlace();
-  }
-
-  function diyReducedMotion() {
-    return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  }
-
-  function worldStart() {
-    if (!worldEl || world.raf) return;
-    world.lastT = 0;
-    world.raf = window.requestAnimationFrame(worldTick);
-  }
-  function worldStop() {
-    if (!world.raf) return;
-    window.cancelAnimationFrame(world.raf);
-    world.raf = null;
-    world.lastT = 0;
-  }
-
-  /* ---------- 배경 입자 — 은은한 별빛 · 구름이 공간과 함께 돌아요 ---------- */
-  function buildWorldParts() {
-    if (!worldBgEl) return;
-    worldBgEl.innerHTML = '';
-    world.parts = [];
-    var i, el, lon, lat, rad, sz, op;
-    for (i = 0; i < 46; i++) {
-      el = document.createElement('span');
-      el.className = 'wp wp-dot' + (i % 4 === 0 ? ' wp-spark' : '');
-      lon = Math.random() * 360 - 180;
-      lat = Math.random() * 150 - 75;
-      rad = world.R * (1.02 + Math.random() * 0.95);
-      sz = 4 + Math.random() * 9;
-      op = 0.34 + Math.random() * 0.5;
-      el.style.width = sz.toFixed(1) + 'px';
-      el.style.height = sz.toFixed(1) + 'px';
-      el.style.animationDelay = (Math.random() * 4).toFixed(2) + 's';
-      worldBgEl.appendChild(el);
-      world.parts.push({ el: el, lon: lon, lat: lat, rad: rad, op: op });
-    }
-    for (i = 0; i < 7; i++) {
-      el = document.createElement('span');
-      el.className = 'wp wp-cloud';
-      lon = i * (360 / 7) + Math.random() * 26;
-      lat = Math.random() * 90 - 45;
-      rad = world.R * (1.05 + Math.random() * 0.55);
-      sz = world.R * (0.34 + Math.random() * 0.3);
-      op = 0.3 + Math.random() * 0.3;
-      el.style.width = sz.toFixed(1) + 'px';
-      el.style.height = (sz * 0.42).toFixed(1) + 'px';
-      worldBgEl.appendChild(el);
-      world.parts.push({ el: el, lon: lon, lat: lat, rad: rad, op: op });
-    }
-  }
-
-  function worldBindObjects() {
-    world.objs = [];
-    if (worldItemsEl) {
-      $all('.wobj', worldItemsEl).forEach(function (el) {
-        var id = el.getAttribute('data-obj');
-        var o = objOf(id);
-        if (!o) return;
-        world.objs.push({
-          el: el, id: id, kind: o.kind || 'star',
-          lon: Number(o.lon) || 0, lat: Number(o.lat) || 0, size: Number(o.size) || 1
-        });
-      });
-    }
-    if (keroStageEl) world.objs.push({ el: keroStageEl, id: 'kero', kind: 'pet', lon: PET_WORLD.kero.lon, lat: PET_WORLD.kero.lat, size: 1 });
-    if (veroStageEl) world.objs.push({ el: veroStageEl, id: 'vero', kind: 'pet', lon: PET_WORLD.vero.lon, lat: PET_WORLD.vero.lat, size: 1 });
+    placeEl(keroStageEl, petXY('kero'));
+    placeEl(veroStageEl, petXY('vero'));
   }
 
   function nowMs() {
     return (window.performance && performance.now) ? performance.now() : Date.now();
   }
+  function homeOn() {
+    return document.body.getAttribute('data-view') === 'home';
+  }
+
+  /* ---------- 별·구름·클로버·케로·베로 모두 꾹 눌러 자리 옮기기 ---------- */
+  function worldHit(e) {
+    var t = e.target;
+    if (!t || !t.closest) return null;
+    var pet = t.closest('#kero-stage, #vero-stage');
+    if (pet) {
+      return { el: pet, id: pet.id === 'kero-stage' ? 'kero' : 'vero', pet: true };
+    }
+    var obj = t.closest('.wobj');
+    if (obj) {
+      var id = obj.getAttribute('data-obj');
+      if (!objOf(id)) return null;
+      return { el: obj, id: id, pet: false };
+    }
+    return null;
+  }
 
   function worldDown(e) {
-    if (!worldEl) return;
+    if (!worldEl || !homeOn()) return;
     if (e.pointerType === 'mouse' && e.button > 0) return;
-    var objEl = e.target && e.target.closest ? e.target.closest('.wobj') : null;
-    var oid = objEl ? objEl.getAttribute('data-obj') : '';
-    var o = oid ? objOf(oid) : null;
-    if (o && diyMode.on) {
-      world.objDrag = {
-        id: oid, o: o, el: objEl, pointer: e.pointerId,
-        x: e.clientX, y: e.clientY, lon0: Number(o.lon) || 0, lat0: Number(o.lat) || 0, moved: 0
-      };
-      world.holdUntil = Infinity;
-      objEl.classList.add('dragging');
-      return;
-    }
-    world.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw0: world.yaw, pitch0: world.pitch, moved: 0 };
-    world.holdUntil = Infinity;
-    if (oid && o) {
-      world.hold = window.setTimeout(function () {
-        world.hold = null;
-        if (!world.drag || world.drag.moved > 8) return;
-        world.held = oid;
-        try { if (navigator.vibrate) navigator.vibrate(18); } catch (err) { /* 무시 */ }
-      }, 520);
-    }
+    var hit = worldHit(e);
+    if (!hit) return;
+    var pos = hit.pet ? petXY(hit.id) : objXY(objOf(hit.id));
+    world.drag = {
+      id: hit.id, el: hit.el, pet: hit.pet, pointer: e.pointerId,
+      sx: e.clientX, sy: e.clientY, x0: pos.x, y0: pos.y,
+      nx: pos.x, ny: pos.y, moved: 0, armed: false, t0: Date.now()
+    };
+    var d = world.drag;
+    if (world.armTimer) window.clearTimeout(world.armTimer);
+    world.armTimer = window.setTimeout(function () {
+      world.armTimer = null;
+      if (!world.drag || world.drag !== d || d.moved > 9) return;
+      d.armed = true;
+      d.el.classList.add('grabbing');
+      try { if (navigator.vibrate) navigator.vibrate(14); } catch (err) { /* 무시 */ }
+    }, HOLD_DRAG_MS);
   }
 
   function worldMove(e) {
-    if (world.objDrag && e.pointerId === world.objDrag.pointer) {
-      var od = world.objDrag;
-      var dx = e.clientX - od.x;
-      var dy = e.clientY - od.y;
-      od.moved = Math.max(od.moved, Math.abs(dx) + Math.abs(dy));
-      if (od.moved < 4) return;
-      var lon = od.lon0 + dx * 0.42;
-      var lat = od.lat0 - dy * 0.42;
-      if (lat > 80) lat = 80;
-      if (lat < -80) lat = -80;
-      while (lon > 180) lon -= 360;
-      while (lon < -180) lon += 360;
-      od.o.lon = Math.round(lon);
-      od.o.lat = Math.round(lat);
-      worldPlace();
-      if (e.cancelable) e.preventDefault();
-      return;
-    }
-    if (!world.drag || e.pointerId !== world.drag.id) return;
-    var dx2 = e.clientX - world.drag.x;
-    var dy2 = e.clientY - world.drag.y;
-    world.drag.moved = Math.max(world.drag.moved, Math.abs(dx2) + Math.abs(dy2));
-    if (world.drag.moved >= 8) world.held = null;
-    if (world.drag.moved < 5) return;
-    world.yaw = world.drag.yaw0 + dx2 * 0.0062;
-    world.pitch = Math.max(-1.0, Math.min(1.0, world.drag.pitch0 + dy2 * 0.0042));
-    worldPlace();
+    var d = world.drag;
+    if (!d || e.pointerId !== d.pointer) return;
+    var dx = e.clientX - d.sx;
+    var dy = e.clientY - d.sy;
+    var dist = Math.abs(dx) + Math.abs(dy);
+    d.moved = Math.max(d.moved, dist);
+    if (!d.armed) return;
+    if (dist < 3) return;
+    var rect = worldEl.getBoundingClientRect();
+    var nx = d.x0 + (dx / Math.max(1, rect.width)) * 100;
+    var ny = d.y0 + (dy / Math.max(1, rect.height)) * 100;
+    d.nx = Math.max(2, Math.min(98, nx));
+    d.ny = Math.max(2, Math.min(98, ny));
+    d.el.style.left = d.nx.toFixed(2) + '%';
+    d.el.style.top = d.ny.toFixed(2) + '%';
     if (e.cancelable) e.preventDefault();
   }
 
+  function saveObjPos(id, x, y, isPet) {
+    var px = Math.round(x * 10) / 10;
+    var py = Math.round(y * 10) / 10;
+    if (isPet) {
+      var d = diyState();
+      if (!d.pets || typeof d.pets !== 'object') d.pets = {};
+      d.pets[id] = { x: px, y: py };
+      save();
+      return;
+    }
+    var o = objOf(id);
+    if (!o) return;
+    o.x = px;
+    o.y = py;
+    save();
+  }
+
   function worldUp(e) {
-    if (world.hold) { window.clearTimeout(world.hold); world.hold = null; }
-    if (world.objDrag) {
-      var od = world.objDrag;
-      world.objDrag = null;
-      try { od.el.classList.remove('dragging'); } catch (err) { /* 무시 */ }
-      world.blockClick = nowMs();
-      if (od.moved >= 6) { save(); toast('자리를 옮겼어요'); }
-      else { openObjSheet(od.id); }
-      return;
-    }
-    if (!world.drag) return;
-    if (e && e.pointerId !== undefined && e.pointerId !== world.drag.id) return;
-    if (world.held) {
-      var heldId = world.held;
-      world.held = null;
-      world.drag = null;
-      world.blockClick = nowMs();
-      world.holdUntil = nowMs() + 1600;
-      openObjSheet(heldId);
-      return;
-    }
-    var moved = world.drag.moved;
+    var d = world.drag;
+    if (!d) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== d.pointer) return;
+    if (world.armTimer) { window.clearTimeout(world.armTimer); world.armTimer = null; }
     world.drag = null;
-    world.holdUntil = nowMs() + 1600;
-    if (moved >= 6) world.blockClick = nowMs();
+    d.el.classList.remove('grabbing');
+    var held = Date.now() - d.t0;
+    if (d.armed && d.moved > 5) {
+      saveObjPos(d.id, d.nx, d.ny, d.pet);
+      world.blockClick = nowMs();
+      try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) { /* 무시 */ }
+      return;
+    }
+    if (!d.pet && held >= HOLD_EDIT_MS && d.moved < 10) {
+      world.blockClick = nowMs();
+      openObjSheet(d.id);
+      return;
+    }
+    if (d.armed && d.moved > 2) world.blockClick = nowMs();
   }
 
   if (worldEl) {
@@ -1249,10 +1169,9 @@
     document.addEventListener('pointermove', worldMove);
     document.addEventListener('pointerup', worldUp);
     document.addEventListener('pointercancel', worldUp);
-    worldEl.addEventListener('pointerenter', function (e) {
-      if (e.pointerType === 'mouse') world.hover = true;
+    worldEl.addEventListener('contextmenu', function (e) {
+      if (worldHit(e)) e.preventDefault();
     });
-    worldEl.addEventListener('pointerleave', function () { world.hover = false; });
     worldEl.addEventListener('click', function (e) {
       var obj = e.target && e.target.closest ? e.target.closest('.wobj') : null;
       var recent = world.blockClick && (nowMs() - world.blockClick < 520);
@@ -1274,18 +1193,22 @@
   function worldInit() {
     if (!worldEl) return;
     worldMeasure();
-    buildWorldParts();
     renderWorldObjects();
     world.ready = true;
     worldPlace();
-    worldStart();
   }
+  function worldStart() {
+    worldMeasure();
+    worldPlace();
+  }
+  function worldStop() { /* 2D라 멈출 회전이 없어요 */ }
 
   /* ---------- 메인 별·클로버·구름 그리기 ---------- */
   function renderWorldObjects() {
     if (!worldItemsEl) return;
     var d = diyState();
     var html = '';
+    var i;
     (d.order || []).forEach(function (id) {
       var o = objOf(id);
       if (!o) return;
@@ -1295,9 +1218,28 @@
       html += worldObjHtml(r.id, r);
     });
     worldItemsEl.innerHTML = html;
-    worldBindObjects();
+    world.objs = [];
+    $all('.wobj', worldItemsEl).forEach(function (el) {
+      var id = el.getAttribute('data-obj');
+      var o = objOf(id);
+      if (o) {
+        var seed = ovFloatSeed(id);
+        el.style.setProperty('--float-d', (seed * 3.4).toFixed(2) + 's');
+        el.style.setProperty('--float-dur', (6.4 + seed * 3.2).toFixed(2) + 's');
+        el.style.setProperty('--float-h', (5 + Math.round(seed * 5)) + 'px');
+      }
+      world.objs.push({
+        el: el, id: id, o: function () { return objOf(id); }
+      });
+    });
     if (diyMode.on) paintRoomTools();
     worldPlace();
+  }
+
+  function ovFloatSeed(id) {
+    var s = 0;
+    for (var i = 0; i < id.length; i++) s += id.charCodeAt(i) * (i + 3);
+    return (s % 100) / 100;
   }
 
   function worldObjHtml(id, o) {
@@ -8551,9 +8493,12 @@
     var objects = {};
     OBJ_ORDER.forEach(function (id) {
       var d = OBJ_DEFAULTS[id];
-      objects[id] = { name: d.name, color: d.color, lon: d.lon, lat: d.lat, size: d.size, kind: d.kind };
+      objects[id] = { name: d.name, color: d.color, x: d.x, y: d.y, size: d.size, kind: d.kind };
     });
-    return { v: 1, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {} };
+    return {
+      v: 2, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {},
+      pets: { kero: { x: PET_DEFAULTS.kero.x, y: PET_DEFAULTS.kero.y }, vero: { x: PET_DEFAULTS.vero.x, y: PET_DEFAULTS.vero.y } }
+    };
   }
 
   function diyState() {
@@ -8563,6 +8508,14 @@
     if (!d.objects || typeof d.objects !== 'object') d.objects = defaultDiy().objects;
     if (!Array.isArray(d.customRooms)) d.customRooms = [];
     if (!d.rooms || typeof d.rooms !== 'object') d.rooms = {};
+    if (!d.pets || typeof d.pets !== 'object') {
+      d.pets = { kero: { x: PET_DEFAULTS.kero.x, y: PET_DEFAULTS.kero.y }, vero: { x: PET_DEFAULTS.vero.x, y: PET_DEFAULTS.vero.y } };
+    }
+    PET_IDS.forEach(function (pid) {
+      if (!d.pets[pid] || typeof d.pets[pid] !== 'object') {
+        d.pets[pid] = { x: PET_DEFAULTS[pid].x, y: PET_DEFAULTS[pid].y };
+      }
+    });
     return d;
   }
 
@@ -8583,8 +8536,10 @@
         var b = base.objects[id];
         if (typeof s.name === 'string' && s.name.trim()) b.name = s.name.slice(0, 16);
         if (/^#[0-9a-fA-F]{6}$/.test(String(s.color || ''))) b.color = s.color;
-        if (isFinite(Number(s.lon))) b.lon = Math.max(-180, Math.min(180, Math.round(Number(s.lon))));
-        if (isFinite(Number(s.lat))) b.lat = Math.max(-80, Math.min(80, Math.round(Number(s.lat))));
+        if (isFinite(Number(s.x))) b.x = Math.max(2, Math.min(98, Math.round(Number(s.x) * 10) / 10));
+        if (isFinite(Number(s.y))) b.y = Math.max(2, Math.min(98, Math.round(Number(s.y) * 10) / 10));
+        if (!isFinite(Number(s.x)) && isFinite(Number(s.lon))) b.x = Math.max(2, Math.min(98, Math.round((50 + Number(s.lon) * 0.19) * 10) / 10));
+        if (!isFinite(Number(s.y)) && isFinite(Number(s.lat))) b.y = Math.max(2, Math.min(98, Math.round((48 - Number(s.lat) * 0.37) * 10) / 10));
         if (isFinite(Number(s.size)) && Number(s.size) > 0.4 && Number(s.size) < 2.2) b.size = Number(s.size);
       });
     }
@@ -8596,10 +8551,20 @@
           id: r.id,
           name: (typeof r.name === 'string' && r.name.trim()) ? r.name.slice(0, 16) : '새 방',
           color: /^#[0-9a-fA-F]{6}$/.test(String(r.color || '')) ? r.color : STAR_COLORS[0],
-          lon: isFinite(Number(r.lon)) ? Math.max(-180, Math.min(180, Math.round(Number(r.lon)))) : 0,
-          lat: isFinite(Number(r.lat)) ? Math.max(-80, Math.min(80, Math.round(Number(r.lat)))) : 0,
+          x: isFinite(Number(r.x)) ? Math.max(2, Math.min(98, Math.round(Number(r.x) * 10) / 10))
+            : (isFinite(Number(r.lon)) ? Math.max(2, Math.min(98, Math.round((50 + Number(r.lon) * 0.19) * 10) / 10)) : 50),
+          y: isFinite(Number(r.y)) ? Math.max(2, Math.min(98, Math.round(Number(r.y) * 10) / 10))
+            : (isFinite(Number(r.lat)) ? Math.max(2, Math.min(98, Math.round((48 - Number(r.lat) * 0.37) * 10) / 10)) : 40),
           size: 1, kind: 'star'
         });
+      });
+    }
+    if (src.pets && typeof src.pets === 'object') {
+      PET_IDS.forEach(function (pid) {
+        var sp = src.pets[pid];
+        if (!sp || typeof sp !== 'object') return;
+        if (isFinite(Number(sp.x))) base.pets[pid].x = Math.max(2, Math.min(98, Math.round(Number(sp.x) * 10) / 10));
+        if (isFinite(Number(sp.y))) base.pets[pid].y = Math.max(2, Math.min(98, Math.round(Number(sp.y) * 10) / 10));
       });
     }
     if (src.rooms && typeof src.rooms === 'object') {
@@ -8740,113 +8705,109 @@
     el.style.setProperty('--room-line', 'rgba(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ',0.20)');
   }
 
-  /* ---------- 뽀숑 솜인형 SVG ---------- */
+  /* ---------- 손그림 통통 파스텔 일러스트 (매트 + 한 톤 진한 외곽선) ---------- */
   var svgSeq = 0;
+  var STAR_D = 'M67.3 20.3L77.8 36.6C78.4 37.5 79.9 38.8 81.0 39.3L98.1 46.8C101.7 48.4 102.7 52.6 100.3 55.6L88.7 70.3C88.0 71.2 87.3 73.1 87.2 74.2L85.7 93.8C85.4 97.6 81.8 99.9 78.2 98.5L60.0 91.2C58.9 90.8 56.9 90.6 55.8 90.9L37.7 94.7C33.9 95.5 30.6 92.7 30.7 88.8L31.3 70.3C31.3 69.2 30.8 67.2 30.2 66.3L20.1 49.6C18.1 46.4 19.7 42.4 23.4 41.5L42.2 36.5C43.3 36.2 45.1 35.2 45.8 34.3L58.4 19.7C61.0 16.8 65.2 17.1 67.3 20.3Z';
+  var STAR_GLINT = 'M49.8 41.9L59.3 27.6L60.2 26.9L61.1 26.5L62.1 26.3L63.1 26.4L64.0 26.8L64.9 27.5L65.6 28.4L72.7 43.5';
+
+  /* 색 하나로 매트 파스텔 몸통 · 외곽선 · 음영을 함께 만들어요 */
+  function matteSet(color, fallback) {
+    var c = /^#[0-9a-fA-F]{6}$/.test(String(color || '')) ? color : fallback;
+    return {
+      base: c,
+      body: mixHex(c, '#ffffff', 0.17),
+      lite: mixHex(c, '#ffffff', 0.55),
+      shade: mixHex(c, '#7a6a92', 0.24),
+      ink: mixHex(c, '#4c3f5e', 0.44),
+      pale: mixHex(c, '#ffffff', 0.74)
+    };
+  }
+
   function plushStarSvg(color) {
     svgSeq++;
-    var c = /^#[0-9a-fA-F]{6}$/.test(String(color || '')) ? color : '#ffb3cd';
-    var lite = mixHex(c, '#ffffff', 0.52);
-    var deep = mixHex(c, '#7d6b98', 0.30);
-    var foot = mixHex(c, '#5f4f7a', 0.38);
+    var t = matteSet(color, '#ffb3cd');
     var g = 'ps' + svgSeq;
-    var d = 'M60 15 L75 39 L103 46 L85 68 L86 96 L60 86 L34 96 L35 68 L17 46 L45 39 Z';
     return '<svg class="plush-art" viewBox="0 0 120 120" aria-hidden="true" focusable="false">'
       + '<defs>'
-      + '<radialGradient id="' + g + '" cx="36%" cy="26%" r="82%">'
-      + '<stop offset="0" stop-color="#ffffff" stop-opacity=".96"/>'
-      + '<stop offset=".22" stop-color="' + lite + '"/>'
-      + '<stop offset=".64" stop-color="' + c + '"/>'
-      + '<stop offset="1" stop-color="' + deep + '"/>'
-      + '</radialGradient>'
-      + '<linearGradient id="' + g + 'f" x1="0" y1=".38" x2="0" y2="1">'
-      + '<stop offset="0" stop-color="' + foot + '" stop-opacity="0"/>'
-      + '<stop offset="1" stop-color="' + foot + '" stop-opacity=".40"/>'
+      + '<linearGradient id="' + g + '" x1=".26" y1=".02" x2=".74" y2="1">'
+      + '<stop offset="0" stop-color="' + t.lite + '"/>'
+      + '<stop offset=".42" stop-color="' + t.body + '"/>'
+      + '<stop offset="1" stop-color="' + t.base + '"/>'
       + '</linearGradient>'
-      + '<radialGradient id="' + g + 'h" cx="50%" cy="50%" r="50%">'
-      + '<stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>'
-      + '<stop offset="1" stop-color="#ffffff" stop-opacity="0"/>'
+      + '<radialGradient id="' + g + 's" cx="50%" cy="88%" r="60%">'
+      + '<stop offset="0" stop-color="' + t.shade + '" stop-opacity=".30"/>'
+      + '<stop offset=".72" stop-color="' + t.shade + '" stop-opacity=".06"/>'
+      + '<stop offset="1" stop-color="' + t.shade + '" stop-opacity="0"/>'
       + '</radialGradient>'
       + '</defs>'
-      + '<g fill="' + c + '" stroke="' + c + '" stroke-width="19" stroke-linejoin="round" stroke-linecap="round">'
-      + '<path d="' + d + '"/></g>'
-      + '<path d="' + d + '" fill="url(#' + g + ')"/>'
-      + '<path d="' + d + '" fill="url(#' + g + 'f)"/>'
-      + '<ellipse cx="46" cy="38" rx="16" ry="11" fill="url(#' + g + 'h)" transform="rotate(-26 46 38)"/>'
-      + '<ellipse cx="80" cy="58" rx="8" ry="5.2" fill="#ffffff" opacity=".62" transform="rotate(-14 80 58)"/>'
-      + '<ellipse cx="53" cy="63" rx="5.4" ry="3.4" fill="#ffffff" opacity=".38"/>'
+      + '<path d="' + STAR_D + '" fill="url(#' + g + ')"/>'
+      + '<path d="' + STAR_D + '" fill="url(#' + g + 's)"/>'
+      + '<path d="' + STAR_D + '" fill="none" stroke="' + t.ink + '" stroke-width="2.3"'
+      + ' stroke-linejoin="round" stroke-linecap="round"/>'
+      + '<path d="' + STAR_GLINT + '" fill="none" stroke="' + t.pale + '" stroke-width="2.6"'
+      + ' stroke-linejoin="round" stroke-linecap="round" opacity=".62"/>'
       + '</svg>';
   }
 
   function plushCloverSvg(color) {
     svgSeq++;
-    var c = /^#[0-9a-fA-F]{6}$/.test(String(color || '')) ? color : '#93dfb4';
-    var lite = mixHex(c, '#ffffff', 0.50);
-    var deep = mixHex(c, '#4f7d63', 0.30);
+    var t = matteSet(color, '#93dfb4');
     var g = 'pc' + svgSeq;
-    var leaf = 'M0 3 C-14 -2 -22 -14 -16 -23 C-11 -30 -3 -25 0 -18 C3 -25 11 -30 16 -23 C22 -14 14 -2 0 3 Z';
+    var leaf = 'M0 4 C-15 -2 -23 -14 -17 -24 C-11 -32 -3 -26 0 -18 C3 -26 11 -32 17 -24 C23 -14 15 -2 0 4 Z';
+    var leafs = '<path d="' + leaf + '" transform="rotate(0) translate(0 -22)"/>'
+      + '<path d="' + leaf + '" transform="rotate(90) translate(0 -22)"/>'
+      + '<path d="' + leaf + '" transform="rotate(180) translate(0 -22)"/>'
+      + '<path d="' + leaf + '" transform="rotate(270) translate(0 -22)"/>';
     return '<svg class="plush-art" viewBox="0 0 120 120" aria-hidden="true" focusable="false">'
       + '<defs>'
-      + '<radialGradient id="' + g + '" cx="34%" cy="30%" r="80%">'
-      + '<stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>'
-      + '<stop offset=".26" stop-color="' + lite + '"/>'
-      + '<stop offset=".76" stop-color="' + c + '"/>'
-      + '<stop offset="1" stop-color="' + deep + '"/>'
-      + '</radialGradient>'
-      + '<radialGradient id="' + g + 'h" cx="50%" cy="50%" r="50%">'
-      + '<stop offset="0" stop-color="#ffffff" stop-opacity=".9"/>'
-      + '<stop offset="1" stop-color="#ffffff" stop-opacity="0"/>'
+      + '<linearGradient id="' + g + '" x1=".28" y1=".04" x2=".72" y2="1">'
+      + '<stop offset="0" stop-color="' + t.lite + '"/>'
+      + '<stop offset=".46" stop-color="' + t.body + '"/>'
+      + '<stop offset="1" stop-color="' + t.base + '"/>'
+      + '</linearGradient>'
+      + '<radialGradient id="' + g + 's" cx="50%" cy="84%" r="58%">'
+      + '<stop offset="0" stop-color="' + t.shade + '" stop-opacity=".26"/>'
+      + '<stop offset="1" stop-color="' + t.shade + '" stop-opacity="0"/>'
       + '</radialGradient>'
       + '</defs>'
-      + '<path d="M60 62c-1 14 1 24 7 33" fill="none" stroke="' + deep + '" stroke-width="7.5" stroke-linecap="round" opacity=".6"/>'
-      + '<g transform="translate(60 58)">'
-      + '<g fill="' + c + '" stroke="' + c + '" stroke-width="9" stroke-linejoin="round">'
-      + '<path d="' + leaf + '" transform="rotate(0) translate(0 -22)"/>'
-      + '<path d="' + leaf + '" transform="rotate(90) translate(0 -22)"/>'
-      + '<path d="' + leaf + '" transform="rotate(180) translate(0 -22)"/>'
-      + '<path d="' + leaf + '" transform="rotate(270) translate(0 -22)"/>'
+      + '<path d="M60 62c-1.4 14 .6 24 6.6 33" fill="none" stroke="' + t.ink + '" stroke-width="2.2"'
+      + ' stroke-linecap="round" opacity=".55"/>'
+      + '<g transform="translate(60 57)">'
+      + '<g stroke="' + t.ink + '" stroke-width="5" stroke-linejoin="round" fill="' + t.ink + '">' + leafs + '</g>'
+      + '<g fill="url(#' + g + ')">' + leafs + '</g>'
+      + '<g fill="url(#' + g + 's)">' + leafs + '</g>'
+      + '<g fill="none" stroke="' + t.pale + '" stroke-width="2.4" stroke-linecap="round" opacity=".5">'
+      + '<path d="M-5.4 -39.4C-8.6 -43.4 -11 -47.6 -10.6 -51"/>'
+      + '<path d="M-39.4 -5.4C-43.4 -8.6 -47.6 -11 -51 -10.6"/>'
       + '</g>'
-      + '<g fill="url(#' + g + ')">'
-      + '<path d="' + leaf + '" transform="rotate(0) translate(0 -22)"/>'
-      + '<path d="' + leaf + '" transform="rotate(90) translate(0 -22)"/>'
-      + '<path d="' + leaf + '" transform="rotate(180) translate(0 -22)"/>'
-      + '<path d="' + leaf + '" transform="rotate(270) translate(0 -22)"/>'
-      + '</g>'
-      + '<g fill="url(#' + g + 'h)">'
-      + '<ellipse cx="-6" cy="-46" rx="9" ry="12" transform="rotate(-18 -6 -46)"/>'
-      + '<ellipse cx="-44" cy="-2" rx="9" ry="11" transform="rotate(-70 -44 -2)" opacity=".7"/>'
-      + '</g>'
-      + '<circle r="5.6" fill="' + deep + '" opacity=".45"/>'
+      + '<circle r="4.6" fill="' + t.ink + '" opacity=".5"/>'
       + '</g>'
       + '</svg>';
   }
 
   function plushCloudSvg(color) {
     svgSeq++;
-    var c = /^#[0-9a-fA-F]{6}$/.test(String(color || '')) ? color : '#dcefff';
-    var lite = mixHex(c, '#ffffff', 0.62);
-    var deep = mixHex(c, '#8a9fc4', 0.22);
+    var t = matteSet(color, '#dcefff');
     var g = 'pd' + svgSeq;
+    var puffs = '<circle cx="44" cy="58" r="22"/><circle cx="72" cy="44" r="26"/>'
+      + '<circle cx="96" cy="58" r="21"/><rect x="23" y="50" width="87" height="31" rx="15.5"/>';
     return '<svg class="plush-art" viewBox="0 0 132 104" aria-hidden="true" focusable="false">'
       + '<defs>'
-      + '<radialGradient id="' + g + '" cx="36%" cy="24%" r="86%">'
+      + '<linearGradient id="' + g + '" x1=".3" y1=".02" x2=".7" y2="1">'
       + '<stop offset="0" stop-color="#ffffff"/>'
-      + '<stop offset=".34" stop-color="' + lite + '"/>'
-      + '<stop offset=".84" stop-color="' + c + '"/>'
-      + '<stop offset="1" stop-color="' + deep + '"/>'
-      + '</radialGradient>'
-      + '<radialGradient id="' + g + 'h" cx="50%" cy="50%" r="50%">'
-      + '<stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>'
-      + '<stop offset="1" stop-color="#ffffff" stop-opacity="0"/>'
+      + '<stop offset=".42" stop-color="' + t.body + '"/>'
+      + '<stop offset="1" stop-color="' + t.base + '"/>'
+      + '</linearGradient>'
+      + '<radialGradient id="' + g + 's" cx="50%" cy="86%" r="60%">'
+      + '<stop offset="0" stop-color="' + t.shade + '" stop-opacity=".24"/>'
+      + '<stop offset="1" stop-color="' + t.shade + '" stop-opacity="0"/>'
       + '</radialGradient>'
       + '</defs>'
-      + '<g fill="' + c + '" stroke="' + c + '" stroke-width="11" stroke-linejoin="round">'
-      + '<circle cx="44" cy="56" r="21"/><circle cx="70" cy="44" r="25"/><circle cx="96" cy="58" r="20"/>'
-      + '<rect x="26" y="52" width="82" height="26" rx="15"/></g>'
-      + '<g fill="url(#' + g + ')">'
-      + '<circle cx="44" cy="56" r="21"/><circle cx="70" cy="44" r="25"/><circle cx="96" cy="58" r="20"/>'
-      + '<rect x="26" y="52" width="82" height="26" rx="15"/></g>'
-      + '<ellipse cx="59" cy="33" rx="18" ry="10" fill="url(#' + g + 'h)" transform="rotate(-16 59 33)"/>'
-      + '<ellipse cx="45" cy="73" rx="8" ry="4.2" fill="#ffffff" opacity=".55"/>'
+      + '<g stroke="' + t.ink + '" stroke-width="4.4" fill="' + t.ink + '" stroke-linejoin="round">' + puffs + '</g>'
+      + '<g fill="url(#' + g + ')">' + puffs + '</g>'
+      + '<g fill="url(#' + g + 's)">' + puffs + '</g>'
+      + '<path d="M36 44C39 38 44 35 49 34" fill="none" stroke="' + t.pale + '" stroke-width="2.6"'
+      + ' stroke-linecap="round" opacity=".6"/>'
       + '</svg>';
   }
 
@@ -9297,8 +9258,9 @@
         return '<button type="button" class="obj-sw" data-act="obj-color" data-color="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>';
       }).join('')
       + '</div><input type="color" class="obj-color" id="obj-color-input" name="color" value="' + esc(o.color || '#ffc8dd') + '"></div>';
-    body += '<div class="field"><label>가로</label><input type="range" min="-180" max="180" step="1" name="lon" id="obj-lon" value="' + Math.round(Number(o.lon) || 0) + '"></div>';
-    body += '<div class="field"><label>세로</label><input type="range" min="-80" max="80" step="1" name="lat" id="obj-lat" value="' + Math.round(Number(o.lat) || 0) + '"></div>';
+    var oxy = objXY(o);
+    body += '<div class="field"><label>가로</label><input type="range" min="2" max="98" step="1" name="x" id="obj-x" value="' + Math.round(oxy.x) + '"></div>';
+    body += '<div class="field"><label>세로</label><input type="range" min="2" max="98" step="1" name="y" id="obj-y" value="' + Math.round(oxy.y) + '"></div>';
     body += '</div>';
     openSheet({
       title: o.name + ' 고치기',
@@ -9307,8 +9269,8 @@
         var name = String(v.name || '').trim().slice(0, 16);
         if (name) o.name = name;
         if (/^#[0-9a-fA-F]{6}$/.test(String(v.color || ''))) o.color = v.color;
-        o.lon = Math.max(-180, Math.min(180, Math.round(Number(v.lon) || 0)));
-        o.lat = Math.max(-80, Math.min(80, Math.round(Number(v.lat) || 0)));
+        o.x = Math.max(2, Math.min(98, Math.round(Number(v.x) || objXY(o).x)));
+        o.y = Math.max(2, Math.min(98, Math.round(Number(v.y) || objXY(o).y)));
         save();
         renderWorldObjects();
         toast('별을 고쳤어요');
@@ -9316,16 +9278,16 @@
       onDelete: isCustom ? function () { removeCustomRoom(id, true); } : null,
       deleteLabel: '방 삭제'
     });
-    var col = $('#obj-color-input'), lonEl = $('#obj-lon'), latEl = $('#obj-lat');
+    var col = $('#obj-color-input'), xEl = $('#obj-x'), yEl = $('#obj-y');
     function live() {
       if (col && /^#[0-9a-fA-F]{6}$/.test(col.value)) o.color = col.value;
-      if (lonEl) o.lon = Math.round(Number(lonEl.value) || 0);
-      if (latEl) o.lat = Math.round(Number(latEl.value) || 0);
+      if (xEl) o.x = Math.max(2, Math.min(98, Math.round(Number(xEl.value) || 50)));
+      if (yEl) o.y = Math.max(2, Math.min(98, Math.round(Number(yEl.value) || 50)));
       renderWorldObjects();
     }
     if (col) col.addEventListener('input', live);
-    if (lonEl) lonEl.addEventListener('input', live);
-    if (latEl) latEl.addEventListener('input', live);
+    if (xEl) xEl.addEventListener('input', live);
+    if (yEl) yEl.addEventListener('input', live);
   }
 
   function addRoomSheet() {
@@ -9352,8 +9314,8 @@
       id: id,
       name: (String(name || '').trim() || '새 방').slice(0, 16),
       color: /^#[0-9a-fA-F]{6}$/.test(String(color || '')) ? color : STAR_COLORS[0],
-      lon: Math.round(Math.random() * 120 - 60),
-      lat: Math.round(Math.random() * 56 - 28),
+      x: Math.round((24 + Math.random() * 52) * 10) / 10,
+      y: Math.round((24 + Math.random() * 38) * 10) / 10,
       size: 1, kind: 'star'
     });
     diyRoom(id);
@@ -9400,13 +9362,18 @@
           var o = d.objects[id];
           var def = OBJ_DEFAULTS[id];
           if (!o || !def) return;
-          o.lon = def.lon;
-          o.lat = def.lat;
+          o.x = def.x;
+          o.y = def.y;
           o.size = def.size;
           o.color = def.color;
           o.name = def.name;
           o.kind = def.kind;
         });
+        var dd = diyState();
+        dd.pets = {
+          kero: { x: PET_DEFAULTS.kero.x, y: PET_DEFAULTS.kero.y },
+          vero: { x: PET_DEFAULTS.vero.x, y: PET_DEFAULTS.vero.y }
+        };
         save();
         renderWorldObjects();
         toast('처음 자리로 되돌렸어요');
