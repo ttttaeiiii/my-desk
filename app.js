@@ -7807,6 +7807,10 @@
     if (e.key !== 'Escape') return;
     var confirmEl = $('#kk-confirm');
     if (confirmEl && !confirmEl.hidden) { closeAsk(false); return; }
+    var pinEl = $('#diy-pin');
+    if (pinEl && !pinEl.hidden) { closePin(); return; }
+    var setEl = $('#diy-settings');
+    if (setEl && !setEl.hidden) { closeSettings(); return; }
     if (passportEl && !passportEl.hidden && !(activeSheet)) { closePassport(); return; }
     if (daySheetDate && daySheet && !daySheet.hidden) closeDayModal();
     else if (activeSheet) closeSheet();
@@ -8663,7 +8667,12 @@
 
   function roomMeta(roomId) {
     var r = diyRoom(roomId);
-    var base = ROOM_DEFS[roomId] || { title: '새 방', color: '#e2d8ff' };
+    var base = ROOM_DEFS[roomId];
+    if (!base) {
+      var room = null;
+      diyState().customRooms.forEach(function (x) { if (x.id === roomId) room = x; });
+      base = { title: room ? room.name : '새 방', color: room ? room.color : '#e2d8ff' };
+    }
     return {
       title: r.title || base.title,
       color: r.color || base.color
