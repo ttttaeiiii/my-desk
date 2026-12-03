@@ -9641,13 +9641,15 @@
         paintChallenge();
         toast(c.goals[i].title ? '목표를 담았어요' : '목표 칸을 비웠어요');
       },
+      deleteLabel: '지우기',
+      deleteText: '이 목표 칸을 비울까요?',
+      /* 지우기도 바로 — 칸을 비우면 목표 적기 칸으로 돌아가요 */
       onDelete: has ? function () {
         c.goals[i] = { title: '', text: '' };
         save();
         paintChallenge();
         toast('목표를 지웠어요');
-      } : null,
-      deleteLabel: '지우기'
+      } : null
     });
   }
 
@@ -9686,18 +9688,13 @@
         toast(isNew ? name + ' 챌린지를 담았어요' : name + ' 챌린지를 고쳤어요');
       },
       onDelete: isNew ? null : function () {
-        askConfirm({
-          text: '"' + item.name + '" 100일 기록을 지울까요? 되돌릴 수 없어요.',
-          ok: '지우기', tone: 'danger',
-          onOk: function () {
-            c.items = c.items.filter(function (x) { return x !== item; });
-            save();
-            paintChallenge();
-            toast('챌린지를 지웠어요');
-          }
-        });
+        c.items = c.items.filter(function (x) { return x.id !== item.id; });
+        save();
+        paintChallenge();
+        toast(name + ' 챌린지를 지웠어요');
       },
-      deleteLabel: '지우기'
+      deleteLabel: '지우기',
+      deleteText: isNew ? '' : '"' + item.name + '" 100일 기록을 지울까요? 되돌릴 수 없어요.'
     });
   }
 
