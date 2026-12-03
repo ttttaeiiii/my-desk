@@ -491,7 +491,7 @@
     '6': { name: '구름방', color: '#dcefff', x: 70, y: 69, size: 1, kind: 'cloud' }
   };
   /* 케로·베로도 별 캐릭터 — 자리는 % 로 저장해요 */
-  var PET_DEFAULTS = { kero: { x: 42, y: 75 }, vero: { x: 56, y: 80 } };
+  var PET_DEFAULTS = { kero: { x: 42, y: 74 }, vero: { x: 57, y: 76.5 } };
   var OBJ_ORDER = ['1', '2', '3', '4', '5', '7', '8', 'garden', '6'];
   var ROOM_DEFS = {
     '1': { title: 'DAILY', color: '#ffb3cd' },
