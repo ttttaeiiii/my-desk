@@ -491,7 +491,7 @@
     '6': { name: '구름방', color: '#dcefff', x: 70, y: 69, size: 1, kind: 'cloud' }
   };
   /* 케로·베로도 별 캐릭터 — 자리는 % 로 저장해요 */
-  var PET_DEFAULTS = { kero: { x: 44, y: 85 }, vero: { x: 58, y: 89 } };
+  var PET_DEFAULTS = { kero: { x: 42, y: 75 }, vero: { x: 56, y: 80 } };
   var OBJ_ORDER = ['1', '2', '3', '4', '5', '7', '8', 'garden', '6'];
   var ROOM_DEFS = {
     '1': { title: 'DAILY', color: '#ffb3cd' },
@@ -1024,7 +1024,7 @@
     world.w = w;
     world.h = h;
     world.star = Math.max(54, Math.min(w * 0.19, vmin * 0.168, 104));
-    world.pet = Math.max(68, Math.min(w * 0.21, vmin * 0.19, 118));
+    world.pet = Math.max(72, Math.min(w * 0.225, vmin * 0.215, 132));
     if (worldItemsEl) worldItemsEl.style.setProperty('--wstar', world.star.toFixed(1) + 'px');
     if (keroStageEl) keroStageEl.style.width = world.pet.toFixed(1) + 'px';
     if (veroStageEl) veroStageEl.style.width = (world.pet * 0.74).toFixed(1) + 'px';
@@ -8807,8 +8807,8 @@
       + '<g fill="url(#' + g + ')">' + puffs + '</g>'
       + '<g fill="url(#' + g + 's)">' + puffs + '</g>'
       + '<g fill="none" stroke="' + t.ink + '" stroke-width="1.7" stroke-linecap="round" opacity=".4">'
-      + '<path d="M52 72c6.4 4.2 13.4 4.2 20 0"/>'
-      + '<path d="M94 66c3.4 3 6 6.6 7 10.4"/>'
+      + '<path d="M40 74c-2.6 5.4-2.2 10.6 1.2 14.6"/>'
+      + '<path d="M99 68c2.6 5.4 2.2 10.6-1.2 14.6"/>'
       + '</g>'
       + '</svg>';
   }
