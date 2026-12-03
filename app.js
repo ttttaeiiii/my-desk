@@ -964,7 +964,7 @@
       var depth = (cos + 1) / 2; /* 1 = 맨 앞, 0 = 맨 뒤 */
       it.el.style.transform = 'translate3d(calc(-50% + ' + x.toFixed(2) + 'px), calc(-50% + '
         + y.toFixed(2) + 'px), ' + z.toFixed(2) + 'px)';
-      it.el.style.opacity = (0.74 + 0.26 * depth).toFixed(3);
+      it.el.style.opacity = (0.78 + 0.22 * depth).toFixed(3);
       it.el.style.zIndex = String(100 + Math.round(z));
     }
   }
@@ -981,6 +981,16 @@
     orbitPlace();
   }
 
+  function orbitStart() {
+    if (!orbitRaf && !orbitReduced) orbitRaf = window.requestAnimationFrame(orbitTick);
+  }
+  function orbitStop() {
+    if (!orbitRaf) return;
+    window.cancelAnimationFrame(orbitRaf);
+    orbitRaf = null;
+    orbitLastT = 0;
+  }
+
   function orbitInit() {
     if (!orbitWrap || !orbitEl) return;
     var list = orbitEl.querySelectorAll('.orbit-item');
@@ -990,7 +1000,7 @@
     }
     orbitMeasure();
     orbitPlace();
-    if (!orbitRaf) orbitRaf = window.requestAnimationFrame(orbitTick);
+    orbitStart();
   }
 
   function orbitPointerDown(e) {
@@ -5970,7 +5980,8 @@
     view.classList.add('active');
     document.body.setAttribute('data-view', String(target));
     currentRoom = String(target);
-    if (target === 'home') { orbitMeasure(); orbitPlace(); }
+    if (target === 'home') { orbitMeasure(); orbitPlace(); orbitStart(); }
+    else orbitStop();
     window.scrollTo(0, 0);
     if (push !== false) {
       var h = target === 'home' ? '#/' : (target === 'garden' ? '#/garden' : '#/room/' + target);
