@@ -6206,14 +6206,8 @@
     var viewId = t === 'home' ? 'home' : (t === 'garden' ? 'garden' : (isCustom ? 'room-custom' : 'room-' + t));
     var view = document.getElementById(viewId);
     if (!view) return;
-    if (t === '3') renderWork();
-    if (t === '4') renderMemoRoom();
-    if (t === '5') renderNew();
-    if (t === '6') renderCloud();
-    if (t === '7') renderRoom7();
-    if (t === '8') renderRoom8();
-    if (isCustom) renderCustomRoom(t);
     if (t === 'garden') renderGarden();
+    else paintRoomById(t);
     $all('.view').forEach(function (v) { v.classList.remove('active'); });
     view.classList.add('active');
     document.body.setAttribute('data-view', t);
