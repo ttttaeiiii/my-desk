@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=72">
+<link rel="stylesheet" href="app.css?v=73">
 </head>
 <body data-view="home">
 
@@ -520,7 +520,6 @@
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="passport-head">
       <div class="passport-head-text">
-        <span class="passport-kicker">KERO BERO · PEANUT</span>
         <h2 id="passport-title">댕댕이수첩</h2>
       </div>
       <button type="button" class="day-close" data-act="close-passport" aria-label="닫기">✕</button>
@@ -564,6 +563,33 @@
       <button type="button" class="day-close" data-act="close-ledger" aria-label="닫기">✕</button>
     </div>
     <div id="ledger-body" class="ledger-body"></div>
+  </div>
+</div>
+
+<!-- ============ 메인 당겨서 새로고침 표시 ============ -->
+<div id="ptr" class="ptr" aria-hidden="true"><span class="ptr-ic">↻</span><b class="ptr-tx">당겨서 새로고침</b></div>
+
+<!-- ============ 3번 방 N · 실시간 검색 창모드 ============ -->
+<div id="trend-pop" class="trend-pop" hidden>
+  <div class="trend-back" data-act="trend-close"></div>
+  <div class="trend-card" role="dialog" aria-modal="true" aria-labelledby="trend-title">
+    <div class="trend-head">
+      <div class="trend-head-text">
+        <span class="trend-kicker">N · SEARCH</span>
+        <h2 id="trend-title">실시간 검색</h2>
+      </div>
+      <div class="trend-tools">
+        <button type="button" class="trend-refresh" data-act="trend-refresh" aria-label="새로고침"><span aria-hidden="true">↻</span></button>
+        <button type="button" class="day-close" data-act="trend-close" aria-label="닫기">✕</button>
+      </div>
+    </div>
+    <div class="trend-stack" id="trend-track"></div>
+    <div class="trend-pager">
+      <button type="button" data-act="trend-prev" aria-label="이전 카드">‹ 이전</button>
+      <span id="trend-page">1 / 2</span>
+      <button type="button" data-act="trend-next" aria-label="다음 카드">다음 ›</button>
+    </div>
+    <p class="trend-note" id="trend-note"></p>
   </div>
 </div>
 
@@ -612,7 +638,7 @@
   </div>
 </div>
 
-<script src="mbti-core.js?v=2"></script>
-<script src="app.js?v=92"></script>
+<script src="mbti-core.js?v=3"></script>
+<script src="app.js?v=93"></script>
 </body>
 </html>
