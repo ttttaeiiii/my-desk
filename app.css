@@ -3320,3 +3320,10 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .mbr-role{white-space:normal;line-height:1.3;min-height:15px;display:flex;align-items:center;justify-content:center}
 @media (min-width:560px){ .mbr-grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:10px 4px} }
 .ptr:not(.on){visibility:hidden}
+
+/* 챌린지 카드 이름이 길어도 배지·체크와 겹치지 않게 */
+.ch-name-wrap{overflow:hidden}
+.ch-name{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-day{flex:0 0 auto}
+.ch-name-row{display:flex;align-items:center;gap:6px;max-width:100%;min-width:0}
+.ch-name-row .ch-name{min-width:0}

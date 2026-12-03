@@ -10407,9 +10407,9 @@
     html += '<span class="ch-grip" aria-hidden="true" title="꾹 눌러 순서 바꾸기">⠿</span>';
     html += '<span class="ch-mark' + (cur ? ' on s-' + cur : '') + '" aria-hidden="true">✓</span>';
     html += '<button type="button" class="ch-name-wrap" data-act="ch-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.name) + ' 이름·시작 날짜·색 고치기">'
-      + '<span class="ch-name">' + esc(it.name) + '</span>'
+      + '<span class="ch-name-row"><span class="ch-name">' + esc(it.name) + '</span>'
+      + '<span class="ch-day">' + esc(dayTxt) + '</span></span>'
       + '<span class="ch-sub">' + esc(sub) + '</span></button>';
-    html += '<span class="ch-day">' + esc(dayTxt) + '</span>';
     html += '<button type="button" class="ch-state' + (cur ? ' s-' + cur : ' s-none') + '" data-act="ch-today" data-id="' + esc(it.id) + '"'
       + ' aria-label="오늘 ' + esc(it.name) + ' 상태 고르기">' + boxMark + '</button>';
     html += '</div>';
