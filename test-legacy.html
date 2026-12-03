@@ -614,6 +614,7 @@
         vero: { name: '베로', birth: '', weight: '3', size: '', note: '' }
       }
     };
+    if (q.indexOf('hide5') >= 0) base.diy.hiddenRooms = ['5'];
     if (q.indexOf('seed=hidden') >= 0) {
       base.diy.rooms['7'].blocks = [
         { key: 'kero', hide: false, title: '' },
