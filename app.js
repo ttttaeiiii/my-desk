@@ -10735,28 +10735,30 @@
   /* ---------- 커스텀 블록 ---------- */
   function customBlockHtml(roomId, cb) {
     var rid = esc(roomId), kid = esc(cb.id);
-    var html = '<section class="diy-block cb-block cb-' + cb.type + '" data-block="' + kid + '">';
+    var isMemo = cb.type === 'memo';
+    /* 메모장 칸은 4번 방 메모장과 같은 모양(details 카드)으로 그려요 */
+    var html = '<section class="diy-block cb-block cb-' + cb.type + (isMemo ? ' cb-plain' : '') + '" data-block="' + kid + '">';
     html += blockToolsHtml(roomId, cb.id);
-    html += '<div class="sec-title cb-title"><span>' + esc(cb.title || cbLabel(cb.type)) + '</span>';
-    if (cb.type === 'memo') {
-      html += '<button type="button" class="sec-add" data-act="cb-memo-edit" data-room="' + rid + '" data-key="' + kid + '">✎ 수정</button>';
-    } else if (cb.type === 'timer') {
-      html += '<button type="button" class="sec-add" data-act="cb-timer-set" data-room="' + rid + '" data-key="' + kid + '">분 설정</button>';
+    if (!isMemo) {
+      html += '<div class="sec-title cb-title"><span>' + esc(cb.title || cbLabel(cb.type)) + '</span>';
+      if (cb.type === 'timer') {
+        html += '<button type="button" class="sec-add" data-act="cb-timer-set" data-room="' + rid + '" data-key="' + kid + '">분 설정</button>';
+      }
+      html += '</div>';
     }
-    html += '</div>';
 
-    if (cb.type === 'memo') {
+    if (isMemo) {
       var memoBody = String(cb.text || '');
       var memoChars = memoBody.trim().length;
       var mOpen = cbMemoOpen(cb.id);
-      html += '<div class="cb-memo-box' + (mOpen ? '' : ' closed') + '" data-cbmemo="' + kid + '">'
-        + '<button type="button" class="cbm-head" data-act="cb-memo-toggle" data-key="' + kid + '"'
-        + ' aria-expanded="' + (mOpen ? 'true' : 'false') + '" aria-label="메모 ' + (mOpen ? '접기' : '펼치기') + '">'
-        + '<span class="cbm-chev" aria-hidden="true">' + (mOpen ? '▾' : '▸') + '</span>'
-        + '<span class="cb-memo-n">' + (memoChars ? '메모 ' + memoChars + '자' : '메모') + '</span>'
-        + '</button>'
-        + '<div class="cb-memo">' + (memoBody ? memoTextHtml(memoBody) : '<span class="cb-empty">비어 있어요</span>') + '</div>'
-        + '</div>';
+      html += '<details class="memo-board" data-cbmemo="' + kid + '"' + (mOpen ? ' open' : '') + '>'
+        + '<summary><span class="mb-title">' + esc(cb.title || '메모장') + '</span>'
+        + '<span class="mb-tag">' + (memoChars ? '메모 ' + memoChars + '자' : '비어 있음') + '</span></summary>'
+        + '<div class="mb-body">'
+        + '<div class="mb-tools"><button class="mb-edit" data-act="cb-memo-edit" data-room="' + rid + '" data-key="' + kid + '">✎ 수정</button></div>'
+        + (memoBody ? '<div class="mb-text">' + memoTextHtml(memoBody) + '</div>'
+                    : '<p class="mb-text empty">비어 있어요. ✎ 수정을 눌러 첫 메모를 적어 보세요.</p>')
+        + '</div></details>';
     } else if (cb.type === 'check') {
       html += '<ul class="cb-check">';
       if (!cb.items.length) html += '<li class="cb-empty">항목이 없어요</li>';
@@ -10823,8 +10825,10 @@
   }
   document.addEventListener('toggle', function (e) {
     var el = e.target;
-    if (!el || !el.getAttribute || !el.classList || !el.classList.contains('cb-memo-box')) return;
-    setCbMemoOpen(el.getAttribute('data-cbmemo'), el.open);
+    if (!el || !el.getAttribute || !el.classList) return;
+    var cid = el.getAttribute('data-cbmemo');
+    if (!cid) return;
+    setCbMemoOpen(cid, el.open);
   }, true);
   var cbTimerInterval = null;
   function cbFind(id) {

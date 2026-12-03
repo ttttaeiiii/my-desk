@@ -2750,6 +2750,9 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
   border:1px solid rgba(255,255,255,.9);padding:0 14px 14px;margin-bottom:14px;
 }
 .cb-block .blk-tools{margin-top:10px}
+.cb-block.cb-plain{background:none;box-shadow:none;border:0;padding:0;margin-bottom:10px}
+.cb-block.cb-plain .memo-board summary{color:#5f7f96}
+.cb-block.cb-plain .blk-tools{padding:0 2px}
 .cb-title{font-size:13px}
 .cb-memo-box{margin-top:7px}
 .cbm-head{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:9px 13px;border-radius:13px;
