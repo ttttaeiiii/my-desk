@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>케로왕국</title>
-<meta name="description" content="다섯 개의 파스텔 방과 성 앞 정원의 16마리 MBTI 비서봇 단톡방">
+<meta name="description" content="파스텔 별 방과 16마리 MBTI 비서봇이 있는 케로왕국">
 <meta name="theme-color" content="#eaf7ff">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=64">
+<link rel="stylesheet" href="app.css?v=65">
 </head>
 <body data-view="home">
 
@@ -94,7 +94,7 @@
     </div>
     <div class="sky">
       <div class="sky-stage">
-        <div class="world" id="world" role="group" aria-label="방·정원·구름방 고르기">
+        <div class="world" id="world" role="group" aria-label="방 고르기">
           <div class="world-items" id="world-items"></div>
         <!-- 하늘을 둥둥 나는 케로 — 통통한 손그림 별 캐릭터 · 14가지 표정 · 말풍선 -->
         <div class="kero-stage sky-kero" id="kero-stage" data-mood="idle" role="button" tabindex="0"
@@ -186,7 +186,7 @@
 
         <!-- 케로의 동생 베로 — 하얀 별 캐릭터, 누르면 오늘의 브리핑 -->
         <div class="kero-stage vero-stage sky-vero" id="vero-stage" data-mood="idle" role="button" tabindex="0"
-             aria-label="베로 — 누르면 오늘의 브리핑이 열려요">
+             aria-label="베로 — 누르면 베로의 비서실이 열려요">
           <span class="kero-prop" aria-hidden="true"></span>
           <span class="kero-prop2" aria-hidden="true"></span>
           <svg class="kero vero" viewBox="0 0 120 132" role="img" aria-label="별 모양 말티즈 베로">
@@ -291,7 +291,6 @@
     <header class="room-head">
       <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
-        <span class="rh-kicker">1번 방</span>
         <h1>DAILY</h1>
       </div>
       <span class="rh-tools" data-room-tools="1"></span>
@@ -306,7 +305,6 @@
     <header class="room-head">
       <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
-        <span class="rh-kicker">2번 방</span>
         <h1>BEAUTY</h1>
       </div>
       <span class="rh-tools" data-room-tools="2"></span>
@@ -321,7 +319,6 @@
     <header class="room-head">
       <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
-        <span class="rh-kicker">3번 방</span>
         <h1>WORK</h1>
       </div>
       <span class="rh-tools" data-room-tools="3"></span>
@@ -336,7 +333,6 @@
     <header class="room-head">
       <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
-        <span class="rh-kicker">4번 방</span>
         <h1>WOW</h1>
       </div>
       <span class="rh-tools" data-room-tools="4"></span>
@@ -351,27 +347,12 @@
     <header class="room-head">
       <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
-        <span class="rh-kicker">5번 방</span>
         <h1>NEW</h1>
       </div>
       <span class="rh-tools" data-room-tools="5"></span>
     </header>
     <div class="room-body">
       <div id="room-5-body"></div>
-    </div>
-  </section>
-
-  <!-- ============ 구름방: 하늘 위 수면·집중 타이머 ============ -->
-  <section id="room-6" class="view room" data-theme="cloud">
-    <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
-      <div class="rh-text">
-        <h1>구름방</h1>
-      </div>
-      <span class="rh-tools" data-room-tools="6"></span>
-    </header>
-    <div class="room-body">
-      <div id="room-6-body"></div>
     </div>
   </section>
 
@@ -417,28 +398,6 @@
     </div>
   </section>
 
-  <!-- ============ 성 앞 정원 ============ -->
-  <section id="garden" class="view garden" data-theme="garden">
-    <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
-      <div class="rh-text">
-        <h1>정원</h1>
-      </div>
-      <button class="rh-key rh-bots" id="garden-bot-toggle" data-act="toggle-bots" aria-expanded="false" aria-controls="garden-bots">
-        <span aria-hidden="true">🐾</span><span id="garden-bot-label">비서봇</span>
-      </button>
-      <button class="rh-key rh-sync" id="garden-sync-toggle" data-act="toggle-sync" aria-expanded="false" aria-controls="gist-panel-host">
-        <span aria-hidden="true">☁️</span><span id="garden-sync-label">동기화</span>
-      </button>
-      <button class="rh-key" id="garden-key-toggle" data-act="toggle-key" aria-expanded="false" aria-controls="garden-body">
-        <span aria-hidden="true">🔑</span><span id="garden-key-label">키 연결</span>
-      </button>
-    </header>
-    <div class="room-body">
-      <div id="garden-body"></div>
-    </div>
-  </section>
-
 </div>
 
 <!-- ============ 달력 날짜 창모드 ============ -->
@@ -473,22 +432,25 @@
   </div>
 </div>
 
-<!-- ============ 베로 · 오늘의 브리핑 창모드 ============ -->
-<div id="briefing" class="sheet-wrap" hidden>
+<!-- ============ 베로 · 비서실 창모드 (예전 정원) ============ -->
+<div id="briefing" class="sheet-wrap vero-wrap" hidden>
   <div class="sheet-backdrop" data-act="close-briefing"></div>
-  <div class="sheet briefing-sheet" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+  <div class="sheet briefing-sheet vero-sheet" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="briefing-head">
       <div class="briefing-head-text">
         <span class="briefing-kicker">VERO</span>
-        <h2 id="briefing-title">오늘의 브리핑</h2>
+        <h2 id="briefing-title">베로의 비서실</h2>
+      </div>
+      <div class="vero-tools" role="group" aria-label="베로 비서실 도구">
+        <button type="button" class="rh-key" id="garden-bot-toggle" data-act="toggle-bots" aria-expanded="false" aria-controls="garden-bots" aria-label="비서봇"><span aria-hidden="true">🐾</span></button>
+        <button type="button" class="rh-key" id="garden-sync-toggle" data-act="toggle-sync" aria-expanded="false" aria-controls="gist-panel-host" aria-label="기기 동기화"><span aria-hidden="true">☁️</span></button>
+        <button type="button" class="rh-key" id="garden-key-toggle" data-act="toggle-key" aria-expanded="false" aria-controls="vero-body" aria-label="제미나이 키 연결"><span aria-hidden="true">🔑</span></button>
+        <button type="button" class="rh-key" id="vero-backup" data-act="open-backup" aria-label="백업하기"><span aria-hidden="true">📋</span></button>
       </div>
       <button type="button" class="day-close" data-act="close-briefing" aria-label="닫기">✕</button>
     </div>
-    <div id="briefing-body" class="briefing-body"></div>
-    <div class="briefing-foot">
-      <button type="button" class="bf-set" data-act="open-settings"><span aria-hidden="true">⚙️</span> 설정</button>
-    </div>
+    <div id="briefing-body" class="briefing-body vero-body"></div>
   </div>
 </div>
 
@@ -566,6 +528,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="mbti-core.js?v=2"></script>
-<script src="app.js?v=83"></script>
+<script src="app.js?v=84"></script>
 </body>
 </html>

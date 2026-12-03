@@ -2829,3 +2829,72 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .obj-open:active{transform:scale(.98)}
 
 #room-custom-body .diy-block{max-width:520px;margin-left:auto;margin-right:auto}
+
+/* =========================================================
+   2026-12-03 대개편 — ≡ 편집 · 숨긴 방 · 항목 이동 · 저금 · 가계부 봇 · 베로 비서실
+   ========================================================= */
+/* 방 헤더 ≡ (편집 모드 토글) */
+.rh-menu{font-family:inherit;letter-spacing:-.04em;line-height:1;font-size:19px;padding-bottom:3px}
+.rh-menu.on{background:linear-gradient(140deg,#fff,#f3ecff);box-shadow:inset 0 0 0 1.6px rgba(160,135,205,.65),0 4px 12px rgba(150,125,190,.18);color:#7b61a8}
+/* 별 고치기 안내 */
+.obj-note{margin:2px 2px 6px;font-size:11px;font-weight:700;line-height:1.55;color:#a390a0;word-break:keep-all}
+/* 편집 모드에서 칸 안 항목 ↑↓ */
+.mv-btns{display:inline-flex;gap:3px;flex:none;margin-left:2px}
+.mv-btn{
+  width:24px;height:24px;border-radius:8px;display:grid;place-items:center;
+  font-size:11px;font-weight:900;color:#6f6289;background:rgba(255,255,255,.95);
+  box-shadow:0 2px 6px rgba(150,130,170,.18);
+}
+.mv-btn:active{transform:scale(.9)}
+/* 설정 — 숨긴 방 */
+.diy-set-sub{margin:0 2px 6px;font-size:11px;font-weight:700;line-height:1.55;color:#a390a0}
+.diy-set-sub b{color:#7b61a8}
+.diy-set-count{font-size:12px;font-weight:900;color:#7b61a8}
+
+/* 3번 방 블로그 글감 추천 — 제목 오른쪽 AI 칸으로 접고 펴기 */
+.topic-head{margin-top:22px}
+.topic-head-name{flex:1;min-width:0}
+.topic-ai-chip{
+  flex:none;font-size:11px;font-weight:900;letter-spacing:.06em;color:#5f8fb4;
+  background:linear-gradient(140deg,#ffffff,#eaf5ff);padding:6px 12px;border-radius:999px;
+  box-shadow:inset 0 0 0 1.4px rgba(150,195,230,.7),0 3px 9px rgba(130,175,215,.16);
+}
+.topic-ai-chip.on{color:#fff;background:linear-gradient(120deg,#9ecbe8,#6f9fc4);box-shadow:0 5px 14px rgba(110,160,200,.28)}
+.topic-ai-chip:active{transform:scale(.95)}
+.topic-closed{margin:0 4px 4px;font-size:11.5px;font-weight:700;color:#aabccb}
+.topic-closed b{color:#6f9fc4}
+.topic-board{margin-top:2px}
+
+/* 가계부 — 비서봇 2마리 */
+.ld-bots{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
+.ld-bot-card{
+  display:flex;align-items:flex-start;gap:9px;padding:10px 11px 11px;border-radius:16px;
+  background:linear-gradient(150deg,#ffffff,var(--ld-tone,#eef5ff) 175%);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),0 4px 12px rgba(140,170,200,.12);
+}
+.ld-bot-av{flex:none;width:44px;height:48px;display:grid;place-items:center}
+.ld-bot-av svg{width:100%;height:auto}
+.ld-bot-body{flex:1;min-width:0}
+.ld-bot-who{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ld-bot-who b{font-size:11.5px;font-weight:900;color:var(--ld-deep,#5b7e97)}
+.ld-bot-who i{font-style:normal;font-size:9px;font-weight:900;color:#9fb4c4;background:rgba(159,210,242,.16);padding:1.5px 7px;border-radius:999px}
+.ld-bot-text{margin:4px 0 0;font-size:11.8px;font-weight:700;line-height:1.6;color:#4f6675;word-break:keep-all}
+.ld-bot-foot{margin:0 2px;font-size:9.5px;font-weight:700;color:#a9bccb;text-align:right}
+/* 저금 칸 */
+.ld-sum{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ld-sum-cell.save b.sv{color:#7a6bb8}
+.ld-sum-cell.save{border-left:1px dashed rgba(170,160,210,.35)}
+.ld-item.sv{background:linear-gradient(140deg,#f7f4ff,#fff 72%)}
+.ld-item.sv .ld-amt{color:#7a6bb8}
+
+/* 2번 방 수면 타이머 */
+.beauty-sleep{margin-bottom:14px}
+.beauty-sleep .sleep-card{box-shadow:0 8px 22px rgba(130,160,200,.16),inset 0 0 0 1px rgba(255,255,255,.9)}
+
+/* 베로 · 비서실 시트 */
+.vero-sheet{max-height:90dvh}
+.vero-wrap .vero-body{overflow-y:auto;-webkit-overflow-scrolling:touch;max-height:calc(90dvh - 96px);padding-bottom:calc(10px + var(--safe-b))}
+.vero-tools{display:flex;gap:5px;flex:none;align-items:center}
+.vero-tools .rh-key{width:34px;height:34px;padding:0;display:grid;place-items:center;border-radius:12px;font-size:15px}
+.vero-tools .rh-key span{font-size:15px}
+.briefing-head .day-close{flex:none}

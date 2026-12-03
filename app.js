@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '27';
+  var APP_VER = '28';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -119,7 +119,7 @@
     return { fast: { startAt: 0, preset: 'free' }, water: {}, weigh: [], goal: 0, last: null };
   }
 
-  /* 구름방 수면 타이머 — 취침 시작 시각(startAt)과 날짜별 수면 분(days) */
+  /* 2번 방 수면 타이머 — 취침 시작 시각(startAt)과 날짜별 수면 분(days) */
   function defaultSleep() {
     return { startAt: 0, days: {} };
   }
@@ -446,7 +446,7 @@
       out.items.push({
         id: it.id || ('lg-' + i),
         date: date,
-        type: it.type === 'income' ? 'income' : 'expense',
+        type: it.type === 'saving' ? 'saving' : (it.type === 'income' ? 'income' : 'expense'),
         text: typeof it.text === 'string' ? it.text : '',
         amount: amount,
         createdAt: Number(it.createdAt) || 0
@@ -486,12 +486,11 @@
     '4': { name: 'WOW', color: '#aed6fa', x: 67, y: 21, size: 1, kind: 'star' },
     '5': { name: 'NEW', color: '#c6b2f5', x: 81, y: 33, size: 1, kind: 'star' },
     '7': { name: '케로베로 수첩', color: '#a9e6c3', x: 12.5, y: 53, size: 1, kind: 'star' },
-    '8': { name: '가계부', color: '#ffc59a', x: 87.5, y: 53, size: 1, kind: 'star' },
-    'garden': { name: '정원', color: '#93dfb4', x: 30, y: 69, size: 1, kind: 'clover' },
-    '6': { name: '구름방', color: '#dcefff', x: 70, y: 69, size: 1, kind: 'cloud' }
+    '8': { name: '가계부', color: '#ffc59a', x: 87.5, y: 53, size: 1, kind: 'star' }
   };
 
-  var OBJ_ORDER = ['1', '2', '3', '4', '5', '7', '8', 'garden', '6'];
+  /* 구름방·정원은 없앴어요 — 남은 별 방만 메인에 놓여요 */
+  var OBJ_ORDER = ['1', '2', '3', '4', '5', '7', '8'];
   /* 케로·베로도 별 캐릭터 — 자리는 % 로 저장해요 */
   var PET_IDS = ['kero', 'vero'];
   var PET_DEFAULTS = { kero: { x: 42, y: 74 }, vero: { x: 57, y: 76.5 } };
@@ -501,7 +500,6 @@
     '3': { title: 'WORK', color: '#a9e6c3' },
     '4': { title: 'WOW', color: '#aed6fa' },
     '5': { title: 'NEW', color: '#c6b2f5' },
-    '6': { title: '구름방', color: '#dbeefe' },
     '7': { title: '케로베로 수첩', color: '#a9e6c3' },
     '8': { title: '가계부', color: '#ffc59a' }
   };
@@ -513,6 +511,7 @@
       { key: 'specials', title: '특별한 일정' }
     ],
     '2': [
+      { key: 'sleep', title: '수면 타이머' },
       { key: 'diet', title: '다이어트' },
       { key: 'routine', title: '루틴' },
       { key: 'products', title: '보유 화장품' }
@@ -520,6 +519,7 @@
     '3': [
       { key: 'sns', title: 'SNS' },
       { key: 'phrases', title: '문구' },
+      { key: 'topics', title: '블로그 글감 추천' },
       { key: 'list', title: '리스트' }
     ],
     '4': [{ key: 'memos', title: '메모장' }],
@@ -530,10 +530,6 @@
       { key: 'news', title: '뉴스' },
       { key: 'events', title: '행사' },
       { key: 'refresh', title: '새로고침' }
-    ],
-    '6': [
-      { key: 'sleep', title: '수면 타이머' },
-      { key: 'timer', title: '집중 타이머' }
     ],
     '7': [
       { key: 'kero', title: '케로' },
@@ -579,6 +575,7 @@
       anchor: '2026-12-05',
       quoteIndex: -1,
       ideaBoard: null,
+      ledgerBots: null,
       migratedV2: true,
       migratedXmas2026: true,
       migratedChecklists: true,
@@ -623,6 +620,9 @@
     if (typeof saved.quoteIndex === 'number') base.quoteIndex = saved.quoteIndex;
     if (saved.ideaBoard && typeof saved.ideaBoard === 'object' && Array.isArray(saved.ideaBoard.items)) {
       base.ideaBoard = saved.ideaBoard;
+    }
+    if (saved.ledgerBots && typeof saved.ledgerBots === 'object' && saved.ledgerBots.summary) {
+      base.ledgerBots = saved.ledgerBots;
     }
     if (saved.cosmetics && typeof saved.cosmetics === 'object') {
       ['morning', 'night', 'caution'].forEach(function (k2) {
@@ -1212,6 +1212,43 @@
     world.ready = true;
     worldPlace();
   }
+
+  /* ---------- 빈 하늘을 약 430ms 꾹 누르면 새 별 방 만들기 ---------- */
+  var skyStageEl = $('.sky-stage');
+  var skyHoldTimer = null;
+  var skyHoldAt = null;
+  function skyHoldCancel() {
+    if (skyHoldTimer) { window.clearTimeout(skyHoldTimer); skyHoldTimer = null; }
+    skyHoldAt = null;
+  }
+  function skyHoldStart(e) {
+    if (!homeOn()) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    var t = e.target;
+    /* 별·케로·베로·버튼 위에서 꾹 누르는 것과 꼭 구분해요 */
+    if (t && t.closest && t.closest('.wobj, #kero-stage, #vero-stage, .diy-home-bar, button, a, input, .sheet-wrap, .kk-lock')) return;
+    skyHoldCancel();
+    skyHoldAt = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    skyHoldTimer = window.setTimeout(function () {
+      skyHoldTimer = null;
+      skyHoldAt = null;
+      if (!homeOn()) return;
+      if (sheet && !sheet.hidden) return;
+      if (diyMode.on) return;
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) { /* 무시 */ }
+      addRoomSheet();
+    }, 430);
+  }
+  function skyHoldMove(e) {
+    if (!skyHoldAt || e.pointerId !== skyHoldAt.id) return;
+    if (Math.abs(e.clientX - skyHoldAt.x) + Math.abs(e.clientY - skyHoldAt.y) > 14) skyHoldCancel();
+  }
+  if (skyStageEl) {
+    skyStageEl.addEventListener('pointerdown', skyHoldStart);
+    skyStageEl.addEventListener('pointermove', skyHoldMove);
+    skyStageEl.addEventListener('pointerup', skyHoldCancel);
+    skyStageEl.addEventListener('pointercancel', skyHoldCancel);
+  }
   function worldStart() {
     worldMeasure();
     worldPlace();
@@ -1227,9 +1264,11 @@
     (d.order || []).forEach(function (id) {
       var o = objOf(id);
       if (!o) return;
+      if (d.hiddenRooms && d.hiddenRooms.indexOf(id) >= 0) return;
       html += worldObjHtml(id, o);
     });
     (d.customRooms || []).forEach(function (r) {
+      if (d.hiddenRooms && d.hiddenRooms.indexOf(r.id) >= 0) return;
       html += worldObjHtml(r.id, r);
     });
     worldItemsEl.innerHTML = html;
@@ -1259,10 +1298,8 @@
 
   function worldObjHtml(id, o) {
     var kind = o.kind || 'star';
-    var art = kind === 'clover' ? plushCloverSvg(o.color)
-      : (kind === 'cloud' ? plushCloudSvg(o.color) : plushStarSvg(o.color));
-    var act = kind === 'clover' ? 'data-act="nav" data-to="garden"'
-      : (kind === 'cloud' ? 'data-act="nav" data-to="6"' : 'data-act="room" data-room="' + esc(id) + '"');
+    var art = plushStarSvg(o.color);
+    var act = 'data-act="room" data-room="' + esc(id) + '"';
     return '<button type="button" class="wobj wobj-' + kind + '" data-obj="' + esc(id) + '" ' + act
       + ' aria-label="' + esc(o.name || '방') + ' 열기">' + art + '</button>';
   }
@@ -1539,86 +1576,18 @@
   --------------------------------------------------------- */
   var briefingEl = $('#briefing');
 
-  function briefingScheduleHtml() {
-    var t = todayKey();
-    var rows = [];
-    builtinOn(t).forEach(function (b) { rows.push({ time: '', text: b.name, tag: b.kind }); });
-    notesOnDate(t).forEach(function (n) {
-      if (!n || !n.title) return;
-      rows.push({ time: '', text: n.title, tag: '' });
-    });
-    specialsOnDate(t).forEach(function (s) {
-      if (!s || !s.title) return;
-      rows.push({ time: s.time ? ampm(s.time) : '', text: s.title, tag: '' });
-    });
-    if (!rows.length) return '<p class="bf-empty">없음</p>';
-    var html = '<ul class="bf-list">';
-    rows.forEach(function (r) {
-      html += '<li><span class="bf-time">' + esc(r.time || '') + '</span>'
-        + '<span class="bf-text">' + esc(r.text) + '</span>'
-        + (r.tag ? '<span class="bf-tag">' + esc(r.tag) + '</span>' : '') + '</li>';
-    });
-    return html + '</ul>';
-  }
-
-  function briefingTasksHtml() {
-    var d = day();
-    var tasks = state.tasks || [];
-    if (!tasks.length) return '<p class="bf-empty">없음</p>';
-    var html = '<ul class="bf-list check">';
-    tasks.forEach(function (t) {
-      var on = !!d.tasks[t.id];
-      html += '<li class="' + (on ? 'done' : '') + '"><span class="bf-tick">' + (on ? '✓' : '') + '</span>'
-        + '<span class="bf-text">' + esc(t.text) + '</span></li>';
-    });
-    return html + '</ul>';
-  }
-
-  function briefingWorkHtml(bucket) {
-    var t = todayKey();
-    var list = (state.workList || []).filter(function (it) {
-      if (!it || it.done || !it.due) return false;
-      return bucket === 'late' ? it.due < t : it.due === t;
-    }).sort(function (a, b) { return a.due < b.due ? -1 : 1; });
-    if (!list.length) return '<p class="bf-empty">없음</p>';
-    var html = '<ul class="bf-list">';
-    list.forEach(function (it) {
-      html += '<li><span class="bf-time">' + (bucket === 'late' ? 'D+' + diffDays(it.due, t) : 'D-DAY') + '</span>'
-        + '<span class="bf-text">' + esc(it.text) + '</span></li>';
-    });
-    return html + '</ul>';
-  }
-
-  function briefingHtml() {
-    var tasks = state.tasks || [];
-    var d = day();
-    var doneN = tasks.filter(function (t) { return !!d.tasks[t.id]; }).length;
-    var lateN = (state.workList || []).filter(function (it) { return it && !it.done && it.due && it.due < todayKey(); }).length;
-    var todayN = (state.workList || []).filter(function (it) { return it && !it.done && it.due && it.due === todayKey(); }).length;
-
-    var html = '';
-    html += '<section class="bf-sec">';
-    html += '<h3 class="bf-room">1번 방 <small>DAILY</small></h3>';
-    html += '<div class="bf-block"><div class="bf-head"><b>오늘 일정</b></div>' + briefingScheduleHtml() + '</div>';
-    html += '<div class="bf-block"><div class="bf-head"><b>매일 할 일</b><span class="bf-n">' + doneN + '/' + tasks.length + '</span></div>' + briefingTasksHtml() + '</div>';
-    html += '</section>';
-
-    html += '<section class="bf-sec">';
-    html += '<h3 class="bf-room">3번 방 <small>WORK</small></h3>';
-    html += '<div class="bf-block"><div class="bf-head"><b>지난 리스트</b><span class="bf-n' + (lateN ? ' hot' : '') + '">' + lateN + '</span></div>' + briefingWorkHtml('late') + '</div>';
-    html += '<div class="bf-block"><div class="bf-head"><b>오늘 리스트</b><span class="bf-n' + (todayN ? ' hot' : '') + '">' + todayN + '</span></div>' + briefingWorkHtml('today') + '</div>';
-    html += '</section>';
-    return html;
+  /* 베로를 누르면 열리는 비서실 — 예전 정원의 봇·아이디어·동기화·백업이 그대로 있어요 */
+  function veroOpen() {
+    return !!(briefingEl && !briefingEl.hidden);
   }
 
   function openBriefing() {
     if (!briefingEl) briefingEl = $('#briefing');
     if (!briefingEl) return;
-    var body = $('#briefing-body');
-    if (body) body.innerHTML = briefingHtml();
     var wasHidden = briefingEl.hidden;
     briefingEl.hidden = false;
     document.body.style.overflow = 'hidden';
+    renderVero();
     if (wasHidden) ovPush('briefing');
   }
   function hideBriefing() {
@@ -1808,29 +1777,206 @@
     return y + '-' + pad2(m + 1);
   }
   function ledgerSum(ym) {
-    var income = 0, expense = 0;
+    var income = 0, expense = 0, saving = 0;
     ledgerOf().items.forEach(function (it) {
       if (String(it.date || '').slice(0, 7) !== ym) return;
-      if (it.type === 'income') income += Number(it.amount) || 0;
-      else expense += Number(it.amount) || 0;
+      var amt = Number(it.amount) || 0;
+      if (it.type === 'income') income += amt;
+      else if (it.type === 'saving') saving += amt;
+      else expense += amt;
     });
-    return { income: income, expense: expense, balance: income - expense };
+    return { income: income, expense: expense, saving: saving, balance: income - expense - saving };
   }
 
-  function ledgerInnerHtml() {
-    var ym = ledgerMonth;
-    var sum = ledgerSum(ym);
-    var items = ledgerOf().items.filter(function (it) {
+  function ledgerItemsOf(ym) {
+    return ledgerOf().items.filter(function (it) {
       return String(it.date || '').slice(0, 7) === ym;
     }).sort(function (a, b) {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
       return String(a.id) < String(b.id) ? 1 : -1;
     });
+  }
+
+  function ledgerTopExpenses(ym, n) {
+    var byText = {};
+    ledgerItemsOf(ym).forEach(function (it) {
+      if (it.type !== 'expense') return;
+      var k = String(it.text || '').trim() || '지출';
+      if (!byText[k]) byText[k] = { text: k, amount: 0, count: 0 };
+      byText[k].amount += Number(it.amount) || 0;
+      byText[k].count += 1;
+    });
+    return Object.keys(byText).map(function (k) { return byText[k]; })
+      .sort(function (a, b) { return b.amount - a.amount; })
+      .slice(0, n || 3);
+  }
+
+  /* ---- 가계부 비서봇 2마리 — 날짜·내역이 바뀔 때 하루 한 번 새로 정리 ---- */
+  var LEDGER_BOT1 = { code: 'ISTJ', role: '상태 요약' };
+  var LEDGER_BOT2 = { code: 'ENTJ', role: '절약·관리 조언' };
+  var ledgerBotBusy = false;
+  var ledgerBotTried = '';
+
+  function ledgerBotSig(ym) {
+    var src = ledgerItemsOf(ym).map(function (it) {
+      return [it.date, it.type, it.text, it.amount].join(':');
+    }).join('|');
+    var h = 0;
+    for (var i = 0; i < src.length; i++) h = (h * 31 + src.charCodeAt(i)) | 0;
+    return ym + ':' + src.length + ':' + Math.abs(h);
+  }
+  function ledgerBotNumbers(ym) {
+    var sum = ledgerSum(ym);
+    var top = ledgerTopExpenses(ym, 3);
+    var savingRate = sum.income > 0 ? Math.round((sum.saving / sum.income) * 100) : 0;
+    var expenseRate = sum.income > 0 ? Math.round((sum.expense / sum.income) * 100) : 0;
+    return { ym: ym, sum: sum, top: top, savingRate: savingRate, expenseRate: expenseRate };
+  }
+  /* 제미나이 없이도 실제 숫자로 만드는 알찬 스마트 요약 */
+  function ledgerBotLocal(ym) {
+    var n = ledgerBotNumbers(ym);
+    var s = n.sum;
+    var mon = Number(ym.slice(5, 7));
+    var any = s.income || s.expense || s.saving;
+    var summary;
+    var advice;
+    if (!any) {
+      summary = mon + '월 가계부가 아직 비어 있어요. 수입·지출·저금을 한 건만 적어도 제가 바로 숫자로 정리해 드릴게요.';
+      advice = '먼저 이번 달 수입을 적고, 그다음 고정 지출(구독·통신·배달)부터 채워 보세요. 저금은 금액이 작아도 좋으니 따로 한 줄 남기는 게 가장 중요해요.';
+      return { summary: summary, advice: advice, top: [], savingRate: 0, expenseRate: 0 };
+    }
+    summary = mon + '월에는 수입 ' + wonText(s.income) + ', 지출 ' + wonText(s.expense)
+      + (s.saving ? ', 저금 ' + wonText(s.saving) : '') + '이에요. 남은 잔액은 ' + wonText(s.balance) + '이에요.';
+    if (s.income > 0) summary += ' 수입의 ' + n.expenseRate + '%를 쓰고 ' + n.savingRate + '%를 저금했어요.';
+    if (n.top.length) {
+      summary += ' 가장 큰 지출은 ' + n.top[0].text + ' ' + wonText(n.top[0].amount) + '이에요.';
+    }
+    if (s.balance < 0) summary += ' 잔액이 마이너스라 지출·저금이 수입보다 커요.';
+    else if (s.income === 0) summary += ' 수입 기록이 없어 지출만 보이는 달이에요.';
+
+    if (s.income <= 0) {
+      advice = '수입이 아직 없어서 관리 기준을 세우기 어려워요. 들어온 돈을 먼저 적고, 지출은 ' + wonText(s.expense) + '까지 나간 상태예요. 다음 수입이 들어오면 10%만 먼저 저금으로 떼어 두는 것부터 시작해 보세요.';
+    } else if (s.balance < 0) {
+      advice = '이번 달은 나가는 돈이 더 많아요. 상위 지출인 ' + (n.top[0] ? n.top[0].text + ' ' + wonText(n.top[0].amount) : '지출')
+        + '부터 한 번만 줄여도 잔액이 바로 달라져요. 다음 수입에서는 10%를 저금으로 먼저 떼고 남은 돈으로 생활해 보세요.';
+    } else if (n.savingRate >= 30) {
+      advice = '저금 비율이 ' + n.savingRate + '%로 아주 좋아요. 이 흐름을 유지하면서 저금은 손대기 어려운 통장으로 옮겨 두세요. 지출 1위인 '
+        + (n.top[0] ? n.top[0].text : '지출') + '만 조금 다듬으면 더 안정적이에요.';
+    } else if (n.savingRate > 0) {
+      advice = '지금은 저금이 수입의 ' + n.savingRate + '%예요. 목표를 20%로 잡고, 다음 수입에서 ' + wonText(Math.ceil(s.income * 0.2)) + '을 먼저 저금으로 옮겨 보세요. 지출 1위인 '
+        + (n.top[0] ? n.top[0].text + ' ' + wonText(n.top[0].amount) : '지출') + '는 하루만 참아도 차이가 나요.';
+    } else {
+      advice = '이번 달엔 저금 기록이 없어요. 금액이 작아도 좋으니 다음 수입에서 ' + wonText(Math.max(10000, Math.round(s.income * 0.1))) + '만 먼저 저금으로 떼어 두세요. 쓸데없는 지출 1위인 '
+        + (n.top[0] ? n.top[0].text + ' ' + wonText(n.top[0].amount) : '지출') + '를 한 번만 줄이면 저금 몫이 생겨요.';
+    }
+    if (n.top.length > 1) {
+      advice += ' 그다음은 ' + n.top.slice(1).map(function (t) { return t.text + ' ' + wonText(t.amount); }).join(', ') + ' 순이에요.';
+    }
+    return { summary: summary, advice: advice, top: n.top, savingRate: n.savingRate, expenseRate: n.expenseRate };
+  }
+
+  function ledgerBotPrompt(n) {
+    return '너는 "케로왕국"의 가계부 비서봇 두 마리다.\n'
+      + '아래 이번 달 실제 수입·지출·저금 내역만 근거로, 한국어 존대말로 짧고 알찬 두 문단을 만든다.\n'
+      + '- summary(상태 요약봇): 수입·지출·저금·잔액을 한눈에 요약하고, 가장 큰 지출 항목을 짚는다. 2~3문장.\n'
+      + '- advice(절약·관리 조언봇): 돈을 모으고 쓸데없는 지출을 줄이는 방향으로 구체적인 다음 행동을 권한다. 2~3문장.\n'
+      + '숫자는 아래 자료에 있는 값만 쓰고 새로 지어내지 않는다. 인사말·설명 없이 JSON 객체만 출력한다.\n'
+      + '[출력 형식] {"summary":"...","advice":"..."}\n\n'
+      + '[이번 달 자료]\n' + JSON.stringify({
+        month: n.ym,
+        income: n.sum.income,
+        expense: n.sum.expense,
+        saving: n.sum.saving,
+        balance: n.sum.balance,
+        savingRatePct: n.savingRate,
+        expenseRatePct: n.expenseRate,
+        topExpenses: n.top
+      });
+  }
+
+  function ledgerBots() {
+    if (!state.ledgerBots || typeof state.ledgerBots !== 'object') state.ledgerBots = null;
+    return state.ledgerBots;
+  }
+  function ledgerBotsEnsure(ym) {
+    var sig = ledgerBotSig(ym);
+    var cache = ledgerBots();
+    var fresh = cache && cache.key === sig && cache.summary && cache.advice;
+    if (!fresh) {
+      var local = ledgerBotLocal(ym);
+      state.ledgerBots = {
+        key: sig, date: todayKey(), ym: ym,
+        summary: local.summary, advice: local.advice,
+        source: 'smart', at: nowStamp()
+      };
+      save();
+      cache = state.ledgerBots;
+    }
+    /* 키가 있으면 AI가 한 번 더 다듬어요 — 이번 달만, 하루 1회·내역이 바뀔 때만 */
+    if (aiOn() && ym === todayKey().slice(0, 7) && cache.source !== 'ai' && !ledgerBotBusy && ledgerBotTried !== sig) {
+      ledgerBotBusy = true;
+      ledgerBotTried = sig;
+      var n = ledgerBotNumbers(ym);
+      callGemini(ledgerBotPrompt(n), [], '이번 달 가계부를 요약하고 조언해 주세요.', { maxTokens: 700, temperature: 0.7 })
+        .then(function (raw) {
+          ledgerBotBusy = false;
+          var o = null;
+          try {
+            var m = String(raw || '').match(/\{[\s\S]*\}/);
+            o = m ? JSON.parse(m[0]) : null;
+          } catch (e) { o = null; }
+          if (!o || !o.summary) return;
+          var cur = ledgerBots();
+          if (!cur || cur.key !== sig) return;
+          cur.summary = String(o.summary).slice(0, 320);
+          cur.advice = String(o.advice || cur.advice).slice(0, 360);
+          cur.source = 'ai';
+          cur.at = nowStamp();
+          save();
+          if (currentRoom === '8') renderRoom8();
+          if (ledgerEl && !ledgerEl.hidden) renderLedger();
+        })
+        .catch(function () {
+          ledgerBotBusy = false;
+        });
+    }
+    return cache;
+  }
+
+  function ledgerBotCardHtml(spec, text, suffix) {
+    var bot = mbtiBot(spec.code);
+    var tone = (Mbti && Mbti.tone) ? Mbti.tone(bot) : { light: '#f3f7fb', deep: '#5b7e97' };
+    return '<div class="ld-bot-card" style="--ld-tone:' + tone.light + ';--ld-deep:' + tone.deep + '">'
+      + '<span class="ld-bot-av">' + dropletSvg({ id: 'ledger-' + spec.code, base: bot.base || '#a9bdd8', light: tone.light }, suffix) + '</span>'
+      + '<div class="ld-bot-body">'
+      + '<span class="ld-bot-who"><b>' + esc(spec.code + ' ' + (bot.name || '')) + '</b><i>' + esc(spec.role) + '</i></span>'
+      + '<p class="ld-bot-text">' + esc(text) + '</p>'
+      + '</div></div>';
+  }
+
+  function ledgerBotsHtml(ym) {
+    var cache = ledgerBotsEnsure(ym);
+    var html = '<div class="ld-bots" aria-label="가계부 비서봇">';
+    html += ledgerBotCardHtml(LEDGER_BOT1, cache.summary, 'ldb1');
+    html += ledgerBotCardHtml(LEDGER_BOT2, cache.advice, 'ldb2');
+    html += '<p class="ld-bot-foot">' + (cache.source === 'ai' ? '✨ 제미나이가 정리 · ' : '📊 스마트 요약 · ')
+      + (ledgerBotBusy ? '지금 새로 정리하는 중…' : esc(cache.at || '') + ' 기준 · 매일 새로 정리해요') + '</p>';
+    html += '</div>';
+    return html;
+  }
+
+  function ledgerInnerHtml() {
+    var ym = ledgerMonth;
+    var sum = ledgerSum(ym);
+    var items = ledgerItemsOf(ym);
 
     var html = '';
+    html += ledgerBotsHtml(ym);
+
     html += '<div class="ld-sum">';
     html += '<div class="ld-sum-cell"><span>수입</span><b class="in">' + wonText(sum.income) + '</b></div>';
     html += '<div class="ld-sum-cell"><span>지출</span><b class="out">' + wonText(sum.expense) + '</b></div>';
+    html += '<div class="ld-sum-cell save"><span>저금</span><b class="sv">' + wonText(sum.saving) + '</b></div>';
     html += '<div class="ld-sum-cell bal"><span>잔액</span><b>' + wonText(sum.balance) + '</b></div>';
     html += '</div>';
 
@@ -1841,7 +1987,7 @@
 
     html += '<form class="ld-form" id="ledger-form" autocomplete="off">'
       + '<input type="date" name="date" value="' + esc(ym === todayKey().slice(0, 7) ? todayKey() : ym + '-01') + '" aria-label="날짜">'
-      + '<select name="type" aria-label="구분"><option value="expense">지출</option><option value="income">수입</option></select>'
+      + '<select name="type" aria-label="구분"><option value="expense">지출</option><option value="income">수입</option><option value="saving">저금</option></select>'
       + '<input type="text" name="text" maxlength="40" placeholder="내역" aria-label="내역">'
       + '<input type="text" name="amount" inputmode="numeric" maxlength="12" placeholder="금액" aria-label="금액">'
       + '<button type="submit" class="ld-add">추가</button></form>';
@@ -1850,11 +1996,14 @@
     if (!items.length) html += '<li class="ld-empty">내역이 없어요</li>';
     items.forEach(function (it) {
       var d = parseKey(it.date);
-      html += '<li class="ld-item' + (it.type === 'income' ? ' in' : '') + '">';
+      var cls = it.type === 'income' ? ' in' : (it.type === 'saving' ? ' sv' : '');
+      var sign = it.type === 'income' ? '+' : (it.type === 'saving' ? '→ ' : '-');
+      var label = it.type === 'saving' ? '저금' : (it.type === 'income' ? '수입' : '지출');
+      html += '<li class="ld-item' + cls + '">';
       html += '<button type="button" class="ld-main" data-act="ledger-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text || '내역') + ' 수정">';
       html += '<span class="ld-day">' + (d.getMonth() + 1) + '/' + d.getDate() + '</span>';
-      html += '<span class="ld-text">' + esc(it.text || '내역') + '</span>';
-      html += '<b class="ld-amt">' + (it.type === 'income' ? '+' : '-') + wonText(it.amount) + '</b>';
+      html += '<span class="ld-text">' + esc(it.text || label) + '</span>';
+      html += '<b class="ld-amt">' + sign + wonText(it.amount) + '</b>';
       html += '</button>';
       html += '<button type="button" class="ld-del" data-act="ledger-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text || '내역') + ' 삭제">✕</button>';
       html += '</li>';
@@ -1898,8 +2047,11 @@
     var text = String(textEl ? textEl.value : '').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('날짜를 골라 주세요'); if (dateEl) dateEl.focus(); return; }
     if (!isFinite(amount) || amount <= 0) { toast('금액을 적어 주세요'); if (amountEl) amountEl.focus(); return; }
+    var type = 'expense';
+    if (typeEl && typeEl.value === 'income') type = 'income';
+    else if (typeEl && typeEl.value === 'saving') type = 'saving';
     ledgerOf().items.push({
-      id: uid('lg-'), date: date, type: typeEl && typeEl.value === 'income' ? 'income' : 'expense',
+      id: uid('lg-'), date: date, type: type,
       text: text, amount: amount, createdAt: Date.now()
     });
     save();
@@ -1934,7 +2086,7 @@
       title: '가계부 내역',
       fields: [
         { name: 'date', label: '날짜', type: 'date', value: it.date },
-        { name: 'type', label: '구분', type: 'select', value: it.type === 'income' ? 'income' : 'expense', options: [{ value: 'expense', label: '지출' }, { value: 'income', label: '수입' }] },
+        { name: 'type', label: '구분', type: 'select', value: (it.type === 'income' || it.type === 'saving') ? it.type : 'expense', options: [{ value: 'expense', label: '지출' }, { value: 'income', label: '수입' }, { value: 'saving', label: '저금' }] },
         { name: 'text', label: '내역', type: 'text', value: it.text || '' },
         { name: 'amount', label: '금액', type: 'text', value: String(it.amount || ''), placeholder: '예) 12000' }
       ],
@@ -1943,7 +2095,7 @@
         if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v.date || ''))) { toast('날짜를 골라 주세요'); return; }
         if (!isFinite(amount) || amount <= 0) { toast('금액을 적어 주세요'); return; }
         it.date = String(v.date);
-        it.type = v.type === 'income' ? 'income' : 'expense';
+        it.type = v.type === 'income' ? 'income' : (v.type === 'saving' ? 'saving' : 'expense');
         it.text = String(v.text || '').trim();
         it.amount = amount;
         ledgerMonth = it.date.slice(0, 7);
@@ -1998,6 +2150,7 @@
       if (t.note) tasks += '<span class="row-note">' + esc(t.note) + '</span>';
       tasks += '</div>';
       tasks += '<button class="icon-btn" data-act="edit-task" data-id="' + t.id + '" aria-label="' + esc(t.text) + ' 수정">✎</button>';
+      tasks += mvBtns('task', t.id);
       tasks += '</li>';
     });
     tasks += '</ul>';
@@ -3130,7 +3283,8 @@
       html += '<div class="mb-body">';
       html += '<div class="mb-tools">'
         + '<button class="mb-del" data-act="delete-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 지우기">🗑 지우기</button>'
-        + '<button class="mb-edit" data-act="edit-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 수정">✎ 수정</button></div>';
+        + '<button class="mb-edit" data-act="edit-memo" data-id="' + esc(memo.id) + '" aria-label="' + esc(memo.title) + ' 수정">✎ 수정</button>'
+        + mvBtns('memo', memo.id) + '</div>';
       html += '<ul class="cb-list">';
       items.forEach(function (it) {
         if (it.divider) {
@@ -3145,6 +3299,7 @@
         html += '<span class="cb-text">' + esc(it.text) + '</span>';
         html += '<button class="cb-edit" data-act="memo-item-edit" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 수정">✎</button>';
         html += '<button class="cb-del" data-act="memo-item-del" data-id="' + esc(memo.id) + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 항목 지우기">✕</button>';
+        html += mvBtns('memo-item', memo.id, it.id);
         html += '</li>';
       });
       if (!items.length) html += '<li class="cb-empty">아직 항목이 없어요. 아래에 하나씩 적어 보세요.</li>';
@@ -3222,10 +3377,6 @@
     }
 
     paintRoom('5', parts);
-  }
-
-  function renderCloud() {
-    paintRoom('6', { sleep: sleepCardHtml(), timer: timerCardHtml() });
   }
 
   /* ---------- 순서 바꾸기 — ⋮⋮ 핸들 없이, 카드·줄을 약 350ms 꾹 누르면 시작 ---------- */
@@ -3732,27 +3883,14 @@
   /* ---------------------------------------------------------
      10. 3번 방 — WORK (타이머 · SNS 체크 · 문구 복사)
   --------------------------------------------------------- */
-  var TIMER_PRESETS = [
-    { min: 60, label: '1시간', sub: '60분' },
-    { min: 30, label: '30분', sub: '집중' },
-    { min: 5, label: '5분', sub: '짧게' }
-  ];
   var SNS_ITEMS = [
     { id: 'blog', label: '블로그', emoji: '📝' },
     { id: 'clip', label: '클립', emoji: '🎬' },
     { id: 'insta', label: '인스타', emoji: '📷' }
   ];
 
-  var timer = { preset: 60, remain: 60 * 60, running: false, endAt: 0, done: false };
-  var timerTick = null;
+  /* 알림음 — 타이머가 끝났을 때 한 번 울려요 (집중 타이머는 없앴고, 방 안 타이머 칸이 써요) */
   var audioCtx = null;
-
-  function fmtClock(sec) {
-    sec = Math.max(0, Math.round(sec));
-    return pad2(Math.floor(sec / 60)) + ':' + pad2(sec % 60);
-  }
-  function timerTotal() { return timer.preset * 60; }
-
   function beep() {
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
@@ -3775,24 +3913,6 @@
       });
     } catch (e) { /* 소리가 안 나도 타이머는 계속 */ }
   }
-
-  function timerPause() {
-    if (!timer.running) return;
-    timer.remain = Math.max(0, Math.round((timer.endAt - Date.now()) / 1000));
-    timer.running = false;
-  }
-
-  function timerStart() {
-    if (timer.done || timer.remain <= 0) {
-      timer.remain = timerTotal();
-      timer.done = false;
-    }
-    timer.endAt = Date.now() + timer.remain * 1000;
-    timer.running = true;
-    beepOnce(660, 0.08);
-    runTimerLoop();
-  }
-
   function beepOnce(freq, dur) {
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
@@ -3812,56 +3932,6 @@
       osc.start(t0);
       osc.stop(t0 + dur + 0.02);
     } catch (e) { /* 무시 */ }
-  }
-
-  function timerFinish() {
-    timer.remain = 0;
-    timer.running = false;
-    timer.done = true;
-    beep();
-    toast('⏰ ' + timer.preset + '분 끝! 잠깐 쉬었다 와요');
-    try { document.title = '⏰ 시간 끝 · 케로왕국'; } catch (e) { /* 무시 */ }
-    window.setTimeout(function () {
-      try { document.title = '케로왕국'; } catch (e2) { /* 무시 */ }
-    }, 15000);
-    paintTimer();
-  }
-
-  function runTimerLoop() {
-    if (timerTick) window.clearInterval(timerTick);
-    timerTick = window.setInterval(function () {
-      if (!timer.running) return;
-      var left = Math.round((timer.endAt - Date.now()) / 1000);
-      if (left <= 0) {
-        window.clearInterval(timerTick);
-        timerTick = null;
-        timerFinish();
-        return;
-      }
-      timer.remain = left;
-      paintTimer();
-    }, 500);
-  }
-
-  function paintTimer() {
-    var timeEl = $('#timer-time');
-    if (!timeEl) return;
-    var total = timerTotal() || 1;
-    var pct = Math.max(0, Math.min(100, (timer.remain / total) * 100));
-    timeEl.textContent = fmtClock(timer.remain);
-    var fill = $('#timer-bar-fill');
-    if (fill) fill.style.width = pct + '%';
-    var stateEl = $('#timer-state');
-    if (stateEl) {
-      stateEl.textContent = timer.done ? '시간 끝났어요' : (timer.running ? '집중하는 중' : (timer.remain < total ? '잠깐 멈췄어요' : '시작을 눌러 주세요'));
-    }
-    var card = $('#timer-card');
-    if (card) {
-      card.classList.toggle('running', timer.running);
-      card.classList.toggle('done', timer.done);
-    }
-    var toggle = $('#timer-toggle');
-    if (toggle) toggle.textContent = timer.running ? '일시정지' : (timer.done ? '다시 시작' : (timer.remain < total ? '이어서' : '시작'));
   }
 
   var memoOpen = {};
@@ -4132,6 +4202,7 @@
       html += '<div class="phrase-actions">';
       html += '<button class="phrase-copy" data-act="copy-phrase" data-id="' + esc(p.id) + '">복사</button>';
       html += '<button class="icon-btn" data-act="edit-phrase" data-id="' + esc(p.id) + '" aria-label="문구 수정">✎</button>';
+      html += mvBtns('phrase', p.id);
       html += '</div>';
       html += '</div>';
     });
@@ -4172,33 +4243,6 @@
     return html;
   }
 
-  function timerCardHtml() {
-    var html = '';
-    html += '<div class="timer-card' + (timer.running ? ' running' : '') + (timer.done ? ' done' : '') + '" id="timer-card">';
-    html += '<div class="timer-presets" role="group" aria-label="타이머 시간 고르기">';
-    TIMER_PRESETS.forEach(function (p) {
-      html += '<button class="timer-preset' + (timer.preset === p.min ? ' on' : '') + '" data-act="timer-preset" data-min="' + p.min + '" aria-pressed="' + (timer.preset === p.min) + '">'
-        + '<b>' + p.label + '</b><small>' + p.sub + '</small></button>';
-    });
-    html += '</div>';
-    html += '<div class="timer-face">';
-    html += '<div class="timer-time" id="timer-time">' + fmtClock(timer.remain) + '</div>';
-    html += '<div class="timer-bar"><span id="timer-bar-fill" style="width:' + Math.max(0, Math.min(100, (timer.remain / (timerTotal() || 1)) * 100)) + '%"></span></div>';
-    html += '<div class="timer-state" id="timer-state">'
-      + (timer.done ? '시간 끝났어요' : (timer.running ? '집중하는 중' : (timer.remain < timerTotal() ? '잠깐 멈췄어요' : '시작을 눌러 주세요')))
-      + '</div>';
-    html += '</div>';
-    html += '<div class="timer-btns">';
-    html += '<button class="timer-toggle" id="timer-toggle" data-act="timer-toggle">'
-      + (timer.running ? '일시정지' : (timer.done ? '다시 시작' : (timer.remain < timerTotal() ? '이어서' : '시작')))
-      + '</button>';
-    html += '<button class="timer-reset" data-act="timer-reset">리셋</button>';
-    html += '</div>';
-    html += timer.done ? '<div class="timer-badge">⏰ 시간 종료! 물 한 잔 마시고 돌아와요</div>' : '';
-    html += '</div>';
-    return html;
-  }
-
   function renderWork() {
     var d = day();
     if (!('sns' in d) || !d.sns) d.sns = {};
@@ -4225,6 +4269,9 @@
     state.workNotes.forEach(function (note) { phrases += workNoteCardHtml(note); });
     phrases += '<div class="wn-addrow"><button class="sec-add" data-act="wn-add">＋ 추가</button></div>';
     parts.phrases = phrases;
+
+    /* 정원에서 옮겨 온 블로그 글감 추천 — 제목 오른쪽 ‘AI’ 칸으로 접고 펼쳐요 */
+    parts.topics = blogTopicsCardHtml();
 
     /* 맨 아래 리스트 — 할 일 등록 · 기한 · 체크 */
     if (purgeWorkList()) save();
@@ -4360,7 +4407,7 @@
     if (s.startAt > 0) { toast('이미 자는 중이에요 · 기상을 누르면 기록돼요'); return; }
     s.startAt = Date.now();
     save();
-    renderCloud();
+    renderBeauty();
     toast('취침 시작 · 잘 자요 🌙');
   }
   function sleepWake() {
@@ -4373,7 +4420,7 @@
     s.days[k] = Math.min(1440, (Number(s.days[k]) || 0) + min);
     s.startAt = 0;
     save();
-    renderCloud();
+    renderBeauty();
     toast('수면 기록을 저장했어요 · ' + fmtSleepDur(min));
   }
 
@@ -4755,6 +4802,7 @@
     if (tag) html += '<span class="tag">' + esc(tag) + '</span>';
     html += '</div>';
     html += '<button class="icon-btn" data-act="edit-step" data-id="' + step.id + '" data-section="' + section + '" aria-label="' + esc(step.product) + ' 수정">✎</button>';
+    html += mvBtns('step', step.id, section);
     html += '</li>';
     return html;
   }
@@ -4763,7 +4811,10 @@
     var d = day();
     var parts = {};
 
-    /* 맨 위 다이어트 존 — 따로 다시 그려서 다른 칸을 건드리지 않아요 */
+    /* 맨 위 수면 타이머 — 예전 구름방에서 2번 방으로 옮겨 왔어요 */
+    parts.sleep = '<div class="beauty-sleep">' + sleepCardHtml() + '</div>';
+
+    /* 그 아래 다이어트 존 — 따로 다시 그려서 다른 칸을 건드리지 않아요 */
     parts.diet = '<div id="diet-zone">' + dietZoneHtml() + '</div>';
 
     var html = '';
@@ -5685,11 +5736,10 @@
       return { mbti: b.mbti, q: t.q, s: t.s };
     });
   }
-  function blogTopicsHtml() {
+  function blogTopicsBodyHtml() {
     var ai = blogTopicStore();
     var list = ai ? ai.items : dailyBlogTopics();
-    var html = '<h2 class="sec-title blog-topic-head">✍🏼 블로그 글감 추천'
-      + (ai ? '<small>AI가 ' + esc(ai.at || '') + '에 새로</small>' : '') + '</h2>';
+    var html = '';
     html += '<div class="topic-board">';
     list.forEach(function (it, i) {
       var bot = mbtiBot(it.mbti);
@@ -5710,7 +5760,37 @@
       html += '</div>';
     }
     html += '</div>';
+    if (ai) html += '<p class="topic-hint">AI가 ' + esc(ai.at || '') + '에 새로 지었어요 · 카드를 살짝 꾹 누르면 3번방 ‘반려견 글감’에 담겨요</p>';
     return html;
+  }
+
+  /* 3번 방 블로그 글감 추천 접기·펴기 — 제목 오른쪽 ‘AI’ 칸으로 토글 (기본은 접힘) */
+  var BLOG_OPEN_KEY = 'kk-blog-topics-open-v1';
+  var blogOpenMemo = null;
+  function blogTopicsOpen() {
+    if (blogOpenMemo !== null) return blogOpenMemo;
+    var v = null;
+    try { v = window.localStorage.getItem(BLOG_OPEN_KEY); } catch (e) { v = null; }
+    blogOpenMemo = (v === '1');
+    return blogOpenMemo;
+  }
+  function setBlogTopicsOpen(on) {
+    blogOpenMemo = !!on;
+    try { window.localStorage.setItem(BLOG_OPEN_KEY, on ? '1' : '0'); } catch (e) { /* 무시 */ }
+  }
+  function blogTopicsCardHtml() {
+    var on = blogTopicsOpen();
+    var html = '<div class="sec-title topic-head"><span class="topic-head-name">✍🏼 블로그 글감 추천</span>'
+      + '<button type="button" class="topic-ai-chip' + (on ? ' on' : '') + '" data-act="topics-toggle"'
+      + ' aria-expanded="' + (on ? 'true' : 'false') + '" aria-label="블로그 글감 추천 ' + (on ? '접기' : '펼치기') + ' · AI">AI</button>'
+      + '</div>';
+    if (on) html += blogTopicsBodyHtml();
+    else html += '<p class="topic-closed">AI 글감 4개가 숨어 있어요 · 오른쪽 <b>AI</b>를 누르면 펼쳐져요</p>';
+    return html;
+  }
+  function refreshTopics() {
+    if (currentRoom === '3') renderWork();
+    if (veroOpen()) renderVero();
   }
 
   /* ---- 3번방 '반려견 글감' 칸과 연결 ---- */
@@ -5776,12 +5856,12 @@
     if (topicBusy) return;
     if (!aiOn()) {
       gardenKeyOpen = true;
-      renderGarden();
+      openBriefing();
       toast('제미나이 키를 연결하면 새 질문 글감을 지어 드려요');
       return;
     }
     topicBusy = true;
-    renderGarden();
+    refreshTopics();
     callGemini(topicSystemPrompt(), [], '오늘(' + todayLabel() + ')의 블로그 글감 추천에 올릴 질문형 글감 4개를 부탁드립니다.', { maxTokens: 900, temperature: 1.0 })
       .then(function (raw) {
         var arr = Mbti.extractArray(raw);
@@ -5808,12 +5888,12 @@
         }
         state.blogTopics = { date: currentDay, at: nowStamp(), items: items.slice(0, 4) };
         save();
-        renderGarden();
+        refreshTopics();
         toast('✨ 새 질문 글감 4개를 받았어요');
       })
       .catch(function (err) {
         topicBusy = false;
-        renderGarden();
+        refreshTopics();
         toast('글감을 받지 못했어요 · ' + geminiErrorText(err));
       });
   }
@@ -5840,12 +5920,12 @@
     if (ideaBusy) return;
     if (!aiOn()) {
       gardenKeyOpen = true;
-      renderGarden();
+      openBriefing();
       toast('제미나이 키를 연결하면 AI가 새 아이디어를 지어 드려요');
       return;
     }
     ideaBusy = true;
-    renderGarden();
+    renderVero();
     callGemini(ideaSystemPrompt(), [], '오늘(' + todayLabel() + ')의 아이디어 게시판에 올릴 새 아이디어 4개를 부탁드립니다.', { maxTokens: 1200, temperature: 1.0 })
       .then(function (raw) {
         var arr = Mbti.extractArray(raw);
@@ -5873,29 +5953,31 @@
         ideaBusy = false;
         if (!items.length) {
           toast('아이디어를 받지 못했어요 · 잠시 뒤 다시 눌러 주세요');
-          renderGarden();
+          renderVero();
           return;
         }
         state.ideaBoard = { date: currentDay, at: nowStamp(), items: items.slice(0, IDEA_TOTAL) };
         save();
-        renderGarden();
+        renderVero();
         toast('✨ 새 아이디어 ' + Math.min(items.length, IDEA_TOTAL) + '개를 받았어요');
       })
       .catch(function (err) {
         ideaBusy = false;
-        renderGarden();
+        renderVero();
         toast('아이디어를 받지 못했어요 · ' + geminiErrorText(err));
       });
   }
 
-  /* 헤더 버튼 패널은 정원 맨 위에서 열려요 — 열 때 화면도 함께 위로 */
+  /* 헤더 버튼 패널은 베로 비서실 맨 위에서 열려요 — 열 때 시트도 함께 위로 */
   function gardenToTop() {
-    if (currentRoom !== 'garden') return;
-    try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+    var sc = $('.vero-sheet .briefing-body') || $('#briefing-body');
+    if (sc && sc.scrollTo) {
+      try { sc.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { sc.scrollTop = 0; }
+    }
   }
 
-  function renderGarden() {
-    var body = $('#garden-body');
+  function renderVero() {
+    var body = $('#briefing-body');
     if (!body) return;
     var chat = mbtiChatStore();
     var key = aiOn();
@@ -5906,8 +5988,7 @@
       btn.classList.toggle('on', key);
       btn.setAttribute('aria-expanded', gardenKeyOpen ? 'true' : 'false');
     }
-    var lbl = $('#garden-key-label');
-    if (lbl) lbl.textContent = key ? '연결됨' : '키 연결';
+    var lbl = null;
 
     /* 헤더의 ☁️ 동기화 버튼 상태 */
     var sbtn = $('#garden-sync-toggle');
@@ -5915,8 +5996,7 @@
       sbtn.classList.toggle('on', gistOn());
       sbtn.setAttribute('aria-expanded', gist.panelOpen ? 'true' : 'false');
     }
-    var slbl = $('#garden-sync-label');
-    if (slbl) slbl.textContent = '동기화';
+    var slbl = null;
     if (sbtn) sbtn.setAttribute('aria-label', '기기 동기화' + (gistOn() ? ' 연결됨' : ''));
 
     /* 헤더의 🐾 비서봇 접기·펴기 버튼 상태 */
@@ -5938,9 +6018,8 @@
       html += '</div>';
     }
 
-    /* 아이디어 게시판 → 블로그 글감 추천 → 단톡방 순서 */
+    /* 아이디어 게시판 → 단톡방 순서 (블로그 글감은 3번 방으로 옮겼어요) */
     html += ideaBoardHtml();
-    html += blogTopicsHtml();
 
     if (!key) {
       html += '<div class="tg-cta">'
@@ -5985,7 +6064,7 @@
   }
 
   function refreshAI() {
-    if (currentRoom === 'garden') renderGarden();
+    if (veroOpen()) renderVero();
   }
 
   /* ---- 안건 올리기 ---- */
@@ -6002,7 +6081,7 @@
     c.updated = nowStamp();
     mbtiDraft = '';
     save();
-    renderGarden();
+    renderVero();
     tgScroll(false);
 
     if (!aiOn()) {
@@ -6010,7 +6089,7 @@
         id: uid('m-'), role: 'sys', kind: 'fallback', topic: topic, at: nowStamp(),
         text: '제미나이 키가 아직 연결되지 않았어요. 🔑 키를 연결하시면 16마리가 바로 답해 드려요. 지금은 이 안건을 복사해서 피클에게 보내 주세요.'
       });
-      save(); renderGarden(); tgScroll(false);
+      save(); renderVero(); tgScroll(false);
       return;
     }
     runMbtiRound(c.round, topic);
@@ -6020,7 +6099,7 @@
 
   function runMbtiRound(round, topic) {
     mbtiBusy = true;
-    renderGarden();
+    renderVero();
     tgScroll(false);
     callGemini(Mbti.systemPrompt(), [], '안건: ' + topic, { maxTokens: 1600, temperature: 0.9 }).then(function (raw) {
       var c = mbtiChatStore();
@@ -6037,7 +6116,7 @@
           + '\n키를 확인하시거나, 이 안건을 복사해서 피클에게 보내 주세요.'
       });
       c.updated = nowStamp();
-      save(); renderGarden(); tgScroll(false);
+      save(); renderVero(); tgScroll(false);
     });
   }
 
@@ -6060,7 +6139,7 @@
         });
         c.updated = nowStamp();
         save();
-        renderGarden();
+        renderVero();
         tgScroll(true);
         return;
       }
@@ -6091,7 +6170,7 @@
     state.mbtiChat.round = nextRound;
     mbtiDraft = '';
     save();
-    renderGarden();
+    renderVero();
     var inp = $('#mbti-input');
     if (inp) inp.focus();
     toast(all ? '단톡방을 비웠어요' : '새 대화를 시작했어요');
@@ -6166,12 +6245,19 @@
 
   function go(target, push) {
     var t = String(target);
+    /* 없앤 정원·구름방 주소는 하늘로, 숨긴 방도 하늘로 돌려보내요 */
+    if (t === 'garden') t = 'home';
+    if (diyState().hiddenRooms.indexOf(t) >= 0) t = 'home';
     var isCustom = t.indexOf('rc-') === 0;
-    var viewId = t === 'home' ? 'home' : (t === 'garden' ? 'garden' : (isCustom ? 'room-custom' : 'room-' + t));
+    var viewId = t === 'home' ? 'home' : (isCustom ? 'room-custom' : 'room-' + t);
     var view = document.getElementById(viewId);
+    if (!view) {
+      t = 'home';
+      viewId = 'home';
+      view = document.getElementById('home');
+    }
     if (!view) return;
-    if (t === 'garden') renderGarden();
-    else paintRoomById(t);
+    paintRoomById(t);
     $all('.view').forEach(function (v) { v.classList.remove('active'); });
     view.classList.add('active');
     document.body.setAttribute('data-view', t);
@@ -6181,7 +6267,7 @@
     else worldStop();
     window.scrollTo(0, 0);
     if (push !== false) {
-      var h = t === 'home' ? '#/' : (t === 'garden' ? '#/garden' : '#/room/' + t);
+      var h = t === 'home' ? '#/' : '#/room/' + t;
       try {
         if (window.location.hash !== h) window.history.pushState(null, '', h);
       } catch (e) { /* file:// 등 */ }
@@ -6190,7 +6276,6 @@
 
   function routeFromHash() {
     var h = window.location.hash || '';
-    if (/^#\/garden$/.test(h)) { go('garden', false); return; }
     var m = h.match(/^#\/room\/([0-9A-Za-z_-]+)$/);
     if (m) go(m[1], false);
     else go('home', false);
@@ -6402,11 +6487,10 @@
     if (currentRoom === '3') renderWork();
     if (currentRoom === '4') renderMemoRoom();
     if (currentRoom === '5') renderNew();
-    if (currentRoom === '6') renderCloud();
     if (currentRoom === '7') renderRoom7();
     if (currentRoom === '8') renderRoom8();
     if (currentRoom && currentRoom.indexOf('rc-') === 0) renderCustomRoom(currentRoom);
-    if (currentRoom === 'garden') renderGarden();
+    if (veroOpen()) renderVero();
     if (daySheetDate && daySheet && !daySheet.hidden) renderDayModal();
   }
 
@@ -6431,6 +6515,27 @@
       case 'open-settings':
         openSettings();
         break;
+      case 'room-edit-toggle':
+        setEditMode(!diyMode.on);
+        break;
+      case 'topics-toggle':
+        setBlogTopicsOpen(!blogTopicsOpen());
+        renderWork();
+        break;
+      case 'item-up':
+        moveItem(el.getAttribute('data-kind'), el.getAttribute('data-id'), el.getAttribute('data-sub'), -1);
+        break;
+      case 'item-down':
+        moveItem(el.getAttribute('data-kind'), el.getAttribute('data-id'), el.getAttribute('data-sub'), 1);
+        break;
+      case 'room-restore': {
+        var ridR = el.getAttribute('data-id');
+        setRoomHidden(ridR, false);
+        renderWorldObjects();
+        paintSettings();
+        toast('방을 다시 메인에 올렸어요');
+        break;
+      }
       case 'diy-close-settings':
         closeSettings();
         break;
@@ -6819,31 +6924,6 @@
         break;
       }
 
-      /* ---- 구름방: 집중 타이머 ---- */
-      case 'timer-preset': {
-        var mins = Number(el.getAttribute('data-min')) || 60;
-        if (timerTick) { window.clearInterval(timerTick); timerTick = null; }
-        timer.preset = mins;
-        timer.remain = mins * 60;
-        timer.running = false;
-        timer.done = false;
-        renderCloud();
-        break;
-      }
-      case 'timer-toggle': {
-        if (timer.running) timerPause();
-        else timerStart();
-        renderCloud();
-        break;
-      }
-      case 'timer-reset': {
-        if (timerTick) { window.clearInterval(timerTick); timerTick = null; }
-        timer.remain = timerTotal();
-        timer.running = false;
-        timer.done = false;
-        renderCloud();
-        break;
-      }
       case 'toggle-sns': {
         if (d.sns[id]) delete d.sns[id];
         else d.sns[id] = true;
@@ -7062,17 +7142,17 @@
       /* ---- 정원 단톡방 ---- */
       case 'toggle-bots':
         setBotsOpen(!botsOpen());
-        renderGarden();
+        renderVero();
         if (botsOpen()) gardenToTop();
         break;
       case 'toggle-key':
         gardenKeyOpen = !gardenKeyOpen;
-        renderGarden();
+        renderVero();
         if (gardenKeyOpen) gardenToTop();
         break;
       case 'toggle-sync':
         gist.panelOpen = !gist.panelOpen;
-        renderGarden();
+        renderVero();
         if (gist.panelOpen) gardenToTop();
         break;
       case 'gist-sync-now':
@@ -7116,7 +7196,7 @@
       case 'retry-round': {
         var rc = mbtiChatStore();
         if (!rc.topic) { toast('다시 시도할 안건이 없어요'); break; }
-        if (!aiOn()) { gardenKeyOpen = true; renderGarden(); toast('먼저 제미나이 키를 연결해 주세요'); break; }
+        if (!aiOn()) { gardenKeyOpen = true; renderVero(); toast('먼저 제미나이 키를 연결해 주세요'); break; }
         if (mbtiBusy) { toast('16마리가 아직 답하는 중이에요'); break; }
         rc.round = Number(rc.round || 0) + 1;
         rc.tally = { yes: 0, hold: 0, no: 0 };
@@ -7371,7 +7451,7 @@
         if (!activeSheet || !activeSheet.onDelete) break;
         var sheetDel = activeSheet.onDelete;
         askConfirm({
-          text: '삭제할까요?',
+          text: activeSheet.deleteText || '삭제할까요?',
           ok: '삭제',
           tone: 'danger',
           ico: '🗑',
@@ -8153,7 +8233,7 @@
     }).then(function () {
       gist.busy = false;
       renderGistPanel();
-      if (currentRoom === 'garden') renderGarden();
+      if (veroOpen()) renderVero();
     }).catch(function (err) {
       gist.busy = false;
       gist.state = 'fail';
@@ -8161,7 +8241,7 @@
       if (err && err.status === 401) gist.token = '';
       gistSaveCfg();
       renderGistPanel();
-      if (currentRoom === 'garden') renderGarden();
+      if (veroOpen()) renderVero();
       toast(gist.text);
     });
   }
@@ -8176,7 +8256,7 @@
     if (gist.timer) { window.clearTimeout(gist.timer); gist.timer = null; }
     gistSaveCfg();
     renderGistPanel();
-    if (currentRoom === 'garden') renderGarden();
+    if (veroOpen()) renderVero();
     toast('이 기기에서 동기화 연결만 해제했어요 · Gist는 그대로 있어요');
   }
 
@@ -8253,7 +8333,7 @@
   }
 
   function renderGistPanel() {
-    if (!gist.panelOpen || currentRoom !== 'garden') return;
+    if (!gist.panelOpen || !veroOpen()) return;
     var host = $('#gist-panel-host');
     if (host) host.innerHTML = gistPanelHtml();
   }
@@ -8306,7 +8386,7 @@
       : null;
     var KNOWN = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
       'quads', 'ddays', 'phrases', 'memos', 'calendarNotes', 'workList', 'mbtiChat', 'anchor',
-      'quoteIndex', 'ideaBoard', 'workNotes', 'petPassport', 'diet'];
+      'quoteIndex', 'ideaBoard', 'workNotes', 'petPassport', 'diet', 'ledger', 'sleep', 'diy', 'ledgerBots'];
     var looksRight = !!data && KNOWN.some(function (k) { return data[k] !== undefined; });
     if (!looksRight) { toast('이 앱의 백업 파일이 아니에요'); return; }
     if (!window.confirm('이 기기의 데이터를 백업 내용으로 바꿀까요? 지금 데이터는 덮어써요.')) return;
@@ -8511,7 +8591,7 @@
       objects[id] = { name: d.name, color: d.color, x: d.x, y: d.y, size: d.size, kind: d.kind };
     });
     return {
-      v: 2, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {},
+      v: 3, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {}, hiddenRooms: [],
       pets: { kero: { x: PET_DEFAULTS.kero.x, y: PET_DEFAULTS.kero.y }, vero: { x: PET_DEFAULTS.vero.x, y: PET_DEFAULTS.vero.y } }
     };
   }
@@ -8522,7 +8602,31 @@
     if (!Array.isArray(d.order)) d.order = OBJ_ORDER.slice();
     if (!d.objects || typeof d.objects !== 'object') d.objects = defaultDiy().objects;
     if (!Array.isArray(d.customRooms)) d.customRooms = [];
+    if (!Array.isArray(d.hiddenRooms)) d.hiddenRooms = [];
     if (!d.rooms || typeof d.rooms !== 'object') d.rooms = {};
+    /* 없앤 구름방·정원은 순서에서도, 옛 저장본의 빈 방 기록에서도 걷어내요 */
+    var customIds = {};
+    d.customRooms.forEach(function (r) { if (r && r.id) customIds[r.id] = true; });
+    d.order = d.order.filter(function (id) {
+      return typeof id === 'string' && (OBJ_DEFAULTS[id] || customIds[id]);
+    });
+    ['garden', '6'].forEach(function (gone) { if (!OBJ_DEFAULTS[gone] && !customIds[gone]) delete d.objects[gone]; });
+    /* 예전 저장본 정리 — 2번 방 수면 타이머는 맨 위, 3번 방 글감 추천은 문구 다음에 */
+    if (d.v !== 3) {
+      var r2 = d.rooms['2'];
+      if (r2 && Array.isArray(r2.seq)) {
+        r2.seq = r2.seq.filter(function (k) { return k !== 'sleep'; });
+        r2.seq.unshift('sleep');
+      }
+      var r3 = d.rooms['3'];
+      if (r3 && Array.isArray(r3.seq)) {
+        r3.seq = r3.seq.filter(function (k) { return k !== 'topics'; });
+        var at = r3.seq.indexOf('phrases');
+        if (at < 0) r3.seq.push('topics');
+        else r3.seq.splice(at + 1, 0, 'topics');
+      }
+      d.v = 3;
+    }
     if (!d.pets || typeof d.pets !== 'object') {
       d.pets = { kero: { x: PET_DEFAULTS.kero.x, y: PET_DEFAULTS.kero.y }, vero: { x: PET_DEFAULTS.vero.x, y: PET_DEFAULTS.vero.y } };
     }
@@ -8537,6 +8641,8 @@
   function normalizeDiy(src) {
     var base = defaultDiy();
     if (!src || typeof src !== 'object') return base;
+    /* v2 저장본은 방 안 칸 순서를 한 번 다듬어야 해요 (diyState가 처리) */
+    base.v = src.v === 3 ? 3 : 2;
     if (Array.isArray(src.order)) {
       var order = [];
       src.order.forEach(function (id) {
@@ -8569,6 +8675,11 @@
           y: isFinite(Number(r.y)) ? Math.max(2, Math.min(98, Math.round(Number(r.y) * 10) / 10)) : 40,
           size: 1, kind: 'star'
         });
+      });
+    }
+    if (Array.isArray(src.hiddenRooms)) {
+      src.hiddenRooms.forEach(function (id) {
+        if (typeof id === 'string' && base.hiddenRooms.indexOf(id) < 0) base.hiddenRooms.push(id);
       });
     }
     if (src.pets && typeof src.pets === 'object') {
@@ -8672,17 +8783,29 @@
     return r;
   }
 
+  function isRoomHidden(id) {
+    return diyState().hiddenRooms.indexOf(id) >= 0;
+  }
+  function setRoomHidden(id, hide) {
+    var d = diyState();
+    d.hiddenRooms = d.hiddenRooms.filter(function (x) { return x !== id; });
+    if (hide) d.hiddenRooms.push(id);
+    save();
+  }
+
   function roomMeta(roomId) {
     var r = diyRoom(roomId);
+    var o = objOf(roomId);
     var base = ROOM_DEFS[roomId];
     if (!base) {
       var room = null;
       diyState().customRooms.forEach(function (x) { if (x.id === roomId) room = x; });
       base = { title: room ? room.name : '새 방', color: room ? room.color : '#e2d8ff' };
     }
+    /* 메인의 별 이름·색이 방의 제목·테마를 그대로 정해요 (한 곳에서 고치면 둘 다 바뀜) */
     return {
-      title: r.title || base.title,
-      color: r.color || base.color
+      title: (o && o.name) || r.title || base.title,
+      color: (o && o.color) || r.color || base.color
     };
   }
 
@@ -8874,9 +8997,9 @@
       var h1 = section.querySelector('.rh-text h1');
       if (h1) h1.textContent = rm.title;
     }
-    if (roomId === '2') fastLoopEnsure();
-    if (roomId === '6') { paintTimer(); sleepLoopEnsure(); }
+    if (roomId === '2') { fastLoopEnsure(); sleepLoopEnsure(); }
     cbTimerEnsure();
+    paintRoomTools();
   }
 
   function applyBlockTitles(host, roomId) {
@@ -8908,13 +9031,12 @@
     else if (roomId === '3') renderWork();
     else if (roomId === '4') renderMemoRoom();
     else if (roomId === '5') renderNew();
-    else if (roomId === '6') renderCloud();
     else if (roomId === '7') renderRoom7();
     else if (roomId === '8') renderRoom8();
     else if (roomId && roomId.indexOf('rc-') === 0) renderCustomRoom(roomId);
   }
   function paintCurrentRoom() {
-    if (!currentRoom || currentRoom === 'home' || currentRoom === 'garden') return;
+    if (!currentRoom || currentRoom === 'home') return;
     paintRoomById(currentRoom);
   }
 
@@ -8959,6 +9081,7 @@
           + '<button type="button" class="tick" data-act="cb-item-toggle" data-room="' + rid + '" data-key="' + kid + '" data-item="' + esc(it.id) + '" aria-pressed="' + (it.done ? 'true' : 'false') + '" aria-label="' + esc(it.text) + ' 체크">✓</button>'
           + '<span class="cb-text">' + esc(it.text) + '</span>'
           + '<button type="button" class="cb-x" data-act="cb-item-del" data-room="' + rid + '" data-key="' + kid + '" data-item="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 삭제">✕</button>'
+          + mvBtns('cb-item', cb.id, it.id)
           + '</li>';
       });
       html += '</ul>';
@@ -9051,6 +9174,36 @@
       window.clearInterval(cbTimerInterval);
       cbTimerInterval = null;
     }
+  }
+
+  /* ---------- 편집 모드에서 칸 안 항목 위/아래 옮기기 ---------- */
+  function mvBtns(kind, id, sub) {
+    if (!diyMode.on) return '';
+    var a = ' data-kind="' + esc(kind) + '" data-id="' + esc(id) + '"' + (sub ? ' data-sub="' + esc(sub) + '"' : '');
+    return '<span class="mv-btns">'
+      + '<button type="button" class="mv-btn" data-act="item-up"' + a + ' aria-label="위로 옮기기">↑</button>'
+      + '<button type="button" class="mv-btn" data-act="item-down"' + a + ' aria-label="아래로 옮기기">↓</button></span>';
+  }
+  function idxOfId(arr, id) {
+    if (!Array.isArray(arr)) return -1;
+    for (var i = 0; i < arr.length; i++) if (arr[i] && arr[i].id === id) return i;
+    return -1;
+  }
+  function moveItem(kind, id, sub, dir) {
+    var arr = null, key = id;
+    if (kind === 'task') arr = state.tasks;
+    else if (kind === 'memo') arr = state.memos;
+    else if (kind === 'phrase') arr = state.phrases;
+    else if (kind === 'step') arr = state.cosmetics[sub];
+    else if (kind === 'memo-item') { var memo = findById(state.memos, id); arr = memo ? memo.items : null; key = sub; }
+    else if (kind === 'cb-item') { var cb = cbFind(id); arr = cb ? cb.items : null; key = sub; }
+    if (!Array.isArray(arr)) return;
+    var i = idxOfId(arr, key);
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= arr.length) return;
+    var t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    save();
+    paintCurrentRoom();
   }
 
   /* ---------- 블록 도구 동작 ---------- */
@@ -9179,14 +9332,30 @@
   function paintSettings() {
     var host = $('#diy-set-body');
     if (!host) return;
+    var hidden = diyState().hiddenRooms.slice();
     var html = '<div class="diy-set-row"><div class="diy-set-label">편집 모드</div>'
       + '<button type="button" class="switch' + (diyMode.on ? ' on' : '') + '" data-act="diy-toggle-edit" role="switch" aria-checked="' + (diyMode.on ? 'true' : 'false') + '" aria-label="편집 모드"><span></span></button></div>';
+    html += '<p class="diy-set-sub">방 헤더 오른쪽 <b>≡</b>를 눌러도 바로 켜고 끌 수 있어요.</p>';
+    html += '<div class="diy-set-row"><div class="diy-set-label">숨긴 방 되살리기</div>'
+      + '<span class="diy-set-count">' + hidden.length + '개</span></div>';
+    if (hidden.length) {
+      html += '<div class="hid-list">';
+      hidden.forEach(function (id) {
+        var o = objOf(id);
+        html += '<div class="hid-row"><span>' + esc((o && o.name) || id) + '</span>'
+          + '<button type="button" class="sec-add" data-act="room-restore" data-id="' + esc(id) + '">되살리기</button></div>';
+      });
+      html += '</div>';
+    } else {
+      html += '<p class="diy-set-sub">지금은 숨긴 방이 없어요. 별을 꾹 눌러 고치기에서 방을 지우면 여기에 모여요.</p>';
+    }
     if (diyMode.unlocked) {
       html += '<div class="diy-set-row"><div class="diy-set-label">잠금</div>'
         + '<button type="button" class="small-btn" data-act="diy-lock">잠그기</button></div>';
     }
     host.innerHTML = html;
   }
+
   function openSettings() {
     var el = $('#diy-settings');
     if (!el) return;
@@ -9248,13 +9417,20 @@
   }
   function paintRoomTools() {
     $all('[data-room-tools]').forEach(function (el) {
-      if (!diyMode.on) { el.innerHTML = ''; return; }
       var rid = el.getAttribute('data-room-tools');
       var target = rid === 'custom' ? currentRoom : rid;
       if (!target || target === 'home') { el.innerHTML = ''; return; }
+      /* ≡ 하나로 그 방 편집 모드를 바로 켜고 꺼요 (비밀번호 없이) */
+      var hamburger = '<button type="button" class="rh-edit rh-menu' + (diyMode.on ? ' on' : '') + '"'
+        + ' data-act="room-edit-toggle" data-room="' + esc(target) + '"'
+        + ' aria-pressed="' + (diyMode.on ? 'true' : 'false') + '"'
+        + ' aria-label="방 편집 모드 ' + (diyMode.on ? '끄기' : '켜기') + '">≡</button>';
+      if (!diyMode.on) { el.innerHTML = hamburger; return; }
       el.innerHTML = '<button type="button" class="rh-edit" data-act="diy-add-block" data-room="' + esc(target) + '" aria-label="기능 추가">＋</button>'
         + '<button type="button" class="rh-edit" data-act="diy-room-meta" data-room="' + esc(target) + '" aria-label="방 이름·색">✎</button>'
-        + '<button type="button" class="rh-edit" data-act="diy-hidden-blocks" data-room="' + esc(target) + '" aria-label="숨긴 블록">👁</button>';
+        + '<button type="button" class="rh-edit" data-act="diy-hidden-blocks" data-room="' + esc(target) + '" aria-label="숨긴 블록">👁</button>'
+        + '<button type="button" class="rh-edit" data-act="open-settings" aria-label="설정">⚙</button>'
+        + hamburger;
     });
   }
 
@@ -9264,18 +9440,15 @@
     if (!o) return;
     var isCustom = id.indexOf('rc-') === 0;
     var body = '<div class="obj-edit">';
-    body += '<button type="button" class="obj-open" data-act="obj-open" data-obj="' + esc(id) + '">'
-      + esc(o.name) + ' 방 열기</button>';
     body += '<div class="field"><label>이름</label><input type="text" name="name" maxlength="16" value="' + esc(o.name) + '"></div>';
     body += '<div class="field"><label>색</label><div class="obj-swatches">'
       + STAR_COLORS.map(function (c) {
         return '<button type="button" class="obj-sw" data-act="obj-color" data-color="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>';
       }).join('')
       + '</div><input type="color" class="obj-color" id="obj-color-input" name="color" value="' + esc(o.color || '#ffc8dd') + '"></div>';
-    var oxy = objXY(o);
-    body += '<div class="field"><label>가로</label><input type="range" min="2" max="98" step="1" name="x" id="obj-x" value="' + Math.round(oxy.x) + '"></div>';
-    body += '<div class="field"><label>세로</label><input type="range" min="2" max="98" step="1" name="y" id="obj-y" value="' + Math.round(oxy.y) + '"></div>';
     body += '</div>';
+    body += '<p class="obj-note">별을 살짝 꾹 끌면 자리를 옮길 수 있어요. 여기서 바꾼 이름·색은 그 방의 제목과 테마까지 함께 바뀌어요.'
+      + (isCustom ? '' : ' 방을 지워도 설정에서 다시 되살릴 수 있어요.') + '</p>';
     openSheet({
       title: o.name + ' 고치기',
       body: body,
@@ -9283,25 +9456,37 @@
         var name = String(v.name || '').trim().slice(0, 16);
         if (name) o.name = name;
         if (/^#[0-9a-fA-F]{6}$/.test(String(v.color || ''))) o.color = v.color;
-        o.x = Math.max(2, Math.min(98, Math.round(Number(v.x) || objXY(o).x)));
-        o.y = Math.max(2, Math.min(98, Math.round(Number(v.y) || objXY(o).y)));
         save();
         renderWorldObjects();
+        if (currentRoom === id) paintRoomById(id);
         toast('별을 고쳤어요');
       },
-      onDelete: isCustom ? function () { removeCustomRoom(id, true); } : null,
-      deleteLabel: '방 삭제'
+      onDelete: function () {
+        if (isCustom) { removeCustomRoom(id, true); return; }
+        setRoomHidden(id, true);
+        if (currentRoom === id) go('home');
+        renderWorldObjects();
+        toast('방을 메인에서 지웠어요 · 설정에서 되살릴 수 있어요');
+      },
+      deleteLabel: '방 삭제',
+      deleteText: isCustom
+        ? '"' + o.name + '" 방을 지울까요? 방 안의 기록도 함께 사라져요.'
+        : '"' + o.name + '" 방을 메인에서 지울까요? 설정에서 다시 되살릴 수 있어요.'
     });
-    var col = $('#obj-color-input'), xEl = $('#obj-x'), yEl = $('#obj-y');
+    var col = $('#obj-color-input');
     function live() {
-      if (col && /^#[0-9a-fA-F]{6}$/.test(col.value)) o.color = col.value;
-      if (xEl) o.x = Math.max(2, Math.min(98, Math.round(Number(xEl.value) || 50)));
-      if (yEl) o.y = Math.max(2, Math.min(98, Math.round(Number(yEl.value) || 50)));
+      if (!col || !/^#[0-9a-fA-F]{6}$/.test(col.value)) return;
+      o.color = col.value;
       renderWorldObjects();
+      /* 그 방에 들어와 있으면 테마도 바로 따라 바뀌어요 */
+      var sec = document.getElementById(id.indexOf('rc-') === 0 ? 'room-custom' : 'room-' + id);
+      if (sec) {
+        applyRoomTheme(sec, o.color);
+        var h1 = sec.querySelector('.rh-text h1');
+        if (h1) h1.textContent = o.name;
+      }
     }
     if (col) col.addEventListener('input', live);
-    if (xEl) xEl.addEventListener('input', live);
-    if (yEl) yEl.addEventListener('input', live);
   }
 
   function addRoomSheet() {
@@ -9399,25 +9584,32 @@
     if (!roomId || roomId === 'home') return;
     var rm = roomMeta(roomId);
     var body = '<div class="obj-edit">'
-      + '<div class="field"><label>방 이름</label><input type="text" name="title" maxlength="18" value="' + esc(rm.title) + '"></div>'
-      + '<div class="field"><label>방 색</label><div class="obj-swatches">'
+      + '<div class="field"><label>방 이름 · 별 이름</label><input type="text" name="title" maxlength="18" value="' + esc(rm.title) + '"></div>'
+      + '<div class="field"><label>방 색 · 별 색</label><div class="obj-swatches">'
       + STAR_COLORS.map(function (c) { return '<button type="button" class="obj-sw" data-act="obj-color" data-color="' + c + '" style="background:' + c + '" aria-label="' + c + '"></button>'; }).join('')
       + '</div><input type="color" class="obj-color" id="obj-color-input" name="color" value="' + esc(rm.color) + '"></div>'
-      + '</div>';
+      + '</div><p class="obj-note">여기서 바꾼 이름·색은 메인의 별 이름·색까지 함께 바뀌어요.</p>';
     openSheet({
       title: '방 이름·색',
       body: body,
       onSubmit: function (v) {
         var meta = diyRoom(roomId);
         var t = String(v.title || '').trim();
+        var color = /^#[0-9a-fA-F]{6}$/.test(String(v.color || '')) ? v.color : '';
         meta.title = t ? t.slice(0, 18) : '';
-        if (/^#[0-9a-fA-F]{6}$/.test(String(v.color || ''))) meta.color = v.color;
+        if (color) meta.color = color;
+        /* 별(메인 아이콘)과 같은 이름·색으로 맞춰요 */
+        var o = objOf(roomId);
+        if (o) {
+          if (t) o.name = t.slice(0, 16);
+          if (color) o.color = color;
+        }
         if (roomId.indexOf('rc-') === 0) {
           var room = null;
           diyState().customRooms.forEach(function (r) { if (r.id === roomId) room = r; });
           if (room) {
-            room.name = meta.title || '새 방';
-            room.color = meta.color || room.color;
+            room.name = t ? t.slice(0, 16) : '새 방';
+            if (color) room.color = color;
           }
         }
         save();
@@ -9611,13 +9803,10 @@
     renderRoom1();
     renderBeauty();
     renderWork();
-    renderCloud();
-    renderGarden();
     loadFortune(false);
     scheduleMidnight();
     fastLoopEnsure();
     routeFromHash();
-    if (timer.running) runTimerLoop();
     gistBoot();
   }
 
