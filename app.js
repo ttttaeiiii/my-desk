@@ -8746,7 +8746,7 @@
       + '<stop offset="1" stop-color="#ffffff" stop-opacity="0"/>'
       + '</radialGradient>'
       + '</defs>'
-      + '<g fill="' + c + '" stroke="' + c + '" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">'
+      + '<g fill="' + c + '" stroke="' + c + '" stroke-width="19" stroke-linejoin="round" stroke-linecap="round">'
       + '<path d="' + d + '"/></g>'
       + '<path d="' + d + '" fill="url(#' + g + ')"/>'
       + '<path d="' + d + '" fill="url(#' + g + 'f)"/>'
