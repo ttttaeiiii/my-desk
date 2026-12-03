@@ -3369,6 +3369,7 @@ body .dragging{box-sizing:border-box;transition:box-shadow .18s ease;will-change
 .kh-hits{position:absolute;inset:0;z-index:2}
 .kh-zone{position:absolute;inset:0;cursor:pointer;background:transparent;transition:background .2s}
 .kh-zone.pressing{background:rgba(255,255,255,.38)}
+@media (min-width:820px){.kh-floor{max-width:780px;margin:0 auto}}
 .kh-bot{
   position:absolute;z-index:6;width:30px;height:36px;padding:0;margin:0;
   transform:translate(-50%,-84%);background:none;border:0;
