@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 760" width="1000" height="760" role="img" aria-label="파스텔 클레이 미니어처 3D 사무실">
-<defs><linearGradient id="skyG" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#e9f3ff"/><stop offset="0.5" stop-color="#fdf0f6"/><stop offset="1" stop-color="#fff8ee"/></linearGradient><radialGradient id="lightG" cx="24%" cy="4%" r="76%"><stop offset="0" stop-color="#fffaf1" stop-opacity=".55"/><stop offset="0.6" stop-color="#fff7ef" stop-opacity=".06"/><stop offset="1" stop-color="#f7ebf2" stop-opacity="0"/></radialGradient></defs>
+<defs><linearGradient id="skyG" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#dcecff"/><stop offset="0.5" stop-color="#fdeaf3"/><stop offset="1" stop-color="#fff3e4"/></linearGradient><radialGradient id="lightG" cx="26%" cy="2%" r="52%"><stop offset="0" stop-color="#fffdf8" stop-opacity=".30"/><stop offset="0.65" stop-color="#fffaf3" stop-opacity=".05"/><stop offset="1" stop-color="#f9f0f4" stop-opacity="0"/></radialGradient></defs>
 <rect width="1000" height="760" rx="26" fill="#fdf8f1"/>
 <ellipse cx="500.8" cy="446.2" rx="400" ry="140" fill="#bda9c1" opacity="0.1"/>
 <polygon points="445,180 965.8,478.2 556.6,712.5 35.8,414.3" fill="#fbf2e6"/>
