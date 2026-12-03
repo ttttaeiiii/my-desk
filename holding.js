@@ -270,7 +270,7 @@
           lines.push('체중 기록이 아직 없어요');
         }
         var chk = H().dog.checks.filter(function (c) { return c.date === t; })[0];
-        lines.push(chk ? '오늘 건강 체크: ' + chk.state : '오늘 건강 체크는 아직 전이에요');
+        lines.push(chk ? '오늘 건강 체크: ' + chk.state : '오늘 건강 체크는 아직 안 했어요');
       }
     } catch (e) {
       lines = ['보고서를 정리하지 못했어요'];
@@ -1879,7 +1879,7 @@
     var zone = DEPTS[key].zone;
     var headName = h.depts[key].name;
     var html = '<div class="kh-pop-head"><b>' + esc(headName) + '</b>'
-      + (zone !== headName ? '<span>' + esc(zone) + '</span>' : '')
+      + (key === 'intern' && zone !== headName ? '<span>' + esc(zone) + '</span>' : '')
       + '<em>' + botKeys(key).length + '명</em></div>';
     html += '<ul class="kh-pop-list">';
     botKeys(key).forEach(function (code) {
