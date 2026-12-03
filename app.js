@@ -2033,7 +2033,9 @@
     });
     var tKey = todayKey();
     var wd = ['일', '월', '화', '수', '목', '금', '토'];
-    var html = '<section class="ld-cal" aria-label="' + y + '년 ' + m + '월 지출 달력">';
+    var slideCls = ledgerSlideClass ? ' ' + ledgerSlideClass : '';
+    ledgerSlideClass = '';
+    var html = '<section class="ld-cal' + slideCls + '" aria-label="' + y + '년 ' + m + '월 지출 달력">';
     html += '<div class="ld-cal-head">'
       + '<button type="button" data-act="ledger-prev" aria-label="이전 달">‹</button>'
       + '<b>' + y + '년 ' + m + '월</b>'
@@ -2974,9 +2976,10 @@
   /* ---------- 달력 좌우로 밀어 달 바꾸기 (터치·마우스 가로 45px) ---------- */
   var calSwipe = null;
   var calSwipeIgnoreClick = 0;
+  var ledgerSlideClass = '';
 
   document.addEventListener('pointerdown', function (e) {
-    var card = e.target.closest ? e.target.closest('.cal-card') : null;
+    var card = e.target.closest ? e.target.closest('.cal-card, .ld-cal') : null;
     if (!card) return;
     if (e.button !== undefined && e.button > 0) return;
     calSwipe = { card: card, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
@@ -3003,8 +3006,16 @@
     s.card.style.transform = '';
     if (Math.abs(s.dx) >= 45 && Math.abs(s.dx) > Math.abs(s.dy)) {
       calSwipeIgnoreClick = Date.now();
-      calSlideClass = s.dx < 0 ? 'slide-next' : 'slide-prev';
-      calShift(s.dx < 0 ? 1 : -1);
+      var dir = s.dx < 0 ? 1 : -1;
+      if (s.card.classList.contains('ld-cal')) {
+        /* 가계부 지출 달력도 좌우로 밀어 지난달·다음달 */
+        ledgerSlideClass = dir > 0 ? 'slide-next' : 'slide-prev';
+        ledgerMonth = addMonthKey(ledgerMonth, dir);
+        renderLedger();
+      } else {
+        calSlideClass = dir > 0 ? 'slide-next' : 'slide-prev';
+        calShift(dir);
+      }
     }
   }
   document.addEventListener('pointerup', calSwipeEnd);
