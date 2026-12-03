@@ -941,7 +941,7 @@
   var orbitR = 160;
   var orbitReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   var orbitLastT = 0, orbitHoldUntil = 0, orbitRaf = null;
-  var orbitDrag = null, orbitBlockClick = 0;
+  var orbitDrag = null, orbitBlockClick = 0, orbitHover = false;
 
   function orbitMeasure() {
     if (!orbitWrap) return;
@@ -975,7 +975,7 @@
     orbitLastT = t;
     if (document.hidden) return;
     if (document.body.getAttribute('data-view') !== 'home') return;
-    if (orbitReduced || orbitDrag || t < orbitHoldUntil) return;
+    if (orbitReduced || orbitDrag || orbitHover || t < orbitHoldUntil) return;
     orbitAngle += dt * (Math.PI * 2 / 130);
     if (orbitAngle > Math.PI * 8) orbitAngle -= Math.PI * 8;
     orbitPlace();
@@ -1034,6 +1034,11 @@
 
   if (orbitWrap) {
     orbitWrap.addEventListener('pointerdown', orbitPointerDown);
+    /* 마우스를 올려 둔 동안에는 잠깐 멈춰서 편하게 누를 수 있게 */
+    orbitWrap.addEventListener('pointerenter', function (e) {
+      if (e.pointerType === 'mouse') orbitHover = true;
+    });
+    orbitWrap.addEventListener('pointerleave', function () { orbitHover = false; });
     document.addEventListener('pointermove', orbitPointerMove);
     document.addEventListener('pointerup', orbitPointerUp);
     document.addEventListener('pointercancel', orbitPointerUp);
