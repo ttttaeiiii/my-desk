@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=69">
+<link rel="stylesheet" href="app.css?v=70">
 </head>
 <body data-view="home">
 
@@ -373,6 +373,7 @@
 
         <div class="diy-home-bar" id="diy-home-bar" hidden>
           <button type="button" class="diy-fab" data-act="diy-add-room">＋ 방</button>
+          <button type="button" class="diy-fab" id="diy-restore-rooms" data-act="diy-hidden-rooms" style="display:none">되살리기</button>
           <button type="button" class="diy-fab diy-save" data-act="diy-save-main">저장</button>
           <button type="button" class="diy-fab" data-act="diy-reset-main">리셋</button>
           <button type="button" class="diy-fab diy-done" data-act="diy-done-main">완료</button>
@@ -593,37 +594,9 @@
   </form>
 </div>
 
-<!-- ============ 설정 · DIY 편집 모드 ============ -->
-<div id="diy-settings" class="sheet-wrap" hidden>
-  <div class="sheet-backdrop" data-act="diy-close-settings"></div>
-  <div class="sheet diy-sheet" role="dialog" aria-modal="true" aria-labelledby="diy-settings-title">
-    <div class="sheet-grab" aria-hidden="true"></div>
-    <h2 class="sheet-title" id="diy-settings-title">설정</h2>
-    <div class="diy-set-body" id="diy-set-body"></div>
-    <div class="sheet-actions"><button type="button" class="btn ghost" data-act="diy-close-settings">닫기</button></div>
-  </div>
-</div>
-
-<!-- ============ 비밀번호 ============ -->
-<div id="diy-pin" class="sheet-wrap" hidden>
-  <div class="sheet-backdrop" data-act="diy-close-pin"></div>
-  <form class="sheet diy-pin-sheet" id="diy-pin-form" autocomplete="off">
-    <div class="sheet-grab" aria-hidden="true"></div>
-    <h2 class="sheet-title">비밀번호</h2>
-    <div class="diy-pin-body">
-      <input type="password" id="diy-pin-input" class="diy-pin-input" inputmode="numeric" pattern="[0-9]*" maxlength="8" placeholder="비밀번호" aria-label="비밀번호" autocomplete="off">
-      <p class="diy-pin-msg" id="diy-pin-msg" role="status" aria-live="polite"></p>
-      <div class="diy-pin-actions">
-        <button type="button" class="btn ghost" data-act="diy-close-pin">취소</button>
-        <button type="submit" class="btn primary">확인</button>
-      </div>
-    </div>
-  </form>
-</div>
-
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="mbti-core.js?v=2"></script>
-<script src="app.js?v=89"></script>
+<script src="app.js?v=90"></script>
 </body>
 </html>

@@ -105,13 +105,14 @@
   /* 1번 방 케로베로 수첩 — 여권형 카드에 적는 기본 정보와 약 기록 */
   function defaultPet(pet) {
     return {
-      name: pet === 'vero' ? '베로' : '케로',
+      name: pet === 'vero' ? '베로' : (pet === 'peanut' ? '땅콩' : '케로'),
+      breed: pet === 'peanut' ? '단모 치와와' : '',
       birth: '', weight: '', size: '', note: '',
       deworm: [], heart: []
     };
   }
   function defaultPassport() {
-    return { kero: defaultPet('kero'), vero: defaultPet('vero') };
+    return { kero: defaultPet('kero'), vero: defaultPet('vero'), peanut: defaultPet('peanut') };
   }
 
   /* 2번 방 다이어트 존 — 단식 타이머 · 물 8칸 · 체중 기록 */
@@ -365,6 +366,7 @@
     var p = base || defaultPet(pet);
     if (!src || typeof src !== 'object') return p;
     if (typeof src.name === 'string' && src.name.trim()) p.name = src.name.trim().slice(0, 20);
+    p.breed = (typeof src.breed === 'string' && src.breed.trim()) ? src.breed.trim().slice(0, 20) : (pet === 'peanut' ? '단모 치와와' : '');
     p.birth = (typeof src.birth === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.birth)) ? src.birth : '';
     p.weight = (typeof src.weight === 'string') ? src.weight : (typeof src.weight === 'number' ? String(src.weight) : '');
     p.size = (typeof src.size === 'string') ? src.size : '';
@@ -384,6 +386,7 @@
     if (!src || typeof src !== 'object') return out;
     out.kero = normalizePet(src.kero, 'kero', out.kero);
     out.vero = normalizePet(src.vero, 'vero', out.vero);
+    out.peanut = normalizePet(src.peanut, 'peanut', out.peanut);
     return out;
   }
 
@@ -1311,6 +1314,7 @@
       });
     });
     if (diyMode.on) paintRoomTools();
+    paintHiddenRoomsButton();
     worldPlace();
   }
 
@@ -2370,9 +2374,14 @@
   function petOf(pet) {
     var p = state.petPassport;
     if (!p || typeof p !== 'object') { state.petPassport = defaultPassport(); p = state.petPassport; }
-    return p[pet === 'vero' ? 'vero' : 'kero'];
+    var key = pet === 'vero' ? 'vero' : (pet === 'peanut' ? 'peanut' : 'kero');
+    if (!p[key] || typeof p[key] !== 'object') p[key] = defaultPet(key);
+    if (key === 'peanut' && !p[key].breed) p[key].breed = '단모 치와와';
+    return p[key];
   }
-  function petName(pet) { return petOf(pet).name || (pet === 'vero' ? '베로' : '케로'); }
+  function petName(pet) {
+    return petOf(pet).name || (pet === 'vero' ? '베로' : (pet === 'peanut' ? '땅콩' : '케로'));
+  }
   function petAgeText(pet) {
     var p = petOf(pet);
     if (!p.birth) return '';
@@ -2622,24 +2631,31 @@
   }
 
   function peanutCardHtml() {
+    var p = petOf('peanut');
+    var name = petName('peanut');
+    var breed = p.breed || '단모 치와와';
     var html = '<article class="pp-card peanut pk-card">';
     html += '<div class="pp-band pk-band"><span class="pp-band-title">PET PASSPORT</span>'
       + '<span class="pp-band-code">KERO BERO · 03</span></div>';
     html += '<div class="pp-main">';
-    html += '<button type="button" class="pp-photo pk-photo" data-act="open-peanut" aria-label="땅콩 사진 · 별꾹 앱 열기">'
-      + peanutPhotoSvg() + '<span class="pp-photo-cap">땅콩</span></button>';
+    html += '<button type="button" class="pp-photo pk-photo" data-act="open-peanut" aria-label="' + esc(name) + ' 사진 · 별꾹 앱 열기">'
+      + peanutPhotoSvg() + '<span class="pp-photo-cap">' + esc(name) + '</span></button>';
     html += '<div class="pp-info">';
-    html += '<div class="pp-name-row"><h3 class="pp-name">땅콩</h3>'
-      + '<span class="pp-species">단모 치와와</span>'
-      + '<span class="pp-rainbow">🌈 무지개다리</span></div>';
+    html += '<div class="pp-name-row"><h3 class="pp-name">' + esc(name) + '</h3>'
+      + '<span class="pp-species">' + esc(breed) + '</span>'
+      + '<span class="pp-rainbow">🌈 무지개다리</span>'
+      + '<button class="pp-edit" data-act="pp-edit" data-pet="peanut" aria-label="' + esc(name) + ' 정보 수정">✎</button></div>';
     html += '<dl class="pp-rows">';
-    html += ppRow('견종', '단모 치와와');
-    html += ppRow('털', '짧고 가지런한 단모');
+    html += ppRow('견종', breed);
+    if (p.birth) html += ppRow('생일', shortDate(p.birth));
+    if (p.weight) html += ppRow('몸무게', p.weight + 'kg');
+    if (p.size) html += ppRow('사이즈', p.size);
+    html += ppRow('특이사항', p.note || '—');
     html += ppRow('지금은', '무지개다리 건너 별에서');
     html += '</dl>';
     html += '</div>';
     html += '</div>';
-    html += '<div class="pk-note">땅콩이는 무지개다리를 건너 별에서 쉬고 있어요. 사진을 누르면 추모 앱 <b>별꾹</b>이 열려요.</div>';
+    html += '<div class="pk-note">' + esc(name) + '이는 무지개다리를 건너 별에서 쉬고 있어요. 사진을 누르면 추모 앱 <b>별꾹</b>이 열려요.</div>';
     html += '</article>';
     return html;
   }
@@ -2668,17 +2684,25 @@
 
   function openPetEdit(pet) {
     var p = petOf(pet);
+    var isPeanut = pet === 'peanut';
+    var fields = [
+      { name: 'name', label: '이름', type: 'text', value: p.name }
+    ];
+    if (isPeanut) {
+      fields.push({ name: 'breed', label: '견종', type: 'text', value: p.breed || '단모 치와와', placeholder: '예) 단모 치와와' });
+    }
+    fields = fields.concat([
+      { name: 'birth', label: '생일 (선택)', type: 'date', value: p.birth },
+      { name: 'weight', label: '몸무게 (kg)', type: 'text', value: p.weight, placeholder: '예) 6.0' },
+      { name: 'size', label: '사이즈', type: 'text', value: p.size, placeholder: '예) 등길이 30cm · 가슴둘레 40cm' },
+      { name: 'note', label: '특이사항 (한 줄)', type: 'text', value: p.note, placeholder: '예) 닭고기 알레르기 · OO동물병원' }
+    ]);
     openSheet({
       title: petName(pet) + ' 정보 수정',
-      fields: [
-        { name: 'name', label: '이름', type: 'text', value: p.name },
-        { name: 'birth', label: '생일 (선택)', type: 'date', value: p.birth },
-        { name: 'weight', label: '몸무게 (kg)', type: 'text', value: p.weight, placeholder: '예) 6.0' },
-        { name: 'size', label: '사이즈', type: 'text', value: p.size, placeholder: '예) 등길이 30cm · 가슴둘레 40cm' },
-        { name: 'note', label: '특이사항 (한 줄)', type: 'text', value: p.note, placeholder: '예) 닭고기 알레르기 · OO동물병원' }
-      ],
+      fields: fields,
       onSubmit: function (v) {
-        p.name = String(v.name || '').trim().slice(0, 20) || (pet === 'vero' ? '베로' : '케로');
+        p.name = String(v.name || '').trim().slice(0, 20) || (pet === 'vero' ? '베로' : (isPeanut ? '땅콩' : '케로'));
+        if (isPeanut) p.breed = String(v.breed || '').trim().slice(0, 20) || '단모 치와와';
         p.birth = /^\d{4}-\d{2}-\d{2}$/.test(String(v.birth || '')) ? v.birth : '';
         p.weight = String(v.weight || '').trim().slice(0, 12);
         p.size = String(v.size || '').trim().slice(0, 60);
@@ -6497,8 +6521,6 @@
     else if (top.kind === 'passport') hidePassport();
     else if (top.kind === 'ledger') hideLedger();
     else if (top.kind === 'briefing') hideBriefing();
-    else if (top.kind === 'settings') hideSettings();
-    else if (top.kind === 'pin') hidePin();
     else if (top.kind === 'diyedit') applyEditMode(false);
     else hideSheet();
     if (window.history.state && window.history.state.pastelSheet === top.id) {
@@ -6517,8 +6539,6 @@
       else if (top.kind === 'passport') hidePassport();
       else if (top.kind === 'ledger') hideLedger();
       else if (top.kind === 'briefing') hideBriefing();
-      else if (top.kind === 'settings') hideSettings();
-      else if (top.kind === 'pin') hidePin();
       else if (top.kind === 'diyedit') applyEditMode(false);
       else hideSheet();
       return;
@@ -6795,10 +6815,7 @@
       case 'close-sheet':
         closeSheet();
         break;
-      /* ---- 설정 · DIY 편집 ---- */
-      case 'open-settings':
-        openSettings();
-        break;
+      /* ---- DIY 편집 ---- */
       case 'room-edit-toggle':
         setEditMode(!diyMode.on);
         break;
@@ -6816,21 +6833,16 @@
         var ridR = el.getAttribute('data-id');
         setRoomHidden(ridR, false);
         renderWorldObjects();
-        paintSettings();
+        paintHiddenRoomsButton();
+        var rowEl = el.closest ? el.closest('.hid-row') : null;
+        if (rowEl && rowEl.parentNode) rowEl.parentNode.removeChild(rowEl);
+        var listEl = $('#sheet-body .hid-list');
+        if (listEl && !listEl.querySelector('.hid-row')) closeSheet();
         toast('방을 다시 메인에 올렸어요');
         break;
       }
-      case 'diy-close-settings':
-        closeSettings();
-        break;
-      case 'diy-toggle-edit':
-        toggleEditFromSettings();
-        break;
-      case 'diy-lock':
-        lockEdit();
-        break;
-      case 'diy-close-pin':
-        closePin();
+      case 'diy-hidden-rooms':
+        hiddenRoomsSheet();
         break;
       case 'diy-add-room':
         addRoomSheet();
@@ -8069,32 +8081,6 @@
     if (el) e.preventDefault();
   }, true);
 
-  var diyPinForm = $('#diy-pin-form');
-  if (diyPinForm) {
-    diyPinForm.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var input = $('#diy-pin-input');
-      var msg = $('#diy-pin-msg');
-      var check = verifyEditPin(input ? input.value : '');
-      if (!check) {
-        if (msg) msg.textContent = '이 기기에서는 확인할 수 없어요';
-        return;
-      }
-      check.then(function (ok) {
-        if (!ok) {
-          if (msg) msg.textContent = '비밀번호가 맞지 않아요';
-          if (input) { input.value = ''; try { input.focus(); } catch (err) { /* 무시 */ } }
-          return;
-        }
-        diyMode.unlocked = true;
-        var top = ovStack[ovStack.length - 1];
-        if (top && top.kind === 'pin') ovPopTop(); else hidePin();
-        setEditMode(true);
-        if (briefingEl && !briefingEl.hidden) openSettings();
-      });
-    });
-  }
-
   /* 커스텀 체크리스트 — 적던 한 줄은 다시 그려도 남아 있게 */
   document.addEventListener('input', function (e) {
     var el = e.target;
@@ -8166,10 +8152,6 @@
     if (e.key !== 'Escape') return;
     var confirmEl = $('#kk-confirm');
     if (confirmEl && !confirmEl.hidden) { closeAsk(false); return; }
-    var pinEl = $('#diy-pin');
-    if (pinEl && !pinEl.hidden) { closePin(); return; }
-    var setEl = $('#diy-settings');
-    if (setEl && !setEl.hidden) { closeSettings(); return; }
     if (passportEl && !passportEl.hidden && !(activeSheet)) { closePassport(); return; }
     if (daySheetDate && daySheet && !daySheet.hidden) closeDayModal();
     else if (activeSheet) closeSheet();
@@ -8886,10 +8868,9 @@
   }
 
   /* ---------------------------------------------------------
-     21. 🧸 DIY — 뽀숑 솜인형 별 · 방 블록 편집 · 설정(비밀번호)
+     21. 🧸 DIY — 뽀숑 솜인형 별 · 방 블록 편집
   --------------------------------------------------------- */
-  var diyMode = { unlocked: false, on: false };
-  var DIYPIN_HASH = 'd545eedc78d62011151c0b2fb0b9500d01c5217dfab353341f800f518aa34a0b';
+  var diyMode = { on: false };
 
   function defaultDiy() {
     var objects = {};
@@ -8902,7 +8883,7 @@
       pets[pid] = { x: PET_DEFAULTS[pid].x, y: PET_DEFAULTS[pid].y };
     });
     return {
-      v: 3, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {}, hiddenRooms: [],
+      v: 4, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {}, hiddenRooms: [],
       pets: pets
     };
   }
@@ -8915,6 +8896,7 @@
     if (!Array.isArray(d.customRooms)) d.customRooms = [];
     if (!Array.isArray(d.hiddenRooms)) d.hiddenRooms = [];
     if (!d.rooms || typeof d.rooms !== 'object') d.rooms = {};
+    if (typeof d.v !== 'number') d.v = 2;
     /* 없앤 구름방·정원은 순서에서도, 옛 저장본의 빈 방 기록에서도 걷어내요 */
     var customIds = {};
     d.customRooms.forEach(function (r) { if (r && r.id) customIds[r.id] = true; });
@@ -8923,7 +8905,7 @@
     });
     ['garden', '6'].forEach(function (gone) { if (!OBJ_DEFAULTS[gone] && !customIds[gone]) delete d.objects[gone]; });
     /* 예전 저장본 정리 — 2번 방 수면 타이머는 맨 위, 3번 방 글감 추천은 문구 다음에 */
-    if (d.v !== 3) {
+    if (d.v < 3) {
       var r2 = d.rooms['2'];
       if (r2 && Array.isArray(r2.seq)) {
         r2.seq = r2.seq.filter(function (k) { return k !== 'sleep'; });
@@ -8937,6 +8919,23 @@
         else r3.seq.splice(at + 1, 0, 'topics');
       }
       d.v = 3;
+    }
+    /* v4 — 케로베로 수첩에 땅콩 블록이 없거나 숨겨진 채로 저장된 예전 저장본을 바로잡아요 */
+    if (d.v < 4) {
+      var r7 = d.rooms['7'];
+      if (r7 && typeof r7 === 'object') {
+        if (!Array.isArray(r7.blocks)) r7.blocks = [];
+        var hasPeanut = false;
+        r7.blocks.forEach(function (b) {
+          if (b && b.key === 'peanut') { hasPeanut = true; b.hide = false; }
+        });
+        if (!hasPeanut) r7.blocks.push({ key: 'peanut', hide: false, title: '' });
+        if (Array.isArray(r7.seq)) {
+          r7.seq = r7.seq.filter(function (k) { return k !== 'peanut'; });
+          r7.seq.push('peanut');
+        }
+      }
+      d.v = 4;
     }
     if (!d.pets || typeof d.pets !== 'object') {
       d.pets = {};
@@ -8958,7 +8957,7 @@
     var base = defaultDiy();
     if (!src || typeof src !== 'object') return base;
     /* v2 저장본은 방 안 칸 순서를 한 번 다듬어야 해요 (diyState가 처리) */
-    base.v = src.v === 3 ? 3 : 2;
+    base.v = src.v === 4 ? 4 : (src.v === 3 ? 3 : 2);
     if (Array.isArray(src.order)) {
       var order = [];
       src.order.forEach(function (id) {
@@ -9065,6 +9064,20 @@
         base.rooms[rid] = out;
       });
     }
+    /* 케로베로 수첩 — 예전 저장본에 땅콩 칸이 없으면 항상 맨 마지막에 꼭 넣어요 */
+    if (base.rooms['7']) {
+      var r7 = base.rooms['7'];
+      if (!Array.isArray(r7.blocks)) r7.blocks = [];
+      var hasPeanut = false;
+      r7.blocks.forEach(function (b) {
+        if (b && b.key === 'peanut') { hasPeanut = true; b.hide = false; }
+      });
+      if (!hasPeanut) {
+        r7.blocks.push({ key: 'peanut', hide: false, title: '' });
+        if (Array.isArray(r7.seq)) r7.seq = r7.seq.filter(function (k) { return k !== 'peanut'; });
+      }
+      if (Array.isArray(r7.seq) && r7.seq.indexOf('peanut') < 0) r7.seq.push('peanut');
+    }
     return base;
   }
 
@@ -9118,6 +9131,16 @@
       r.blocks.forEach(function (x) { if (x.key === b.key) has = true; });
       if (!has) r.blocks.push({ key: b.key, hide: false, title: '' });
     });
+    /* 7번 방 — 땅콩은 어떤 저장본에서든 늘 보이는 칸으로 살아 있게요 */
+    if (roomId === '7') {
+      var peanutBlk = null;
+      r.blocks.forEach(function (b) { if (b.key === 'peanut') peanutBlk = b; });
+      if (!peanutBlk) {
+        peanutBlk = { key: 'peanut', hide: false, title: '' };
+        r.blocks.push(peanutBlk);
+      }
+      peanutBlk.hide = false;
+    }
     /* 화면에 놓이는 차례 — 기본 블록과 내가 붙인 블록을 함께 기억해요 */
     if (!Array.isArray(r.seq)) r.seq = [];
     var valid = {};
@@ -9185,10 +9208,11 @@
     el.style.setProperty('--room-deep', ink);
     el.style.setProperty('--room-soft', mixHex(c, '#ffffff', 0.28));
     el.style.setProperty('--room-line', 'rgba(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ',0.20)');
-    /* 방 안 카드도 순백 대신 — 방 색을 아주 옅게 섞은 파스텔 화이트 + 은은한 테두리 */
-    el.style.setProperty('--card', mixHex(c, '#ffffff', 0.955));
-    el.style.setProperty('--card-2', mixHex(c, '#ffffff', 0.90));
-    el.style.setProperty('--card-line', 'rgba(' + crgb.r + ',' + crgb.g + ',' + crgb.b + ',0.20)');
+    /* 방 안 카드도 순백 대신 — 방 색을 15~18% 섞은 파스텔 카드 + 방 색 테두리
+       (흰색 95%는 눈에 그냥 흰색이라, 방 색이 한눈에 느껴지는 정도로 진하게) */
+    el.style.setProperty('--card', mixHex(c, '#ffffff', 0.855));
+    el.style.setProperty('--card-2', mixHex(c, '#ffffff', 0.82));
+    el.style.setProperty('--card-line', 'rgba(' + crgb.r + ',' + crgb.g + ',' + crgb.b + ',0.32)');
   }
 
   /* ---------- 손그림 통통 파스텔 일러스트 (매트 + 한 톤 진한 외곽선) ---------- */
@@ -9392,6 +9416,12 @@
   }
 
   function renderRoom7() {
+    /* 어떤 저장본이든 땅콩 칸이 빠지지 않게 — 없으면 맨 마지막에 붙여요 */
+    var meta = diyRoom('7');
+    var hasPeanut = false;
+    meta.blocks.forEach(function (b) { if (b.key === 'peanut') { hasPeanut = true; b.hide = false; } });
+    if (!hasPeanut) meta.blocks.push({ key: 'peanut', hide: false, title: '' });
+    if (Array.isArray(meta.seq) && meta.seq.indexOf('peanut') < 0) meta.seq.push('peanut');
     paintRoom('7', {
       kero: passportCardHtml('kero'),
       vero: passportCardHtml('vero'),
@@ -9681,85 +9711,25 @@
     });
   }
 
-  /* ---------- 설정 · 비밀번호 ---------- */
-  function paintSettings() {
-    var host = $('#diy-set-body');
-    if (!host) return;
+  /* ---------- 숨긴 방 되살리기 ---------- */
+  function hiddenRoomsSheet() {
     var hidden = diyState().hiddenRooms.slice();
-    var html = '<div class="diy-set-row"><div class="diy-set-label">편집 모드</div>'
-      + '<button type="button" class="switch' + (diyMode.on ? ' on' : '') + '" data-act="diy-toggle-edit" role="switch" aria-checked="' + (diyMode.on ? 'true' : 'false') + '" aria-label="편집 모드"><span></span></button></div>';
-    html += '<p class="diy-set-sub">방 헤더 오른쪽 <b>⚙️</b>를 눌러도 바로 켜고 끌 수 있어요.</p>';
-    html += '<div class="diy-set-row"><div class="diy-set-label">숨긴 방 되살리기</div>'
-      + '<span class="diy-set-count">' + hidden.length + '개</span></div>';
-    if (hidden.length) {
-      html += '<div class="hid-list">';
-      hidden.forEach(function (id) {
-        var o = objOf(id);
-        html += '<div class="hid-row"><span>' + esc((o && o.name) || id) + '</span>'
-          + '<button type="button" class="sec-add" data-act="room-restore" data-id="' + esc(id) + '">되살리기</button></div>';
-      });
-      html += '</div>';
-    } else {
-      html += '<p class="diy-set-sub">지금은 숨긴 방이 없어요. 별을 꾹 눌러 고치기에서 방을 지우면 여기에 모여요.</p>';
-    }
-    if (diyMode.unlocked) {
-      html += '<div class="diy-set-row"><div class="diy-set-label">잠금</div>'
-        + '<button type="button" class="small-btn" data-act="diy-lock">잠그기</button></div>';
-    }
-    host.innerHTML = html;
+    if (!hidden.length) { toast('숨긴 방이 없어요'); return; }
+    var body = '<div class="hid-list">';
+    hidden.forEach(function (id) {
+      var o = objOf(id);
+      body += '<div class="hid-row"><span>' + esc((o && o.name) || id) + '</span>'
+        + '<button type="button" class="sec-add" data-act="room-restore" data-id="' + esc(id) + '">되살리기</button></div>';
+    });
+    body += '</div>';
+    openSheet({ title: '숨긴 방 되살리기', body: body, hideActions: true });
+  }
+  function paintHiddenRoomsButton() {
+    var btn = $('#diy-restore-rooms');
+    if (!btn) return;
+    btn.style.display = diyState().hiddenRooms.length ? '' : 'none';
   }
 
-  function openSettings() {
-    var el = $('#diy-settings');
-    if (!el) return;
-    paintSettings();
-    if (el.hidden) ovPush('settings');
-    el.hidden = false;
-    document.body.style.overflow = 'hidden';
-  }
-  function hideSettings() {
-    var el = $('#diy-settings');
-    if (el) el.hidden = true;
-    document.body.style.overflow = (briefingEl && !briefingEl.hidden) ? 'hidden' : '';
-  }
-  function closeSettings() {
-    var top = ovStack[ovStack.length - 1];
-    if (top && top.kind === 'settings') { ovPopTop(); return; }
-    hideSettings();
-  }
-  function openPin() {
-    var el = $('#diy-pin');
-    if (!el) return;
-    var msg = $('#diy-pin-msg');
-    if (msg) msg.textContent = '';
-    var input = $('#diy-pin-input');
-    if (input) input.value = '';
-    if (el.hidden) ovPush('pin');
-    el.hidden = false;
-    document.body.style.overflow = 'hidden';
-    setTimeout(function () { if (input) { try { input.focus(); } catch (e) { /* 무시 */ } } }, 120);
-  }
-  function hidePin() {
-    var el = $('#diy-pin');
-    if (el) el.hidden = true;
-    document.body.style.overflow = (!briefingEl || briefingEl.hidden) ? '' : 'hidden';
-  }
-  function closePin() {
-    var top = ovStack[ovStack.length - 1];
-    if (top && top.kind === 'pin') { ovPopTop(); return; }
-    hidePin();
-  }
-  function verifyEditPin(input) {
-    var text = 'kerokingdom-edit:' + String(input == null ? '' : input).replace(/\s+/g, '');
-    var subtle = window.crypto && window.crypto.subtle;
-    if (!subtle || !window.TextEncoder) return null;
-    return subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (buf) {
-      var b = new Uint8Array(buf);
-      var out = '';
-      for (var i = 0; i < b.length; i++) out += (b[i] < 16 ? '0' : '') + b[i].toString(16);
-      return out === DIYPIN_HASH;
-    }).catch(function () { return false; });
-  }
   function setEditMode(on) {
     on = !!on;
     if (on === diyMode.on) return;
@@ -9776,8 +9746,8 @@
   function applyEditMode(on) {
     diyMode.on = !!on;
     document.body.classList.toggle('diy-on', diyMode.on);
-    paintSettings();
     paintRoomTools();
+    paintHiddenRoomsButton();
     paintCurrentRoom();
     if (diyMode.on) toast('편집 모드를 켰어요');
   }
@@ -9790,21 +9760,22 @@
       var rid = el.getAttribute('data-room-tools');
       var target = rid === 'custom' ? currentRoom : rid;
       if (!target || target === 'home') { el.innerHTML = ''; return; }
-      /* ⚙️ 하나로 그 방 편집 모드를 바로 켜고 꺼요 (비밀번호 없이) */
-      var gear = '<button type="button" class="rh-edit rh-gear' + (diyMode.on ? ' on' : '') + '"'
+      /* ≡ 하나로 그 방 편집 모드를 바로 켜고 꺼요 */
+      var menu = '<button type="button" class="rh-edit rh-menu' + (diyMode.on ? ' on' : '') + '"'
         + ' data-act="room-edit-toggle" data-room="' + esc(target) + '"'
         + ' aria-pressed="' + (diyMode.on ? 'true' : 'false') + '"'
-        + ' aria-label="방 편집 모드 ' + (diyMode.on ? '끄기' : '켜기') + '"><span aria-hidden="true">⚙️</span></button>';
-      /* 3번 방만 — ⚙️ 바로 옆에 AI (블로그 글감 추천 팝업) */
+        + ' aria-label="방 편집 모드 ' + (diyMode.on ? '끄기' : '켜기') + '"' + (diyMode.on ? ' title="편집 끝내기"' : '') + '>≡</button>';
+      /* 3번 방만 — ≡ 오른쪽 끝에 AI (블로그 글감 추천 팝업) */
       var ai = String(target) === '3'
         ? '<button type="button" class="rh-edit rh-ai" data-act="open-topics" aria-label="AI · 블로그 글감 추천">AI</button>'
         : '';
-      if (!diyMode.on) { el.innerHTML = gear + ai; return; }
-      el.innerHTML = gear + ai
-        + '<button type="button" class="rh-edit" data-act="diy-add-block" data-room="' + esc(target) + '" aria-label="기능 추가">＋</button>'
-        + '<button type="button" class="rh-edit" data-act="diy-room-meta" data-room="' + esc(target) + '" aria-label="방 이름·색">✎</button>'
-        + '<button type="button" class="rh-edit" data-act="diy-hidden-blocks" data-room="' + esc(target) + '" aria-label="숨긴 블록">👁</button>'
-        + '<button type="button" class="rh-edit" data-act="open-settings" aria-label="설정">⋯</button>';
+      var html = '';
+      if (diyMode.on) {
+        html += '<button type="button" class="rh-edit" data-act="diy-add-block" data-room="' + esc(target) + '" aria-label="기능 추가">＋</button>'
+          + '<button type="button" class="rh-edit" data-act="diy-room-meta" data-room="' + esc(target) + '" aria-label="방 이름·색">✎</button>'
+          + '<button type="button" class="rh-edit" data-act="diy-hidden-blocks" data-room="' + esc(target) + '" aria-label="숨긴 블록">👁</button>';
+      }
+      el.innerHTML = html + menu + ai;
     });
   }
 
@@ -9822,7 +9793,7 @@
       + '</div><input type="color" class="obj-color" id="obj-color-input" name="color" value="' + esc(o.color || '#ffc8dd') + '"></div>';
     body += '</div>';
     body += '<p class="obj-note">별을 살짝 꾹 끌면 자리를 옮길 수 있어요. 여기서 바꾼 이름·색은 그 방의 제목과 테마까지 함께 바뀌어요.'
-      + (isCustom ? '' : ' 방을 지워도 설정에서 다시 되살릴 수 있어요.') + '</p>';
+      + (isCustom ? '' : ' 방을 지워도 메인 편집 바의 되살리기에서 다시 올릴 수 있어요.') + '</p>';
     openSheet({
       title: o.name + ' 고치기',
       body: body,
@@ -9840,12 +9811,12 @@
         setRoomHidden(id, true);
         if (currentRoom === id) go('home');
         renderWorldObjects();
-        toast('방을 메인에서 지웠어요 · 설정에서 되살릴 수 있어요');
+        toast('방을 메인에서 지웠어요 · 메인 편집 바에서 되살릴 수 있어요');
       },
       deleteLabel: '방 삭제',
       deleteText: isCustom
         ? '"' + o.name + '" 방을 지울까요? 방 안의 기록도 함께 사라져요.'
-        : '"' + o.name + '" 방을 메인에서 지울까요? 설정에서 다시 되살릴 수 있어요.'
+        : '"' + o.name + '" 방을 메인에서 지울까요? 메인 편집 바에서 다시 되살릴 수 있어요.'
     });
     var col = $('#obj-color-input');
     function live() {
@@ -10056,19 +10027,6 @@
     if (col) col.addEventListener('input', live);
   }
 
-  function toggleEditFromSettings() {
-    if (!diyMode.unlocked) { openPin(); return; }
-    setEditMode(!diyMode.on);
-  }
-  function lockEdit() {
-    diyMode.unlocked = false;
-    diyMode.on = false;
-    document.body.classList.remove('diy-on');
-    paintRoomTools();
-    closeSettings();
-    paintCurrentRoom();
-    toast('잠갔어요');
-  }
   function pickObjColor(btn) {
     var c = btn.getAttribute('data-color');
     var input = $('#obj-color-input');
@@ -10226,6 +10184,7 @@
     day();
     renderHome();
     worldInit();
+    paintHiddenRoomsButton();
     petStart();
     renderRoom1();
     renderBeauty();

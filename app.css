@@ -2787,26 +2787,6 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 }
 .obj-edit input[type=range]{width:100%;accent-color:#b79be0}
 
-/* ---------- 설정 · 비밀번호 ---------- */
-.diy-sheet{max-width:420px}
-.diy-set-body{padding:4px 0 6px}
-.diy-set-row{
-  display:flex;align-items:center;justify-content:space-between;gap:12px;
-  padding:13px 2px;border-bottom:1px dashed rgba(126,96,110,.14);
-}
-.diy-set-row:last-child{border-bottom:0}
-.diy-set-label{font-size:14px;font-weight:900;color:#5a4a54}
-.diy-pin-sheet{max-width:380px}
-.diy-pin-body{padding:2px 0 6px}
-.diy-pin-input{
-  width:100%;border:1px solid rgba(126,96,110,.18);border-radius:14px;
-  padding:13px 14px;font-size:20px;letter-spacing:.32em;text-align:center;
-  background:#fffdfb;color:#4a3d44;font-weight:900;
-}
-.diy-pin-input:focus{outline:none;border-color:#d9b6e6;box-shadow:0 0 0 3px rgba(217,182,230,.4)}
-.diy-pin-msg{min-height:18px;margin:8px 2px 2px;font-size:12px;font-weight:800;color:#c9586d;text-align:center}
-.diy-pin-actions{display:flex;gap:8px;margin-top:8px}
-.diy-pin-actions .btn{flex:1}
 .briefing-foot{padding:10px 16px calc(16px + var(--safe-b));display:flex;justify-content:center}
 .bf-set{
   display:inline-flex;align-items:center;gap:7px;
@@ -2846,11 +2826,6 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
   box-shadow:0 2px 6px rgba(150,130,170,.18);
 }
 .mv-btn:active{transform:scale(.9)}
-/* 설정 — 숨긴 방 */
-.diy-set-sub{margin:0 2px 6px;font-size:11px;font-weight:700;line-height:1.55;color:#a390a0}
-.diy-set-sub b{color:#7b61a8}
-.diy-set-count{font-size:12px;font-weight:900;color:#7b61a8}
-
 /* 3번 방 블로그 글감 추천 — 제목 오른쪽 AI 칸으로 접고 펴기 */
 .topic-head{margin-top:22px}
 .topic-head-name{flex:1;min-width:0}
@@ -2916,6 +2891,7 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .room[data-theme] .cal-card,
 .room[data-theme] .sleep-card,
 .room[data-theme] .pp-card,
+.room[data-theme] .ld-cal,
 .room[data-theme] .dnote-card{
   background:linear-gradient(160deg,var(--card,#fffdfe) 0%,var(--card-2,#fff8fb) 100%);
   border-color:var(--card-line,rgba(255,255,255,.95));
@@ -2924,7 +2900,8 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .room[data-theme] .phrase-acc,
 .room[data-theme] .cb-block,
 .room[data-theme] .sleep-card,
-.room[data-theme] .pp-card{
+.room[data-theme] .pp-card,
+.room[data-theme] .ld-cal{
   box-shadow:0 8px 20px rgba(150,130,160,.10),inset 0 0 0 1px rgba(255,255,255,.72);
   border:1px solid var(--card-line,rgba(255,255,255,.9));
 }
@@ -2935,10 +2912,7 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .room[data-theme] .pp-card{overflow:hidden}
 .room[data-theme] .pa-body .phrase{background:rgba(255,255,255,.66)}
 
-/* ---------- 방 헤더 ⚙️ · AI 버튼 ---------- */
-.rh-edit.rh-gear{font-size:15px;line-height:1}
-.rh-edit.rh-gear span{font-size:15px;line-height:1}
-.rh-edit.rh-gear.on{background:linear-gradient(140deg,var(--room-soft,#ffd2e2),rgba(255,255,255,.92));box-shadow:0 3px 10px rgba(160,130,145,.22),inset 0 0 0 1.5px rgba(255,255,255,.9)}
+/* ---------- 방 헤더 ≡ · AI 버튼 ---------- */
 .rh-edit.rh-ai{
   width:auto;min-width:36px;padding:0 10px;font-size:12px;font-weight:900;letter-spacing:.04em;
   color:#33627d;background:linear-gradient(130deg,#e7f4ff,#ffffff);
