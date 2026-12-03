@@ -3768,6 +3768,29 @@
     return html;
   }
 
+  /* 기기 시간대와 상관없이 한국(Asia/Seoul) 날짜로 맞춰요 */
+  function kstTodayKey() {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (e) {
+      var n = new Date();
+      return n.getFullYear() + '-' + pad2(n.getMonth() + 1) + '-' + pad2(n.getDate());
+    }
+  }
+  /* "12월 4일 04시 기준" — data.json의 관측 시각을 한국 날짜로 그대로 적어요 */
+  function weatherObservedLabel(w, data) {
+    var raw = String((w && w.observedAt) || '');
+    var m = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}))?/);
+    if (m) {
+      var out = Number(m[2]) + '월 ' + Number(m[3]) + '일';
+      if (m[4] != null) out += ' ' + Number(m[4]) + '시';
+      return out + ' 기준';
+    }
+    var old = String((w && w.observed) || '');
+    if (old) return old;
+    return data && data.updated ? (Number(String(data.updated).slice(5, 7)) + '월 ' + Number(String(data.updated).slice(8, 10)) + '일 기준') : '';
+  }
+
   function renderWeather(data) {
     var w = data && data.weather;
     if (!w) return '';
@@ -3775,7 +3798,7 @@
     html += '<h2 class="sec-title">오늘의 날씨</h2>';
     html += '<div class="weather-card">';
     html += '<div class="wc-head"><span class="wc-place">' + esc(w.place || '부산 날씨') + '</span>';
-    html += '<span class="wc-now">' + esc(w.observed || '') + '</span></div>';
+    html += '<span class="wc-now">' + esc(weatherObservedLabel(w, data)) + '</span></div>';
     html += '<div class="wc-main">';
     html += '<div class="wc-temp">' + esc(w.now) + '<small>°C</small></div>';
     html += '<div class="wc-desc"><div class="wc-cond">' + esc(w.cond || '') + '</div>';
@@ -3805,10 +3828,14 @@
   function renderWeekWeather(w) {
     if (!w || !Array.isArray(w.week) || !w.week.length) return '';
     var html = '';
+    var todayK = kstTodayKey();
+    var days = w.week.filter(function (d) { return !d.date || String(d.date) >= todayK; }).slice(0, 7);
+    if (!days.length) return '';
     html += '<h2 class="sec-title">일주일 날씨<small>부산</small></h2>';
     html += '<div class="week-card" aria-label="부산 일주일 날씨">';
-    w.week.forEach(function (d) {
-      html += '<div class="wk-cell' + (d.today ? ' today' : '') + '" title="' + esc(d.dow + '요일 ' + (d.cond || '') + ' 최고 ' + d.high + '도 최저 ' + d.low + '도') + '">';
+    days.forEach(function (d) {
+      var isToday = d.date ? String(d.date) === todayK : !!d.today;
+      html += '<div class="wk-cell' + (isToday ? ' today' : '') + '" title="' + esc(d.dow + '요일 ' + (d.cond || '') + ' 최고 ' + d.high + '도 최저 ' + d.low + '도') + '">';
       html += '<span class="wk-dow">' + esc(d.dow || '') + '</span>';
       html += '<span class="wk-ico" aria-hidden="true">' + esc(d.icon || '·') + '</span>';
       html += '<span class="wk-temp"><b>' + esc(d.high) + '°</b><i>' + esc(d.low) + '°</i></span>';
