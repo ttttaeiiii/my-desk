@@ -924,8 +924,118 @@
      5. 입구 화면
   --------------------------------------------------------- */
   function renderHome() {
-    /* 입구는 성 그림 하나뿐이라 다시 그릴 것이 없어요. */
+    /* 입구는 하늘 그림 하나뿐이라 다시 그릴 것이 없어요. */
     if (!petState.kero.line) petSpeak('kero');
+  }
+
+  /* ---------------------------------------------------------
+     5-0. 입구 하늘 — 별·클로버·구름이 3D 궤도로 천천히 돌아요
+     · 천천히 자동 회전 · 좌우/상하 드래그로 돌려 보기
+     · 손을 떼면 잠시 멈췄다가 다시 천천히 돌아요
+  --------------------------------------------------------- */
+  var orbitWrap = $('#orbit-wrap');
+  var orbitEl = $('#orbit');
+  var orbitItems = [];
+  var orbitAngle = -0.42;
+  var orbitTilt = 0.42;
+  var orbitR = 160;
+  var orbitReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var orbitLastT = 0, orbitHoldUntil = 0, orbitRaf = null;
+  var orbitDrag = null, orbitBlockClick = 0;
+
+  function orbitMeasure() {
+    if (!orbitWrap) return;
+    var w = orbitWrap.clientWidth || 0;
+    var h = orbitWrap.clientHeight || 0;
+    if (!w || !h) return;
+    orbitR = Math.max(92, Math.min(w * 0.40, h * 0.46, 252));
+    orbitWrap.style.setProperty('--orbit-d', orbitR.toFixed(1) + 'px');
+    orbitWrap.style.setProperty('--tilt', orbitTilt.toFixed(3));
+  }
+
+  function orbitPlace() {
+    for (var i = 0; i < orbitItems.length; i++) {
+      var it = orbitItems[i];
+      var a = orbitAngle + it.phase;
+      var cos = Math.cos(a);
+      var x = Math.sin(a) * orbitR;
+      var y = cos * orbitR * orbitTilt;
+      var z = cos * orbitR * 0.78;
+      var depth = (cos + 1) / 2; /* 1 = 맨 앞, 0 = 맨 뒤 */
+      it.el.style.transform = 'translate3d(calc(-50% + ' + x.toFixed(2) + 'px), calc(-50% + '
+        + y.toFixed(2) + 'px), ' + z.toFixed(2) + 'px)';
+      it.el.style.opacity = (0.74 + 0.26 * depth).toFixed(3);
+      it.el.style.zIndex = String(100 + Math.round(z));
+    }
+  }
+
+  function orbitTick(t) {
+    orbitRaf = window.requestAnimationFrame(orbitTick);
+    var dt = orbitLastT ? Math.min(0.05, (t - orbitLastT) / 1000) : 0;
+    orbitLastT = t;
+    if (document.hidden) return;
+    if (document.body.getAttribute('data-view') !== 'home') return;
+    if (orbitReduced || orbitDrag || t < orbitHoldUntil) return;
+    orbitAngle += dt * (Math.PI * 2 / 130);
+    if (orbitAngle > Math.PI * 8) orbitAngle -= Math.PI * 8;
+    orbitPlace();
+  }
+
+  function orbitInit() {
+    if (!orbitWrap || !orbitEl) return;
+    var list = orbitEl.querySelectorAll('.orbit-item');
+    orbitItems = [];
+    for (var i = 0; i < list.length; i++) {
+      orbitItems.push({ el: list[i], phase: (i / list.length) * Math.PI * 2 });
+    }
+    orbitMeasure();
+    orbitPlace();
+    if (!orbitRaf) orbitRaf = window.requestAnimationFrame(orbitTick);
+  }
+
+  function orbitPointerDown(e) {
+    if (!orbitWrap) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    orbitDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, a0: orbitAngle, t0: orbitTilt, moved: 0 };
+    orbitHoldUntil = Infinity;
+  }
+
+  function orbitPointerMove(e) {
+    if (!orbitDrag || e.pointerId !== orbitDrag.id) return;
+    var dx = e.clientX - orbitDrag.x;
+    var dy = e.clientY - orbitDrag.y;
+    orbitDrag.moved = Math.max(orbitDrag.moved, Math.abs(dx) + Math.abs(dy));
+    if (orbitDrag.moved < 6) return;
+    orbitAngle = orbitDrag.a0 + dx / Math.max(150, orbitR * 1.15);
+    orbitTilt = Math.max(0.10, Math.min(0.95, orbitDrag.t0 + dy / 460));
+    if (orbitWrap) orbitWrap.style.setProperty('--tilt', orbitTilt.toFixed(3));
+    orbitPlace();
+    if (e.cancelable) e.preventDefault();
+  }
+
+  function orbitPointerUp(e) {
+    if (!orbitDrag) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== orbitDrag.id) return;
+    var moved = orbitDrag.moved;
+    orbitDrag = null;
+    orbitHoldUntil = (window.performance && performance.now ? performance.now() : Date.now()) + 1800;
+    if (moved >= 6) orbitBlockClick = Date.now();
+  }
+
+  if (orbitWrap) {
+    orbitWrap.addEventListener('pointerdown', orbitPointerDown);
+    document.addEventListener('pointermove', orbitPointerMove);
+    document.addEventListener('pointerup', orbitPointerUp);
+    document.addEventListener('pointercancel', orbitPointerUp);
+    /* 돌린 직후에는 누른 것과 헷갈리지 않게 한 번만 막아요 */
+    orbitWrap.addEventListener('click', function (e) {
+      if (!orbitBlockClick) return;
+      if (Date.now() - orbitBlockClick > 500) { orbitBlockClick = 0; return; }
+      orbitBlockClick = 0;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+    window.addEventListener('resize', function () { orbitMeasure(); orbitPlace(); });
   }
 
   /* ---------------------------------------------------------
@@ -1289,16 +1399,13 @@
   /* ---------------------------------------------------------
      6. 1번 방 — 할일
   --------------------------------------------------------- */
-  /* 화면에 보여 줄 D-DAY 네 칸 — 내용이 있는 칸부터, 남는 자리는 빈 칸으로 채워요.
-     저장은 여섯 칸 그대로라 5·6번 칸에 적어 둔 것도 잃지 않습니다. */
-  var ddayPage = 0;
+  /* 화면에 보여 줄 D-DAY 세 칸 — 내용이 있는 칸부터, 남는 자리는 빈 칸으로 채워요.
+     저장은 여섯 칸 그대로라 뒤쪽 칸에 적어 둔 것도 잃지 않습니다. */
+  var DDAY_SHOW = 3;
   function ddayFilledCount() {
     var n = 0;
     state.ddays.forEach(function (dd) { if (dd && (dd.title || dd.date)) n++; });
     return n;
-  }
-  function ddayPageCount() {
-    return Math.max(1, Math.ceil(ddayFilledCount() / 4));
   }
   function ddayVisible() {
     var on = [], off = [];
@@ -1306,15 +1413,76 @@
       if (dd && (dd.title || dd.date)) on.push(i);
       else off.push(i);
     });
-    if (on.length <= 4) {
-      ddayPage = 0;
-      return on.concat(off).slice(0, 4);
+    return on.concat(off).slice(0, DDAY_SHOW);
+  }
+
+  /* D-DAY 칸에 담을 수 있는 달력 일정 — 특별한 일정 + 달력에 적은 기록 */
+  function ddayCandidates() {
+    var t = todayKey();
+    var out = [], seen = {};
+    function pick(title, date) {
+      if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+      var name = String(title || '').trim() || '일정';
+      var key = name + '|' + date;
+      if (seen[key]) return;
+      seen[key] = true;
+      out.push({ title: name, date: date });
     }
-    if (ddayPage >= ddayPageCount()) ddayPage = 0;
-    var slice = on.slice(ddayPage * 4, ddayPage * 4 + 4);
-    /* 마지막 장이 네 칸을 못 채우면 빈 칸으로 모양을 맞춰요 */
-    if (slice.length < 4) slice = slice.concat(off.slice(0, 4 - slice.length));
-    return slice;
+    (state.specials || []).forEach(function (s) {
+      if (!s || !s.start) return;
+      if (s.showOnCalendar === false) return;
+      var end = s.end || s.start;
+      if (end < t) return;
+      var date = s.repeatMonths ? nextOccurrence(s) : (s.start >= t ? s.start : end);
+      pick(s.title, date || '');
+    });
+    (state.calendarNotes || []).forEach(function (n) {
+      if (!n || !n.start) return;
+      var end = n.end || n.start;
+      if (end < t) return;
+      pick(n.title, n.start >= t ? n.start : end);
+    });
+    out.sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
+    return out.slice(0, 30);
+  }
+
+  /* D-DAY 칸 — 달력 일정을 톡 누르면 바로 담기고, 직접 적어도 돼요 */
+  function openDdaySheet(index) {
+    var cell = state.ddays[index];
+    if (!cell) return;
+    var picks = ddayCandidates();
+    var html = '';
+    if (picks.length) {
+      html += '<div class="dpick"><div class="dpick-head">달력에서 고르기</div><div class="dpick-list">';
+      picks.forEach(function (p) {
+        html += '<button type="button" class="dpick-item" data-act="dday-pick" data-index="' + index + '"'
+          + ' data-title="' + esc(p.title) + '" data-date="' + p.date + '">'
+          + '<span class="dp-date">' + esc(md(p.date)) + '</span>'
+          + '<span class="dp-title">' + esc(p.title) + '</span>'
+          + '<span class="dp-badge">' + esc(ddayText(p.date)) + '</span>'
+          + '</button>';
+      });
+      html += '</div></div>';
+    }
+    html += '<div class="field"><label>제목</label><input type="text" name="title" value="' + esc(cell.title)
+      + '" placeholder="예) 제주 여행"></div>';
+    html += '<div class="field"><label>목표 날짜</label><input type="date" name="date" value="' + esc(cell.date) + '"></div>';
+    openSheet({
+      title: 'D-DAY',
+      body: html,
+      onSubmit: function (v) {
+        cell.title = String(v.title || '').trim();
+        cell.date = /^\d{4}-\d{2}-\d{2}$/.test(String(v.date || '')) ? v.date : '';
+        save(); renderRoom1();
+      },
+      onDelete: function () {
+        cell.title = '';
+        cell.date = '';
+        save(); renderRoom1();
+        toast('D-DAY 칸을 비웠어요');
+      },
+      deleteLabel: '비우기'
+    });
   }
 
   /* 왼쪽 러블리 핑크 다이어리 — 누르면 케로베로 수첩이 열려요 */
@@ -1562,11 +1730,19 @@
     var otherOn = isOtherWeekOn(now);
     var html = '';
 
-    /* 맨 위 — 케로베로 수첩 · 가계부 수첩, 오른쪽은 D-DAY 2×2 네 칸 */
+    /* 맨 위 — 케로베로 수첩 · 가계부 수첩 */
     html += '<div class="dday-top">';
     html += ddayDiaryHtml();
     html += ledgerBookHtml();
-    html += '<div class="dday-grid" aria-label="D-DAY 네 칸">';
+    html += '</div>';
+
+    /* 달력 + 매일 할 일 — 넓은 화면에서는 두 칸으로 나란히 */
+    html += '<div class="pane-grid">';
+    html += '<div class="pane">';
+    html += renderCalendar();
+
+    /* 달력 바로 아래 — D-DAY 세 칸 (제목 + 남은 날만) */
+    html += '<div class="dday-grid" aria-label="D-DAY 세 칸">';
     ddayVisible().forEach(function (i) {
       var dd = state.ddays[i] || { title: '', date: '' };
       var on = !!(dd.title || dd.date);
@@ -1578,16 +1754,7 @@
       html += '<span class="dd-badge">' + esc(dd.date ? txt : '＋') + '</span>';
       html += '</button>';
     });
-    html += '</div></div>';
-    if (ddayFilledCount() > 4) {
-      html += '<div class="dday-more-row"><button class="dday-more" data-act="dday-page"'
-        + ' aria-label="D-DAY 칸 더 보기">D-DAY ' + (ddayPage + 1) + '/' + ddayPageCount() + ' ›</button></div>';
-    }
-
-    /* 달력 + 매일 할 일 — 넓은 화면에서는 두 칸으로 나란히 */
-    html += '<div class="pane-grid">';
-    html += '<div class="pane">';
-    html += renderCalendar();
+    html += '</div>';
     html += '</div><div class="pane">';
 
     /* 매일 할 일 */
@@ -2580,14 +2747,6 @@
     return null;
   }
 
-  function quoteFor(data) {
-    var quotes = (data && data.quotes) || [];
-    if (!quotes.length) return null;
-    var idx = state.quoteIndex;
-    if (idx < 0 || idx >= quotes.length) idx = dayOfYear(new Date()) % quotes.length;
-    return { item: quotes[idx], index: idx, total: quotes.length };
-  }
-
   function newsList(title, list, cls, markCls) {
     if (!list || !list.length) return '';
     var html = '<h2 class="sec-title">' + esc(title) + '</h2>';
@@ -2699,23 +2858,6 @@
     }
     if (f.tip) html += '<div class="fh-tip">' + esc(f.tip) + '</div>';
     html += '</div>';
-    return html;
-  }
-
-  /* 오늘의 명언 · 좋은 말 */
-  function renderQuoteBlock(q) {
-    var html = '';
-    html += '<h2 class="sec-title">오늘의 명언 · 좋은 말</h2>';
-    if (q) {
-      html += '<div class="quote-card">';
-      html += '<div class="quote-mark" aria-hidden="true">&ldquo;</div>';
-      html += '<p class="quote-text">' + esc(q.item.text) + '</p>';
-      if (q.item.author) html += '<p class="quote-author">— ' + esc(q.item.author) + '</p>';
-      html += '<div class="quote-actions"><button class="small-btn" data-act="next-quote">다른 말 보기 (' + (q.index + 1) + '/' + q.total + ')</button></div>';
-      html += '</div>';
-    } else {
-      html += '<div class="card"><p class="card-sub">명언을 불러오지 못했어요.</p></div>';
-    }
     return html;
   }
 
@@ -3294,7 +3436,6 @@
     var data = fortuneData;
     var news = data && data.news;
     var f = fortuneFor(data);
-    var q = quoteFor(data);
     var pct = luckyPctFor(f);
     var html = '';
 
@@ -3305,12 +3446,11 @@
     html += '<p class="nh-sub">' + esc((news && news.summary) || '오늘 대한민국과 부산에서 꼭 알아야 할 소식만 골라 담았어요.') + '</p>';
     html += '</div>';
 
-    /* 2번째 — 오늘의 날씨 → 일주일 날씨 / 오늘의 운세 → 명언 (넓은 화면은 두 칸) */
+    /* 2번째 — 오늘의 날씨 → 일주일 날씨 / 오늘의 운세 (넓은 화면은 두 칸) */
     html += '<div class="pane-grid">';
     html += '<div class="pane">' + renderWeather(data) + '</div>';
     html += '<div class="pane">' + renderFortuneBlock(f, pct) + '</div>';
     html += '</div>';
-    html += renderQuoteBlock(q);
 
     /* 3번째 — 오늘의 빅뉴스 · 부산 소식 · 부산·근교 행사 */
     if (!news) {
@@ -5830,6 +5970,7 @@
     view.classList.add('active');
     document.body.setAttribute('data-view', String(target));
     currentRoom = String(target);
+    if (target === 'home') { orbitMeasure(); orbitPlace(); }
     window.scrollTo(0, 0);
     if (push !== false) {
       var h = target === 'home' ? '#/' : (target === 'garden' ? '#/garden' : '#/room/' + target);
@@ -6358,34 +6499,19 @@
         break;
       }
 
-      /* ---- DAILY: D-DAY 여섯 칸 ---- */
-      case 'dday-page':
-        ddayPage = (ddayPage + 1) % ddayPageCount();
-        renderRoom1();
+      /* ---- DAILY: D-DAY 세 칸 ---- */
+      case 'edit-dday':
+        openDdaySheet(Number(el.getAttribute('data-index')));
         break;
-      case 'edit-dday': {
-        var ddayCell = state.ddays[Number(el.getAttribute('data-index'))];
-        if (!ddayCell) break;
-        openSheet({
-          title: 'D-DAY',
-          fields: [
-            { name: 'title', label: '제목', type: 'text', value: ddayCell.title, placeholder: '예) 제주 여행' },
-            { name: 'date', label: '목표 날짜', type: 'date', value: ddayCell.date }
-          ],
-          onSubmit: function (v) {
-            var t = String(v.title || '').trim();
-            ddayCell.title = t;
-            ddayCell.date = /^\d{4}-\d{2}-\d{2}$/.test(String(v.date || '')) ? v.date : '';
-            save(); renderRoom1();
-          },
-          onDelete: function () {
-            ddayCell.title = '';
-            ddayCell.date = '';
-            save(); renderRoom1();
-            toast('D-DAY 칸을 비웠어요');
-          },
-          deleteLabel: '비우기'
-        });
+      case 'dday-pick': {
+        var pickCell = state.ddays[Number(el.getAttribute('data-index'))];
+        if (!pickCell) break;
+        pickCell.title = String(el.getAttribute('data-title') || '').trim();
+        var pickDate = String(el.getAttribute('data-date') || '');
+        pickCell.date = /^\d{4}-\d{2}-\d{2}$/.test(pickDate) ? pickDate : '';
+        save(); renderRoom1();
+        closeSheet();
+        toast('D-DAY에 담았어요');
         break;
       }
 
@@ -6933,15 +7059,6 @@
         break;
       }
 
-      case 'next-quote': {
-        var total = (fortuneData && fortuneData.quotes) ? fortuneData.quotes.length : 0;
-        var cur = state.quoteIndex;
-        if (cur < 0 || cur >= total) cur = dayOfYear(new Date()) % Math.max(1, total);
-        state.quoteIndex = total ? (cur + 1) % total : 0;
-        save();
-        if (currentRoom === '5') renderNew();
-        break;
-      }
       case 'reload-fortune':
         loadFortune(true);
         break;
@@ -7273,6 +7390,17 @@
       if (fn) fn(values);
     });
   }
+
+  /* 창모드에서 키패드가 올라와도 입력칸이 가리지 않게 가운데로 */
+  document.addEventListener('focusin', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (!t.closest('.sheet-wrap')) return;
+    window.setTimeout(function () {
+      try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      catch (err) { try { t.scrollIntoView(); } catch (e2) { /* 무시 */ } }
+    }, 260);
+  });
 
   /* 다이어트 존 — 종료 버튼을 꾹 누르면(0.5초) 확인 모달이 떠요 */
   function fastEndBtn(e) {
@@ -8028,6 +8156,7 @@
     gistLoadCfg();
     day();
     renderHome();
+    orbitInit();
     petStart();
     renderRoom1();
     renderBeauty();

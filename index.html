@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>케로왕국</title>
 <meta name="description" content="다섯 개의 파스텔 방과 성 앞 정원의 16마리 MBTI 비서봇 단톡방">
-<meta name="theme-color" content="#fff3f0">
+<meta name="theme-color" content="#eaf7ff">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=47">
+<link rel="stylesheet" href="app.css?v=48">
 </head>
 <body data-view="home">
 
@@ -44,20 +44,117 @@
 
 <div class="app">
 
-  <!-- ============ 입구: 케로왕국 ============ -->
+  <!-- ============ 입구: 맑은 파스텔 하늘 ============ -->
   <section id="home" class="view home active">
-    <div class="house-wrap">
-      <div class="house-stage">
-        <img class="house-img" src="house.jpg?v=7"
-             alt="파스텔 하늘색 지붕과 흰 성벽의 동화 같은 성. 위층에 분홍·노랑·연두 창문이 왼쪽부터 나란히, 아래층에 하늘색과 보라색 창문이 문 양옆에 있고, 성 앞으로 하얀 돌길이 이어진다. 양옆으로 파스텔 꽃밭이 펼쳐져 있다.">
+    <div class="sky">
+      <span class="sky-glow sg-1" aria-hidden="true"></span>
+      <span class="sky-glow sg-2" aria-hidden="true"></span>
+      <span class="sky-glow sg-3" aria-hidden="true"></span>
 
-        <!-- 성 앞 정원의 케로 — 14가지 랜덤 모션 · 표정 · 말풍선 -->
-        <div class="kero-stage" id="kero-stage" data-mood="idle" role="button" tabindex="0"
+      <span class="sky-cloud sc-1" aria-hidden="true"></span>
+      <span class="sky-cloud sc-2" aria-hidden="true"></span>
+      <span class="sky-cloud sc-3" aria-hidden="true"></span>
+      <span class="sky-cloud sc-4" aria-hidden="true"></span>
+
+      <span class="sky-spark sp-1" aria-hidden="true"></span>
+      <span class="sky-spark sp-2" aria-hidden="true"></span>
+      <span class="sky-spark sp-3" aria-hidden="true"></span>
+      <span class="sky-spark sp-4" aria-hidden="true"></span>
+      <span class="sky-spark sp-5" aria-hidden="true"></span>
+      <span class="sky-spark sp-6" aria-hidden="true"></span>
+      <span class="sky-spark sp-7" aria-hidden="true"></span>
+
+      <div class="sky-stage">
+        <div class="sky-brand" aria-hidden="true">케로왕국</div>
+
+        <!-- 3D 궤도 — 별 5개 · 네잎클로버 · 구름이 천천히 빙글빙글 -->
+        <div class="orbit-wrap" id="orbit-wrap" role="group" aria-label="방·정원·구름방 고르기">
+          <span class="sky-orb" aria-hidden="true"></span>
+          <span class="orb-ring" aria-hidden="true"></span>
+          <div class="orbit" id="orbit">
+            <button class="star-btn orbit-item s-pink" data-act="room" data-room="1" aria-label="DAILY 방 열기">
+              <span class="star-shape" aria-hidden="true"></span>
+              <span class="star-name">DAILY</span>
+            </button>
+            <button class="star-btn orbit-item s-yellow" data-act="room" data-room="2" aria-label="BEAUTY 방 열기">
+              <span class="star-shape" aria-hidden="true"></span>
+              <span class="star-name">BEAUTY</span>
+            </button>
+            <button class="star-btn orbit-item s-mint" data-act="room" data-room="3" aria-label="WORK 방 열기">
+              <span class="star-shape" aria-hidden="true"></span>
+              <span class="star-name">WORK</span>
+            </button>
+            <button class="star-btn orbit-item s-sky" data-act="room" data-room="4" aria-label="WOW 방 열기">
+              <span class="star-shape" aria-hidden="true"></span>
+              <span class="star-name">WOW</span>
+            </button>
+            <button class="star-btn orbit-item s-lav" data-act="room" data-room="5" aria-label="NEW 방 열기">
+              <span class="star-shape" aria-hidden="true"></span>
+              <span class="star-name">NEW</span>
+            </button>
+
+            <button class="clover-btn orbit-item" data-act="nav" data-to="garden" aria-label="정원 열기">
+              <svg class="clover-art" viewBox="0 0 120 130" aria-hidden="true" focusable="false">
+                <defs>
+                  <radialGradient id="clvA" cx=".34" cy=".26" r=".82">
+                    <stop offset="0" stop-color="#f6fff9"/><stop offset=".45" stop-color="#d2f4e0"/><stop offset="1" stop-color="#a6e2c0"/>
+                  </radialGradient>
+                  <linearGradient id="clvB" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#bfe9d1"/><stop offset="1" stop-color="#8fd3ad"/>
+                  </linearGradient>
+                </defs>
+                <ellipse cx="60" cy="122" rx="26" ry="4.4" fill="#9dcdb4" opacity=".18"/>
+                <path d="M60 68c-2.6 17 .4 30 6.4 44" fill="none" stroke="url(#clvB)" stroke-width="5.4" stroke-linecap="round"/>
+                <g fill="url(#clvA)" stroke="#b7e6ca" stroke-width="1.2">
+                  <path d="M60 62C58 46 48 34 39 38c-9 5-4 19 21 24z"/>
+                  <path d="M60 62c16-2 28-12 24-21-5-9-19-4-24 21z"/>
+                  <path d="M60 62c2 16 12 28 21 24 9-5 4-19-21-24z"/>
+                  <path d="M60 62c-16 2-28 12-24 21 5 9 19 4 24-21z"/>
+                </g>
+                <path d="M44 48c3-5 8-8 13-8" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" opacity=".8"/>
+                <circle cx="60" cy="62" r="3.8" fill="#9adaaf"/>
+                <circle cx="58.6" cy="60.6" r="1.3" fill="#ffffff" opacity=".85"/>
+              </svg>
+              <span class="clover-name">정원</span>
+            </button>
+
+            <button class="cloud-room orbit-item" data-act="nav" data-to="6" title="구름방" aria-label="구름방 열기">
+              <svg class="cloud-room-art" viewBox="0 0 120 84" aria-hidden="true" focusable="false">
+                <defs>
+                  <radialGradient id="cruF" cx=".36" cy=".26" r=".85">
+                    <stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#f7fbff"/><stop offset="1" stop-color="#e8f2fd"/>
+                  </radialGradient>
+                  <linearGradient id="cruR" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#edf7ff"/><stop offset="1" stop-color="#fff2f8"/>
+                  </linearGradient>
+                </defs>
+                <ellipse cx="60" cy="77" rx="32" ry="4" fill="#a6c4dc" opacity=".14"/>
+                <circle cx="60" cy="40" r="31" fill="url(#cruR)" opacity=".6"/>
+                <g fill="url(#cruF)" stroke="#eef5fd" stroke-width="1.1">
+                  <circle cx="38" cy="50" r="15"/><circle cx="60" cy="40" r="19"/>
+                  <circle cx="82" cy="50" r="14"/><rect x="26" y="50" width="68" height="16" rx="8"/>
+                </g>
+                <g fill="#ffffff" opacity=".9"><circle cx="50" cy="37" r="5"/><circle cx="62" cy="31" r="4"/></g>
+                <g transform="translate(60 50)">
+                  <circle r="10.5" fill="#fff" stroke="#c9dcee" stroke-width="1.5"/>
+                  <g stroke="#9db8cc" stroke-width="1.5" stroke-linecap="round"><path d="M0 -5V0l3.4 2.6"/></g>
+                  <circle r="1.1" fill="#9db8cc"/>
+                </g>
+                <g fill="#ffe6f0">
+                  <path d="M23 26l1.6 3.1 3.3 1.1-3.3 1.1L23 34.4l-1.6-3.1-3.3-1.1 3.3-1.1z"/>
+                  <path d="M98 22l1.2 2.3 2.4.8-2.4.8-1.2 2.3-1.2-2.3-2.4-.8 2.4-.8z"/>
+                </g>
+              </svg>
+              <span class="cloud-room-spark" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>        <!-- 하늘을 둥둥 나는 케로 — 14가지 랜덤 모션 · 표정 · 말풍선 -->
+        <div class="kero-stage sky-kero" id="kero-stage" data-mood="idle" role="button" tabindex="0"
              aria-label="케로 — 누르면 표정과 한 마디가 바뀌어요">
           <div class="kero-bubble" id="kero-bubble"><span id="kero-line">케로가 기다리고 있어요 🐾</span></div>
           <span class="kero-prop" aria-hidden="true"></span>
           <span class="kero-prop2" aria-hidden="true"></span>
-          <svg class="kero" viewBox="0 0 120 150" role="img" aria-label="성 앞 정원에 앉은 황갈색 강아지 케로">
+          <svg class="kero" viewBox="0 0 120 150" role="img" aria-label="하늘을 나는 황갈색 강아지 케로">
             <defs>
               <linearGradient id="kFur" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0" stop-color="#f7d7a2"/>
@@ -69,7 +166,13 @@
               </linearGradient>
             </defs>
 
-            <ellipse class="k-shadow" cx="60" cy="146" rx="31" ry="4.6" fill="#7a5a70" opacity=".15"/>
+            <ellipse class="k-shadow" cx="60" cy="146" rx="31" ry="4.6" fill="#7a5a70" opacity="0"/>
+
+            <g class="k-wings" aria-hidden="true">
+              <path class="k-wing k-wing-l" d="M42 98C28 92 12 76 19 65c6-10 21 4 29 26z" fill="#ffffff" stroke="#e7e0f3" stroke-width="1.4" opacity=".96"/>
+              <path class="k-wing k-wing-r" d="M78 98c14-6 30-22 23-33-6-10-21 4-29 26z" fill="#ffffff" stroke="#e7e0f3" stroke-width="1.4" opacity=".96"/>
+              <path d="M30 80c6 2 10 6 13 12M90 80c-6 2-10 6-13 12" fill="none" stroke="#ece6f6" stroke-width="2" stroke-linecap="round"/>
+            </g>
 
             <g class="k-body">
               <path class="k-tail" d="M84 119 C95 119 102 111 100 100" fill="none" stroke="#e7b26d" stroke-width="9.5" stroke-linecap="round"/>
@@ -136,11 +239,11 @@
         </div>
 
         <!-- 케로의 동생 베로 — 하얀 말티즈, 케로의 절반 크기 · 누르면 오늘의 브리핑 -->
-        <div class="kero-stage vero-stage" id="vero-stage" data-mood="idle" role="button" tabindex="0"
+        <div class="kero-stage vero-stage sky-vero" id="vero-stage" data-mood="idle" role="button" tabindex="0"
              aria-label="베로 — 누르면 오늘의 브리핑이 열려요">
           <span class="kero-prop" aria-hidden="true"></span>
           <span class="kero-prop2" aria-hidden="true"></span>
-          <svg class="kero vero" viewBox="0 0 120 150" role="img" aria-label="성 앞 정원에 앉은 하얀 말티즈 강아지 베로">
+          <svg class="kero vero" viewBox="0 0 120 150" role="img" aria-label="하늘을 나는 하얀 말티즈 강아지 베로">
             <defs>
               <linearGradient id="vFur" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0" stop-color="#ffffff"/>
@@ -152,7 +255,13 @@
               </linearGradient>
             </defs>
 
-            <ellipse class="k-shadow" cx="60" cy="146" rx="31" ry="4.6" fill="#7a5a70" opacity=".13"/>
+            <ellipse class="k-shadow" cx="60" cy="146" rx="31" ry="4.6" fill="#7a5a70" opacity="0"/>
+
+            <g class="k-wings" aria-hidden="true">
+              <path class="k-wing k-wing-l" d="M42 98C28 92 12 76 19 65c6-10 21 4 29 26z" fill="#ffffff" stroke="#e9e2f2" stroke-width="1.4" opacity=".96"/>
+              <path class="k-wing k-wing-r" d="M78 98c14-6 30-22 23-33-6-10-21 4-29 26z" fill="#ffffff" stroke="#e9e2f2" stroke-width="1.4" opacity=".96"/>
+              <path d="M30 80c6 2 10 6 13 12M90 80c-6 2-10 6-13 12" fill="none" stroke="#efeaf7" stroke-width="2" stroke-linecap="round"/>
+            </g>
 
             <g class="k-body">
               <path class="k-tail" d="M84 119 C95 119 102 111 100 100" fill="none" stroke="#eee7f2" stroke-width="9.5" stroke-linecap="round"/>
@@ -223,46 +332,6 @@
             </g>
           </svg>
         </div>
-
-        <button class="hotspot hs-1" data-act="room" data-room="1" aria-label="1번 방 DAILY"><span>1</span></button>
-        <button class="hotspot hs-2" data-act="room" data-room="2" aria-label="2번 방 BEAUTY"><span>2</span></button>
-        <button class="hotspot hs-3" data-act="room" data-room="3" aria-label="3번 방 WORK"><span>3</span></button>
-        <button class="hotspot hs-4" data-act="room" data-room="4" aria-label="4번 방 WOW"><span>4</span></button>
-        <button class="hotspot hs-5" data-act="room" data-room="5" aria-label="5번 방 NEW"><span>5</span></button>
-        <button class="hotspot hs-garden" data-act="nav" data-to="garden" aria-label="성 앞 정원으로 들어가기">
-          <span class="hs-leaf" aria-hidden="true">🌿</span>
-        </button>
-
-        <!-- 성 위 오른쪽 하늘의 작은 흰 구름 — 누르면 구름방으로 -->
-        <button class="cloud-room" data-act="nav" data-to="6" title="구름방" aria-label="구름방 열기">
-        <svg class="cloud-room-art" viewBox="0 0 120 84" aria-hidden="true" focusable="false">
-          <defs>
-            <linearGradient id="cruF" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#fbfdff"/><stop offset="1" stop-color="#e6f1fa"/>
-            </linearGradient>
-            <linearGradient id="cruR" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#e6f3ff"/><stop offset="1" stop-color="#ffeaf4"/>
-            </linearGradient>
-          </defs>
-          <ellipse cx="60" cy="77" rx="34" ry="4" fill="#8fb6d4" opacity=".2"/>
-          <circle cx="60" cy="40" r="31" fill="url(#cruR)" opacity=".5"/>
-          <g fill="url(#cruF)" stroke="#e4eef8" stroke-width="1.2">
-            <circle cx="38" cy="50" r="15"/><circle cx="60" cy="40" r="19"/>
-            <circle cx="82" cy="50" r="14"/><rect x="26" y="50" width="68" height="16" rx="8"/>
-          </g>
-          <g fill="#ffffff" opacity=".85"><circle cx="50" cy="38" r="5"/><circle cx="62" cy="32" r="4"/></g>
-          <g transform="translate(60 50)">
-            <circle r="10.5" fill="#fff" stroke="#a9cde6" stroke-width="1.7"/>
-            <g stroke="#6f9dbc" stroke-width="1.5" stroke-linecap="round"><path d="M0 -5V0l3.4 2.6"/></g>
-            <circle r="1.1" fill="#6f9dbc"/>
-          </g>
-          <g fill="#ffd3e3">
-            <path d="M23 26l1.6 3.1 3.3 1.1-3.3 1.1L23 34.4l-1.6-3.1-3.3-1.1 3.3-1.1z"/>
-            <path d="M98 22l1.2 2.3 2.4.8-2.4.8-1.2 2.3-1.2-2.3-2.4-.8 2.4-.8z"/>
-          </g>
-        </svg>
-        <span class="cloud-room-spark" aria-hidden="true"></span>
-      </button>
       </div>
     </div>
   </section>
@@ -270,7 +339,7 @@
   <!-- ============ 1번 방: 분홍 DAILY ============ -->
   <section id="room-1" class="view room" data-theme="pink">
     <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
+      <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">1번 방</span>
         <h1>DAILY</h1>
@@ -285,7 +354,7 @@
   <!-- ============ 2번 방: 노란 BEAUTY ============ -->
   <section id="room-2" class="view room" data-theme="yellow">
     <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
+      <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">2번 방</span>
         <h1>BEAUTY</h1>
@@ -300,7 +369,7 @@
   <!-- ============ 3번 방: 연두 WORK ============ -->
   <section id="room-3" class="view room" data-theme="green">
     <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
+      <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">3번 방</span>
         <h1>WORK</h1>
@@ -315,7 +384,7 @@
   <!-- ============ 4번 방: 하늘 WOW ============ -->
   <section id="room-4" class="view room" data-theme="sky">
     <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
+      <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">4번 방</span>
         <h1>WOW</h1>
@@ -330,7 +399,7 @@
   <!-- ============ 5번 방: 보라 NEW ============ -->
   <section id="room-5" class="view room" data-theme="purple">
     <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
+      <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <span class="rh-kicker">5번 방</span>
         <h1>NEW</h1>
@@ -345,7 +414,7 @@
   <!-- ============ 구름방: 하늘 위 수면·집중 타이머 ============ -->
   <section id="room-6" class="view room" data-theme="cloud">
     <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
+      <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <h1>구름방</h1>
       </div>
@@ -359,7 +428,7 @@
   <!-- ============ 성 앞 정원 ============ -->
   <section id="garden" class="view garden" data-theme="garden">
     <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
+      <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
         <h1>정원</h1>
       </div>
@@ -474,6 +543,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="mbti-core.js?v=2"></script>
-<script src="app.js?v=55"></script>
+<script src="app.js?v=56"></script>
 </body>
 </html>
