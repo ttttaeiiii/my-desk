@@ -9208,11 +9208,10 @@
     el.style.setProperty('--room-deep', ink);
     el.style.setProperty('--room-soft', mixHex(c, '#ffffff', 0.28));
     el.style.setProperty('--room-line', 'rgba(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ',0.20)');
-    /* 방 안 카드도 순백 대신 — 방 색을 15~18% 섞은 파스텔 카드 + 방 색 테두리
-       (흰색 95%는 눈에 그냥 흰색이라, 방 색이 한눈에 느껴지는 정도로 진하게) */
-    el.style.setProperty('--card', mixHex(c, '#ffffff', 0.855));
-    el.style.setProperty('--card-2', mixHex(c, '#ffffff', 0.82));
-    el.style.setProperty('--card-line', 'rgba(' + crgb.r + ',' + crgb.g + ',' + crgb.b + ',0.32)');
+    /* 방 안 카드도 순백 대신 — 방 색을 아주 옅게 섞은 파스텔 화이트 + 은은한 테두리 */
+    el.style.setProperty('--card', mixHex(c, '#ffffff', 0.955));
+    el.style.setProperty('--card-2', mixHex(c, '#ffffff', 0.90));
+    el.style.setProperty('--card-line', 'rgba(' + crgb.r + ',' + crgb.g + ',' + crgb.b + ',0.20)');
   }
 
   /* ---------- 손그림 통통 파스텔 일러스트 (매트 + 한 톤 진한 외곽선) ---------- */
