@@ -2953,7 +2953,7 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .dz-h{margin:11px 0 0;font-size:9.5px;font-weight:900;letter-spacing:.04em;color:#b39a5e}
 .fast-graph{height:74px;margin-top:6px;gap:5px}
 .fast-graph .sg-val{font-size:8px;color:#a5945f}
-.fast-graph .sg-barwrap{background:rgba(214,180,90,.14);border-radius:6px;max-width:20px}
+.fast-graph .sg-barwrap{background:rgba(214,180,90,.10);border-radius:6px;max-width:20px}
 .fast-graph .sg-bar{background:linear-gradient(180deg,#ffe7a8,#f0c46a)}
 .fast-graph .sg-col.empty .sg-val{color:#d8cba6}
 .fast-graph .sg-day{font-size:8.5px;color:#b3a681}
