@@ -2689,3 +2689,165 @@ li.cb-hr .cb-divider{margin:9px 2px}
   .sheet{max-height:94dvh;padding:12px 16px 14px;border-radius:20px}
   .passport-sheet,.ledger-sheet,.briefing-sheet{max-height:94dvh}
 }
+/* =========================================================
+   입구 — 뽀숑 솜인형 별이 떠 있는 파스텔 3D 공간
+   ========================================================= */
+.home{
+  background:
+    radial-gradient(108% 56% at 50% -8%, #ffffff 0%, rgba(255,255,255,0) 62%),
+    radial-gradient(58% 40% at 88% 12%, #ffd6f0 0%, rgba(255,214,240,0) 70%),
+    radial-gradient(64% 44% at 8% 86%, #c6f2dd 0%, rgba(198,242,221,0) 72%),
+    radial-gradient(72% 42% at 50% 110%, #ffd3e4 0%, rgba(255,211,228,0) 70%),
+    linear-gradient(180deg,#bde0ff 0%,#cfd6ff 26%,#e4d1ff 52%,#ffd4e8 78%,#d5f6e6 100%);
+}
+.sky-stage{position:absolute;inset:0;margin:0;max-width:none;display:block;padding:0}
+.world{position:absolute;inset:0;perspective:1300px;perspective-origin:50% 46%;touch-action:none;cursor:grab;overflow:hidden}
+.world:active{cursor:grabbing}
+.world-bg,.world-items{position:absolute;left:0;top:0;width:0;height:0}
+.wp{position:absolute;left:0;top:0;pointer-events:none;will-change:transform,opacity}
+.wp-dot{width:8px;height:8px;border-radius:50%;background:radial-gradient(circle,#fff 0%,rgba(255,255,255,.92) 42%,rgba(255,255,255,0) 74%);animation:wpTwinkle 4.8s ease-in-out infinite}
+.wp-spark{clip-path:polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%);border-radius:0}
+.wp-cloud{background:rgba(255,255,255,.88);border-radius:999px;filter:blur(7px)}
+@keyframes wpTwinkle{0%,100%{opacity:.34}50%{opacity:1}}
+.wobj{position:absolute;left:0;top:0;padding:0;border:0;background:none;transform-origin:50% 50%;will-change:transform,opacity;-webkit-tap-highlight-color:transparent;touch-action:none}
+.wobj-star{width:var(--wstar,76px)}
+.wobj-clover{width:calc(var(--wstar,76px) * 1.02)}
+.wobj-cloud{width:calc(var(--wstar,76px) * 1.18)}
+.wobj .plush-art{display:block;width:100%;height:auto;filter:drop-shadow(0 12px 16px rgba(126,110,160,.24))}
+.wobj:focus-visible{outline:none}
+.wobj.dragging .plush-art{filter:drop-shadow(0 16px 22px rgba(110,95,150,.34)) brightness(1.05)}
+body.diy-on .wobj{outline:2px dashed rgba(255,255,255,.9);outline-offset:4px;border-radius:24px}
+
+/* 케로·베로도 같은 3D 공간 안에서 함께 돌아요 (위치는 스크립트가 잡아요) */
+.home .world .sky-kero,
+.home .world .sky-vero{
+  position:absolute;left:0;top:0;right:auto;bottom:auto;max-width:none;
+  transform:none;animation:none;z-index:auto;padding:0;
+}
+
+/* ---------- 편집 모드 버튼 ---------- */
+.diy-home-bar{
+  position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);
+  transform:translateX(-50%);display:none;gap:8px;z-index:60;
+}
+body.diy-on[data-view="home"] .diy-home-bar{display:flex}
+.diy-fab{
+  font-size:12.5px;font-weight:900;color:#6f6289;background:rgba(255,255,255,.95);
+  padding:9px 15px;border-radius:999px;box-shadow:0 8px 20px rgba(140,120,180,.24);
+  white-space:nowrap;
+}
+.diy-fab:active{transform:scale(.96)}
+.rh-tools{display:flex;gap:6px;flex:none}
+.rh-tools:empty{display:none}
+.rh-edit{
+  width:34px;height:34px;border-radius:12px;display:grid;place-items:center;
+  font-size:15px;font-weight:900;color:var(--room-deep,#6d5a63);
+  background:rgba(255,255,255,.92);box-shadow:0 3px 10px rgba(160,130,145,.16);
+}
+.rh-edit:active{transform:scale(.94)}
+
+/* ---------- 방 안 블록 ---------- */
+.diy-stack{display:block}
+.diy-block{position:relative}
+.blk-tools{display:flex;gap:6px;justify-content:flex-end;align-items:center;margin:0 2px 6px}
+.blk-tools button{
+  width:30px;height:30px;border-radius:10px;display:grid;place-items:center;
+  font-size:13px;font-weight:900;color:#6f6289;background:rgba(255,255,255,.94);
+  box-shadow:0 2px 8px rgba(150,130,170,.18);
+}
+.blk-tools button:active{transform:scale(.92)}
+.diy-empty{margin:44px 0;text-align:center;font-size:12.5px;font-weight:700;color:rgba(90,70,100,.42)}
+
+/* ---------- 커스텀 블록 ---------- */
+.cb-block{
+  background:var(--card,#fffdfb);border-radius:var(--radius);box-shadow:var(--shadow);
+  border:1px solid rgba(255,255,255,.9);padding:0 14px 14px;margin-bottom:14px;
+}
+.cb-block .blk-tools{margin-top:10px}
+.cb-title{font-size:13px}
+.cb-memo{font-size:13px;line-height:1.62;color:#4a3d44;word-break:break-word}
+.cb-memo .memo-line{padding:1px 0}
+.cb-empty{font-size:12px;font-weight:700;color:#bda9b4}
+.cb-check li{display:flex;align-items:center;gap:9px;padding:7px 0;border-bottom:1px dashed rgba(126,96,110,.12)}
+.cb-check li:last-child{border-bottom:0}
+.cb-check li.done .cb-text{text-decoration:line-through;color:#b9a7b0}
+.cb-text{flex:1;min-width:0;font-size:13px;font-weight:700;color:#4a3d44;word-break:break-word}
+.cb-x{width:24px;height:24px;flex:none;border-radius:8px;display:grid;place-items:center;font-size:11px;color:#c9b6c0;background:rgba(200,170,190,.12)}
+.cb-addrow{display:flex;gap:7px;margin-top:9px}
+.cb-addrow input{
+  flex:1;min-width:0;border:1px solid rgba(126,96,110,.18);border-radius:12px;
+  padding:9px 11px;font-size:13px;background:#fffdfb;color:#4a3d44;
+}
+.cb-addrow input:focus{outline:none;border-color:var(--room-soft,#ffd2e2);box-shadow:0 0 0 3px rgba(255,210,226,.5)}
+.cb-counter{display:flex;align-items:center;justify-content:center;gap:14px;padding:6px 0 2px}
+.cb-step{width:46px;height:46px;border-radius:16px;display:grid;place-items:center;font-size:20px;font-weight:900;color:var(--room-deep,#6d5a63);background:rgba(255,255,255,.95);box-shadow:0 4px 12px rgba(160,130,145,.16)}
+.cb-step:active{transform:scale(.93)}
+.cb-num{font-size:30px;font-weight:900;color:var(--room-deep,#6d5a63);min-width:56px;text-align:center;font-variant-numeric:tabular-nums}
+.cb-reset{font-size:11.5px;font-weight:800;color:#a08a95;background:rgba(255,255,255,.9);padding:6px 11px;border-radius:999px;box-shadow:0 2px 8px rgba(170,140,155,.12)}
+.cb-timer{display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px 0 2px}
+.cb-clock{font-size:38px;font-weight:900;letter-spacing:.02em;color:var(--room-deep,#6d5a63);font-variant-numeric:tabular-nums}
+.cb-timer-btns{display:flex;gap:8px}
+.cb-tbtn{font-size:12.5px;font-weight:900;color:#fff;background:var(--room-deep,#6d5a63);padding:8px 18px;border-radius:999px}
+.cb-tbtn.ghost{color:var(--room-deep,#6d5a63);background:rgba(255,255,255,.95);box-shadow:0 2px 8px rgba(170,140,155,.14)}
+.cb-link{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  font-size:13.5px;font-weight:900;color:var(--room-deep,#6d5a63);
+  background:rgba(255,255,255,.95);border-radius:14px;padding:13px 14px;
+  box-shadow:0 4px 12px rgba(160,130,145,.14);word-break:break-all;text-align:center;
+}
+.cb-types{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 0 6px}
+.cb-type{
+  font-size:13px;font-weight:900;color:var(--room-deep,#6d5a63);
+  background:rgba(255,255,255,.95);border-radius:14px;padding:14px 8px;
+  box-shadow:0 3px 10px rgba(160,130,145,.14);
+}
+.cb-type:active{transform:scale(.97)}
+.hid-list{display:flex;flex-direction:column;gap:8px;padding:2px 0 4px}
+.hid-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:800;color:#6d5a63}
+.hid-row span{flex:1;min-width:0}
+
+/* ---------- 별·클로버·구름 고치기 · 방 이름·색 ---------- */
+.obj-edit{padding:2px 0 4px}
+.obj-swatches{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px}
+.obj-sw{
+  width:34px;height:34px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.9),0 2px 8px rgba(150,130,170,.18);
+}
+.obj-sw.on{box-shadow:inset 0 0 0 3px #fff,0 0 0 2.5px #9a86c4}
+.obj-color{
+  width:100%;height:42px;border:1px solid rgba(126,96,110,.16);border-radius:14px;background:#fff;padding:3px;
+}
+.obj-edit input[type=range]{width:100%;accent-color:#b79be0}
+
+/* ---------- 설정 · 비밀번호 ---------- */
+.diy-sheet{max-width:420px}
+.diy-set-body{padding:4px 0 6px}
+.diy-set-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:13px 2px;border-bottom:1px dashed rgba(126,96,110,.14);
+}
+.diy-set-row:last-child{border-bottom:0}
+.diy-set-label{font-size:14px;font-weight:900;color:#5a4a54}
+.diy-pin-sheet{max-width:380px}
+.diy-pin-body{padding:2px 0 6px}
+.diy-pin-input{
+  width:100%;border:1px solid rgba(126,96,110,.18);border-radius:14px;
+  padding:13px 14px;font-size:20px;letter-spacing:.32em;text-align:center;
+  background:#fffdfb;color:#4a3d44;font-weight:900;
+}
+.diy-pin-input:focus{outline:none;border-color:#d9b6e6;box-shadow:0 0 0 3px rgba(217,182,230,.4)}
+.diy-pin-msg{min-height:18px;margin:8px 2px 2px;font-size:12px;font-weight:800;color:#c9586d;text-align:center}
+.diy-pin-actions{display:flex;gap:8px;margin-top:8px}
+.diy-pin-actions .btn{flex:1}
+.briefing-foot{padding:10px 16px calc(16px + var(--safe-b));display:flex;justify-content:center}
+.bf-set{
+  display:inline-flex;align-items:center;gap:7px;
+  font-size:13px;font-weight:900;color:#7d6a74;background:rgba(255,255,255,.96);
+  padding:10px 18px;border-radius:999px;box-shadow:0 6px 16px rgba(170,140,155,.16);
+}
+.bf-set:active{transform:scale(.96)}
+
+/* 방 안 블록 사이 여백 · 구름방 폭 */
+.diy-stack > .diy-block{margin-bottom:14px}
+.diy-stack > .diy-block:last-child{margin-bottom:0}
+#room-6-body .diy-block{max-width:480px;margin-left:auto;margin-right:auto}
+#room-7-body .diy-block,#room-8-body .diy-block{max-width:520px;margin-left:auto;margin-right:auto}
