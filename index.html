@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=71">
+<link rel="stylesheet" href="app.css?v=72">
 </head>
 <body data-view="home">
 
@@ -286,9 +286,9 @@
           </svg>
         </div>
 
-        <!-- 땅콩 — 옅은 크림베지 단모 치와와 별. 무지개다리를 건넌 아이, 누르면 케로베로 수첩 -->
+        <!-- 땅콩 — 옅은 크림베지 단모 치와와 별. 무지개다리를 건넌 아이, 누르면 댕댕이수첩 -->
         <div class="kero-stage peanut-stage sky-peanut" id="peanut-stage" role="button" tabindex="0"
-             aria-label="땅콩 — 누르면 케로베로 수첩이 열려요">
+             aria-label="땅콩 — 누르면 댕댕이수첩이 열려요">
           <svg class="kero peanut" viewBox="0 0 120 132" role="img" aria-label="별 모양 단모 치와와 땅콩">
             <defs>
               <linearGradient id="pStar" x1=".28" y1="0" x2=".72" y2="1">
@@ -453,12 +453,12 @@
     </div>
   </section>
 
-  <!-- ============ 7번 방: 케로베로 수첩 ============ -->
+  <!-- ============ 7번 방: 빈 방 ============ -->
   <section id="room-7" class="view room" data-theme="green">
     <header class="room-head">
       <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
       <div class="rh-text">
-        <h1>케로베로 수첩</h1>
+        <h1>빈 방</h1>
       </div>
       <span class="rh-tools" data-room-tools="7"></span>
     </header>
@@ -513,15 +513,15 @@
   </div>
 </div>
 
-<!-- ============ 케로베로 수첩 (여권형) 창모드 ============ -->
+<!-- ============ 댕댕이수첩 (여권형) 창모드 ============ -->
 <div id="passport" class="sheet-wrap passport-wrap" hidden>
   <div class="sheet-backdrop" data-act="close-passport"></div>
   <div class="passport-sheet" role="dialog" aria-modal="true" aria-labelledby="passport-title">
     <div class="sheet-grab" aria-hidden="true"></div>
     <div class="passport-head">
       <div class="passport-head-text">
-        <span class="passport-kicker">KERO BERO</span>
-        <h2 id="passport-title">케로베로 수첩</h2>
+        <span class="passport-kicker">KERO BERO · PEANUT</span>
+        <h2 id="passport-title">댕댕이수첩</h2>
       </div>
       <button type="button" class="day-close" data-act="close-passport" aria-label="닫기">✕</button>
     </div>
@@ -596,7 +596,23 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+<!-- ============ 챌린지 · 하루 상태 고르기 ============ -->
+<div id="ch-pop" class="ch-pop" hidden>
+  <div class="ch-pop-back" data-act="ch-pop-close"></div>
+  <div class="ch-pop-card" role="dialog" aria-modal="true" aria-labelledby="ch-pop-title">
+    <button type="button" class="ch-pop-x" data-act="ch-pop-close" aria-label="닫기">✕</button>
+    <h3 id="ch-pop-title" class="ch-pop-title">오늘</h3>
+    <p id="ch-pop-sub" class="ch-pop-sub"></p>
+    <div class="ch-pop-btns">
+      <button type="button" class="ch-pick ok" data-act="ch-set" data-state="ok"><b>✓</b>성공</button>
+      <button type="button" class="ch-pick half" data-act="ch-set" data-state="half"><b>✓</b>반 성공</button>
+      <button type="button" class="ch-pick fail" data-act="ch-set" data-state="fail"><b>✓</b>실패</button>
+    </div>
+    <button type="button" class="ch-pop-clear" data-act="ch-set" data-state="">기록 지우기</button>
+  </div>
+</div>
+
 <script src="mbti-core.js?v=2"></script>
-<script src="app.js?v=91"></script>
+<script src="app.js?v=92"></script>
 </body>
 </html>

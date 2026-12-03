@@ -2161,7 +2161,7 @@ li.cb-hr .cb-divider{margin:9px 2px}
 }
 
 /* =========================================================
-   케로베로 수첩 — 여권형 카드 창모드
+   댕댕이수첩 — 여권형 카드 창모드
    ========================================================= */
 .passport-wrap{align-items:center;padding:12px}
 .passport-wrap[hidden]{display:none}
@@ -2955,7 +2955,7 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .fast-graph .sg-col.today .sg-day{color:#8a6c17;font-weight:900}
 .fast-graph-foot{margin-top:5px;font-size:9px;font-weight:700;color:#b9ab86;text-align:right}
 
-/* ---------- 땅콩 카드 (케로베로 수첩 맨 아래) ---------- */
+/* ---------- 땅콩 카드 (댕댕이수첩 맨 아래) ---------- */
 .pp-card.pk-card{background:#ffffff}
 .pk-band{background:linear-gradient(120deg,#fff6cf,#ffe69c);color:#8a6a2f}
 .pp-rainbow{
@@ -3008,3 +3008,123 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .ldc-d{line-height:1.15}
 .ldc-amt{font-size:8.5px;font-weight:900;color:#c2543f;letter-spacing:-.04em;line-height:1.1;white-space:nowrap}
 .ld-item.pick{background:linear-gradient(90deg,#fff3e4,#fff 78%);box-shadow:inset 0 0 0 1px rgba(232,182,132,.4)}
+
+/* =========================================================
+   챌린지 방 — 목표 여섯 칸 + 100일 챌린지 타임라인
+   ========================================================= */
+.ch-root{margin-bottom:14px}
+.ch-wrap{
+  display:flex;flex-direction:column;gap:12px;
+  max-width:660px;margin:0 auto;
+}
+
+/* ---- 목표 여섯 칸 ---- */
+.ch-goals{
+  padding:12px 12px 13px;border-radius:20px;
+  background:linear-gradient(160deg,#ffffff,#fcf9ff 70%,#fdf7ff);
+  box-shadow:inset 0 0 0 1px rgba(185,168,214,.18),0 6px 16px rgba(160,140,190,.08);
+}
+.ch-goals-head{display:flex;align-items:center;justify-content:space-between;margin:0 3px 9px}
+.ch-goals-head b{font-size:12px;font-weight:900;color:#6b5a86;letter-spacing:-.01em}
+.ch-goals-head span{font-size:10px;font-weight:900;color:#b3a6c6;letter-spacing:-.02em}
+.ch-goal-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+@media (max-width:344px){ .ch-goal-grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+.ch-goal{
+  display:flex;flex-direction:column;align-items:flex-start;gap:3px;
+  min-height:62px;padding:9px 9px 8px;border-radius:14px;text-align:left;
+  background:#fff;box-shadow:inset 0 0 0 1px rgba(192,176,218,.3),0 2px 6px rgba(160,140,190,.05);
+  transition:transform .12s ease;
+}
+.ch-goal:active{transform:scale(.97)}
+.ch-goal.empty{align-items:center;justify-content:center;background:rgba(252,250,255,.7);box-shadow:inset 0 0 0 1.3px rgba(192,176,218,.32)}
+.ch-goal-t{font-size:11.5px;font-weight:900;color:#5b4a76;line-height:1.25;letter-spacing:-.02em;word-break:keep-all}
+.ch-goal-x{
+  font-size:9.5px;font-weight:700;color:#9c8fb2;line-height:1.35;word-break:keep-all;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.ch-goal-plus{font-size:15px;font-weight:900;line-height:1;color:#c3b6d6}
+.ch-goal-ph{font-size:9.5px;font-weight:800;color:#c3b6d6}
+
+/* ---- 100일 타임라인 ---- */
+.ch-list{display:flex;flex-direction:column;gap:9px}
+.ch-list-head{display:flex;align-items:baseline;justify-content:space-between;margin:0 5px}
+.ch-list-head b{font-size:12px;font-weight:900;color:#6b5a86;letter-spacing:-.01em}
+.ch-list-head span{font-size:10px;font-weight:900;color:#b3a6c6}
+.ch-card{
+  padding:10px 11px 12px;border-radius:18px;background:#fff;
+  box-shadow:inset 0 0 0 1px rgba(185,168,214,.2),0 4px 12px rgba(160,140,190,.07);
+}
+.ch-card-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.ch-mark{
+  flex:0 0 auto;width:19px;height:19px;border-radius:50%;
+  display:grid;place-items:center;font-size:10.5px;font-weight:900;
+  color:var(--ch-d);background:#fff;box-shadow:inset 0 0 0 1.4px var(--ch-l);
+}
+.ch-mark.on.s-ok{background:var(--ch-d);color:#fff;box-shadow:none}
+.ch-mark.on.s-half{background:var(--ch-l);color:var(--ch-i);box-shadow:none}
+.ch-mark.on.s-fail{background:#fff;color:var(--ch-l);box-shadow:inset 0 0 0 1.4px var(--ch-l)}
+.ch-name-wrap{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;background:none;padding:0}
+.ch-name{font-size:12px;font-weight:900;color:var(--ch-i);letter-spacing:-.02em;line-height:1.2}
+.ch-sub{font-size:9px;font-weight:800;color:#b0a4c2;letter-spacing:-.02em}
+.ch-state{
+  flex:0 0 auto;width:26px;height:26px;border-radius:9px;
+  display:grid;place-items:center;font-size:13px;font-weight:900;line-height:1;
+}
+.ch-state.s-ok{background:var(--ch-d);color:#fff;box-shadow:0 2px 6px rgba(120,95,150,.2)}
+.ch-state.s-half{background:var(--ch-l);color:var(--ch-i)}
+.ch-state.s-fail{background:#fff;color:var(--ch-l);box-shadow:inset 0 0 0 1.5px var(--ch-l)}
+.ch-state.s-none{background:#fff;color:#cfc3dd;box-shadow:inset 0 0 0 1.5px rgba(200,188,220,.6)}
+.ch-state:active{transform:scale(.93)}
+.ch-grid{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:2px}
+@media (min-width:560px){ .ch-grid{grid-template-columns:repeat(25,minmax(0,1fr));gap:2.5px} }
+.ch-cell{
+  aspect-ratio:1/1;border-radius:3px;background:#fff;
+  box-shadow:inset 0 0 0 1px rgba(210,199,228,.5);
+  transition:transform .1s ease;
+}
+.ch-cell.s-ok{background:var(--ch-d);box-shadow:none}
+.ch-cell.s-half{background:var(--ch-l);box-shadow:none}
+.ch-cell.s-fail{background:#fff;box-shadow:inset 0 0 0 1.3px var(--ch-l)}
+.ch-cell.today{outline:1.8px solid var(--ch-i);outline-offset:1px}
+.ch-cell:active{transform:scale(.8)}
+.ch-addrow{display:flex;justify-content:center;margin-top:2px}
+.ch-add{
+  padding:9px 16px;border-radius:999px;font-size:11px;font-weight:900;color:#7a6699;
+  background:linear-gradient(140deg,#fff,#f6f1ff);
+  box-shadow:inset 0 0 0 1.2px rgba(185,168,214,.4),0 3px 9px rgba(160,140,190,.1);
+}
+.ch-add:active{transform:scale(.96)}
+.ch-hint{margin:2px 4px 0;font-size:9.5px;font-weight:700;line-height:1.5;color:#b0a4c2;text-align:center;word-break:keep-all}
+.ch-hint b{color:#8d7bab}
+
+/* ---- 하루 상태 고르기 창 ---- */
+.ch-pop{position:fixed;inset:0;z-index:66;display:flex;align-items:center;justify-content:center;padding:24px}
+.ch-pop[hidden]{display:none}
+.ch-pop-back{position:absolute;inset:0;background:rgba(70,50,80,.34);backdrop-filter:blur(3px)}
+.ch-pop-card{
+  position:relative;width:100%;max-width:312px;padding:18px 16px 12px;border-radius:24px;
+  background:#fff;box-shadow:0 20px 46px rgba(70,55,100,.28);text-align:center;
+  animation:chPopIn .18s ease-out both;
+}
+@keyframes chPopIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+.ch-pop-x{position:absolute;right:9px;top:8px;width:28px;height:28px;border-radius:10px;font-size:12px;font-weight:900;color:#b9aecb;background:rgba(246,243,250,.95)}
+.ch-pop-title{margin:2px 0 3px;font-size:13.5px;font-weight:900;color:var(--ch-i,#6b5a86);letter-spacing:-.02em}
+.ch-pop-sub{margin:0 0 13px;font-size:10.5px;font-weight:800;color:#a99bc0;letter-spacing:-.02em}
+.ch-pop-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.ch-pick{
+  display:flex;flex-direction:column;align-items:center;gap:5px;padding:11px 3px 10px;border-radius:15px;
+  font-size:10.5px;font-weight:900;color:#6b5a86;
+  background:#fff;box-shadow:inset 0 0 0 1.4px rgba(192,176,218,.42);
+}
+.ch-pick b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;font-size:12px;color:#fff;background:var(--ch-d,#b7a8ea)}
+.ch-pick.half b{background:var(--ch-l,#e8e1f6);color:var(--ch-i,#6b5a86)}
+.ch-pick.fail b{background:#fff;color:var(--ch-l,#e8e1f6);box-shadow:inset 0 0 0 1.5px var(--ch-l,#e8e1f6)}
+.ch-pick.on{box-shadow:inset 0 0 0 2px var(--ch-d,#b7a8ea);background:linear-gradient(160deg,#fff,#faf7ff)}
+.ch-pick:active{transform:scale(.96)}
+.ch-pop-clear{width:100%;margin-top:9px;padding:8px;border-radius:12px;font-size:10.5px;font-weight:800;color:#b0a4c2;background:rgba(247,244,251,.9)}
+
+/* ---- 챌린지 추가·고치기 색 고르기 ---- */
+.ch-sw-row{display:flex;flex-wrap:wrap;gap:7px;margin-top:2px}
+.ch-sw{width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(120,100,150,.14)}
+.ch-sw.on{box-shadow:0 0 0 2px #fff,0 0 0 4px rgba(120,95,150,.55)}
+.ch-sw:active{transform:scale(.92)}
