@@ -6500,6 +6500,9 @@
       case 'diy-room-meta':
         roomMetaSheet(el.getAttribute('data-room'));
         break;
+      case 'diy-hidden-blocks':
+        blkHiddenSheet(el.getAttribute('data-room') === 'custom' ? currentRoom : el.getAttribute('data-room'));
+        break;
       case 'blk-up':
         blkMove(el.getAttribute('data-room'), el.getAttribute('data-key'), -1);
         break;
@@ -7402,10 +7405,14 @@
 
       case 'sheet-delete': {
         if (!activeSheet || !activeSheet.onDelete) break;
-        if (window.confirm('이 항목을 지울까요?')) {
-          activeSheet.onDelete();
-          closeSheet();
-        }
+        var sheetDel = activeSheet.onDelete;
+        askConfirm({
+          text: '삭제할까요?',
+          ok: '삭제',
+          tone: 'danger',
+          ico: '🗑',
+          onOk: function () { sheetDel(); closeSheet(); }
+        });
         break;
       }
       default:
@@ -9157,7 +9164,7 @@
         meta.custom.push(cb);
         save();
         paintRoomById(roomId);
-        toast(cbLabel(type) + '을(를) 붙였어요');
+        toast(cbLabel(type) + ' 붙였어요');
       }
     });
   }
@@ -9240,7 +9247,8 @@
       var target = rid === 'custom' ? currentRoom : rid;
       if (!target || target === 'home') { el.innerHTML = ''; return; }
       el.innerHTML = '<button type="button" class="rh-edit" data-act="diy-add-block" data-room="' + esc(target) + '" aria-label="기능 추가">＋</button>'
-        + '<button type="button" class="rh-edit" data-act="diy-room-meta" data-room="' + esc(target) + '" aria-label="방 이름·색">✎</button>';
+        + '<button type="button" class="rh-edit" data-act="diy-room-meta" data-room="' + esc(target) + '" aria-label="방 이름·색">✎</button>'
+        + '<button type="button" class="rh-edit" data-act="diy-hidden-blocks" data-room="' + esc(target) + '" aria-label="숨긴 블록">👁</button>';
     });
   }
 
@@ -9274,7 +9282,7 @@
         renderWorldObjects();
         toast('별을 고쳤어요');
       },
-      onDelete: isCustom ? function () { removeCustomRoom(id); } : null,
+      onDelete: isCustom ? function () { removeCustomRoom(id, true); } : null,
       deleteLabel: '방 삭제'
     });
     var col = $('#obj-color-input'), lonEl = $('#obj-lon'), latEl = $('#obj-lat');
@@ -9322,10 +9330,19 @@
     renderWorldObjects();
     toast('방을 만들었어요');
   }
-  function removeCustomRoom(id) {
+  function removeCustomRoom(id, skipAsk) {
     var d = diyState();
     var name = '';
     d.customRooms.forEach(function (r) { if (r.id === id) name = r.name; });
+    if (skipAsk) {
+      d.customRooms = d.customRooms.filter(function (r) { return r.id !== id; });
+      delete d.rooms[id];
+      if (currentRoom === id) go('home');
+      save();
+      renderWorldObjects();
+      toast('방을 지웠어요');
+      return;
+    }
     askConfirm({
       text: '"' + (name || '방') + '"을(를) 지울까요?',
       ok: '지우기',
