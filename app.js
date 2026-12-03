@@ -11766,7 +11766,8 @@
       var list = trendState.items.length ? trendState.items : (((trendCacheLoad() || {}).items) || []);
       return list.map(function (it) { return String((it && it.title) || it || ''); });
     },
-    trendIsLive: function () { return /실시간/.test(String(trendState.source || '')); },
+    /* 실시간으로 받은 목록과 그 캐시만 알림 대상이에요 — 참고용 기본 목록은 빼요 */
+    trendIsLive: function () { return /실시간|지난 조회/.test(String(trendState.source || '')); },
     trendKick: function () {
       if (!trendState.items.length) {
         var c = trendCacheLoad();
