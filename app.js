@@ -993,8 +993,7 @@
      5. 입구 화면
   --------------------------------------------------------- */
   function renderHome() {
-    /* 입구는 하늘 그림 하나뿐이라 다시 그릴 것이 없어요. */
-    if (!petState.kero.line) petSpeak('kero');
+    /* 입구는 글자 없이 그림만 — 케로는 누를 때만 말해요. */
   }
 
   /* ---------------------------------------------------------
@@ -1546,11 +1545,10 @@
       petState.vero.mood = pool[Math.floor(Math.random() * pool.length)] || KERO_MOODS[0];
       vstage.setAttribute('data-mood', petState.vero.mood);
     }
-    if (!petState.kero.line) petSpeak('kero');
     if (petMoodTimer) window.clearInterval(petMoodTimer);
     petMoodTimer = window.setInterval(function () {
       if (document.hidden) return;
-      petTurn('kero');
+      petNextMood('kero');
     }, 8500);
     PETS.forEach(function (id) {
       var st = petEl(id, 'stage');
