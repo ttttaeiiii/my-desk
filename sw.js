@@ -1,10 +1,11 @@
 /* 케로왕국 · 서비스 워커 */
-var CACHE_NAME = 'pastel-desk-v93';
+var CACHE_NAME = 'pastel-desk-v96';
 var PRECACHE = [
   './',
   './index.html',
   './app.css',
   './app.js',
+  './holding.js',
   './mbti-core.js',
   './data.json',
   './manifest.webmanifest',

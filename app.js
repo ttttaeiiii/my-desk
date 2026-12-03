@@ -610,6 +610,7 @@
       challenge: null,
       workList: [],
       mbtiChat: emptyChat(),
+      holding: null,
       anchor: '2026-12-05',
       quoteIndex: -1,
       ideaBoard: null,
@@ -730,6 +731,7 @@
     base.sleep = normalizeSleep(saved.sleep || base.sleep);
     base.ledger = normalizeLedger(saved.ledger || base.ledger);
     base.diy = normalizeDiy(saved.diy || base.diy);
+    if (saved.holding && typeof saved.holding === 'object') base.holding = saved.holding;
     if (saved.blogTopics && typeof saved.blogTopics === 'object' && Array.isArray(saved.blogTopics.items)) {
       base.blogTopics = saved.blogTopics;
     }
@@ -2403,6 +2405,12 @@
     /* 비서봇 바로 아래 — 이번 달 지출 달력 (월별 합계 카드 위) */
     html += ledgerCalHtml(ym);
 
+    /* 달력 바로 아래 — 장바구니 (4번 방 메모장에서 이사해 왔어요. 내용은 그대로) */
+    var basket = basketMemo();
+    if (basket) {
+      html += '<div class="ld-basket" id="ld-basket">' + memoCardHtml(basket) + '</div>';
+    }
+
     html += '<div class="ld-sum">';
     html += '<div class="ld-sum-cell"><span>수입</span><b class="in">' + wonText(sum.income) + '</b></div>';
     html += '<div class="ld-sum-cell"><span>지출</span><b class="out">' + wonText(sum.expense) + '</b></div>';
@@ -3947,15 +3955,26 @@
 
     html += '<div class="memo-head"><button class="sec-add" data-act="add-memo">＋ 추가</button></div>';
     html += '<div class="memo-list">';
-    if (!state.memos.length) {
+    var basket = basketMemo();
+    var shown = state.memos.filter(function (memo) { return memo && memo !== basket; });
+    if (!shown.length) {
       html += '<div class="card"><p class="card-sub">메모장이 없어요. ＋ 추가로 만들어 보세요.</p></div>';
     }
-    state.memos.forEach(function (memo) {
+    shown.forEach(function (memo) {
       html += memoCardHtml(memo);
     });
     html += '</div>';
 
     paintRoom('4', { memos: html });
+  }
+
+  /* 장바구니 메모 — 가계부 달력 아래로 옮겨 그려요 (저장된 항목은 그대로) */
+  function basketMemo() {
+    for (var i = 0; i < state.memos.length; i++) {
+      var m = state.memos[i];
+      if (m && (m.id === 'memo-basket' || (m.type === 'check' && normTitle(m.title) === '장바구니'))) return m;
+    }
+    return null;
   }
 
   function renderNew() {
@@ -4093,6 +4112,7 @@
       if (kind === 'chgoal') return c.classList.contains('ch-goal');
       if (kind === 'chcard') return c.classList.contains('ch-card');
       if (kind === 'dday') return c.classList.contains('dday-chip');
+      if (kind === 'worknote') return c.classList.contains('wn-card') && !!c.getAttribute('data-wn');
       return false;
     });
   }
@@ -4111,6 +4131,9 @@
     var ddChip = target.closest('.dday-chip[data-index]');
     if (ddChip) return { kind: 'dday', el: ddChip, list: ddChip.parentNode };
     if (target.closest('button, a, input, textarea, select, label, [data-hr], .mb-tools, .mb-additem, .mb-hrrow, .wn-additem, .mb-newitem, .mb-addbtn')) return null;
+    /* 3번 방 메모 칸(글감·내가 만든 메모)도 꾹 누르면 순서를 바꿔요 */
+    var wn = target.closest('.wn-card[data-wn]');
+    if (wn) return { kind: 'worknote', el: wn, list: wn.parentNode };
     var li = target.closest('li.cb-item');
     if (li && !li.classList.contains('cb-hr')) {
       var board = li.closest('details.memo-board');
@@ -4149,15 +4172,59 @@
   }
 
   function dragBegin(meta, x, y) {
+    var el = meta.el;
+    if (!el || !el.parentNode) return;
+    var r = el.getBoundingClientRect();
+    var ph = document.createElement('div');
+    ph.className = 'kh-drag-ph';
+    ph.style.width = r.width + 'px';
+    ph.style.height = r.height + 'px';
+    el.parentNode.insertBefore(ph, el);
     dragMove = {
-      kind: meta.kind, el: meta.el, list: meta.list,
-      memoId: meta.memoId || '', section: meta.section || '', startX: x, startY: y
+      kind: meta.kind, el: el, list: meta.list, ph: ph,
+      memoId: meta.memoId || '', section: meta.section || '',
+      startX: x, startY: y, w: r.width, h: r.height,
+      baseStyle: el.getAttribute('style') || '',
+      grid: (meta.kind === 'chgoal' || meta.kind === 'chcard' || meta.kind === 'dday')
     };
-    meta.el.classList.add('dragging');
+    /* 화면 위에 그대로 띄워 손가락을 따라오게 해요 — 자리는 빈 자국이 잡아 둡니다 */
+    el.classList.add('dragging');
+    el.style.position = 'fixed';
+    el.style.left = r.left + 'px';
+    el.style.top = r.top + 'px';
+    el.style.width = r.width + 'px';
+    el.style.height = r.height + 'px';
+    el.style.margin = '0';
+    el.style.zIndex = '9500';
+    el.style.pointerEvents = 'none';
+    el.style.transition = 'box-shadow .18s ease';
+    el.style.transform = 'translate3d(0,0,0)';
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { /* 무시 */ }
   }
 
+  function dragPlaceholderTo(before) {
+    var d = dragMove;
+    if (!d || !d.ph) return;
+    if (before === d.ph) return;
+    if (!before && d.ph === d.list.lastElementChild) return;
+    if (before && d.ph.nextElementSibling === before) return;
+    d.list.insertBefore(d.ph, before || null);
+  }
+
   /* 챌린지 목표칸·카드·D-DAY 칸은 격자라서 가로·세로를 함께 봐요 */
+  function saveWorkNoteOrder(list) {
+    if (!Array.isArray(state.workNotes) || !list) return;
+    var byId = {};
+    state.workNotes.forEach(function (n) { byId[n.id] = n; });
+    var next = [], seen = {};
+    Array.prototype.forEach.call(list.children, function (el) {
+      var id = el && el.getAttribute ? el.getAttribute('data-wn') : '';
+      if (id && byId[id] && !seen[id]) { seen[id] = true; next.push(byId[id]); }
+    });
+    state.workNotes.forEach(function (n) { if (!seen[n.id]) next.push(n); });
+    var changed = next.length !== state.workNotes.length || next.some(function (n, i) { return state.workNotes[i] !== n; });
+    if (changed) { state.workNotes = next; save(); }
+  }
   function saveChGoalOrder(list) {
     if (!list) return;
     var c = challengeState();
@@ -4208,12 +4275,17 @@
     if (dragMove) {
       var d = dragMove;
       dragMove = null;
+      /* 원래 자리(빈 자국)로 돌려놓고 원래 스타일을 되돌려요 */
+      if (d.ph && d.ph.parentNode) d.ph.parentNode.replaceChild(d.el, d.ph);
       d.el.classList.remove('dragging');
+      if (d.baseStyle) d.el.setAttribute('style', d.baseStyle);
+      else d.el.removeAttribute('style');
       dragQuiet = Date.now() + 400;
       if (d.kind === 'memo') saveMemoOrder();
       else if (d.kind === 'item') saveItemOrder(d.memoId, d.list);
       else if (d.kind === 'step') { if (saveStepOrder(d.section, d.list)) renderBeauty(); }
       else if (d.kind === 'task') saveTaskOrder(d.list);
+      else if (d.kind === 'worknote') saveWorkNoteOrder(d.list);
       else if (d.kind === 'chgoal') { saveChGoalOrder(d.list); paintChallenge(); }
       else if (d.kind === 'chcard') { saveChCardOrder(d.list); paintChallenge(); }
       else if (d.kind === 'dday') { saveDdayOrder(d.list); renderRoom1(); }
@@ -4225,37 +4297,32 @@
   function dragTo(clientY, clientX) {
     if (!dragMove || !dragMove.list) return;
     var d = dragMove;
-    var items = dragListItems(d.kind, d.list);
     if (clientX === undefined) clientX = d.startX;
-    var grid = (d.kind === 'chgoal' || d.kind === 'chcard' || d.kind === 'dday');
-    if (grid) {
-      var best = null, bestD = Infinity, bestIdx = -1;
+    /* 카드를 손가락 위치에 그대로 — 목록은 다시 그리지 않아 깜박이지 않아요 */
+    var dx = clientX - d.startX;
+    var dy = clientY - d.startY;
+    d.el.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0)';
+    var items = dragListItems(d.kind, d.list).filter(function (c) { return c !== d.el; });
+    if (!items.length) return;
+    if (d.grid) {
+      var best = null, bestD = Infinity, bestAfter = false;
       for (var gi = 0; gi < items.length; gi++) {
-        var gc = items[gi];
-        if (gc === d.el) continue;
-        var gr = gc.getBoundingClientRect();
-        var gdx = clientX - (gr.left + gr.width / 2);
-        var gdy = clientY - (gr.top + gr.height / 2);
-        var gdd = gdx * gdx + gdy * gdy;
-        if (gdd < bestD) { bestD = gdd; best = gc; bestIdx = gi; }
+        var gr = items[gi].getBoundingClientRect();
+        var gcx = gr.left + gr.width / 2, gcy = gr.top + gr.height / 2;
+        var gdd = (clientX - gcx) * (clientX - gcx) + (clientY - gcy) * (clientY - gcy);
+        if (gdd < bestD) { bestD = gdd; best = items[gi]; bestAfter = Math.abs(clientY - gcy) > gr.height * 0.3 ? clientY > gcy : clientX > gcx; }
       }
       if (!best) return;
-      var elIdx = items.indexOf(d.el);
-      if (elIdx < 0) return;
-      if (elIdx < bestIdx) d.list.insertBefore(d.el, best.nextSibling);
-      else d.list.insertBefore(d.el, best);
+      dragPlaceholderTo(bestAfter ? best.nextElementSibling : best);
       return;
     }
+    var before = null;
     for (var i = 0; i < items.length; i++) {
-      var c = items[i];
-      if (c === d.el) continue;
-      var r = c.getBoundingClientRect();
-      if (clientY < r.top + r.height / 2) {
-        if (c !== d.el.nextElementSibling) d.list.insertBefore(d.el, c);
-        return;
-      }
+      var r = items[i].getBoundingClientRect();
+      if (clientY < r.top + r.height * 0.55) { before = items[i]; break; }
     }
-    if (d.list.lastElementChild !== d.el) d.list.appendChild(d.el);
+    if (!before && d.kind === 'worknote') before = d.list.querySelector('.wn-addrow');
+    dragPlaceholderTo(before);
   }
 
   /* 마우스·펜 — 350ms 꾹 누르면 끌기 시작 */
@@ -7090,6 +7157,7 @@
   function renderVero() {
     var body = $('#briefing-body');
     if (!body) return;
+    if (window.KH && KH.renderTalk) { KH.renderTalk(); return; }
     var chat = mbtiChatStore();
     var key = aiOn();
 
@@ -9147,7 +9215,7 @@
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
   var SYNC_KEYS = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
     'quads', 'ddays', 'phrases', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
-    'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics', 'ledger', 'diy', 'challenge'];
+    'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics', 'ledger', 'diy', 'challenge', 'holding'];
 
   var gist = {
     token: '', id: '', login: '', stamp: '', at: '',
@@ -10291,6 +10359,11 @@
     if (!room) { go('home'); return; }
     var titleEl = $('#room-custom-title');
     if (titleEl) titleEl.textContent = room.name;
+    /* 방 이름에 '홀딩스'가 들어간 방은 어디에 두었든 케로홀딩스 화면으로 열어요 */
+    if (window.KH && KH.isHoldingName && KH.isHoldingName(room.name) && KH.renderHoldingRoom) {
+      KH.renderHoldingRoom(room);
+      return;
+    }
     paintRoom(id, {});
   }
 
@@ -10447,8 +10520,6 @@
     html += '<div class="ch-list-head"><b>100일 챌린지</b></div>';
     c.items.forEach(function (it) { html += chCardHtml(it); });
     html += '<div class="ch-addrow"><button type="button" class="ch-add" data-act="ch-add">＋ 챌린지 추가</button></div>';
-    html += '<p class="ch-hint">칸을 누르면 <b>성공 · 반 성공 · 실패</b>를 골라요. 오른쪽 체크박스가 오늘 칸을 고쳐요. 카드의 ⠿를 꾹 누르면 순서를 바꿔요.</p>';
-    html += '</section>';
 
     html += '</div>';
     return html;
@@ -10626,7 +10697,12 @@
     html += '</div>';
 
     if (cb.type === 'memo') {
-      html += '<div class="cb-memo">' + (cb.text ? memoTextHtml(cb.text) : '<span class="cb-empty">비어 있어요</span>') + '</div>';
+      var memoBody = String(cb.text || '');
+      var memoChars = memoBody.trim().length;
+      html += '<details class="cb-memo-box" data-cbmemo="' + kid + '"' + (cbMemoOpen(cb.id) ? ' open' : '') + '>'
+        + '<summary><span class="cb-memo-n">' + (memoChars ? '메모 ' + memoChars + '자' : '비어 있음') + '</span></summary>'
+        + '<div class="cb-memo">' + (memoBody ? memoTextHtml(memoBody) : '<span class="cb-empty">비어 있어요</span>') + '</div>'
+        + '</details>';
     } else if (cb.type === 'check') {
       html += '<ul class="cb-check">';
       if (!cb.items.length) html += '<li class="cb-empty">항목이 없어요</li>';
@@ -10671,6 +10747,31 @@
   }
 
   var cbDrafts = {};
+  var cbMemoOpenMap = null;
+  var CB_MEMO_OPEN_KEY = 'kk-cbmemo-open-v1';
+  function cbMemoOpenAll() {
+    if (cbMemoOpenMap) return cbMemoOpenMap;
+    var raw = null;
+    try { raw = window.localStorage.getItem(CB_MEMO_OPEN_KEY); } catch (e) { raw = null; }
+    try { cbMemoOpenMap = raw ? (JSON.parse(raw) || {}) : {}; } catch (e) { cbMemoOpenMap = {}; }
+    if (!cbMemoOpenMap || typeof cbMemoOpenMap !== 'object') cbMemoOpenMap = {};
+    return cbMemoOpenMap;
+  }
+  /* 메모 칸은 처음엔 펼쳐 두고, 접은 상태를 기억해요 */
+  function cbMemoOpen(id) {
+    var m = cbMemoOpenAll();
+    return m[id] === undefined ? true : !!m[id];
+  }
+  function setCbMemoOpen(id, on) {
+    var m = cbMemoOpenAll();
+    m[id] = !!on;
+    try { window.localStorage.setItem(CB_MEMO_OPEN_KEY, JSON.stringify(m)); } catch (e) { /* 무시 */ }
+  }
+  document.addEventListener('toggle', function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute || !el.classList || !el.classList.contains('cb-memo-box')) return;
+    setCbMemoOpen(el.getAttribute('data-cbmemo'), el.open);
+  }, true);
   var cbTimerInterval = null;
   function cbFind(id) {
     var d = diyState();
@@ -11339,6 +11440,46 @@
       }
     });
   }
+
+  /* ---------------------------------------------------------
+     18-9. 케로홀딩스 · 베로톡(holding.js)이 쓰는 작은 연결 창구
+  --------------------------------------------------------- */
+  window.KH = {
+    state: function () { return state; },
+    save: save,
+    diyState: diyState,
+    isHoldingName: function (name) {
+      var t = String(name || '').replace(/\s+/g, '').toLowerCase();
+      return t.indexOf('홀딩스') >= 0 || t.indexOf('holding') >= 0;
+    },
+    esc: esc, uid: uid, pad2: pad2, dayKey: dayKey, todayKey: todayKey,
+    addDays: addDays, diffDays: diffDays, parseKey: parseKey,
+    todayLabel: todayLabel, shortDate: shortDate, md: md, wonText: wonText, compactWon: compactWon,
+    toast: toast, openSheet: openSheet, askConfirm: askConfirm, rerender: rerender,
+    aiOn: aiOn, callGemini: callGemini, geminiErrorText: geminiErrorText,
+    gardenPanelsHtml: function () {
+      var out = '';
+      if (gardenKeyOpen) out += '<div class="garden-top-panel">' + aiKeyPanel() + '</div>';
+      if (gist.panelOpen) out += '<div class="garden-top-panel" id="gist-panel-host">' + gistPanelHtml() + '</div>';
+      return out;
+    },
+    botName: botName, botRole: botRole, mbtiBot: mbtiBot, avatar: mbtiAvatar,
+    tone: function (b) { return Mbti.tone(b); },
+    bots: function () { return Mbti.BOTS; },
+    ledgerOf: ledgerOf, ledgerSum: ledgerSum, ledgerItemsOf: ledgerItemsOf,
+    ledgerTopExpenses: ledgerTopExpenses,
+    ledgerBudgetOf: ledgerBudgetOf, ledgerFixedList: ledgerFixedList,
+    dewormNextKey: dewormNextKey, heartNextKey: heartNextKey,
+    specialNextKey: specialNextKey, specialByKeyword: specialByKeyword,
+    challenge: function () { return challengeState(); },
+    renderRoom8: renderRoom8,
+    renderBeauty: renderBeauty,
+    renderCustomRoom: renderCustomRoom,
+    currentRoom: function () { return currentRoom; },
+    openBriefing: openBriefing,
+    closeBriefing: closeBriefing,
+    go: go
+  };
 
   /* ---------------------------------------------------------
      19. PWA (설치 배너 없이, 브라우저 메뉴의 '홈 화면에 추가'로만 설치)
