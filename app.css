@@ -740,19 +740,6 @@ details.products[open] summary::after{transform:rotate(180deg)}
 }
 
 /* =========================================================
-   정원 입구 · 성 앞 꽃밭 핫스팟
-   ========================================================= */
-.hotspot.hs-garden{left:2.5%;top:66%;width:25%;height:19%;border-radius:22px}
-.hotspot.hs-garden .hs-leaf{
-  display:grid;place-items:center;width:40px;height:40px;border-radius:50%;
-  font-size:19px;background:rgba(255,255,255,.9);
-  box-shadow:0 4px 14px rgba(120,150,120,.35),0 0 0 5px rgba(255,255,255,.35);
-  animation:leafPulse 3.2s ease-in-out infinite;
-}
-.hotspot.hs-garden::after{border-radius:22px}
-@keyframes leafPulse{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}
-
-/* =========================================================
    1번 방 추가 요소
    ========================================================= */
 /* ---------- 일~토 가로 월간 달력 ---------- */
