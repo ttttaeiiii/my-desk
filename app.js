@@ -1024,8 +1024,8 @@
     var vmin = Math.min(w, h);
     world.w = w;
     world.h = h;
-    world.star = Math.max(54, Math.min(w * 0.19, vmin * 0.168, 104));
-    world.pet = Math.max(72, Math.min(w * 0.225, vmin * 0.215, 132));
+    world.star = Math.max(50, Math.min(w * 0.175, vmin * 0.15, 104));
+    world.pet = Math.max(66, Math.min(w * 0.2, vmin * 0.185, 128));
     if (worldItemsEl) worldItemsEl.style.setProperty('--wstar', world.star.toFixed(1) + 'px');
     if (keroStageEl) keroStageEl.style.width = world.pet.toFixed(1) + 'px';
     if (veroStageEl) veroStageEl.style.width = (world.pet * 0.74).toFixed(1) + 'px';
