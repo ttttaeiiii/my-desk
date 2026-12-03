@@ -2111,7 +2111,9 @@
       pushMsg(key, { who: 'bot', code: code, text: reply });
       saveH();
     } else {
-      var replies = groupReply(key, text);
+      var replies = (groupReply(key, text) || []).map(function (r) {
+        return Array.isArray(r) ? { code: r[0], text: r[1] } : r;
+      }).filter(function (r) { return r && r.text; });
       if (!replies.length) { renderTalk(); return; }
       pushMsg(key, { who: 'bot', code: replies[0].code, text: replies[0].text });
       saveH();
