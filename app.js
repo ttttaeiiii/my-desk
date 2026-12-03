@@ -478,6 +478,73 @@
     }, 0);
   }
 
+  var STAR_COLORS = ['#ffc8dd', '#ffe6b0', '#c3ead4', '#cae4fa', '#dccdf8', '#ffd7b3', '#f7c9de', '#b9e4f7'];
+  var OBJ_DEFAULTS = {
+    '1': { name: 'DAILY', color: '#ffc8dd', lon: -76, lat: 16, size: 1, kind: 'star' },
+    '2': { name: 'BEAUTY', color: '#ffe6b0', lon: -38, lat: 35, size: 1, kind: 'star' },
+    '3': { name: 'WORK', color: '#c3ead4', lon: 0, lat: 41, size: 1, kind: 'star' },
+    '4': { name: 'WOW', color: '#cae4fa', lon: 38, lat: 35, size: 1, kind: 'star' },
+    '5': { name: 'NEW', color: '#dccdf8', lon: 76, lat: 16, size: 1, kind: 'star' },
+    '7': { name: '케로베로 수첩', color: '#bfe7cd', lon: -110, lat: -2, size: 1, kind: 'star' },
+    '8': { name: '가계부', color: '#ffdfb8', lon: 110, lat: -2, size: 1, kind: 'star' },
+    'garden': { name: '정원', color: '#b7e6ca', lon: -36, lat: -32, size: 1.02, kind: 'clover' },
+    '6': { name: '구름방', color: '#e8f2fd', lon: 36, lat: -32, size: 1.06, kind: 'cloud' }
+  };
+  var OBJ_ORDER = ['1', '2', '3', '4', '5', '7', '8', 'garden', '6'];
+  var ROOM_DEFS = {
+    '1': { title: 'DAILY', color: '#ffc8dd' },
+    '2': { title: 'BEAUTY', color: '#ffe6b0' },
+    '3': { title: 'WORK', color: '#c3ead4' },
+    '4': { title: 'WOW', color: '#cae4fa' },
+    '5': { title: 'NEW', color: '#dccdf8' },
+    '6': { title: '구름방', color: '#dbeefe' },
+    '7': { title: '케로베로 수첩', color: '#bfe7cd' },
+    '8': { title: '가계부', color: '#ffdfb8' }
+  };
+  var ROOM_BLOCKS = {
+    '1': [
+      { key: 'calendar', title: '달력' },
+      { key: 'tasks', title: '매일 할 일' },
+      { key: 'routines', title: '이번 주 루틴' },
+      { key: 'specials', title: '특별한 일정' }
+    ],
+    '2': [
+      { key: 'diet', title: '다이어트' },
+      { key: 'routine', title: '루틴' },
+      { key: 'products', title: '보유 화장품' }
+    ],
+    '3': [
+      { key: 'sns', title: 'SNS' },
+      { key: 'phrases', title: '문구' },
+      { key: 'list', title: '리스트' }
+    ],
+    '4': [{ key: 'memos', title: '메모장' }],
+    '5': [
+      { key: 'hero', title: '오늘의 신문' },
+      { key: 'weather', title: '날씨' },
+      { key: 'fortune', title: '운세' },
+      { key: 'news', title: '뉴스' },
+      { key: 'events', title: '행사' },
+      { key: 'refresh', title: '새로고침' }
+    ],
+    '6': [
+      { key: 'sleep', title: '수면 타이머' },
+      { key: 'timer', title: '집중 타이머' }
+    ],
+    '7': [
+      { key: 'kero', title: '케로' },
+      { key: 'vero', title: '베로' }
+    ],
+    '8': [{ key: 'ledger', title: '가계부' }]
+  };
+  var CB_TYPES = [
+    { key: 'memo', label: '메모장' },
+    { key: 'check', label: '체크리스트' },
+    { key: 'counter', label: '카운터' },
+    { key: 'timer', label: '타이머' },
+    { key: 'link', label: '단축 링크 버튼' }
+  ];
+
   function defaultState() {
     return {
       version: 2,
@@ -8455,73 +8522,6 @@
   /* ---------------------------------------------------------
      21. 🧸 DIY — 뽀숑 솜인형 별 · 방 블록 편집 · 설정(비밀번호)
   --------------------------------------------------------- */
-  var STAR_COLORS = ['#ffc8dd', '#ffe6b0', '#c3ead4', '#cae4fa', '#dccdf8', '#ffd7b3', '#f7c9de', '#b9e4f7'];
-  var OBJ_DEFAULTS = {
-    '1': { name: 'DAILY', color: '#ffc8dd', lon: -76, lat: 16, size: 1, kind: 'star' },
-    '2': { name: 'BEAUTY', color: '#ffe6b0', lon: -38, lat: 35, size: 1, kind: 'star' },
-    '3': { name: 'WORK', color: '#c3ead4', lon: 0, lat: 41, size: 1, kind: 'star' },
-    '4': { name: 'WOW', color: '#cae4fa', lon: 38, lat: 35, size: 1, kind: 'star' },
-    '5': { name: 'NEW', color: '#dccdf8', lon: 76, lat: 16, size: 1, kind: 'star' },
-    '7': { name: '케로베로 수첩', color: '#bfe7cd', lon: -110, lat: -2, size: 1, kind: 'star' },
-    '8': { name: '가계부', color: '#ffdfb8', lon: 110, lat: -2, size: 1, kind: 'star' },
-    'garden': { name: '정원', color: '#b7e6ca', lon: -36, lat: -32, size: 1.02, kind: 'clover' },
-    '6': { name: '구름방', color: '#e8f2fd', lon: 36, lat: -32, size: 1.06, kind: 'cloud' }
-  };
-  var OBJ_ORDER = ['1', '2', '3', '4', '5', '7', '8', 'garden', '6'];
-  var ROOM_DEFS = {
-    '1': { title: 'DAILY', color: '#ffc8dd' },
-    '2': { title: 'BEAUTY', color: '#ffe6b0' },
-    '3': { title: 'WORK', color: '#c3ead4' },
-    '4': { title: 'WOW', color: '#cae4fa' },
-    '5': { title: 'NEW', color: '#dccdf8' },
-    '6': { title: '구름방', color: '#dbeefe' },
-    '7': { title: '케로베로 수첩', color: '#bfe7cd' },
-    '8': { title: '가계부', color: '#ffdfb8' }
-  };
-  var ROOM_BLOCKS = {
-    '1': [
-      { key: 'calendar', title: '달력' },
-      { key: 'tasks', title: '매일 할 일' },
-      { key: 'routines', title: '이번 주 루틴' },
-      { key: 'specials', title: '특별한 일정' }
-    ],
-    '2': [
-      { key: 'diet', title: '다이어트' },
-      { key: 'routine', title: '루틴' },
-      { key: 'products', title: '보유 화장품' }
-    ],
-    '3': [
-      { key: 'sns', title: 'SNS' },
-      { key: 'phrases', title: '문구' },
-      { key: 'list', title: '리스트' }
-    ],
-    '4': [{ key: 'memos', title: '메모장' }],
-    '5': [
-      { key: 'hero', title: '오늘의 신문' },
-      { key: 'weather', title: '날씨' },
-      { key: 'fortune', title: '운세' },
-      { key: 'news', title: '뉴스' },
-      { key: 'events', title: '행사' },
-      { key: 'refresh', title: '새로고침' }
-    ],
-    '6': [
-      { key: 'sleep', title: '수면 타이머' },
-      { key: 'timer', title: '집중 타이머' }
-    ],
-    '7': [
-      { key: 'kero', title: '케로' },
-      { key: 'vero', title: '베로' }
-    ],
-    '8': [{ key: 'ledger', title: '가계부' }]
-  };
-  var CB_TYPES = [
-    { key: 'memo', label: '메모장' },
-    { key: 'check', label: '체크리스트' },
-    { key: 'counter', label: '카운터' },
-    { key: 'timer', label: '타이머' },
-    { key: 'link', label: '단축 링크 버튼' }
-  ];
-
   var diyMode = { unlocked: false, on: false };
   var DIYPIN_HASH = 'd545eedc78d62011151c0b2fb0b9500d01c5217dfab353341f800f518aa34a0b';
 
