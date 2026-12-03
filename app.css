@@ -2901,3 +2901,81 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 
 /* 빈 하늘 꾹 누르기 — 길게 누르기 메뉴·글자 선택 막기 */
 .sky-stage{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+
+/* =========================================================
+   (12월 3일) 방 안 카드도 방 색감에 맞춘 파스텔 화이트
+   ========================================================= */
+/* 메인 하늘 — 케로·베로 머리 위 상태 이모지(💤·⚽·🍖 …)는 더 이상 띄우지 않아요 */
+.kero-prop,.kero-prop2{display:none!important}
+
+.room[data-theme] .card,
+.room[data-theme] .list,
+.room[data-theme] .progress-card,
+.room[data-theme] .phrase-acc,
+.room[data-theme] .cb-block,
+.room[data-theme] .cal-card,
+.room[data-theme] .sleep-card,
+.room[data-theme] .pp-card,
+.room[data-theme] .dnote-card{
+  background:linear-gradient(160deg,var(--card,#fffdfe) 0%,var(--card-2,#fff8fb) 100%);
+  border-color:var(--card-line,rgba(255,255,255,.95));
+}
+.room[data-theme] .card,
+.room[data-theme] .phrase-acc,
+.room[data-theme] .cb-block,
+.room[data-theme] .sleep-card,
+.room[data-theme] .pp-card{
+  box-shadow:0 8px 20px rgba(150,130,160,.10),inset 0 0 0 1px rgba(255,255,255,.72);
+  border:1px solid var(--card-line,rgba(255,255,255,.9));
+}
+.room[data-theme] .dz-card{
+  background:linear-gradient(160deg,var(--card,#fffdfe),var(--card-2,#fff8fb));
+  box-shadow:inset 0 0 0 1px var(--card-line,rgba(255,255,255,.9)),0 4px 12px rgba(160,140,110,.08);
+}
+.room[data-theme] .pp-card{overflow:hidden}
+.room[data-theme] .pa-body .phrase{background:rgba(255,255,255,.66)}
+
+/* ---------- 방 헤더 ⚙️ · AI 버튼 ---------- */
+.rh-edit.rh-gear{font-size:15px;line-height:1}
+.rh-edit.rh-gear span{font-size:15px;line-height:1}
+.rh-edit.rh-gear.on{background:linear-gradient(140deg,var(--room-soft,#ffd2e2),rgba(255,255,255,.92));box-shadow:0 3px 10px rgba(160,130,145,.22),inset 0 0 0 1.5px rgba(255,255,255,.9)}
+.rh-edit.rh-ai{
+  width:auto;min-width:36px;padding:0 10px;font-size:12px;font-weight:900;letter-spacing:.04em;
+  color:#33627d;background:linear-gradient(130deg,#e7f4ff,#ffffff);
+  box-shadow:0 3px 10px rgba(110,150,190,.2),inset 0 0 0 1px rgba(159,210,242,.6);
+}
+
+/* ---------- 3번 방 AI 글감 팝업 ---------- */
+.topics-sheet{padding-bottom:4px}
+.topics-sheet .topic-board{margin-top:0}
+
+/* ---------- 단식 타이머 7일 그래프 ---------- */
+.dz-h{margin:11px 0 0;font-size:9.5px;font-weight:900;letter-spacing:.04em;color:#b39a5e}
+.fast-graph{height:74px;margin-top:6px;gap:5px}
+.fast-graph .sg-val{font-size:8px;color:#a5945f}
+.fast-graph .sg-barwrap{background:rgba(214,180,90,.14);border-radius:6px;max-width:20px}
+.fast-graph .sg-bar{background:linear-gradient(180deg,#ffe7a8,#f0c46a)}
+.fast-graph .sg-col.empty .sg-val{color:#d8cba6}
+.fast-graph .sg-day{font-size:8.5px;color:#b3a681}
+.fast-graph .sg-col.today .sg-day{color:#8a6c17;font-weight:900}
+.fast-graph-foot{margin-top:5px;font-size:9px;font-weight:700;color:#b9ab86;text-align:right}
+
+/* ---------- 땅콩 카드 (케로베로 수첩 맨 아래) ---------- */
+.pp-card.pk-card{background:linear-gradient(160deg,#fffdf8,#fffaf0 58%,#fdf3e2)}
+.pk-band{background:linear-gradient(120deg,#f6e7cd,#efdcbd);color:#8a6a3f}
+.pp-rainbow{
+  font-size:9px;font-weight:900;color:#8a6a3f;background:#fff;
+  padding:1.5px 7px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(200,168,120,.35);
+}
+.pk-photo{display:block;width:100%;padding:0;border:0;text-align:left;cursor:pointer}
+.pk-photo:active{transform:scale(.97)}
+.pk-note{
+  margin:0 12px 12px;padding:9px 11px;border-radius:13px;
+  background:rgba(255,255,255,.72);box-shadow:inset 0 0 0 1px rgba(203,168,122,.22);
+  font-size:10.5px;font-weight:700;line-height:1.55;color:#9a7f57;word-break:keep-all;
+}
+.pk-note b{color:#8a6a3f}
+
+/* ---------- 메인 편집 하단 바 ---------- */
+.diy-fab.diy-save{background:linear-gradient(130deg,#ffe4ee,#ffffff);color:#b3527a;box-shadow:0 8px 20px rgba(200,120,150,.26)}
+.diy-fab.diy-done{background:linear-gradient(130deg,#dfe9ff,#ffffff);color:#5a6ea8}
