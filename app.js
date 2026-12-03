@@ -1024,10 +1024,10 @@
     world.h = h;
     world.cx = w / 2;
     world.cy = h * 0.46;
-    world.R = Math.max(108, Math.min(w * 0.40, h * 0.26, 320));
+    world.R = Math.max(108, Math.min(w * 0.40, h * 0.34, 400));
     world.cam = world.R * 2.5;
-    world.star = Math.max(52, Math.min(w * 0.185, 100));
-    world.pet = Math.max(66, Math.min(w * 0.23, 126));
+    world.star = Math.max(54, Math.min(w * 0.19, h * 0.10, 104));
+    world.pet = Math.max(70, Math.min(w * 0.22, h * 0.15, 120));
     if (worldItemsEl) worldItemsEl.style.setProperty('--wstar', world.star.toFixed(1) + 'px');
     if (keroStageEl) keroStageEl.style.width = world.pet.toFixed(1) + 'px';
     if (veroStageEl) veroStageEl.style.width = (world.pet * 0.54).toFixed(1) + 'px';

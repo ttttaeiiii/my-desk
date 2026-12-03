@@ -2703,7 +2703,7 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .sky-stage{position:absolute;inset:0;margin:0;max-width:none;display:block;padding:0}
 .world{position:absolute;inset:0;perspective:1300px;perspective-origin:50% 46%;touch-action:none;cursor:grab;overflow:hidden}
 .world:active{cursor:grabbing}
-.world-bg,.world-items{position:absolute;left:0;top:0;width:0;height:0}
+.world-bg,.world-items{position:absolute;inset:0}
 .wp{position:absolute;left:0;top:0;pointer-events:none;will-change:transform,opacity}
 .wp-dot{width:8px;height:8px;border-radius:50%;background:radial-gradient(circle,#fff 0%,rgba(255,255,255,.92) 42%,rgba(255,255,255,0) 74%);animation:wpTwinkle 4.8s ease-in-out infinite}
 .wp-spark{clip-path:polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%);border-radius:0}
