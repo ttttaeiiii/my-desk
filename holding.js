@@ -2822,6 +2822,7 @@
       + '<b class="kh-profile-name">' + esc(botName(code)) + '</b>'
       + '<span class="kh-profile-role">' + esc(deptName(botDept(code))) + ' · ' + esc(botRole(code)) + '</span>'
       + '<div class="kh-pop-btns"><button type="button" class="kh-pop-edit" data-kh="bot-chat" data-bot="' + code + '">1:1 채팅</button>'
+      + '<button type="button" class="kh-pop-close" data-kh="bot-rename" data-bot="' + code + '">이름 바꾸기</button>'
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">닫기</button></div></div>';
     sheetOpen(html);
   }
@@ -2905,6 +2906,7 @@
         break;
       }
       case 'dept-edit': openDeptEdit(el.getAttribute('data-dept')); break;
+      case 'bot-rename': openFriendRename(el.getAttribute('data-bot')); break;
       case 'chat-clear': clearChat(el.getAttribute('data-key')); break;
 
       case 'dtab': drawerTab = el.getAttribute('data-tab'); paintDrawer(); break;
