@@ -3319,3 +3319,4 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .mbr-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px 6px}
 .mbr-role{white-space:normal;line-height:1.3;min-height:15px;display:flex;align-items:center;justify-content:center}
 @media (min-width:560px){ .mbr-grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:10px 4px} }
+.ptr:not(.on){visibility:hidden}

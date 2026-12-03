@@ -2086,9 +2086,10 @@
     if (p.treatCount >= 3) {
       parts.push('배달·카페·간식 같은 지출이 ' + p.treatCount + '번(' + wonText(p.treatSum) + ')이에요. 이번 주에 두 번만 참아도 ' + wonText(Math.round(p.treatSum / p.treatCount * 2)) + '이 남아요.');
     }
-    if (s.balance < 0) parts.push('이번 달은 나가는 돈이 더 많아요. 다음 수입에서는 10%를 저금으로 먼저 떼고 남은 돈으로 생활해 보세요.');
-    else if (s.savingRate >= 30) parts.push('저금 비율이 ' + n.savingRate + '%로 아주 좋아요. 이 흐름을 유지하면서 저금은 손대기 어려운 통장으로 옮겨 두세요.');
+    if (s.income > 0 && s.balance < 0) parts.push('이번 달은 나가는 돈이 더 많아요. 다음 수입에서는 10%를 저금으로 먼저 떼고 남은 돈으로 생활해 보세요.');
+    else if (s.income > 0 && s.savingRate >= 30) parts.push('저금 비율이 ' + n.savingRate + '%로 아주 좋아요. 이 흐름을 유지하면서 저금은 손대기 어려운 통장으로 옮겨 두세요.');
     else if (s.income > 0) parts.push('저금은 수입의 ' + n.savingRate + '%예요. 다음 수입에서 ' + wonText(Math.max(10000, Math.ceil(s.income * 0.2))) + '을 먼저 떼어 두면 20% 목표에 가까워져요.');
+    else if (!s.income && s.expense > 0) parts.push('수입을 적어 두면 예산·저금 비율까지 함께 계산해 드려요.');
     if (n.top.length > 1) {
       parts.push('지출 순서는 ' + n.top.slice(1).map(function (t) { return t.text + ' ' + wonText(t.amount); }).join(', ') + ' 순이에요.');
     }
@@ -4319,6 +4320,7 @@
   /* 꾹 누를 때 뜨는 브라우저 메뉴는 막아요 */
   document.addEventListener('contextmenu', function (e) {
     if (dragMove || dragHold || dragMetaOf(e.target)) e.preventDefault();
+    else if (e.target && e.target.closest && e.target.closest('.mbr[data-bot]')) e.preventDefault();
   });
 
   /* ---------- 구분선 — 오른쪽 ✕ 대신, 살짝 꾹 누르면(약 450ms) 삭제할까요? ---------- */
@@ -6170,12 +6172,28 @@
     return BOT_NAME_DEFAULT[code] || mbtiBot(code).name || String(code || '');
   }
 
-  /* 16마리 중 실제로 맡은 일이 있는 봇 — 나머지는 쉬는 봇('백수')이에요 */
+  /* 16마리 중 실제로 맡은 일이 있는 봇 — 나머지는 쉬는 봇('백수')이에요
+     · 가계부 3마리 + 오늘의 아이디어 게시판을 맡은 4마리 */
   var BOT_ROLES = {
     ISTJ: '가계부 상태 요약',
     ISFJ: '고정지출·구독 관리',
     ENTJ: '절약·소비 분석'
   };
+  function ideaBotRoles() {
+    var store = ideaStore();
+    var list = store ? store.items : dailyIdeas();
+    var out = {};
+    (list || []).forEach(function (it) {
+      if (!it || !it.mbti || !it.cat) return;
+      if (!out[it.mbti]) out[it.mbti] = it.cat;
+    });
+    return out;
+  }
+  function botRole(code) {
+    if (BOT_ROLES[code]) return BOT_ROLES[code];
+    var idea = ideaBotRoles()[code];
+    return idea || '백수';
+  }
 
   function openBotRename(code) {
     var bot = mbtiBot(code);
@@ -6258,15 +6276,16 @@
     var html = '<div class="mbr-grid" aria-label="16마리 MBTI 비서봇">';
     Mbti.BOTS.forEach(function (b) {
       var t = Mbti.tone(b);
-      var role = BOT_ROLES[b.mbti] || '';
+      var role = botRole(b.mbti);
+      var rest = role === '백수';
       var nm = botName(b.mbti);
-      html += '<button type="button" class="mbr' + (role ? '' : ' rest') + '" data-bot="' + esc(b.mbti) + '"'
-        + ' title="' + esc(b.mbti + ' ' + nm + ' · 꾹 누르면 이름을 바꿔요') + '"'
-        + ' aria-label="' + esc(b.mbti + ' ' + nm + (role ? ' · ' + role : ' · 백수') + ' · 꾹 누르면 이름 고치기') + '">'
+      html += '<button type="button" class="mbr' + (rest ? ' rest' : '') + '" data-bot="' + esc(b.mbti) + '"'
+        + ' title="' + esc(b.mbti + ' ' + nm + ' · ' + role + ' · 꾹 누르면 이름을 바꿔요') + '"'
+        + ' aria-label="' + esc(b.mbti + ' ' + nm + ' · ' + role + ' · 꾹 누르면 이름 고치기') + '">'
         + '<span class="mbr-face" style="background:' + t.light + '">' + mbtiAvatar(b, 'mb') + '</span>'
         + '<span class="mbr-name" style="color:' + t.deep + '">' + esc(nm) + '</span>'
         + '<span class="mbr-code">' + esc(b.mbti) + '</span>'
-        + '<span class="mbr-role' + (role ? '' : ' rest') + '">' + esc(role || '백수') + '</span>'
+        + '<span class="mbr-role' + (rest ? ' rest' : '') + '">' + esc(role) + '</span>'
         + '</button>';
     });
     html += '</div>';
@@ -10336,9 +10355,10 @@
 
   /* 챌린지 1일차 = 그 챌린지의 시작한 날. 오늘 홍이 몇 일차인지 1~100 밖이면 0 또는 101+ */
   function chStartOf(item) {
-    var c = challengeState();
+    /* 아이템에 자기 시작 날짜가 있으면 상태를 다시 정리하지 않고 그대로 써요
+       (challengeState는 아이템을 새 객체로 다시 만들어서, 수정 중인 item이 끊기면 안 돼요) */
     if (item && /^\d{4}-\d{2}-\d{2}$/.test(String(item.start || ''))) return item.start;
-    return c.start;
+    return challengeState().start;
   }
   function chDayIndex(key, item) {
     var start = chStartOf(item);
@@ -10481,7 +10501,9 @@
       return;
     }
     var color = item ? item.color : CH_COLORS[c.items.length % CH_COLORS.length];
-    var start = item ? chStartOf(item) : currentDay;
+    /* 시작 날짜는 c.start를 바로 써요 — chStartOf가 상태를 다시 정리하면
+       아래에서 고칠 item(item 참조)이 목록에서 끊겨 버려요. */
+    var start = item ? ((/^\d{4}-\d{2}-\d{2}$/.test(String(item.start || ''))) ? item.start : c.start) : currentDay;
     var body = '<div class="field"><label>챌린지 이름</label>'
       + '<input type="text" name="name" maxlength="16" value="' + esc(item ? item.name : '') + '" placeholder="예) 만보걷기"></div>'
       + '<div class="field"><label>시작 날짜 (1일차)</label>'
