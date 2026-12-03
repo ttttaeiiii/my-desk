@@ -7683,10 +7683,22 @@
     hideGsearch();
   }
   function gsGo(rid, open, kind) {
-    closeGsearch();
-    if (open === 'passport') { openPassport(); return; }
-    if (!rid) return;
-    go(rid);
+    /* ⓧ를 눌러 닫는 게 아니라, 검색 창 자리(히스토리 칸)를 그 방으로 바꿔요
+       — history.back()과 방 이동이 겹쳐 튕기지 않게 */
+    var top = ovStack[ovStack.length - 1];
+    if (top && top.kind === 'gsearch') {
+      ovStack.pop();
+      hideGsearch();
+      if (open === 'passport') { openPassport(); return; }
+      if (!rid) return;
+      try { window.history.replaceState(null, '', '#/room/' + rid); } catch (e) { /* file:// 등 */ }
+      go(rid, false);
+    } else {
+      closeGsearch();
+      if (open === 'passport') { openPassport(); return; }
+      if (!rid) return;
+      go(rid);
+    }
     /* 케로홀딩스 기록은 그 부서 서랍을 바로 펼쳐 줘요 */
     var tabMap = { '살 것': 'want', '산 것': 'bought', '소모품': 'cons' };
     if (tabMap[kind]) {
