@@ -1854,20 +1854,22 @@
     if (s.balance < 0) summary += ' 잔액이 마이너스라 지출·저금이 수입보다 커요.';
     else if (s.income === 0) summary += ' 수입 기록이 없어 지출만 보이는 달이에요.';
 
+    var topTxt = n.top.length ? (n.top[0].text + ' ' + wonText(n.top[0].amount)) : '';
+    var noTop = '지출 기록은 아직 없어요. 이번 달 지출을 한두 개만 적으면 어디서 새는지 같이 볼게요.';
     if (s.income <= 0) {
       advice = '수입이 아직 없어서 관리 기준을 세우기 어려워요. 들어온 돈을 먼저 적고, 지출은 ' + wonText(s.expense) + '까지 나간 상태예요. 다음 수입이 들어오면 10%만 먼저 저금으로 떼어 두는 것부터 시작해 보세요.';
     } else if (s.balance < 0) {
-      advice = '이번 달은 나가는 돈이 더 많아요. 상위 지출인 ' + (n.top[0] ? n.top[0].text + ' ' + wonText(n.top[0].amount) : '지출')
-        + '부터 한 번만 줄여도 잔액이 바로 달라져요. 다음 수입에서는 10%를 저금으로 먼저 떼고 남은 돈으로 생활해 보세요.';
+      advice = '이번 달은 나가는 돈이 더 많아요. ' + (topTxt ? '상위 지출인 ' + topTxt + '부터 한 번만 줄여도 잔액이 바로 달라져요. ' : noTop + ' ')
+        + '다음 수입에서는 10%를 저금으로 먼저 떼고 남은 돈으로 생활해 보세요.';
     } else if (n.savingRate >= 30) {
-      advice = '저금 비율이 ' + n.savingRate + '%로 아주 좋아요. 이 흐름을 유지하면서 저금은 손대기 어려운 통장으로 옮겨 두세요. 지출 1위인 '
-        + (n.top[0] ? n.top[0].text : '지출') + '만 조금 다듬으면 더 안정적이에요.';
+      advice = '저금 비율이 ' + n.savingRate + '%로 아주 좋아요. 이 흐름을 유지하면서 저금은 손대기 어려운 통장으로 옮겨 두세요. '
+        + (topTxt ? '지출 1위인 ' + topTxt + '만 조금 다듬으면 더 안정적이에요.' : noTop);
     } else if (n.savingRate > 0) {
-      advice = '지금은 저금이 수입의 ' + n.savingRate + '%예요. 목표를 20%로 잡고, 다음 수입에서 ' + wonText(Math.ceil(s.income * 0.2)) + '을 먼저 저금으로 옮겨 보세요. 지출 1위인 '
-        + (n.top[0] ? n.top[0].text + ' ' + wonText(n.top[0].amount) : '지출') + '는 하루만 참아도 차이가 나요.';
+      advice = '지금은 저금이 수입의 ' + n.savingRate + '%예요. 목표를 20%로 잡고, 다음 수입에서 ' + wonText(Math.ceil(s.income * 0.2)) + '을 먼저 저금으로 옮겨 보세요. '
+        + (topTxt ? '지출 1위인 ' + topTxt + '는 하루만 참아도 차이가 나요.' : noTop);
     } else {
-      advice = '이번 달엔 저금 기록이 없어요. 금액이 작아도 좋으니 다음 수입에서 ' + wonText(Math.max(10000, Math.round(s.income * 0.1))) + '만 먼저 저금으로 떼어 두세요. 쓸데없는 지출 1위인 '
-        + (n.top[0] ? n.top[0].text + ' ' + wonText(n.top[0].amount) : '지출') + '를 한 번만 줄이면 저금 몫이 생겨요.';
+      advice = '이번 달엔 저금 기록이 없어요. 금액이 작아도 좋으니 다음 수입에서 ' + wonText(Math.max(10000, Math.round(s.income * 0.1))) + '만 먼저 저금으로 떼어 두세요. '
+        + (topTxt ? '쓸데없는 지출 1위인 ' + topTxt + '를 한 번만 줄이면 저금 몫이 생겨요.' : noTop);
     }
     if (n.top.length > 1) {
       advice += ' 그다음은 ' + n.top.slice(1).map(function (t) { return t.text + ' ' + wonText(t.amount); }).join(', ') + ' 순이에요.';
