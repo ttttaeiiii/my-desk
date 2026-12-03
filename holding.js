@@ -1153,7 +1153,7 @@
 
     if (/샴푸|사료|패드|물티슈|소모품|부족|떨어|약|영양제|사다|주문|장보/.test(low)) {
       var known = ['약용샴푸', '샴푸', '사료', '배변패드', '물티슈', '영양제', '구충제', '심장사상충약'];
-      var item = known.filter(function (k) { return low.indexOf(k) >= 0; })[0] || low.replace(/[^\w가-힣 ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 18);
+      var item = known.filter(function (k) { return low.indexOf(k) >= 0; })[0] || low.replace(/샀|사야|사야지|주문|부족|떨어|필요|해줘|해 줘|좀|것|거|[^\w가-힣 ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 18);
       if (item) addWant(item, 'high');
       out.push(['ESTJ', "'" + item + "' 살 것에 올렸어요. 우선순위 높음으로요."]);
       out.push(['ISFJ', '고정지출은 ' + (n.fixed.length ? n.fixed.length + '개예요. 이번 주 결제일만 피해서 주문하면 돼요.' : '아직 없어요. 이번 주에는 부담 없어요.')]);
@@ -1201,7 +1201,10 @@
     var out = [];
     if (dept === 'finance') {
       if (/샴푸|사료|패드|사다|주문|부족|떨어|소모품/.test(low)) {
-        var item = low.replace(/[^\w가-힣 ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 18) || '소모품';
+        var known2 = ['약용샴푸', '샴푸', '사료', '배변패드', '물티슈', '영양제', '구충제', '심장사상충약'];
+        var item = known2.filter(function (k) { return low.indexOf(k) >= 0; })[0]
+          || low.replace(/샀|사야|사야지|주문|부족|떨어|필요|해줘|해 줘|좀|것|거|[^\w가-힣 ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 18)
+          || '소모품';
         addWant(item, 'high');
         out.push(['ESTJ', "'" + item + "' 살 것에 올렸어요."]);
         out.push(['ISFJ', '이번 주 결제일은 피해서 넣을게요.']);
