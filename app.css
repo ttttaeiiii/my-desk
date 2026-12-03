@@ -2861,3 +2861,5 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
   background:linear-gradient(140deg,#fff,#f7f2ff);box-shadow:0 6px 16px rgba(160,130,175,.16);
 }
 .obj-open:active{transform:scale(.98)}
+
+#room-custom-body .diy-block{max-width:520px;margin-left:auto;margin-right:auto}

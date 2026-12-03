@@ -1011,7 +1011,7 @@
     yaw: -0.06, pitch: 0.12, cp: 1, sp: 0,
     R: 190, cam: 480, cx: 0, cy: 0, w: 0, h: 0, star: 76, pet: 96,
     raf: null, lastT: 0, holdUntil: 0, hover: false, frame: 0,
-    drag: null, objDrag: null, hold: null, blockClick: 0,
+    drag: null, objDrag: null, hold: null, held: null, blockClick: 0,
     objs: [], parts: [], ready: false
   };
 
@@ -1179,9 +1179,8 @@
       world.hold = window.setTimeout(function () {
         world.hold = null;
         if (!world.drag || world.drag.moved > 8) return;
-        world.blockClick = nowMs();
+        world.held = oid;
         try { if (navigator.vibrate) navigator.vibrate(18); } catch (err) { /* 무시 */ }
-        openObjSheet(oid);
       }, 520);
     }
   }
@@ -1209,6 +1208,7 @@
     var dx2 = e.clientX - world.drag.x;
     var dy2 = e.clientY - world.drag.y;
     world.drag.moved = Math.max(world.drag.moved, Math.abs(dx2) + Math.abs(dy2));
+    if (world.drag.moved >= 8) world.held = null;
     if (world.drag.moved < 5) return;
     world.yaw = world.drag.yaw0 + dx2 * 0.0062;
     world.pitch = Math.max(-1.0, Math.min(1.0, world.drag.pitch0 + dy2 * 0.0042));
@@ -1229,6 +1229,15 @@
     }
     if (!world.drag) return;
     if (e && e.pointerId !== undefined && e.pointerId !== world.drag.id) return;
+    if (world.held) {
+      var heldId = world.held;
+      world.held = null;
+      world.drag = null;
+      world.blockClick = nowMs();
+      world.holdUntil = nowMs() + 1600;
+      openObjSheet(heldId);
+      return;
+    }
     var moved = world.drag.moved;
     world.drag = null;
     world.holdUntil = nowMs() + 1600;
