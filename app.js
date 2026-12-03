@@ -490,9 +490,11 @@
     'garden': { name: '정원', color: '#93dfb4', x: 30, y: 69, size: 1, kind: 'clover' },
     '6': { name: '구름방', color: '#dcefff', x: 70, y: 69, size: 1, kind: 'cloud' }
   };
-  /* 케로·베로도 별 캐릭터 — 자리는 % 로 저장해요 */
-  var PET_DEFAULTS = { kero: { x: 42, y: 74 }, vero: { x: 57, y: 76.5 } };
+
   var OBJ_ORDER = ['1', '2', '3', '4', '5', '7', '8', 'garden', '6'];
+  /* 케로·베로도 별 캐릭터 — 자리는 % 로 저장해요 */
+  var PET_IDS = ['kero', 'vero'];
+  var PET_DEFAULTS = { kero: { x: 42, y: 74 }, vero: { x: 57, y: 76.5 } };
   var ROOM_DEFS = {
     '1': { title: 'DAILY', color: '#ffb3cd' },
     '2': { title: 'BEAUTY', color: '#ffdf8f' },
@@ -1007,7 +1009,6 @@
   var worldItemsEl = $('#world-items');
   var keroStageEl = $('#kero-stage');
   var veroStageEl = $('#vero-stage');
-  var PET_IDS = ['kero', 'vero'];
   var HOLD_DRAG_MS = 360;   /* 꾹 눌러 잡히는 시간 */
   var HOLD_EDIT_MS = 720;   /* 제자리에서 길게 누르면 고치기 */
 
@@ -1090,31 +1091,45 @@
     var hit = worldHit(e);
     if (!hit) return;
     var pos = hit.pet ? petXY(hit.id) : objXY(objOf(hit.id));
-    world.drag = {
+    var d = {
       id: hit.id, el: hit.el, pet: hit.pet, pointer: e.pointerId,
+      ox: e.clientX, oy: e.clientY,
       sx: e.clientX, sy: e.clientY, x0: pos.x, y0: pos.y,
-      nx: pos.x, ny: pos.y, moved: 0, armed: false, t0: Date.now()
+      lx: e.clientX, ly: e.clientY,
+      nx: pos.x, ny: pos.y, moved: 0, dragged: 0, armed: false, t0: Date.now()
     };
-    var d = world.drag;
+    world.drag = d;
     if (world.armTimer) window.clearTimeout(world.armTimer);
     world.armTimer = window.setTimeout(function () {
       world.armTimer = null;
-      if (!world.drag || world.drag !== d || d.moved > 9) return;
-      d.armed = true;
-      d.el.classList.add('grabbing');
-      try { if (navigator.vibrate) navigator.vibrate(14); } catch (err) { /* 무시 */ }
+      if (world.drag === d) armObjDrag(d);
     }, HOLD_DRAG_MS);
+  }
+
+  /* 꾹 누른 시간이 차면 잡혀요 — 그 뒤로는 손가락을 따라 움직여요 */
+  function armObjDrag(d) {
+    if (!d || d.armed) return;
+    d.armed = true;
+    d.sx = d.lx;              /* 지금 손가락 자리에서부터 끌게요 */
+    d.sy = d.ly;
+    d.el.classList.add('grabbing');
+    try { if (navigator.vibrate) navigator.vibrate(14); } catch (err) { /* 무시 */ }
   }
 
   function worldMove(e) {
     var d = world.drag;
     if (!d || e.pointerId !== d.pointer) return;
+    d.lx = e.clientX;
+    d.ly = e.clientY;
+    d.moved = Math.max(d.moved, Math.abs(e.clientX - d.ox) + Math.abs(e.clientY - d.oy));
+    if (!d.armed) {
+      if (Date.now() - d.t0 < HOLD_DRAG_MS) return;
+      armObjDrag(d);
+    }
     var dx = e.clientX - d.sx;
     var dy = e.clientY - d.sy;
-    var dist = Math.abs(dx) + Math.abs(dy);
-    d.moved = Math.max(d.moved, dist);
-    if (!d.armed) return;
-    if (dist < 3) return;
+    if (Math.abs(dx) + Math.abs(dy) < 3) return;
+    d.dragged = Math.max(d.dragged, Math.abs(dx) + Math.abs(dy));
     var rect = worldEl.getBoundingClientRect();
     var nx = d.x0 + (dx / Math.max(1, rect.width)) * 100;
     var ny = d.y0 + (dy / Math.max(1, rect.height)) * 100;
@@ -1150,18 +1165,18 @@
     world.drag = null;
     d.el.classList.remove('grabbing');
     var held = Date.now() - d.t0;
-    if (d.armed && d.moved > 5) {
+    if (d.armed && d.dragged > 4) {
       saveObjPos(d.id, d.nx, d.ny, d.pet);
       world.blockClick = nowMs();
       try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) { /* 무시 */ }
       return;
     }
-    if (!d.pet && held >= HOLD_EDIT_MS && d.moved < 10) {
+    if (!d.pet && held >= HOLD_EDIT_MS && d.moved < 12) {
       world.blockClick = nowMs();
       openObjSheet(d.id);
       return;
     }
-    if (d.armed && d.moved > 2) world.blockClick = nowMs();
+    if (d.armed && d.dragged > 2) world.blockClick = nowMs();
   }
 
   if (worldEl) {
