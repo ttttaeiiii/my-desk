@@ -2428,6 +2428,8 @@
       saveH();
       sheetClose();
       rerenderHolding();
+      /* 이름을 쓰는 다른 화면(가계부·글감·정원·베로톡)도 같이 새로 그려요 */
+      try { if (K.botNamesChanged) K.botNamesChanged(); } catch (e) { /* 무시 */ }
       K.toast('부서와 직원 이름을 저장했어요');
       return;
     }
