@@ -2979,3 +2979,35 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 /* ---------- 메인 편집 하단 바 ---------- */
 .diy-fab.diy-save{background:linear-gradient(130deg,#ffe4ee,#ffffff);color:#b3527a;box-shadow:0 8px 20px rgba(200,120,150,.26)}
 .diy-fab.diy-done{background:linear-gradient(130deg,#dfe9ff,#ffffff);color:#5a6ea8}
+
+/* ---------- 가계부 · 월간 지출 달력 (비서봇 아래) ---------- */
+.ld-cal{
+  margin:0 0 12px;padding:10px 10px 9px;border-radius:18px;
+  background:linear-gradient(160deg,#fffdfa,#fff6ec 68%,#fff2f8);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.92),0 6px 16px rgba(200,160,120,.12);
+}
+.ld-cal-head{display:flex;align-items:center;justify-content:space-between;margin:0 2px 7px}
+.ld-cal-head b{font-size:12.5px;font-weight:900;color:#8a5b2f;letter-spacing:-.01em}
+.ld-cal-head button{
+  width:28px;height:28px;border-radius:9px;font-size:16px;font-weight:900;line-height:1;
+  color:#b07a45;background:rgba(255,255,255,.92);box-shadow:0 2px 6px rgba(200,160,120,.16);
+}
+.ld-cal-head button:active{transform:scale(.93)}
+.ld-cal-week{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:4px}
+.ld-cal-week span{text-align:center;font-size:9.5px;font-weight:900;color:#b09a86}
+.ld-cal-week span.sun{color:#d9879b}
+.ld-cal-week span.sat{color:#8fa8c8}
+.ld-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.ld-cal-cell{
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;
+  min-height:38px;padding:4px 1px 3px;border-radius:10px;
+  background:rgba(255,255,255,.55);font-size:10.5px;font-weight:800;color:#7c6a5a;
+}
+.ld-cal-cell.pad{background:transparent}
+.ld-cal-cell.has{background:linear-gradient(160deg,#ffffff,#fff2e3);box-shadow:inset 0 0 0 1px rgba(232,182,132,.38)}
+.ld-cal-cell.today{box-shadow:inset 0 0 0 1.6px #f0a25c;color:#ad5f1c}
+.ld-cal-cell.pick{background:linear-gradient(160deg,#ffe9d6,#ffd9ea);box-shadow:inset 0 0 0 1.6px #e8916a}
+.ld-cal-cell:active{transform:scale(.95)}
+.ldc-d{line-height:1.15}
+.ldc-amt{font-size:8px;font-weight:900;color:#c2543f;letter-spacing:-.03em;line-height:1.1;white-space:nowrap}
+.ld-item.pick{background:linear-gradient(90deg,#fff3e4,#fff 78%);box-shadow:inset 0 0 0 1px rgba(232,182,132,.4)}

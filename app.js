@@ -1796,6 +1796,7 @@
 
   var ledgerEl = $('#ledger');
   var ledgerMonth = todayKey().slice(0, 7);
+  var ledgerDayFocus = '';   /* 달력에서 콕 집은 날짜 — 입력 날짜와 그날 내역을 표시 */
 
   function ledgerOf() {
     if (!state.ledger || typeof state.ledger !== 'object') state.ledger = defaultLedger();
@@ -1998,9 +1999,59 @@
     var html = '<div class="ld-bots" aria-label="가계부 비서봇">';
     html += ledgerBotCardHtml(LEDGER_BOT1, cache.summary, 'ldb1');
     html += ledgerBotCardHtml(LEDGER_BOT2, cache.advice, 'ldb2');
-    html += '<p class="ld-bot-foot">' + (cache.source === 'ai' ? '✨ 제미나이가 정리 · ' : '📊 스마트 요약 · ')
-      + (ledgerBotBusy ? '지금 새로 정리하는 중…' : esc(cache.at || '') + ' 기준 · 매일 새로 정리해요') + '</p>';
     html += '</div>';
+    return html;
+  }
+
+  /* 일별 지출 합계를 한눈에 — 3.2만 / 9,500 처럼 짧게 */
+  function compactWon(n) {
+    var v = Math.round(Number(n) || 0);
+    if (v >= 10000) {
+      var man = Math.round((v / 10000) * 10) / 10;
+      return (man % 1 === 0 ? String(man) : man.toFixed(1)) + '만';
+    }
+    return v.toLocaleString('ko-KR');
+  }
+
+  /* 이번 달 달력 — 낱짜마다 그날 지출한 총액을 적어 둔어요 */
+  function ledgerCalHtml(ym) {
+    var y = Number(ym.slice(0, 4));
+    var m = Number(ym.slice(5, 7));
+    var first = new Date(y, m - 1, 1);
+    var startDow = first.getDay();
+    var daysIn = new Date(y, m, 0).getDate();
+    var byDay = {};
+    ledgerItemsOf(ym).forEach(function (it) {
+      if (!it || it.type !== 'expense') return;
+      var d = Number(String(it.date).slice(8, 10));
+      if (!d) return;
+      byDay[d] = (byDay[d] || 0) + Number(it.amount || 0);
+    });
+    var tKey = todayKey();
+    var wd = ['일', '월', '화', '수', '목', '금', '토'];
+    var html = '<section class="ld-cal" aria-label="' + y + '년 ' + m + '월 지출 달력">';
+    html += '<div class="ld-cal-head">'
+      + '<button type="button" data-act="ledger-prev" aria-label="이전 달">‹</button>'
+      + '<b>' + y + '년 ' + m + '월</b>'
+      + '<button type="button" data-act="ledger-next" aria-label="다음 달">›</button></div>';
+    html += '<div class="ld-cal-week" aria-hidden="true">' + wd.map(function (w) {
+      return '<span' + (w === '일' ? ' class="sun"' : (w === '토' ? ' class="sat"' : '')) + '>' + w + '</span>';
+    }).join('') + '</div>';
+    html += '<div class="ld-cal-grid">';
+    for (var i = 0; i < startDow; i++) html += '<span class="ld-cal-cell pad" aria-hidden="true"></span>';
+    for (var d = 1; d <= daysIn; d++) {
+      var key = ym + '-' + pad2(d);
+      var amt = byDay[d] || 0;
+      var cls = 'ld-cal-cell' + (key === tKey ? ' today' : '') + (amt ? ' has' : '')
+        + (key === ledgerDayFocus ? ' pick' : '');
+      html += '<button type="button" class="' + cls + '" data-act="ledger-day" data-date="' + key + '"'
+        + ' aria-label="' + m + '월 ' + d + '일' + (amt ? ' · 지출 ' + Math.round(amt).toLocaleString('ko-KR') + '원' : ' · 지출 없음') + '">'
+        + '<span class="ldc-d">' + d + '</span>'
+        + (amt ? '<span class="ldc-amt">-' + compactWon(amt) + '</span>' : '')
+        + '</button>';
+    }
+    html += '</div>';
+    html += '</section>';
     return html;
   }
 
@@ -2012,6 +2063,9 @@
     var html = '';
     html += ledgerBotsHtml(ym);
 
+    /* 비서봇 바로 아래 — 이번 달 지출 달력 (월별 합계 카드 위) */
+    html += ledgerCalHtml(ym);
+
     html += '<div class="ld-sum">';
     html += '<div class="ld-sum-cell"><span>수입</span><b class="in">' + wonText(sum.income) + '</b></div>';
     html += '<div class="ld-sum-cell"><span>지출</span><b class="out">' + wonText(sum.expense) + '</b></div>';
@@ -2021,7 +2075,7 @@
 
     html += '<div class="ld-month">'
       + '<button type="button" data-act="ledger-prev" aria-label="이전 달">‹</button>'
-      + '<b>' + ym.slice(0, 4) + '년 ' + Number(ym.slice(5, 7)) + '월</b>'
+      + '<b>' + ym.slice(0, 4) + '년 ' + Number(ym.slice(5, 7)) + '월 합계</b>'
       + '<button type="button" data-act="ledger-next" aria-label="다음 달">›</button></div>';
 
     html += '<form class="ld-form" id="ledger-form" autocomplete="off">'
@@ -2038,7 +2092,7 @@
       var cls = it.type === 'income' ? ' in' : (it.type === 'saving' ? ' sv' : '');
       var sign = it.type === 'income' ? '+' : (it.type === 'saving' ? '→ ' : '-');
       var label = it.type === 'saving' ? '저금' : (it.type === 'income' ? '수입' : '지출');
-      html += '<li class="ld-item' + cls + '">';
+      html += '<li class="ld-item' + cls + (it.date === ledgerDayFocus ? ' pick' : '') + '" data-date="' + esc(it.date) + '">';
       html += '<button type="button" class="ld-main" data-act="ledger-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text || '내역') + ' 수정">';
       html += '<span class="ld-day">' + (d.getMonth() + 1) + '/' + d.getDate() + '</span>';
       html += '<span class="ld-text">' + esc(it.text || label) + '</span>';
@@ -2055,6 +2109,34 @@
     var body = $('#ledger-body');
     if (body && ledgerEl && !ledgerEl.hidden) body.innerHTML = ledgerInnerHtml();
     if (currentRoom === '8') renderRoom8();
+  }
+
+  /* 달력에서 날짜를 콕 — 아래 입력칸 날짜를 맞추고, 그날 내역을 표시해요 */
+  function ledgerPickDay(key) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(key || ''))) return;
+    ledgerDayFocus = key;
+    var form = $('#ledger-form');
+    var dateEl = form ? form.querySelector('[name=date]') : null;
+    if (dateEl) dateEl.value = key;
+    $all('.ld-cal-cell').forEach(function (c) {
+      c.classList.toggle('pick', c.getAttribute('data-date') === key);
+    });
+    var firstPick = null;
+    $all('.ld-item').forEach(function (li) {
+      var on = li.getAttribute('data-date') === key;
+      li.classList.toggle('pick', on);
+      if (on && !firstPick) firstPick = li;
+    });
+    if (firstPick) { try { firstPick.scrollIntoView({ block: 'center' }); } catch (e) { /* 무시 */ } }
+    var d = parseKey(key);
+    var label = (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+    var sum = 0;
+    ledgerItemsOf(ledgerMonth).forEach(function (it) {
+      if (it && it.date === key && it.type === 'expense') sum += Number(it.amount || 0);
+    });
+    toast(sum
+      ? label + ' 지출 ' + wonText(sum) + ' · 아래에 입력할 날짜도 맞췄어요'
+      : label + '로 입력 날짜를 맞췄어요');
   }
 
   function openLedger() {
@@ -6851,11 +6933,16 @@
         break;
       case 'ledger-prev':
         ledgerMonth = addMonthKey(ledgerMonth, -1);
+        ledgerDayFocus = '';
         renderLedger();
         break;
       case 'ledger-next':
         ledgerMonth = addMonthKey(ledgerMonth, 1);
+        ledgerDayFocus = '';
         renderLedger();
+        break;
+      case 'ledger-day':
+        ledgerPickDay(el.getAttribute('data-date'));
         break;
       case 'ledger-del':
         ledgerDelete(el.getAttribute('data-id'));
@@ -8147,7 +8234,10 @@
       day();
       purgeWorkList();
       save();
+      /* 자정을 넘기면 가계부 달력의 오늘 표시·날짜별 지출도 새로 그려요 */
+      ledgerDayFocus = '';
       rerender();
+      if (ledgerEl && !ledgerEl.hidden) renderLedger();
     }
   }
 
