@@ -937,7 +937,7 @@
   var orbitEl = $('#orbit');
   var orbitItems = [];
   var orbitAngle = -0.42;
-  var orbitTilt = 0.42;
+  var orbitTilt = 0.5;
   var orbitR = 160;
   var orbitReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   var orbitLastT = 0, orbitHoldUntil = 0, orbitRaf = null;
@@ -948,7 +948,7 @@
     var w = orbitWrap.clientWidth || 0;
     var h = orbitWrap.clientHeight || 0;
     if (!w || !h) return;
-    orbitR = Math.max(92, Math.min(w * 0.40, h * 0.46, 252));
+    orbitR = Math.max(112, Math.min(w * 0.46, h * 0.40, 360));
     orbitWrap.style.setProperty('--orbit-d', orbitR.toFixed(1) + 'px');
     orbitWrap.style.setProperty('--tilt', orbitTilt.toFixed(3));
   }

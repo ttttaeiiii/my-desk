@@ -78,6 +78,7 @@ body[data-view="home"] .app{max-width:none;padding-bottom:0}
 .sc-3{width:32%;height:6.2%;left:2%;bottom:13%;opacity:.4;animation:skyDrift 31s ease-in-out infinite 1.2s}
 .sc-4{width:20%;height:4.2%;right:8%;top:7%;opacity:.42;animation:skyDrift 25s ease-in-out infinite .6s}
 @keyframes skyDrift{0%,100%{transform:translateX(0)}50%{transform:translateX(3%)}}
+.sc-5{width:120%;height:13%;left:-10%;bottom:-5%;opacity:.42;filter:blur(3px);animation:skyDrift 40s ease-in-out infinite}
 
 /* 잔잔한 반짝이 */
 .sky-spark{
@@ -100,11 +101,11 @@ body[data-view="home"] .app{max-width:none;padding-bottom:0}
   position:absolute;inset:0;margin:0 auto;max-width:660px;z-index:2;
   display:flex;flex-direction:column;align-items:center;
   padding:calc(env(safe-area-inset-top,0px) + 18px) 14px calc(env(safe-area-inset-bottom,0px) + 14px);
-  --star:clamp(58px,16vw,92px);
+  --star:clamp(62px,19vw,96px);
 }
 .sky-brand{
   z-index:5;flex:none;font-size:clamp(10px,2.6vw,12px);font-weight:900;letter-spacing:.42em;
-  color:#9fb0c8;padding-left:.42em;text-shadow:0 1px 0 rgba(255,255,255,.9);
+  color:#8ea6c4;padding-left:.42em;text-shadow:0 1px 0 rgba(255,255,255,.95);
 }
 
 /* ---------- 3D 궤도 무대 ---------- */
@@ -123,7 +124,8 @@ body[data-view="home"] .app{max-width:none;padding-bottom:0}
   position:absolute;left:50%;top:50%;pointer-events:none;
   width:calc(var(--orbit-d, 160px) * 2);height:calc(var(--orbit-d, 160px) * var(--tilt, .42) * 2);
   transform:translate(-50%,-50%) rotate(-5deg);border-radius:50%;
-  border:1.6px solid rgba(255,255,255,.5);filter:blur(.8px);opacity:.55;
+  border:2px solid rgba(255,255,255,.72);filter:blur(.7px);opacity:.62;
+  box-shadow:0 0 18px rgba(255,255,255,.45);
 }
 .sky-orb{
   position:absolute;left:50%;top:50%;pointer-events:none;
@@ -2654,15 +2656,15 @@ li.cb-hr .cb-divider{margin:9px 2px}
 }
 
 @media (min-width:760px){
-  .sky-stage{max-width:1200px;--star:clamp(76px,7.2vw,104px);padding-top:26px}
-  .orbit-wrap{margin:4px 0 clamp(96px,17vh,170px)}
+  .sky-stage{max-width:1200px;--star:clamp(84px,8vw,120px);padding-top:26px}
+  .orbit-wrap{margin:4px 0 clamp(84px,15vh,150px)}
   .home .sky-kero{left:9%;bottom:7%;width:clamp(130px,18vh,200px)}
   .home .sky-vero{right:10%;bottom:3%;width:clamp(70px,9.5vh,112px)}
   .sky-brand{font-size:12px}
 }
 @media (orientation:landscape) and (max-height:540px){
-  .sky-stage{max-width:980px;--star:clamp(52px,14.5vh,84px);padding-top:8px}
-  .orbit-wrap{margin:0 0 clamp(48px,13vh,84px)}
+  .sky-stage{max-width:980px;--star:clamp(56px,15vh,92px);padding-top:8px}
+  .orbit-wrap{margin:0 0 clamp(44px,12vh,80px)}
   .home .sky-kero{left:5%;bottom:6%;width:clamp(92px,23vh,140px)}
   .home .sky-vero{right:6%;bottom:2%;width:clamp(54px,13vh,84px)}
   .sky-brand{font-size:10px}
