@@ -2607,8 +2607,18 @@
       window.location.href = intent;
       return;
     }
-    var w = window.open(PEANUT_WEB, '_blank', 'noopener');
-    if (!w) toast('별꾹 추모 앱은 폰에서 열려요');
+    /* 폰·PC 모두에서 새 창이 확실히 열리도록 링크를 직접 눌러 줘요 */
+    try {
+      var a = document.createElement('a');
+      a.href = PEANUT_WEB;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      if (a.parentNode) a.parentNode.removeChild(a);
+    } catch (e) {
+      window.location.href = PEANUT_WEB;
+    }
   }
 
   function peanutCardHtml() {
