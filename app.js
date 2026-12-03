@@ -1475,8 +1475,7 @@
     if (!ledgerEl) ledgerEl = $('#ledger');
     if (ledgerEl) ledgerEl.hidden = true;
     document.body.style.overflow = (sheet && !sheet.hidden) ? 'hidden' : '';
-  }
-  function closeLedger() {
+  }  function closeLedger() {
     var top = ovStack[ovStack.length - 1];
     if (top && top.kind === 'ledger') { ovPopTop(); return; }
     hideLedger();
@@ -5912,7 +5911,9 @@
     activeSheet = null;
     var dayOpen = !!(daySheetDate && daySheet && !daySheet.hidden);
     var passOpen = !!(passportEl && !passportEl.hidden);
-    document.body.style.overflow = (dayOpen || passOpen) ? 'hidden' : '';
+    var ledgerOpen = !!(ledgerEl && !ledgerEl.hidden);
+    var briefOpen = !!(briefingEl && !briefingEl.hidden);
+    document.body.style.overflow = (dayOpen || passOpen || ledgerOpen || briefOpen) ? 'hidden' : '';
   }
 
   function closeSheet() {
