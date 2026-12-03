@@ -1248,6 +1248,8 @@
     skyStageEl.addEventListener('pointermove', skyHoldMove);
     skyStageEl.addEventListener('pointerup', skyHoldCancel);
     skyStageEl.addEventListener('pointercancel', skyHoldCancel);
+    /* 폰에서 꾹 누를 때 뜨는 길게 누르기 메뉴·선택을 막아요 */
+    skyStageEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   }
   function worldStart() {
     worldMeasure();

@@ -2898,3 +2898,6 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .vero-tools .rh-key{width:34px;height:34px;padding:0;display:grid;place-items:center;border-radius:12px;font-size:15px}
 .vero-tools .rh-key span{font-size:15px}
 .briefing-head .day-close{flex:none}
+
+/* 빈 하늘 꾹 누르기 — 길게 누르기 메뉴·글자 선택 막기 */
+.sky-stage{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
