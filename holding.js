@@ -672,11 +672,29 @@
   function bumpUnread(key) {
     var h = H();
     h.unread[key] = num(h.unread[key]) + 1;
+    paintVeroBadge();
   }
   function clearUnread(key) {
     var h = H();
-    if (h.unread[key]) { delete h.unread[key]; saveH(); }
+    if (h.unread[key]) { delete h.unread[key]; saveH(); paintVeroBadge(); }
   }
+  function paintVeroBadge() {
+    var el = document.getElementById('vero-stage');
+    if (!el) return;
+    var n = unreadTotal();
+    var b = el.querySelector('.kh-vero-badge');
+    if (!n) {
+      if (b) b.parentNode.removeChild(b);
+      return;
+    }
+    if (!b) {
+      b = document.createElement('span');
+      b.className = 'kh-vero-badge';
+      el.appendChild(b);
+    }
+    b.textContent = n > 9 ? '9+' : String(n);
+  }
+
   function unreadOf(key) { return num(H().unread[key]); }
   function unreadTotal() {
     var h = H();
@@ -1063,7 +1081,7 @@
     } catch (e) { /* 무시 */ }
     /* 하루에 세 통까지만 */
     if (!list.length) {
-      list.push({ code: 'ENFP', text: '오늘 일간 보고서 올려 두었어요. 시간 될 때 확인해 주세요.' });
+      list.push({ code: 'ENFP', text: '오늘도 회사 열었어요. 챙길 일이 있으면 불러 주세요.' });
     }
     list.slice(0, 3).forEach(function (m) {
       var key = 'b:' + m.code;
@@ -1465,7 +1483,7 @@
     html += '<div class="kh-card"><div class="kh-card-h"><b>일기</b><span>' + K.md(t) + ' ' + weekdayOf(t) + '</span></div>';
     html += '<form data-kh-form="diary"><textarea name="text" rows="4" maxlength="1000" placeholder="오늘 있었던 일" aria-label="오늘 일기">' + esc(today ? today.text : '') + '</textarea>'
       + '<div class="kh-form-foot"><button type="submit" class="kh-save">저장</button></div></form>';
-    var past = h.diary.filter(function (d) { return d.date !== t; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 10);
+    var past = h.diary.filter(function (d) { return d.date !== t; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 30);
     if (past.length) {
       html += '<ul class="kh-rows kh-diary-list">';
       past.forEach(function (d) {
@@ -2189,10 +2207,12 @@
 
   window.setTimeout(function () {
     try {
+      ensureProactive();
+      paintVeroBadge();
       var id = K.currentRoom();
       if (id && id.indexOf('rc-') === 0) rerenderHolding();
       if (document.getElementById('briefing') && !document.getElementById('briefing').hidden) renderTalk();
     } catch (e) { /* 무시 */ }
-  }, 0);
+  }, 500);
 
 })();
