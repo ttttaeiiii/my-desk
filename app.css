@@ -2673,7 +2673,7 @@ li.cb-hr .cb-divider{margin:9px 2px}
     linear-gradient(180deg,#b6badc 0%,#c2bede 15%,#d2c3df 33%,#e2cade 51%,#efd5e4 68%,#fdf2f4 84%,#ffffff 100%);
 }
 .sky-stage{position:absolute;inset:0;margin:0;max-width:none;display:block;padding:0;z-index:2}
-.world{position:absolute;inset:0;touch-action:none;overflow:visible;z-index:2}
+.world{position:absolute;inset:0;max-width:min(100%,1060px);margin:0 auto;touch-action:none;overflow:visible;z-index:2}
 .world-items{position:absolute;inset:0}
 .wobj{
   position:absolute;left:0;top:0;padding:0;border:0;background:none;
