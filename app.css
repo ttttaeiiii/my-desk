@@ -3001,13 +3001,14 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .ld-cal-cell{
   display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:1px;
   min-height:38px;padding:4px 1px 3px;border-radius:10px;
-  background:rgba(255,255,255,.55);font-size:10.5px;font-weight:800;color:#7c6a5a;
+  background:#fffdfb;box-shadow:inset 0 0 0 1px rgba(232,190,150,.22);
+  font-size:10.5px;font-weight:800;color:#7c6a5a;
 }
-.ld-cal-cell.pad{background:transparent}
-.ld-cal-cell.has{background:linear-gradient(160deg,#ffffff,#fff2e3);box-shadow:inset 0 0 0 1px rgba(232,182,132,.38)}
+.ld-cal-cell.pad{background:transparent;box-shadow:none}
+.ld-cal-cell.has{background:linear-gradient(160deg,#ffffff,#fff0dd);box-shadow:inset 0 0 0 1px rgba(232,182,132,.5)}
 .ld-cal-cell.today{box-shadow:inset 0 0 0 1.6px #f0a25c;color:#ad5f1c}
 .ld-cal-cell.pick{background:linear-gradient(160deg,#ffe9d6,#ffd9ea);box-shadow:inset 0 0 0 1.6px #e8916a}
 .ld-cal-cell:active{transform:scale(.95)}
 .ldc-d{line-height:1.15}
-.ldc-amt{font-size:8px;font-weight:900;color:#c2543f;letter-spacing:-.03em;line-height:1.1;white-space:nowrap}
+.ldc-amt{font-size:8.5px;font-weight:900;color:#c2543f;letter-spacing:-.04em;line-height:1.1;white-space:nowrap}
 .ld-item.pick{background:linear-gradient(90deg,#fff3e4,#fff 78%);box-shadow:inset 0 0 0 1px rgba(232,182,132,.4)}
