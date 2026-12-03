@@ -10496,6 +10496,8 @@
     var item = null;
     c.items.forEach(function (x) { if (x.id === id) item = x; });
     var isNew = !item;
+    var editId = item ? item.id : '';
+    var editName = item ? item.name : '';
     if (isNew && c.items.length >= CH_MAX_ITEMS) {
       toast('챌린지는 ' + CH_MAX_ITEMS + '개까지 담을 수 있어요');
       return;
@@ -10518,28 +10520,34 @@
       title: isNew ? '챌린지 추가' : '챌린지 고치기',
       body: body,
       onSubmit: function (v) {
-        var name = String(v.name || '').trim().slice(0, 16) || (item ? item.name : '챌린지');
+        /* 창을 연 사이에 방이 다시 그려져 아이템이 새 객체로 바뀔 수 있어요 —
+           저장할 때는 반드시 지금 상태에서 id로 다시 찾아 고쳐요. */
+        var cs = challengeState();
+        var cur = null;
+        cs.items.forEach(function (x) { if (x.id === editId) cur = x; });
+        var name = String(v.name || '').trim().slice(0, 16) || (cur ? cur.name : '챌린지');
         var col = /^#[0-9a-fA-F]{6}$/.test(String(v.color || '')) ? v.color : CH_COLORS[0];
         var st = /^\d{4}-\d{2}-\d{2}$/.test(String(v.start || '')) ? v.start : currentDay;
         if (isNew) {
-          c.items.push({ id: 'ch-' + nowMs().toString(36), name: name, color: col, start: st, days: {} });
-        } else {
-          item.name = name;
-          item.color = col;
-          item.start = st;
+          cs.items.push({ id: 'ch-' + nowMs().toString(36), name: name, color: col, start: st, days: {} });
+        } else if (cur) {
+          cur.name = name;
+          cur.color = col;
+          cur.start = st;
         }
         save();
         paintChallenge();
         toast(isNew ? name + ' 챌린지를 담았어요' : name + ' 챌린지를 고쳤어요');
       },
       onDelete: isNew ? null : function () {
-        c.items = c.items.filter(function (x) { return x.id !== item.id; });
+        var cs = challengeState();
+        cs.items = cs.items.filter(function (x) { return x.id !== editId; });
         save();
         paintChallenge();
-        toast(name + ' 챌린지를 지웠어요');
+        toast(editName + ' 챌린지를 지웠어요');
       },
       deleteLabel: '지우기',
-      deleteText: isNew ? '' : '"' + item.name + '" 100일 기록을 지울까요? 되돌릴 수 없어요.'
+      deleteText: isNew ? '' : '"' + editName + '" 100일 기록을 지울까요? 되돌릴 수 없어요.'
     });
   }
 
