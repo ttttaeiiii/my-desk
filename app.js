@@ -2406,7 +2406,7 @@
     var fur1 = kero ? '#fbe2b8' : '#ffffff';
     var fur2 = kero ? '#e8b06a' : '#e6dfec';
     var line = kero ? '#d79b52' : '#d8cfe0';
-    var bg2 = kero ? '#ffe3ee' : '#e6f0ff';
+    var bg2 = kero ? '#e4f2ff' : '#ffeaf2';
     var ear2 = kero ? '#f9d0d9' : '#f9d7de';
     var s = '<svg class="pp-photo-svg" viewBox="0 0 120 132" role="img" aria-label="' + esc(petName(pet)) + ' 증명사진">';
     s += '<defs>';

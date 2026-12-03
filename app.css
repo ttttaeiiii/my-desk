@@ -2181,12 +2181,12 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .passport-lead{margin:4px 2px 12px;font-size:11.5px;line-height:1.5;color:#a08a95}
 .pp-card{
   position:relative;margin-bottom:14px;border-radius:18px;overflow:hidden;
-  background:linear-gradient(160deg,#fffdfb,#fff3f9 58%,#ffe8f1);
-  box-shadow:0 10px 24px rgba(190,150,175,.18),inset 0 0 0 1px rgba(255,255,255,.9);
+  background:#ffffff;
+  box-shadow:0 10px 24px rgba(190,150,175,.16),inset 0 0 0 1px rgba(255,255,255,.9);
 }
-.pp-card.vero{background:linear-gradient(160deg,#fffdfb,#f7fbff 58%,#e9f3ff)}
-.pp-band{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;background:linear-gradient(120deg,#ffd7e6,#ffc2d8);color:#8c3f5c}
-.pp-card.vero .pp-band{background:linear-gradient(120deg,#dbedff,#c9e2fb);color:#2f5d80}
+.pp-card.vero{background:#ffffff}
+.pp-band{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;background:linear-gradient(120deg,#dff1ff,#c6e5fb);color:#2f5d80}
+.pp-card.vero .pp-band{background:linear-gradient(120deg,#ffe3ee,#ffc9de);color:#8c3f5c}
 .pp-band-title{font-size:9px;font-weight:900;letter-spacing:.16em}
 .pp-band-code{font-size:8.5px;font-weight:800;opacity:.72}
 .pp-main{display:grid;grid-template-columns:76px minmax(0,1fr);gap:10px;padding:12px 12px 10px}
@@ -2203,13 +2203,28 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .pp-row{display:flex;gap:6px;font-size:10.5px;line-height:1.45}
 .pp-row dt{flex:none;width:46px;font-weight:800;color:#bb93a2}
 .pp-row dd{margin:0;min-width:0;color:#5c4a54;font-weight:700;word-break:break-word}
-.pp-track{margin:0 12px;padding:8px 0 10px;border-top:1px dashed rgba(214,131,160,.3)}
-.pp-card.vero .pp-track{border-top-color:rgba(120,160,200,.3)}
+.pp-track{margin:0 12px;padding:8px 0 10px;border-top:1px dashed rgba(120,160,200,.3)}
+.pp-card.vero .pp-track{border-top-color:rgba(214,131,160,.3)}
 .pp-track-head{display:flex;align-items:center;gap:6px;margin-bottom:5px}
 .pp-track-name{flex:1;font-size:10.5px;font-weight:900;color:#8c5d70}
 .pp-track-add{flex:none;font-size:10px;font-weight:900;color:#b3697f;background:#fff;padding:3px 9px;border-radius:999px;box-shadow:0 2px 7px rgba(190,150,175,.16)}
 .pp-track-add:active{transform:scale(.95)}
 .pp-track-empty{font-size:10px;color:#bca9b1;padding:1px 0 0}
+/* 케로 — 연하늘 포인트 */
+.pp-card.kero .pp-name{color:#2f5a7d}
+.pp-card.kero .pp-photo-cap{color:#3f7aa6}
+.pp-card.kero .pp-edit{color:#3f7aa6}
+.pp-card.kero .pp-species{color:#7f9db3;box-shadow:inset 0 0 0 1px rgba(120,170,210,.26)}
+.pp-card.kero .pp-row dt{color:#8faec5}
+.pp-card.kero .pp-rows dd{color:#41586a}
+.pp-card.kero .pp-track-name{color:#4a7695}
+/* 땅콩 — 연노랑 포인트 */
+.pp-card.peanut .pp-name{color:#7a5f1e}
+.pp-card.peanut .pp-photo-cap{color:#8a6a2f}
+.pp-card.peanut .pp-edit{color:#8a6a2f}
+.pp-card.peanut .pp-species{color:#9a8850;box-shadow:inset 0 0 0 1px rgba(214,196,120,.36)}
+.pp-card.peanut .pp-row dt{color:#b3a173}
+.pp-card.peanut .pp-rows dd{color:#5f5330}
 .pp-recs{display:flex;flex-direction:column;gap:4px}
 .pp-rec{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.76);border-radius:10px;padding:4px 6px;font-size:10.5px}
 .pp-rec-date{flex:none;font-weight:900;color:#a26a80}
@@ -2393,21 +2408,21 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .pp-sex{
   display:inline-grid;place-items:center;flex:none;min-width:18px;height:18px;padding:0 4px;
   border-radius:999px;font-size:11px;font-weight:900;line-height:1;color:#fff;
-  background:linear-gradient(130deg,#ffa8c2,#ff7f9f);
-  box-shadow:0 2px 7px rgba(255,140,175,.36),inset 0 0 0 1px rgba(255,255,255,.55);
+  background:linear-gradient(130deg,#a9d6f5,#7fb6e2);
+  box-shadow:0 2px 7px rgba(120,170,215,.34),inset 0 0 0 1px rgba(255,255,255,.55);
 }
-.pp-card.vero .pp-sex{background:linear-gradient(130deg,#ffb9cd,#ff8cac)}
+.pp-card.vero .pp-sex{background:linear-gradient(130deg,#ffb0c9,#ff86a6)}
 .pp-next{
   display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:1px 0 6px;padding:5px 9px;
-  border-radius:11px;font-size:10.5px;color:#8c5d70;
-  background:linear-gradient(120deg,#fff2f8,#fff 82%);box-shadow:inset 0 0 0 1px rgba(214,131,160,.2);
+  border-radius:11px;font-size:10.5px;color:#4c6d88;
+  background:linear-gradient(120deg,#f1f9ff,#fff 82%);box-shadow:inset 0 0 0 1px rgba(120,160,200,.22);
 }
-.pp-next-label{font-weight:800;color:#bb93a2}
-.pp-next-date{font-weight:900;color:#b3496e}
-.pp-next-sub{font-size:9.5px;font-weight:700;color:#bca6ae}
-.pp-card.vero .pp-next{background:linear-gradient(120deg,#f2f9ff,#fff 82%);box-shadow:inset 0 0 0 1px rgba(120,160,200,.22);color:#4c6d88}
-.pp-card.vero .pp-next-label{color:#8aa8bd}
-.pp-card.vero .pp-next-date{color:#2f6d96}
+.pp-next-label{font-weight:800;color:#8aa8bd}
+.pp-next-date{font-weight:900;color:#2f6d96}
+.pp-next-sub{font-size:9.5px;font-weight:700;color:#aebecb}
+.pp-card.vero .pp-next{background:linear-gradient(120deg,#fff2f8,#fff 82%);box-shadow:inset 0 0 0 1px rgba(214,131,160,.2);color:#8c5d70}
+.pp-card.vero .pp-next-label{color:#bb93a2}
+.pp-card.vero .pp-next-date{color:#b3496e}
 .pp-mosquito{
   margin:1px 0 6px;padding:6px 9px;border-radius:11px;font-size:10px;font-weight:700;line-height:1.45;
   color:#9b8a9b;background:rgba(255,255,255,.74);box-shadow:inset 0 0 0 1px rgba(190,170,190,.22);
@@ -2890,7 +2905,6 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .room[data-theme] .cb-block,
 .room[data-theme] .cal-card,
 .room[data-theme] .sleep-card,
-.room[data-theme] .pp-card,
 .room[data-theme] .ld-cal,
 .room[data-theme] .dnote-card{
   background:linear-gradient(160deg,var(--card,#fffdfe) 0%,var(--card-2,#fff8fb) 100%);
@@ -2900,7 +2914,6 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .room[data-theme] .phrase-acc,
 .room[data-theme] .cb-block,
 .room[data-theme] .sleep-card,
-.room[data-theme] .pp-card,
 .room[data-theme] .ld-cal{
   box-shadow:0 8px 20px rgba(150,130,160,.10),inset 0 0 0 1px rgba(255,255,255,.72);
   border:1px solid var(--card-line,rgba(255,255,255,.9));
@@ -2943,8 +2956,8 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .fast-graph-foot{margin-top:5px;font-size:9px;font-weight:700;color:#b9ab86;text-align:right}
 
 /* ---------- 땅콩 카드 (케로베로 수첩 맨 아래) ---------- */
-.pp-card.pk-card{background:linear-gradient(160deg,#fffdf8,#fffaf0 58%,#fdf3e2)}
-.pk-band{background:linear-gradient(120deg,#f6e7cd,#efdcbd);color:#8a6a3f}
+.pp-card.pk-card{background:#ffffff}
+.pk-band{background:linear-gradient(120deg,#fff6cf,#ffe69c);color:#8a6a2f}
 .pp-rainbow{
   font-size:9px;font-weight:900;color:#8a6a3f;background:#fff;
   padding:1.5px 7px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(200,168,120,.35);
@@ -2953,7 +2966,7 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .pk-photo:active{transform:scale(.97)}
 .pk-note{
   margin:0 12px 12px;padding:9px 11px;border-radius:13px;
-  background:rgba(255,255,255,.72);box-shadow:inset 0 0 0 1px rgba(203,168,122,.22);
+  background:rgba(255,249,226,.86);box-shadow:inset 0 0 0 1px rgba(214,192,120,.32);
   font-size:10.5px;font-weight:700;line-height:1.55;color:#9a7f57;word-break:keep-all;
 }
 .pk-note b{color:#8a6a3f}
