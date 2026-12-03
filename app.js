@@ -119,6 +119,11 @@
     return { fast: { startAt: 0, preset: 'free' }, water: {}, weigh: [], goal: 0, last: null };
   }
 
+  /* 구름방 수면 타이머 — 취침 시작 시각(startAt)과 날짜별 수면 분(days) */
+  function defaultSleep() {
+    return { startAt: 0, days: {} };
+  }
+
   /* 4번 방 메모장 — 처음부터 체크리스트 세 개가 들어 있어요 */
   var DEFAULT_MEMOS = [
     {
@@ -409,6 +414,20 @@
     return out;
   }
 
+  function normalizeSleep(src) {
+    var out = defaultSleep();
+    if (!src || typeof src !== 'object') return out;
+    var startAt = Number(src.startAt);
+    out.startAt = (isFinite(startAt) && startAt > 0) ? startAt : 0;
+    if (src.days && typeof src.days === 'object') {
+      Object.keys(src.days).forEach(function (k) {
+        var n = Number(src.days[k]);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(k) && isFinite(n) && n > 0) out.days[k] = Math.min(1440, Math.round(n));
+      });
+    }
+    return out;
+  }
+
   function normalizeWorkNote(n, i) {
     var id = (n && n.id) || ('wn-' + i);
     return {
@@ -453,6 +472,8 @@
       workNotes: defaultWorkNotes(),
       petPassport: defaultPassport(),
       diet: defaultDiet(),
+      sleep: defaultSleep(),
+      blogTopics: null,
       workList: [],
       mbtiChat: emptyChat(),
       anchor: '2026-12-05',
@@ -568,6 +589,10 @@
     /* 1번 방 케로베로 수첩 · 2번 방 다이어트 존 — 저장본을 안전하게 다듬어요 */
     base.petPassport = normalizePassport(saved.petPassport || base.petPassport);
     base.diet = normalizeDiet(saved.diet || base.diet);
+    base.sleep = normalizeSleep(saved.sleep || base.sleep);
+    if (saved.blogTopics && typeof saved.blogTopics === 'object' && Array.isArray(saved.blogTopics.items)) {
+      base.blogTopics = saved.blogTopics;
+    }
 
     /* 장바구니 · 여행 준비물 · 추천 체크리스트는 예전 저장본에도 한 번만 합쳐요
        (사용자가 지운 체크리스트는 되살아나지 않도록 저장본에 표시를 남깁니다) */
@@ -720,6 +745,11 @@
     }
     if (state.diet && Array.isArray(state.diet.weigh) && state.diet.weigh.length > 400) {
       state.diet.weigh = state.diet.weigh.slice(-400);
+    }
+    /* 수면 기록은 최근 120일만 남겨요 */
+    if (state.sleep && state.sleep.days && typeof state.sleep.days === 'object') {
+      var sleepCut = dayKey(addDays(new Date(), -120));
+      Object.keys(state.sleep.days).forEach(function (k) { if (k < sleepCut) delete state.sleep.days[k]; });
     }
     if (state.mbtiChat.messages.length > 160) {
       state.mbtiChat.messages = state.mbtiChat.messages.slice(-160);
@@ -1185,7 +1215,7 @@
       + '<circle cx="56.6" cy="19.6" r="1.6"/><circle cx="61.4" cy="19.6" r="1.6"/>'
       + '</g>'
       + '</svg>';
-    return '<button class="dd-diary" data-act="open-passport" aria-label="케로베로 수첩 열기 · 케로·베로 여권과 구충제·심장사상충약 기록">'
+    return '<button class="dd-diary" data-act="open-passport" aria-label="케로베로 수첩 열기 · 케로·베로 여권과 구충제·심장사상충 다음 예정">'
       + '<span class="dd-diary-frame">' + svg + '</span>'
       + '<span class="dd-diary-name">KERO BERO</span>'
       + '</button>';
@@ -1432,42 +1462,23 @@
     return '<div class="pp-row"><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>';
   }
 
-  /* 특별한 일정 속 '구충제' 일정 — 여권 구충제약 바와 같은 날짜를 봐요 */
-  function dewormSpecial() {
+  /* 특별한 일정 이름에 keyword가 들어간 첫 일정 — 구충제·심장사상충약 연동 */
+  function specialByKeyword(keywords) {
     var list = state.specials || [];
     for (var i = 0; i < list.length; i++) {
-      if (String(list[i].title || '').indexOf('구충제') >= 0) return list[i];
+      var t = String(list[i].title || '');
+      for (var j = 0; j < keywords.length; j++) {
+        if (t.indexOf(keywords[j]) >= 0) return list[i];
+      }
     }
     return null;
   }
-  function dewormNextKey() {
-    var sp = dewormSpecial();
+  function specialNextKey(sp) {
     if (!sp || !sp.start) return '';
     return sp.repeatMonths ? (nextOccurrence(sp) || '') : sp.start;
   }
-  /* 구충제약 기록을 저장하면 특별한 일정 날짜도 다음 주기(+3개월)로 함께 옮겨요.
-     일정이 없을 때는 새로 만들지 않아요. */
-  function syncDewormSpecial(dateKey) {
-    var sp = dewormSpecial();
-    if (!sp || !dateKey) return false;
-    var months = Number(sp.repeatMonths) || 3;
-    var next = addMonthsKey(dateKey, months);
-    sp.start = next;
-    sp.end = next;
-    sp.done = false;
-    return true;
-  }
-  /* 두 아이의 구충제약 기록 중 가장 최근 복용일 */
-  function latestDewormDate() {
-    var best = '';
-    ['kero', 'vero'].forEach(function (pet) {
-      if (!state.petPassport || !state.petPassport[pet]) return;
-      (state.petPassport[pet].deworm || []).forEach(function (r) {
-        if (r && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date)) && String(r.date) > best) best = String(r.date);
-      });
-    });
-    return best;
-  }
+  function dewormNextKey() { return specialNextKey(specialByKeyword(['구충제'])); }
+  function heartNextKey() { return specialNextKey(specialByKeyword(['심장사상충', '사상충'])); }
 
   /* 부산 모기 소식 — data.json의 mosquito 상태를 먼저 보고, 없으면 계절로 판단해요 */
   function mosquitoStatus() {
@@ -1487,46 +1498,39 @@
     return '<span class="pp-sex" title="여아" aria-label="여아">\u2640</span>';
   }
 
+  function ppNextHtml(nextKey, sub) {
+    return '<div class="pp-next"><span class="pp-next-label">다음 예정</span>'
+      + '<b class="pp-next-date">' + esc(shortDate(nextKey)) + '</b>'
+      + '<span class="pp-next-sub">' + esc(sub) + '</span></div>';
+  }
+
+  /* 여권 아래 약 칸 — 따로 적는 기록 없이 특별한 일정과만 맞춰 보여 줘요 */
   function petTrackHtml(pet, kind, label) {
-    var p = petOf(pet);
-    var list = p[kind] || [];
     var html = '<div class="pp-track' + (kind === 'heart' ? ' pp-track-heart' : ' pp-track-deworm') + '">';
-    html += '<div class="pp-track-head"><span class="pp-track-name">' + esc(label) + '</span>'
-      + '<button class="pp-track-add" data-act="pp-rec-add" data-pet="' + pet + '" data-kind="' + kind + '">＋ 기록</button></div>';
+    html += '<div class="pp-track-head"><span class="pp-track-name">' + esc(label) + '</span></div>';
 
     if (kind === 'deworm') {
       /* 특별한 일정의 '구충제' 날짜와 같은 다음 예정을 보여 줘요 */
       var nextKey = dewormNextKey();
-      if (nextKey) {
-        html += '<div class="pp-next"><span class="pp-next-label">다음 예정</span>'
-          + '<b class="pp-next-date">' + esc(shortDate(nextKey)) + '</b>'
-          + '<span class="pp-next-sub">특별한 일정과 함께 맞춰져요</span></div>';
-      }
+      if (nextKey) html += ppNextHtml(nextKey, '특별한 일정과 함께 맞춰져요');
     } else {
-      /* 심장사상충약 — 부산 모기 시즌에 맞춰 시작할 때를 알려 줘요 */
-      var mo = mosquitoStatus();
-      if (mo.active) {
-        html += '<div class="pp-mosquito on">🦟 부산 모기 출현! 심장사상충약 급여를 시작하세요</div>';
-      } else if (mo.offSeason) {
-        html += '<div class="pp-mosquito">모기 비활동기 · 부산 모기 소식 뜨면 급여 시작 알려 드려요</div>';
+      /* 심장사상충약 — 특별한 일정에 '심장사상충'이 올라오면 그 날짜를,
+         아직 없으면 부산 모기 시즌 안내를 보여 줘요 */
+      var heartKey = heartNextKey();
+      if (heartKey) {
+        html += ppNextHtml(heartKey, '특별한 일정과 함께 맞춰져요');
       } else {
-        html += '<div class="pp-mosquito season">모기 시즌이에요 · 한 달에 한 번 급여일을 챙겨요</div>';
+        var mo = mosquitoStatus();
+        if (mo.active) {
+          html += '<div class="pp-mosquito on">🦟 부산 모기 출현! 심장사상충약 급여를 시작하세요</div>';
+        } else if (mo.offSeason) {
+          html += '<div class="pp-mosquito">모기 비활동기 · 부산 모기 소식 뜨면 급여 시작 알려 드려요</div>';
+        } else {
+          html += '<div class="pp-mosquito season">모기 시즌이에요 · 한 달에 한 번 급여일을 챙겨요</div>';
+        }
       }
     }
 
-    if (!list.length) {
-      html += '<p class="pp-track-empty">아직 기록이 없어요</p>';
-    } else {
-      html += '<ul class="pp-recs">';
-      list.forEach(function (r) {
-        html += '<li class="pp-rec">';
-        html += '<span class="pp-rec-date">' + esc(shortDate(r.date)) + '</span>';
-        html += '<span class="pp-rec-note">' + esc(r.note || '') + '</span>';
-        html += '<button class="icon-btn pp-rec-edit" data-act="pp-rec-edit" data-pet="' + pet + '" data-kind="' + kind + '" data-id="' + esc(r.id) + '" aria-label="' + esc(shortDate(r.date)) + ' 기록 수정">✎</button>';
-        html += '</li>';
-      });
-      html += '</ul>';
-    }
     html += '</div>';
     return html;
   }
@@ -1612,45 +1616,6 @@
         renderPassport();
         toast(petName(pet) + ' 정보를 저장했어요');
       }
-    });
-  }
-
-  function openPetRecordSheet(pet, kind, rec) {
-    var label = kind === 'heart' ? '심장사상충약' : '구충제약';
-    openSheet({
-      title: petName(pet) + ' · ' + label,
-      fields: [
-        { name: 'date', label: '날짜', type: 'date', value: rec ? rec.date : todayKey() },
-        { name: 'note', label: '메모 (선택)', type: 'text', value: rec ? rec.note : '', placeholder: '예) 넥스가드 한 알 먹임' }
-      ],
-      onSubmit: function (v) {
-        var date = String(v.date || '');
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) date = todayKey();
-        var p = petOf(pet);
-        if (!Array.isArray(p[kind])) p[kind] = [];
-        if (rec) {
-          rec.date = date;
-          rec.note = String(v.note || '').trim();
-        } else {
-          p[kind].push({ id: uid('pr-'), date: date, note: String(v.note || '').trim() });
-        }
-        p[kind].sort(function (a, b) { return a.date < b.date ? 1 : (a.date > b.date ? -1 : 0); });
-        /* 구충제약 날짜는 1번 방 특별한 일정과 함께 움직여요 (가장 최근 복용일 + 3개월) */
-        var synced = (kind === 'deworm') ? syncDewormSpecial(latestDewormDate()) : false;
-        save();
-        renderPassport();
-        if (synced && currentRoom === '1') renderRoom1();
-        toast(label + ' 기록을 저장했어요' + (synced ? ' · 특별한 일정도 ' + shortDate(dewormNextKey()) + '로 맞췄어요' : ''));
-      },
-      onDelete: rec ? function () {
-        var p2 = petOf(pet);
-        p2[kind] = (p2[kind] || []).filter(function (x) { return x.id !== rec.id; });
-        var synced2 = (kind === 'deworm') ? syncDewormSpecial(latestDewormDate()) : false;
-        save();
-        renderPassport();
-        if (synced2 && currentRoom === '1') renderRoom1();
-        toast(label + ' 기록을 지웠어요');
-      } : null
     });
   }
 
@@ -3616,7 +3581,6 @@
     html += '<div class="pane pane-sns">';
 
     /* SNS 체크 */
-    html += '<h2 class="sec-title">SNS 작성</h2>';
     html += '<div class="sns-row" role="group" aria-label="오늘 SNS 작성 체크">';
     SNS_ITEMS.forEach(function (s) {
       var on = !!d.sns[s.id];
@@ -3683,21 +3647,136 @@
     + '<g fill="#cfe6f7"><circle cx="150" cy="104" r="2.4"/><circle cx="158" cy="110" r="1.6"/><circle cx="48" cy="102" r="2"/></g>'
     + '</svg>';
 
+  /* ---------------------------------------------------------
+     구름방 수면 타이머 — 취침 시작(startAt) 기반 · 날짜별 기록 · 7일 그래프
+  --------------------------------------------------------- */
+  function sleepOf() {
+    if (!state.sleep || typeof state.sleep !== 'object') state.sleep = defaultSleep();
+    var s = state.sleep;
+    if (typeof s.startAt !== 'number' || !isFinite(s.startAt) || s.startAt < 0) s.startAt = 0;
+    if (!s.days || typeof s.days !== 'object') s.days = {};
+    return s;
+  }
+  function fmtSleepDur(min) {
+    var n = Math.max(0, Math.round(Number(min) || 0));
+    var h = Math.floor(n / 60);
+    var m = n % 60;
+    if (!h) return m + '분';
+    return h + '시간' + (m ? ' ' + m + '분' : '');
+  }
+  function sleepWeek() {
+    var out = [];
+    var wd = ['일', '월', '화', '수', '목', '금', '토'];
+    var now = new Date();
+    for (var i = 6; i >= 0; i--) {
+      var d = addDays(now, -i);
+      var k = dayKey(d);
+      out.push({ key: k, min: Number(sleepOf().days[k]) || 0, day: wd[d.getDay()] });
+    }
+    return out;
+  }
+  function sleepAvgText() {
+    var list = sleepWeek().filter(function (r) { return r.min > 0; });
+    if (!list.length) return '';
+    var sum = list.reduce(function (a, r) { return a + r.min; }, 0);
+    return (sum / list.length / 60).toFixed(1) + 'h';
+  }
+  function sleepGraphHtml() {
+    var list = sleepWeek();
+    var max = 600;
+    list.forEach(function (r) { if (r.min > max) max = r.min; });
+    var html = '<div class="sleep-graph" role="img" aria-label="최근 7일 수면 시간 그래프">';
+    list.forEach(function (r) {
+      var pct = r.min ? Math.max(4, Math.min(100, (r.min / max) * 100)) : 0;
+      html += '<div class="sg-col' + (r.min ? '' : ' empty') + '">';
+      html += '<span class="sg-val">' + (r.min ? (r.min / 60).toFixed(1) + 'h' : '–') + '</span>';
+      html += '<span class="sg-barwrap"><span class="sg-bar" style="height:' + pct.toFixed(1) + '%"></span></span>';
+      html += '<span class="sg-day">' + esc(r.day) + '</span>';
+      html += '</div>';
+    });
+    html += '</div>';
+    return html;
+  }
+  function sleepCardHtml() {
+    var s = sleepOf();
+    var sleeping = s.startAt > 0;
+    var today = Number(s.days[todayKey()]) || 0;
+    var avg = sleepAvgText();
+    var html = '<section class="sleep-card' + (sleeping ? ' on' : '') + '" aria-label="수면 타이머">';
+    html += '<div class="sleep-head"><b>🌙 수면 타이머</b>'
+      + (avg ? '<span class="sleep-avg">최근 7일 평균 <b>' + esc(avg) + '</b></span>' : '') + '</div>';
+    if (sleeping) {
+      html += '<div class="sleep-now">';
+      html += '<div class="sleep-now-text">';
+      html += '<div class="sleep-time" id="sleep-time">' + fmtSleepDur(Math.floor((Date.now() - s.startAt) / 60000)) + '</div>';
+      html += '<div class="sleep-since">' + stampClock(s.startAt) + ' 시작 · 자는 중</div>';
+      html += '</div>';
+      html += '<button class="sleep-btn wake" data-act="sleep-wake">기상</button>';
+      html += '</div>';
+    } else {
+      html += '<div class="sleep-now">';
+      html += '<div class="sleep-now-text">';
+      html += '<div class="sleep-last">' + (today ? '오늘 <b>' + fmtSleepDur(today) + '</b> 잤어요' : '오늘은 아직 기록이 없어요') + '</div>';
+      html += '<div class="sleep-since">잘 때 <b>취침 시작</b>, 일어나서 <b>기상</b>을 눌러요</div>';
+      html += '</div>';
+      html += '<button class="sleep-btn" data-act="sleep-start">취침 시작</button>';
+      html += '</div>';
+    }
+    html += sleepGraphHtml();
+    html += '<div class="sleep-foot">최근 일주일 · 하루 기록은 기상할 때 저장돼요</div>';
+    html += '</section>';
+    return html;
+  }
+  function sleepStart() {
+    var s = sleepOf();
+    if (s.startAt > 0) { toast('이미 자는 중이에요 · 기상을 누르면 기록돼요'); return; }
+    s.startAt = Date.now();
+    save();
+    renderCloud();
+    toast('취침 시작 · 잘 자요 🌙');
+  }
+  function sleepWake() {
+    var s = sleepOf();
+    if (!(s.startAt > 0)) return;
+    var min = Math.round((Date.now() - s.startAt) / 60000);
+    if (!isFinite(min) || min < 1) min = 1;
+    if (min > 1440) min = 1440;
+    var k = todayKey();
+    s.days[k] = Math.min(1440, (Number(s.days[k]) || 0) + min);
+    s.startAt = 0;
+    save();
+    renderCloud();
+    toast('수면 기록을 저장했어요 · ' + fmtSleepDur(min));
+  }
+
   function renderCloud() {
     var body = $('#room-6-body');
     if (!body) return;
     var html = '';
-    html += '<div class="cloud-hero">';
-    html += '<div class="cloud-hero-art">' + CLOUD_ART + '</div>';
-    html += '<div class="cloud-hero-text">'
-      + '<span class="cloud-kicker">CLOUD ROOM</span>'
-      + '<b>구름 위 작은 방</b>'
-      + '<small>한 번에 한 가지에만 집중하는 시간이에요</small></div>';
-    html += '</div>';
+    html += '<div class="cloud-sleep-stage">' + sleepCardHtml() + '</div>';
     html += '<div class="cloud-stage">' + timerCardHtml() + '</div>';
     html += '<p class="cloud-note">폰을 꺼도 시간은 계속 흘러요 · 돌아왔을 때 남은 시간을 그대로 보여 드려요</p>';
     body.innerHTML = html;
     paintTimer();
+    sleepLoopEnsure();
+  }
+
+  var sleepTick = null;
+  function sleepLoopEnsure() {
+    var sleeping = sleepOf().startAt > 0;
+    if (sleeping) {
+      if (!sleepTick) sleepTick = window.setInterval(paintSleepClock, 10000);
+    } else if (sleepTick) {
+      window.clearInterval(sleepTick);
+      sleepTick = null;
+    }
+  }
+  function paintSleepClock() {
+    var el = $('#sleep-time');
+    if (!el) { sleepLoopEnsure(); return; }
+    var s = sleepOf();
+    if (!(s.startAt > 0)) { sleepLoopEnsure(); return; }
+    el.textContent = fmtSleepDur(Math.floor((Date.now() - s.startAt) / 60000));
   }
 
   /* ---------------------------------------------------------
@@ -3887,7 +3966,7 @@
       html += '<div class="dz-bar"><span id="diet-fast-fill" style="width:' + pct.toFixed(2) + '%"></span></div>';
       html += '<div class="dz-start-line">' + stampClock(d.fast.startAt) + ' 시작</div>';
       html += '<button class="dz-end" id="diet-fast-end" data-press="fast-end" aria-label="꾹 누르면 단식을 종료할 수 있어요">'
-        + '<span class="dz-end-fill" aria-hidden="true"></span><span class="dz-end-label">꾹 눌러 종료</span></button>';
+        + '<span class="dz-end-fill" aria-hidden="true"></span><span class="dz-end-label">종료</span></button>';
     } else {
       html += '<div class="dz-presets">';
       FAST_PRESETS.forEach(function (p) {
@@ -4635,6 +4714,21 @@
   var mbtiReveal = null;
   var mbtiDraft = '';
 
+  /* 비서봇 16마리 정보는 평소엔 접어 두고, 헤더의 '비서봇' 버튼으로 펼쳐요 */
+  var GARDEN_BOTS_KEY = 'kk-garden-bots-v1';
+  var gardenBotsOpen = null;
+  function botsOpen() {
+    if (gardenBotsOpen !== null) return gardenBotsOpen;
+    var v = null;
+    try { v = window.localStorage.getItem(GARDEN_BOTS_KEY); } catch (e) { v = null; }
+    gardenBotsOpen = (v === '1');
+    return gardenBotsOpen;
+  }
+  function setBotsOpen(on) {
+    gardenBotsOpen = !!on;
+    try { window.localStorage.setItem(GARDEN_BOTS_KEY, on ? '1' : '0'); } catch (e) { /* 무시 */ }
+  }
+
   function mbtiChatStore() {
     if (!state.mbtiChat || typeof state.mbtiChat !== 'object') state.mbtiChat = emptyChat();
     var c = state.mbtiChat;
@@ -4810,13 +4904,13 @@
     { cat: '반려견 케어', text: '겨울철엔 잠자리에 얇은 담요를 한 장 더 깔아 주면 관절이 편안해요.' },
 
     /* 소소한 루틴 */
-    { cat: '소소한 루틴', text: '자기 전 5분만 내일 입을 옷을 꺼내 두세요. 아침이 훨씬 조용해집니다.' },
-    { cat: '소소한 루틴', text: '하루 끝에 잘한 일 세 줄을 적어 보세요. 한 달이면 마음이 달라집니다.' },
-    { cat: '소소한 루틴', text: '일어나서 물 한 잔, 그다음 창문 열기. 이 순서를 고정해 보세요.' },
-    { cat: '소소한 루틴', text: '주말에 15분만 정해 두고 ‘아무것도 안 하는 시간’을 가져 보세요.' },
-    { cat: '소소한 루틴', text: '하루 한 번은 밖을 10분만 걸어 보세요. 생각이 정리되는 시간이 됩니다.' },
-    { cat: '소소한 루틴', text: '잠들기 전 휴대폰을 손 닿지 않는 곳에 두는 것만으로 잠이 달라져요.' },
-    { cat: '소소한 루틴', text: '일주일에 한 번, 책상 위만 5분 동안 비워 보세요.' },
+    { cat: '루틴 추천', text: '자기 전 5분만 내일 입을 옷을 꺼내 두세요. 아침이 훨씬 조용해집니다.' },
+    { cat: '루틴 추천', text: '하루 끝에 잘한 일 세 줄을 적어 보세요. 한 달이면 마음이 달라집니다.' },
+    { cat: '루틴 추천', text: '일어나서 물 한 잔, 그다음 창문 열기. 이 순서를 고정해 보세요.' },
+    { cat: '루틴 추천', text: '주말에 15분만 정해 두고 ‘아무것도 안 하는 시간’을 가져 보세요.' },
+    { cat: '루틴 추천', text: '하루 한 번은 밖을 10분만 걸어 보세요. 생각이 정리되는 시간이 됩니다.' },
+    { cat: '루틴 추천', text: '잠들기 전 휴대폰을 손 닿지 않는 곳에 두는 것만으로 잠이 달라져요.' },
+    { cat: '루틴 추천', text: '일주일에 한 번, 책상 위만 5분 동안 비워 보세요.' },
 
     /* 자기계발 */
     { cat: '자기계발', text: '요즘 관심 가는 것 하나를 골라 하루 10분만 읽어 보세요. 한 달이면 꽤 쌓입니다.' },
@@ -4852,7 +4946,13 @@
     }
     return out;
   }
-  /* 날짜가 같으면 항상 같은 3마리·3개 (모든 기기에서 같은 결과) */
+  /* 날짜가 같으면 항상 같은 9개 (생활 팁 3 · 블로그 글감 4 · 루틴 추천 2) */
+  var IDEA_MIX = [
+    { cat: '생활 팁', n: 3 },
+    { cat: '블로그 글감', n: 4 },
+    { cat: '루틴 추천', n: 2 }
+  ];
+  var IDEA_TOTAL = 9;
   function ideaCats() {
     var order = [];
     var byCat = {};
@@ -4866,20 +4966,24 @@
     var rand = seededRand(hashNum('idea-' + currentDay));
     /* 시드의 낮은 자리가 비슷해도 결과가 몰리지 않게 앞 값을 몇 번 버려요 */
     rand(); rand(); rand();
-    var bots = pickDistinct(Mbti.BOTS, 3, rand);
+    var bots = pickDistinct(Mbti.BOTS, IDEA_TOTAL, rand);
     var meta = ideaCats();
-    /* 하루 세 개는 서로 다른 주제에서 고름 */
-    var cats = pickDistinct(meta.order, 3, rand);
-    return bots.map(function (b, i) {
-      var list = meta.byCat[cats[i]] || IDEA_POOL;
-      var it = list[Math.floor(rand() * list.length) % list.length] || IDEA_POOL[0];
-      return { mbti: b.mbti, cat: it.cat, idea: it.text };
+    var out = [];
+    var bi = 0;
+    IDEA_MIX.forEach(function (mix) {
+      var list = meta.byCat[mix.cat] || [];
+      pickDistinct(list, mix.n, rand).forEach(function (it) {
+        var b = bots[bi % bots.length] || Mbti.BOTS[0];
+        bi++;
+        out.push({ mbti: b.mbti, cat: it.cat, idea: it.text });
+      });
     });
+    return out;
   }
   function ideaStore() {
     var s = state.ideaBoard;
     if (!s || typeof s !== 'object' || s.date !== currentDay) return null;
-    if (!Array.isArray(s.items) || !s.items.length) return null;
+    if (!Array.isArray(s.items) || s.items.length < IDEA_TOTAL) return null;
     return s;
   }
 
@@ -4888,7 +4992,7 @@
     var list = ai ? ai.items : dailyIdeas();
     var html = '';
     html += '<h2 class="sec-title idea-head">💡 오늘의 아이디어 게시판'
-      + (ai ? '<small>AI가 ' + esc(ai.at || '') + '에 새로</small>' : '') + '</h2>';
+      + (ai ? '<small>AI가 ' + esc(ai.at || '') + '에 새로</small>' : '<small>생활 팁 3 · 블로그 글감 4 · 루틴 추천 2</small>') + '</h2>';
     html += '<div class="idea-board">';
     list.forEach(function (it, i) {
       var bot = mbtiBot(it.mbti);
@@ -4912,22 +5016,204 @@
     return html;
   }
 
+  /* ---------------------------------------------------------
+     정원 · 블로그 글감 추천 — 매일 4마리 봇이 질문형 주제를 권해요
+     · 카드를 꾹 누르면(약 470ms) 3번방 '반려견 글감'에 등록
+  --------------------------------------------------------- */
+  var topicBusy = false;
+
+  var TOPIC_POOL = [
+    { q: '강아지는 작년에 본 친척도 기억할까요?', s: '명절에 모이는 친척들, 과연 강아지는 기억할까?' },
+    { q: '강아지는 꿈을 꿀까요?', s: '자다가 다리를 파닥이는 케로는 무슨 꿈을 꿀까?' },
+    { q: '강아지는 시간을 어떻게 느낄까요?', s: '산책 시간을 어떻게 그렇게 정확히 아는 걸까?' },
+    { q: '강아지는 거울 속 자신을 알아볼까요?', s: '거울 앞에 서면 짖는 건 무슨 이유일까?' },
+    { q: '강아지는 사람 말을 몇 마디나 알아들을까요?', s: '산책 · 간식 · 안돼, 진짜 아는 단어는 몇 개일까?' },
+    { q: '강아지도 질투를 느낄까요?', s: '다른 강아지에게 애정을 줄 때 케로가 다가오는 이유는?' },
+    { q: '강아지는 왜 발을 오래 핥을까요?', s: '자기 전에 발을 핥는 습관, 그냥 두어도 될까?' },
+    { q: '강아지는 추위를 얼마나 탈까요?', s: '겨울 산책, 몇 분이 베로에게 적당할까?' },
+    { q: '강아지는 왜 하울링을 할까요?', s: '혼자 있을 때 나는 소리, 외로움의 신호일까?' },
+    { q: '말티즈는 왜 유난히 사람을 좋아할까요?', s: '베로가 낯선 사람에게도 꼬리를 흔드는 이유는?' },
+    { q: '강아지 산책은 하루 몇 번이 좋을까요?', s: '6kg 케로에게 맞는 산책 시간과 횟수는?' },
+    { q: '강아지는 왜 같은 길로만 가려고 할까요?', s: '산책 코스가 늘 정해져 있는 데에는 이유가 있을까?' },
+    { q: '강아지가 밥을 안 먹을 때 뭘 살펴야 할까요?', s: '사료를 남기는 날, 그냥 넘겨도 괜찮을까?' },
+    { q: '강아지도 감기에 걸릴까요?', s: '재채기를 하루에 몇 번 하면 병원에 가야 할까?' },
+    { q: '강아지의 1년은 사람의 몇 년일까요?', s: '나이가 드는 속도, 우리 아이는 몇 살일까?' },
+    { q: '강아지는 헤어질 때 서운함을 느낄까요?', s: '외출 준비만 해도 눈치채는 건 어떻게 알까?' },
+    { q: '강아지에게도 진짜 취향이 있을까요?', s: '닭고기만 보면 달려드는 이유는 뭘까?' },
+    { q: '강아지는 왜 높은 곳을 무서워할까요?', s: '소파에 올라갈 때만 망설이는 이유가 있을까?' },
+    { q: '강아지는 잠을 몇 시간 자야 할까요?', s: '하루 14시간을 자도 정상인 걸까?' },
+    { q: '강아지는 왜 같은 자리 냄새를 오래 맡을까요?', s: '산책길 같은 자리를 몇 번씩 맡는 이유는?' },
+    { q: '강아지에게 사람 음식은 왜 위험할까요?', s: '양파 · 초콜릿, 얼마나 조심해야 할까?' },
+    { q: '강아지는 미용 후 기분이 달라질까요?', s: '미용하고 나면 유난히 신나 보이는 이유는?' },
+    { q: '강아지와 눈을 맞추면 무슨 일이 생길까요?', s: '눈을 피하는 강아지도 있을까?' },
+    { q: '강아지는 사람 많은 곳에서 행복할까요?', s: '애견카페, 즐거운 곳일까 스트레스일까?' },
+    { q: '강아지가 짖는 건 무슨 뜻일까요?', s: '초인종 소리에만 유난히 짖는 이유는?' },
+    { q: '강아지는 왜 이불을 파고들까요?', s: '잠자리에서 빙글빙글 도는 습관의 정체는?' },
+    { q: '강아지와 함께 살면 정말 건강해질까요?', s: '산책 때문에 생기는 생활 변화에는 뭐가 있을까?' },
+    { q: '강아지는 노화를 어떻게 보여줄까요?', s: '흰 털이 늘고 걸음이 느려지면 어디를 봐야 할까?' },
+    { q: '같이 산 지 1년, 강아지는 어떻게 변할까요?', s: '처음보다 얼굴이 달라 보이는 이유는 뭘까?' },
+    { q: '강아지는 주인을 어떻게 알아볼까요?', s: '냄새일까, 목소리일까, 아니면 걸음소리일까?' }
+  ];
+
+  function blogTopicStore() {
+    var s = state.blogTopics;
+    if (!s || typeof s !== 'object' || s.date !== currentDay) return null;
+    if (!Array.isArray(s.items) || s.items.length < 4) return null;
+    return s;
+  }
+  function dailyBlogTopics() {
+    var rand = seededRand(hashNum('topic-' + currentDay));
+    rand(); rand();
+    var bots = pickDistinct(Mbti.BOTS, 4, rand);
+    var picks = pickDistinct(TOPIC_POOL, 4, rand);
+    return picks.map(function (t, i) {
+      var b = bots[i] || Mbti.BOTS[0];
+      return { mbti: b.mbti, q: t.q, s: t.s };
+    });
+  }
+  function blogTopicsHtml() {
+    var ai = blogTopicStore();
+    var list = ai ? ai.items : dailyBlogTopics();
+    var html = '<h2 class="sec-title blog-topic-head">✍🏼 블로그 글감 추천'
+      + (ai ? '<small>AI가 ' + esc(ai.at || '') + '에 새로</small>' : '<small>질문형 · 꾹 누르면 등록</small>') + '</h2>';
+    html += '<div class="topic-board">';
+    list.forEach(function (it, i) {
+      var bot = mbtiBot(it.mbti);
+      var t = Mbti.tone(bot);
+      html += '<article class="topic-card" data-press="topic" data-q="' + esc(it.q) + '" role="button" tabindex="0"'
+        + ' aria-label="' + esc(it.q) + ' · 꾹 누르면 3번방 반려견 글감에 등록">';
+      html += '<span class="topic-avatar" style="background:' + t.light + '">' + mbtiAvatar(bot, 'tp' + i) + '</span>';
+      html += '<div class="topic-body">';
+      html += '<span class="topic-who" style="color:' + t.deep + '">' + esc(it.mbti) + ' ' + esc(bot.name || '') + '</span>';
+      html += '<p class="topic-q">' + esc(it.q) + '</p>';
+      if (it.s) html += '<p class="topic-s">' + esc(it.s) + '</p>';
+      html += '</div><span class="topic-hold" aria-hidden="true">꾹</span></article>';
+    });
+    if (aiOn()) {
+      html += '<div class="idea-foot">';
+      html += '<button class="idea-ai topic-ai" data-act="ai-topics"' + (topicBusy ? ' disabled' : '') + '>'
+        + (topicBusy ? '✨ 질문 짓는 중…' : '✨ 새 질문 글감 받기') + '</button>';
+      html += '</div>';
+    }
+    html += '<p class="topic-hint">카드를 꾹 누르면 3번방 \'반려견 글감\'에 등록할 수 있어요</p>';
+    html += '</div>';
+    return html;
+  }
+
+  /* ---- 3번방 '반려견 글감' 칸과 연결 ---- */
+  function blogTopicNote(create) {
+    var list = state.workNotes || [];
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].title || '').indexOf('반려견') >= 0) return list[i];
+    }
+    if (!create) return null;
+    var note = defaultWorkNote('반려견 글감');
+    state.workNotes.push(note);
+    return note;
+  }
+  function addBlogTopic(q) {
+    var text = String(q || '').trim();
+    if (!text) return;
+    var note = blogTopicNote(true);
+    if (!Array.isArray(note.items)) note.items = [];
+    var already = note.items.some(function (it) { return it && String(it.text || '').trim() === text; });
+    if (already) {
+      toast("이미 3번방 '반려견 글감'에 있어요");
+      return;
+    }
+    note.items.push({ id: uid('it-'), text: text });
+    setWnOpen(note.id, true);
+    save();
+    toast("3번방 '반려견 글감'에 등록했어요!");
+  }
+  function askBlogTopic(q) {
+    askConfirm({
+      text: "3번방 '반려견 글감'에 등록할까요?",
+      ok: '등록',
+      cancel: '취소',
+      ico: '🐾',
+      onOk: function () { addBlogTopic(q); }
+    });
+  }
+
+  function topicSystemPrompt() {
+    var lines = Mbti.BOTS.map(function (b) { return '- ' + b.mbti + ' ' + b.name + ': ' + b.trait; });
+    return '너는 "케로왕국" 정원의 반려견 블로그 담당 비서봇들이다.\n'
+      + '케로베로네 블로그에 올릴 새 글감 4개를 질문형으로 낸다.\n'
+      + '아래 16명 중 서로 다른 4명이 각자 성격과 말투로 질문을 하나씩 낸다.\n\n'
+      + '[16마리]\n' + lines.join('\n') + '\n\n'
+      + '[절대 규칙]\n'
+      + '1. 모든 말은 정중한 한국어 존대말로 쓴다. 반말은 금지한다.\n'
+      + '2. 제목(q)은 반드시 질문형 한 문장으로 쓴다. (예: 강아지는 작년에 본 친척도 기억할까요?)\n'
+      + '3. 한 줄 설명(s)도 질문으로, 제목을 살짝 풀어 쓴다. 40자 안팎.\n'
+      + '4. 반려견 · 강아지와 함께 사는 사람이 궁금해할 만한 현실적인 주제만 낸다.\n'
+      + '5. 네 질문은 서로 다른 주제로 고른다.\n'
+      + '6. 인사말·설명·코드블록 없이 JSON 배열만 출력한다.\n\n'
+      + '[출력 형식]\n'
+      + '[{"mbti":"ENFP","q":"...?","s":"...?"}, {"mbti":"ISTJ","q":"...?","s":"...?"}]';
+  }
+  function requestBlogTopics() {
+    if (topicBusy) return;
+    if (!aiOn()) {
+      gardenKeyOpen = true;
+      renderGarden();
+      toast('제미나이 키를 연결하면 새 질문 글감을 지어 드려요');
+      return;
+    }
+    topicBusy = true;
+    renderGarden();
+    callGemini(topicSystemPrompt(), [], '오늘(' + todayLabel() + ')의 블로그 글감 추천에 올릴 질문형 글감 4개를 부탁드립니다.', { maxTokens: 900, temperature: 1.0 })
+      .then(function (raw) {
+        var arr = Mbti.extractArray(raw);
+        var seen = {};
+        var items = [];
+        arr.forEach(function (o) {
+          if (!o || typeof o !== 'object') return;
+          var code = String(o.mbti || o.MBTI || o.type || '').toUpperCase().replace(/[^A-Z]/g, '');
+          var bot = Mbti.byMbti(code);
+          if (!bot || seen[bot.mbti]) return;
+          var q = String(o.q || o.title || o.question || '').replace(/\s+/g, ' ').trim();
+          if (!q) return;
+          if (q.length > 90) q = q.slice(0, 87) + '…';
+          var s = String(o.s || o.sub || o.desc || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+          seen[bot.mbti] = true;
+          items.push({ mbti: bot.mbti, q: q, s: s });
+        });
+        topicBusy = false;
+        if (items.length < 4) {
+          dailyBlogTopics().forEach(function (d) {
+            if (items.length >= 4) return;
+            items.push(d);
+          });
+        }
+        state.blogTopics = { date: currentDay, at: nowStamp(), items: items.slice(0, 4) };
+        save();
+        renderGarden();
+        toast('✨ 새 질문 글감 4개를 받았어요');
+      })
+      .catch(function (err) {
+        topicBusy = false;
+        renderGarden();
+        toast('글감을 받지 못했어요 · ' + geminiErrorText(err));
+      });
+  }
+
   function ideaSystemPrompt() {
     var lines = Mbti.BOTS.map(function (b) { return '- ' + b.mbti + ' ' + b.name + ': ' + b.trait; });
     return '너는 "케로왕국" 성 앞 정원의 16마리 MBTI 비서봇이다.\n'
-      + '단톡방 맨 아래 "오늘의 아이디어 게시판"에 올릴 새 아이디어를 낸다.\n'
-      + '아래 16명 중 서로 다른 3명이 각자 성격과 말투로 아이디어를 하나씩 낸다.\n\n'
+      + '정원 아이디어 게시판에 올릴 새 아이디어를 낸다.\n'
+      + '아래 16명 중 서로 다른 9명이 각자 성격과 말투로 아이디어를 하나씩 낸다.\n\n'
       + '[16마리]\n' + lines.join('\n') + '\n\n'
       + '[절대 규칙]\n'
       + '1. 모든 말은 정중한 한국어 존대말(해요체·하십시오체)로 쓴다. 반말은 금지한다.\n'
-      + '2. 사용자를 부르는 호칭은 세 아이디어 중 많아야 한 번만 "대표님"으로 자연스럽게 쓰고, 나머지는 호칭 없이 바로 본문으로 말한다. 매 문장을 "대표님,"으로 시작하지 않는다.\n'
-      + '3. 세 아이디어는 주제가 서로 겹치지 않게 고른다. (블로그·클립 글감, 생활 팁, 반려견 케어, 소소한 루틴, 자기계발 중에서)\n'
+      + '2. 사용자를 부르는 호칭은 아홉 아이디어 중 많아야 한 번만 "대표님"으로 자연스럽게 쓰고, 나머지는 호칭 없이 본문으로 말한다. 매 문장을 "대표님,"으로 시작하지 않는다.\n'
+      + '3. 주제는 정확히 이 세 가지로 나눈다: 블로그 글감 4개, 생활 팁 3개, 루틴 추천 2개 (총 9개).\n'
       + '4. 주제에서 벗어난 딴소리는 쓰지 않는다. 실제로 오늘 바로 해 볼 수 있는 현실적이고 구체적인 아이디어만 쓴다.\n'
       + '5. 아이디어는 1~2문장, 90자 안팎으로 짧게 쓴다.\n'
       + '6. 각 봇의 MBTI 성격이 말투에 드러나게 쓴다.\n'
       + '7. 인사말·설명·코드블록 없이 JSON 배열만 출력한다.\n\n'
       + '[출력 형식]\n'
-      + '[{"mbti":"ENFP","cat":"블로그 글감","idea":"..."}, {"mbti":"ISTJ","cat":"생활 팁","idea":"..."}, {"mbti":"ISFP","cat":"소소한 루틴","idea":"..."}]';
+      + '[{"mbti":"ENFP","cat":"블로그 글감","idea":"..."}, {"mbti":"ISTJ","cat":"생활 팁","idea":"..."}, {"mbti":"ISFP","cat":"루틴 추천","idea":"..."}]';
   }
 
   function requestIdeas() {
@@ -4940,7 +5226,7 @@
     }
     ideaBusy = true;
     renderGarden();
-    callGemini(ideaSystemPrompt(), [], '오늘(' + todayLabel() + ')의 아이디어 게시판에 올릴 새 아이디어 3개를 부탁드립니다.', { maxTokens: 700, temperature: 1.0 })
+    callGemini(ideaSystemPrompt(), [], '오늘(' + todayLabel() + ')의 아이디어 게시판에 올릴 새 아이디어 9개를 부탁드립니다.', { maxTokens: 1600, temperature: 1.0 })
       .then(function (raw) {
         var arr = Mbti.extractArray(raw);
         var seen = {};
@@ -4957,9 +5243,9 @@
           seen[bot.mbti] = true;
           items.push({ mbti: bot.mbti, cat: String(o.cat || o.category || '아이디어').slice(0, 14), idea: text });
         });
-        if (items.length < 3) {
+        if (items.length < IDEA_TOTAL) {
           dailyIdeas().forEach(function (d) {
-            if (items.length >= 3 || seen[d.mbti]) return;
+            if (items.length >= IDEA_TOTAL || seen[d.mbti]) return;
             seen[d.mbti] = true;
             items.push(d);
           });
@@ -4970,10 +5256,10 @@
           renderGarden();
           return;
         }
-        state.ideaBoard = { date: currentDay, at: nowStamp(), items: items.slice(0, 3) };
+        state.ideaBoard = { date: currentDay, at: nowStamp(), items: items.slice(0, IDEA_TOTAL) };
         save();
         renderGarden();
-        toast('✨ 새 아이디어 3개를 받았어요');
+        toast('✨ 새 아이디어 ' + Math.min(items.length, IDEA_TOTAL) + '개를 받았어요');
       })
       .catch(function (err) {
         ideaBusy = false;
@@ -5007,11 +5293,25 @@
     if (slbl) slbl.textContent = '동기화';
     if (sbtn) sbtn.setAttribute('aria-label', '기기 동기화' + (gistOn() ? ' 연결됨' : ''));
 
+    /* 헤더의 🐾 비서봇 접기·펴기 버튼 상태 */
+    var bbtn = $('#garden-bot-toggle');
+    if (bbtn) {
+      bbtn.classList.toggle('on', botsOpen());
+      bbtn.setAttribute('aria-expanded', botsOpen() ? 'true' : 'false');
+      bbtn.setAttribute('aria-controls', 'garden-bots');
+    }
+
     var html = '';
-    html += '<div class="tg-hero">';
-    html += '<span class="tg-sun" aria-hidden="true"></span><span class="tg-leaf tl1" aria-hidden="true">✿</span><span class="tg-leaf tl2" aria-hidden="true">✿</span>';
-    html += memberGridHtml();
-    html += '</div>';
+    /* 1) 아이디어 게시판 → 2) 블로그 글감 추천 → 3) 비서별 목록(접기) 순서 */
+    html += ideaBoardHtml();
+    html += blogTopicsHtml();
+
+    if (botsOpen()) {
+      html += '<div class="tg-hero" id="garden-bots">';
+      html += '<span class="tg-sun" aria-hidden="true"></span><span class="tg-leaf tl1" aria-hidden="true">✿</span><span class="tg-leaf tl2" aria-hidden="true">✿</span>';
+      html += memberGridHtml();
+      html += '</div>';
+    }
 
     if (gardenKeyOpen) html += aiKeyPanel();
     if (gist.panelOpen) html += '<div id="gist-panel-host">' + gistPanelHtml() + '</div>';
@@ -5053,7 +5353,6 @@
       + '<button data-act="mbti-clear">비우기</button>'
       + '<button data-act="copy-pickle">피클에게 복사</button>'
       + '</div>';
-    html += ideaBoardHtml();
 
     body.innerHTML = html;
     tgScroll(false);
@@ -5498,16 +5797,6 @@
       case 'pp-edit':
         openPetEdit(el.getAttribute('data-pet'));
         break;
-      case 'pp-rec-add':
-        openPetRecordSheet(el.getAttribute('data-pet'), el.getAttribute('data-kind'), null);
-        break;
-      case 'pp-rec-edit': {
-        var ppKind = el.getAttribute('data-kind');
-        var ppPet = petOf(el.getAttribute('data-pet'));
-        var ppRec = findById(ppPet[ppKind] || [], id);
-        if (ppRec) openPetRecordSheet(el.getAttribute('data-pet'), ppKind, ppRec);
-        break;
-      }
 
       /* ---- 앱 안 확인 모달 ---- */
       case 'ask-ok':
@@ -5515,6 +5804,14 @@
         break;
       case 'ask-cancel':
         closeAsk(false);
+        break;
+
+      /* ---- 구름방 수면 타이머 ---- */
+      case 'sleep-start':
+        sleepStart();
+        break;
+      case 'sleep-wake':
+        sleepWake();
         break;
 
       /* ---- 2번 방 다이어트 존 ---- */
@@ -6014,6 +6311,14 @@
       }
 
       /* ---- 정원 단톡방 ---- */
+      case 'toggle-bots':
+        setBotsOpen(!botsOpen());
+        renderGarden();
+        if (botsOpen()) {
+          var gb = $('#garden-bots');
+          if (gb && gb.scrollIntoView) gb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        break;
       case 'toggle-key':
         gardenKeyOpen = !gardenKeyOpen;
         renderGarden();
@@ -6064,6 +6369,9 @@
         break;
       case 'ai-ideas':
         requestIdeas();
+        break;
+      case 'ai-topics':
+        requestBlogTopics();
         break;
       case 'retry-round': {
         var rc = mbtiChatStore();
@@ -6690,6 +6998,54 @@
     askFastEnd();
   });
 
+  /* 정원 블로그 글감 카드 — 꾹 누르면(약 470ms) 3번방 '반려견 글감' 등록 확인 */
+  function topicCardEl(e) {
+    if (!e.target || !e.target.closest) return null;
+    return e.target.closest('[data-press="topic"]');
+  }
+  var topicHold = { timer: null, el: null, x: 0, y: 0 };
+  function topicHoldCancel() {
+    if (topicHold.timer) { window.clearTimeout(topicHold.timer); topicHold.timer = null; }
+    if (topicHold.el) topicHold.el.classList.remove('holding');
+    topicHold.el = null;
+  }
+  function topicHoldStart(card, e) {
+    topicHoldCancel();
+    topicHold.el = card;
+    topicHold.x = Number(e.clientX) || 0;
+    topicHold.y = Number(e.clientY) || 0;
+    card.classList.add('holding');
+    topicHold.timer = window.setTimeout(function () {
+      var q = card.getAttribute('data-q') || '';
+      topicHoldCancel();
+      try { if (navigator.vibrate) navigator.vibrate(22); } catch (err) { /* 무시 */ }
+      if (q) askBlogTopic(q);
+    }, 470);
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var card = topicCardEl(e);
+    if (!card) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    topicHoldStart(card, e);
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!topicHold.el) return;
+    var dx = Math.abs((Number(e.clientX) || 0) - topicHold.x);
+    var dy = Math.abs((Number(e.clientY) || 0) - topicHold.y);
+    if (dx > 12 || dy > 12) topicHoldCancel();
+  });
+  ['pointerup', 'pointercancel'].forEach(function (evName) {
+    document.addEventListener(evName, function () { if (topicHold.el) topicHoldCancel(); });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    var card = topicCardEl(e);
+    if (!card) return;
+    e.preventDefault();
+    var q = card.getAttribute('data-q') || '';
+    if (q) askBlogTopic(q);
+  });
+
   /* ---------------------------------------------------------
      17. 자정 리셋 · 날짜 감시
   --------------------------------------------------------- */
@@ -6741,7 +7097,7 @@
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
   var SYNC_KEYS = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
     'quads', 'ddays', 'phrases', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
-    'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4'];
+    'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics'];
 
   var gist = {
     token: '', id: '', login: '', stamp: '', at: '',

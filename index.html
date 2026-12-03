@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=45">
+<link rel="stylesheet" href="app.css?v=46">
 </head>
 <body data-view="home">
 
@@ -363,9 +363,11 @@
     <header class="room-head">
       <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
       <div class="rh-text">
-        <span class="rh-kicker">성 앞 정원</span>
-        <h1>비서 단톡방</h1>
+        <h1>정원</h1>
       </div>
+      <button class="rh-key rh-bots" id="garden-bot-toggle" data-act="toggle-bots" aria-expanded="false" aria-controls="garden-bots">
+        <span aria-hidden="true">🐾</span><span id="garden-bot-label">비서봇</span>
+      </button>
       <button class="rh-key rh-sync" id="garden-sync-toggle" data-act="toggle-sync" aria-expanded="false" aria-controls="gist-panel-host">
         <span aria-hidden="true">☁️</span><span id="garden-sync-label">동기화</span>
       </button>
@@ -442,6 +444,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="mbti-core.js?v=2"></script>
-<script src="app.js?v=53"></script>
+<script src="app.js?v=54"></script>
 </body>
 </html>

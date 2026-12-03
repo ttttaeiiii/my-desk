@@ -2324,3 +2324,76 @@ li.cb-hr .cb-divider{margin:9px 2px}
   animation:mosquitoPing 2.6s ease-in-out infinite;
 }
 @keyframes mosquitoPing{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+
+/* ---------- 정원 · 비서봇 접기 버튼 ~~ 동기화와 같은 모양 ---------- */
+.rh-bots{padding:8px 9px;font-size:10.5px;color:#4f7a52}
+.rh-bots.on{background:linear-gradient(130deg,#eef8ea,#ffffff);color:#2f7a58}
+@media (max-width:480px){
+  /* 헤더 버튼이 셋(비서봇·동기화·키 연결)이라 좁은 폰에서는 조금씩 줄여요 */
+  .room-head{gap:7px}
+  .rh-key,.rh-sync{padding:7px 8px;font-size:10px}
+  .rh-text h1{font-size:17px}
+}
+
+/* ---------- 정원 · 블로그 글감 추천 (질문형 카드) ---------- */
+.blog-topic-head{margin-top:22px}
+.topic-board{
+  display:flex;flex-direction:column;gap:9px;padding:12px 13px 11px;
+  background:linear-gradient(155deg,#f3fbff,#ffffff 58%,#fff6fb);
+  border-radius:var(--radius);box-shadow:var(--shadow);border:1px solid rgba(255,255,255,.95);
+}
+.topic-card{
+  position:relative;overflow:hidden;display:flex;align-items:flex-start;gap:10px;
+  padding:10px 11px;border-radius:16px;background:#fff;
+  box-shadow:0 2px 8px rgba(140,170,190,.1),inset 0 0 0 1px rgba(190,220,240,.5);
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation;
+  transition:transform .12s,box-shadow .12s;
+}
+.topic-card.holding{transform:scale(.985);box-shadow:inset 0 0 0 1.4px rgba(140,190,230,.9),0 3px 12px rgba(120,170,210,.22)}
+.topic-avatar{
+  width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:50%;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.9),0 2px 6px rgba(120,150,170,.14);
+}
+.topic-avatar .drop{width:84%;height:84%;display:block;overflow:visible}
+.topic-body{flex:1;min-width:0;padding-right:8px}
+.topic-who{display:block;font-size:10px;font-weight:900;line-height:1.2}
+.topic-q{margin:3px 0 0;font-size:12.8px;font-weight:900;color:#3c5a70;line-height:1.5;word-break:keep-all}
+.topic-s{margin:2px 0 0;font-size:11px;font-weight:700;color:#8ba5b8;line-height:1.5;word-break:keep-all}
+.topic-hold{position:absolute;right:8px;bottom:6px;font-size:8.5px;font-weight:900;color:#cddbe6}
+.topic-card.holding .topic-hold{color:#7fb0d0}
+.topic-hint{margin:2px 0 0;font-size:9.5px;font-weight:700;color:#a8bccb;text-align:center;line-height:1.5}
+.topic-ai{background:linear-gradient(120deg,#9ecbe8,#6f9fc4);box-shadow:0 6px 16px rgba(95,150,190,.22)}
+
+/* ---------- 구름방 · 수면 타이머 & 일주일 그래프 ---------- */
+.cloud-sleep-stage{max-width:480px;margin:0 auto}
+.sleep-card{
+  border-radius:22px;padding:14px 15px 12px;
+  background:linear-gradient(160deg,#eef5ff,#ffffff 55%,#fdf1fa);
+  box-shadow:0 8px 22px rgba(130,160,200,.16),inset 0 0 0 1px rgba(255,255,255,.9);
+}
+.sleep-card.on{background:linear-gradient(160deg,#e7efff,#ffffff 60%,#fbeefb)}
+.sleep-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sleep-head b{font-size:12.5px;font-weight:900;color:#3f647f}
+.sleep-avg{font-size:10px;font-weight:800;color:#8ba4b6}
+.sleep-avg b{font-size:10.5px;color:#5a86a6}
+.sleep-now{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:9px}
+.sleep-now-text{min-width:0}
+.sleep-time{font-size:30px;font-weight:900;letter-spacing:-.03em;color:#35597a;line-height:1.1}
+.sleep-last{font-size:12.5px;font-weight:800;color:#5b7893;line-height:1.5}
+.sleep-last b{color:#2f6d96}
+.sleep-since{margin-top:3px;font-size:10px;font-weight:700;color:#9cb2c2;line-height:1.45}
+.sleep-since b{color:#6c93b0}
+.sleep-btn{
+  flex:none;padding:11px 16px;border-radius:999px;font-size:12px;font-weight:900;color:#fff;
+  background:linear-gradient(120deg,#8cc4e8,#5f9cc4);box-shadow:0 6px 16px rgba(95,150,190,.26);
+}
+.sleep-btn:active{transform:scale(.97)}
+.sleep-btn.wake{background:linear-gradient(120deg,#ffc48c,#f79a63);box-shadow:0 6px 16px rgba(230,150,90,.26)}
+.sleep-graph{display:flex;align-items:flex-end;gap:6px;margin-top:12px;height:88px}
+.sg-col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px}
+.sg-val{font-size:8.5px;font-weight:800;color:#8ca6bb;line-height:1}
+.sg-barwrap{flex:1;width:100%;max-width:22px;display:flex;align-items:flex-end;background:rgba(150,190,220,.12);border-radius:6px;overflow:hidden}
+.sg-bar{display:block;width:100%;border-radius:6px;background:linear-gradient(180deg,#bfe0f7,#8cc0e0)}
+.sg-col.empty .sg-val{color:#c3d2de}
+.sg-day{font-size:9px;font-weight:800;color:#9fb4c4}
+.sleep-foot{margin-top:6px;font-size:9.5px;font-weight:700;color:#a9bccb;text-align:right}
