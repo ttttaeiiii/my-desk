@@ -1469,10 +1469,9 @@ details.memo-board[open] summary::after{transform:rotate(180deg)}
 .field-hr:active{transform:scale(.95)}
 .field-tools-note{font-size:10.5px;color:#a5b5c0}
 
-/* 4번 방 체크리스트 · ⋮⋮ · ✎ · 구분선 */
-.cb-item{position:relative}
-.cb-item.dragging{z-index:3;opacity:.92;background:#f2faff;box-shadow:0 10px 22px rgba(110,150,180,.2)}
-.cb-drag{width:16px;height:22px;margin:-2px -1px -2px -6px;font-size:11px;color:#b7cfdf;letter-spacing:-1.5px}
+/* 4번 방 체크리스트 · ✎ · 구분선 */
+.cb-item{position:relative;user-select:none;-webkit-user-select:none}
+.cb-item.dragging{z-index:3;opacity:.94;background:#f2faff;transform:translateY(-1px) scale(1.01);box-shadow:0 10px 22px rgba(110,150,180,.2)}
 .cb-edit{flex:none;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:10.5px;color:#7f9db0;background:rgba(140,180,205,.1)}
 .cb-edit:active{transform:scale(.9);color:#3f6b8a;background:#eaf4fc}
 .cb-item.cb-hr{align-items:center;padding:4px 2px}
@@ -1481,11 +1480,9 @@ details.memo-board[open] summary::after{transform:rotate(180deg)}
 .mb-hrbtn{font-size:10.5px;font-weight:900;color:#5f89a6;padding:5px 11px;border-radius:999px;background:rgba(159,210,242,.18)}
 .mb-hrbtn:active{transform:scale(.95)}
 
-/* 2번 방 · 단계 ⋮⋮ */
-.step-row{align-items:flex-start}
-.step-drag{margin:-1px 0 -1px -8px;width:18px;height:26px;font-size:11px;letter-spacing:-1.5px;color:#d6c28a}
-.step-drag:active{background:rgba(190,163,74,.16);color:#8a6c17}
-.row.dragging{z-index:3;opacity:.92;background:#fffdf2;box-shadow:0 10px 22px rgba(190,163,74,.2)}
+/* 2번 방 · 단계 순서 (350ms 꾹 누르면 끌기) */
+.step-row{align-items:flex-start;user-select:none;-webkit-user-select:none}
+.row.dragging{z-index:3;opacity:.94;background:#fffdf2;transform:translateY(-1px) scale(1.01);box-shadow:0 10px 22px rgba(190,163,74,.2)}
 
 /* 정원 헤더 · ☁️ 동기화 */
 .rh-key > span{flex:none;white-space:nowrap}
@@ -1860,14 +1857,13 @@ details.memo-board[open] summary::after{transform:rotate(180deg)}
   border:1px dashed rgba(120,160,190,.48);
   box-shadow:none;overflow:visible;
 }
-.memo-hr-card .drag-dots{margin:0;height:20px}
 .mb-hr-line{
   flex:1;min-width:0;border:0;height:1.6px;border-radius:2px;
   background:linear-gradient(90deg,rgba(120,160,190,.05),rgba(120,160,190,.75),rgba(120,160,190,.05));
 }
 /* 구분선은 오른쪽 ✕ 대신 살짝 꾹 눌러 지워요 (아래 '구분선 길게 누르기' 참고) */
 .memo-board.dragging{
-  position:relative;z-index:3;opacity:.94;
+  position:relative;z-index:3;opacity:.94;transform:translateY(-1px) scale(1.01);
   box-shadow:0 14px 30px rgba(110,150,180,.28),inset 0 0 0 1.5px rgba(159,210,242,.9);
 }
 
@@ -1880,8 +1876,6 @@ li.cb-hr{
   touch-action:pan-y;
   user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
 }
-.memo-hr-card .drag-dots,
-li.cb-hr .cb-drag{cursor:grab}
 .mb-hr-line,.cb-divider{pointer-events:none}
 .mb-hr-line:focus-visible,
 .cb-divider:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(120,170,205,.45);border-radius:3px}
@@ -2039,10 +2033,10 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .kk-lock-msg{min-height:19px;margin-top:12px;font-size:13px;font-weight:600;color:#e0607f}
 
 /* =========================================================
-   1번 방 · KERO BERO 핑크 다이어리 + D-DAY 2×2 네 칸
+   1번 방 · KERO BERO 핑크 다이어리 + 가계부 수첩 + D-DAY 2×2 네 칸
    ========================================================= */
-.dday-top{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;align-items:start;margin:2px 0 8px}
-.dday-top .dday-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0;max-width:420px}
+.dday-top{display:grid;grid-template-columns:84px 58px minmax(0,1fr);gap:7px;align-items:start;margin:2px 0 8px}
+.dday-top .dday-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0;max-width:420px}
 .dd-diary{align-self:stretch;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
   padding:7px 4px 6px;border-radius:16px;
@@ -2055,12 +2049,16 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .dd-diary-art{display:block;width:100%;height:auto;filter:drop-shadow(0 4px 6px rgba(200,130,160,.2))}
 .dd-diary-name{font-size:8.5px;font-weight:900;letter-spacing:.03em;color:#c2557a;white-space:nowrap}
 .dd-diary-sub{font-size:8px;font-weight:800;color:#d391a9}
+/* 가계부 수첩 — 민트 표지 */
+.dd-ledger{background:linear-gradient(160deg,#f3fdf8,#e2f7ee 68%,#d2f0e2);box-shadow:inset 0 0 0 1px rgba(168,224,201,.85),0 6px 16px rgba(120,200,170,.18)}
+.dd-ledger .dd-diary-art{filter:drop-shadow(0 4px 6px rgba(120,180,155,.22))}
+.dd-ledger .ledger-name{color:#2f7a62}
 @media (max-width:340px){
-  .dday-top{grid-template-columns:74px minmax(0,1fr);gap:6px}
+  .dday-top{grid-template-columns:70px 52px minmax(0,1fr);gap:5px}
   .dd-diary-frame{max-width:60px}
 }
 @media (min-width:760px){
-  .dday-top{grid-template-columns:118px minmax(0,1fr);gap:12px}
+  .dday-top{grid-template-columns:112px 82px minmax(0,1fr);gap:10px}
   .dd-diary-frame{max-width:96px}
 }
 
@@ -2397,3 +2395,117 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .sg-col.empty .sg-val{color:#c3d2de}
 .sg-day{font-size:9px;font-weight:800;color:#9fb4c4}
 .sleep-foot{margin-top:6px;font-size:9.5px;font-weight:700;color:#a9bccb;text-align:right}
+
+/* =========================================================
+   1번 방 · D-DAY 2×2 아담하게 (제목 + D-22만)
+   ========================================================= */
+.dday-top .dday-chip{padding:6px 3px 5px;border-radius:11px;gap:0}
+.dday-top .dday-chip .dd-title{font-size:9px}
+.dday-top .dday-chip .dd-badge{font-size:12px;line-height:1.15}
+#daily-task-list .row{user-select:none;-webkit-user-select:none}
+
+/* =========================================================
+   정원 · 헤더 버튼 패널은 맨 위에서
+   ========================================================= */
+.garden-top-panel{margin:0 0 12px}
+
+/* =========================================================
+   입구 베로 · 오늘의 브리핑
+   ========================================================= */
+.briefing-sheet{
+  background:linear-gradient(180deg,#fffdfb,#f7fbff);
+  max-height:86dvh;
+}
+.briefing-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:8px}
+.briefing-head-text{flex:1;min-width:0}
+.briefing-kicker{font-size:10px;font-weight:900;letter-spacing:.18em;color:#8fb4cc}
+#briefing-title{font-size:18px;font-weight:900;color:#3f647f;letter-spacing:-.01em}
+.briefing-body{padding-bottom:6px}
+.bf-sec{margin-top:12px}
+.bf-sec:first-child{margin-top:0}
+.bf-room{
+  display:flex;align-items:baseline;gap:6px;margin:0 2px 7px;
+  font-size:13px;font-weight:900;color:#4a7391;
+}
+.bf-room small{font-size:9.5px;font-weight:900;letter-spacing:.12em;color:#a8c2d4}
+.bf-block{
+  margin-bottom:8px;padding:10px 12px 8px;border-radius:16px;
+  background:linear-gradient(160deg,#ffffff,#f7fcff 78%);
+  box-shadow:0 4px 14px rgba(130,165,195,.12),inset 0 0 0 1px rgba(255,255,255,.95);
+}
+.bf-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.bf-head b{font-size:11.5px;font-weight:900;color:#5b7e97}
+.bf-n{font-size:10.5px;font-weight:900;color:#a9c0d0;font-variant-numeric:tabular-nums}
+.bf-n.hot{color:#e08aa2}
+.bf-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+.bf-list li{display:flex;align-items:flex-start;gap:8px;font-size:12.4px;font-weight:700;color:#4f6675;line-height:1.45}
+.bf-time{flex:none;min-width:38px;font-size:10.5px;font-weight:900;color:#8fb0c6;font-variant-numeric:tabular-nums}
+.bf-text{flex:1;min-width:0;word-break:keep-all}
+.bf-tag{flex:none;font-size:9px;font-weight:900;color:#9bb6c8;background:rgba(159,210,242,.18);padding:1px 6px;border-radius:999px}
+.bf-list.check .bf-tick{
+  flex:none;width:17px;height:17px;border-radius:6px;display:grid;place-items:center;
+  font-size:10px;font-weight:900;color:#fff;background:rgba(150,190,215,.28);
+}
+.bf-list.check li.done .bf-tick{background:linear-gradient(140deg,#a7dcf5,#7cc3e8)}
+.bf-list.check li.done .bf-text{color:#aabdc9;text-decoration:line-through;text-decoration-color:rgba(140,170,190,.6)}
+.bf-empty{margin:0;font-size:11.5px;font-weight:700;color:#b6c7d3}
+
+/* =========================================================
+   1번 방 · 가계부 수첩
+   ========================================================= */
+.ledger-sheet{
+  background:linear-gradient(180deg,#fdfffd,#f4fbf7);
+  max-height:88dvh;
+}
+.ledger-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:8px}
+.ledger-head-text{flex:1;min-width:0}
+.ledger-kicker{font-size:10px;font-weight:900;letter-spacing:.18em;color:#8fbfa8}
+#ledger-title{font-size:18px;font-weight:900;color:#2f7a62;letter-spacing:-.01em}
+.ledger-body{padding-bottom:6px}
+.ld-sum{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
+  padding:11px 8px;border-radius:18px;
+  background:linear-gradient(140deg,#f2fdf7,#ffffff 72%,#f7f4ff);
+  box-shadow:0 6px 18px rgba(120,180,155,.16),inset 0 0 0 1px rgba(255,255,255,.95);
+}
+.ld-sum-cell{display:flex;flex-direction:column;gap:3px;align-items:center;min-width:0}
+.ld-sum-cell span{font-size:9.5px;font-weight:900;color:#93b3a4}
+.ld-sum-cell b{font-size:12.5px;font-weight:900;color:#5c7a6d;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ld-sum-cell b.in{color:#2f8f6a}
+.ld-sum-cell b.out{color:#c9707f}
+.ld-sum-cell.bal{border-left:1px dashed rgba(120,180,155,.35)}
+.ld-sum-cell.bal b{color:#4a6690;font-size:13px}
+.ld-month{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 2px 7px}
+.ld-month b{font-size:12.5px;font-weight:900;color:#5c7a6d}
+.ld-month button{
+  width:30px;height:30px;border-radius:10px;display:grid;place-items:center;
+  font-size:15px;font-weight:900;color:#6f9a86;background:rgba(168,224,201,.22);
+}
+.ld-month button:active{transform:scale(.93)}
+.ld-form{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.ld-form input,.ld-form select{
+  min-width:0;padding:10px 11px;border-radius:12px;border:1px solid rgba(120,180,155,.3);
+  background:#fff;font-size:12.5px;color:#3f5a50;font-family:inherit;
+}
+.ld-form input:focus,.ld-form select:focus{outline:none;border-color:#8fd4b6;box-shadow:0 0 0 3px rgba(143,212,182,.22)}
+.ld-form input[name=text]{grid-column:1 / 2}
+.ld-form .ld-add{
+  grid-column:1 / -1;padding:11px 0;border-radius:13px;font-size:13px;font-weight:900;color:#fff;
+  background:linear-gradient(120deg,#9fdcbe,#6fc4a0);box-shadow:0 6px 16px rgba(110,190,155,.26);
+}
+.ld-form .ld-add:active{transform:scale(.98)}
+.ld-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.ld-item{
+  display:flex;align-items:center;gap:6px;
+  background:#fff;border-radius:14px;padding:8px 8px 8px 11px;
+  box-shadow:0 3px 10px rgba(140,175,160,.12),inset 0 0 0 1px rgba(255,255,255,.9);
+}
+.ld-item.in{background:linear-gradient(140deg,#f4fdf8,#fff 72%)}
+.ld-main{flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-align:left}
+.ld-day{flex:none;min-width:32px;font-size:10.5px;font-weight:900;color:#a5bdb2;font-variant-numeric:tabular-nums}
+.ld-text{flex:1;min-width:0;font-size:12.8px;font-weight:700;color:#42584f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ld-amt{flex:none;font-size:12.5px;font-weight:900;color:#c9707f;font-variant-numeric:tabular-nums}
+.ld-item.in .ld-amt{color:#2f8f6a}
+.ld-del{flex:none;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:10px;color:#c2d2c9;background:rgba(140,190,165,.12)}
+.ld-del:active{transform:scale(.9);color:#c9586d;background:#fdeef1}
+.ld-empty{margin:2px;padding:16px 0;text-align:center;font-size:11.5px;font-weight:700;color:#b6c9bf}

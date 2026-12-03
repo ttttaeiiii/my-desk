@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=46">
+<link rel="stylesheet" href="app.css?v=47">
 </head>
 <body data-view="home">
 
@@ -135,10 +135,9 @@
           </svg>
         </div>
 
-        <!-- 케로의 동생 베로 — 하얀 말티즈, 케로의 절반 크기 · 14가지 랜덤 모션 · 말풍선 교대 -->
+        <!-- 케로의 동생 베로 — 하얀 말티즈, 케로의 절반 크기 · 누르면 오늘의 브리핑 -->
         <div class="kero-stage vero-stage" id="vero-stage" data-mood="idle" role="button" tabindex="0"
-             aria-label="베로 — 누르면 표정과 한 마디가 바뀌어요">
-          <div class="kero-bubble vero-bubble" id="vero-bubble"><span id="vero-line">베로도 왔어요 🤍</span></div>
+             aria-label="베로 — 누르면 오늘의 브리핑이 열려요">
           <span class="kero-prop" aria-hidden="true"></span>
           <span class="kero-prop2" aria-hidden="true"></span>
           <svg class="kero vero" viewBox="0 0 120 150" role="img" aria-label="성 앞 정원에 앉은 하얀 말티즈 강아지 베로">
@@ -234,8 +233,8 @@
           <span class="hs-leaf" aria-hidden="true">🌿</span>
         </button>
 
-        <!-- 성 위 오른쪽 하늘의 작은 흰 구름 — 누르면 구름방(집중 타이머)으로 -->
-        <button class="cloud-room" data-act="nav" data-to="6" title="구름방 · 집중 타이머" aria-label="구름방 열기 · 집중 타이머">
+        <!-- 성 위 오른쪽 하늘의 작은 흰 구름 — 누르면 구름방으로 -->
+        <button class="cloud-room" data-act="nav" data-to="6" title="구름방" aria-label="구름방 열기">
         <svg class="cloud-room-art" viewBox="0 0 120 84" aria-hidden="true" focusable="false">
           <defs>
             <linearGradient id="cruF" x1="0" y1="0" x2="0" y2="1">
@@ -343,13 +342,12 @@
     </div>
   </section>
 
-  <!-- ============ 구름방: 하늘 위 집중 타이머 ============ -->
+  <!-- ============ 구름방: 하늘 위 수면·집중 타이머 ============ -->
   <section id="room-6" class="view room" data-theme="cloud">
     <header class="room-head">
       <button class="back" data-act="nav" data-to="home" aria-label="성으로 돌아가기">&#8592;</button>
       <div class="rh-text">
-        <span class="rh-kicker">구름방</span>
-        <h1>집중 타이머</h1>
+        <h1>구름방</h1>
       </div>
       <span class="rh-emoji" aria-hidden="true">&#9729;&#65039;</span>
     </header>
@@ -414,6 +412,38 @@
   </div>
 </div>
 
+<!-- ============ 베로 · 오늘의 브리핑 창모드 ============ -->
+<div id="briefing" class="sheet-wrap" hidden>
+  <div class="sheet-backdrop" data-act="close-briefing"></div>
+  <div class="sheet briefing-sheet" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="briefing-head">
+      <div class="briefing-head-text">
+        <span class="briefing-kicker">VERO</span>
+        <h2 id="briefing-title">오늘의 브리핑</h2>
+      </div>
+      <button type="button" class="day-close" data-act="close-briefing" aria-label="닫기">✕</button>
+    </div>
+    <div id="briefing-body" class="briefing-body"></div>
+  </div>
+</div>
+
+<!-- ============ 1번 방 · 가계부 수첩 창모드 ============ -->
+<div id="ledger" class="sheet-wrap" hidden>
+  <div class="sheet-backdrop" data-act="close-ledger"></div>
+  <div class="sheet ledger-sheet" role="dialog" aria-modal="true" aria-labelledby="ledger-title">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="ledger-head">
+      <div class="ledger-head-text">
+        <span class="ledger-kicker">HOUSEHOLD</span>
+        <h2 id="ledger-title">가계부</h2>
+      </div>
+      <button type="button" class="day-close" data-act="close-ledger" aria-label="닫기">✕</button>
+    </div>
+    <div id="ledger-body" class="ledger-body"></div>
+  </div>
+</div>
+
 <!-- ============ 앱 안 확인 모달 ============ -->
 <div id="kk-confirm" class="kk-confirm" hidden>
   <div class="kcc-backdrop" data-act="ask-cancel"></div>
@@ -444,6 +474,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="mbti-core.js?v=2"></script>
-<script src="app.js?v=54"></script>
+<script src="app.js?v=55"></script>
 </body>
 </html>
