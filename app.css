@@ -3416,6 +3416,7 @@ body .dragging{box-sizing:border-box;transition:box-shadow .18s ease;will-change
 .kh-rep[data-rep="beauty"]{border-left-color:#efb8ca}
 .kh-rep[data-rep="daily"]{border-left-color:#a9cfb1}
 .kh-rep[data-rep="dog"]{border-left-color:#dcc094}
+.kh-rep[data-rep="office"]{border-left-color:#a9b2dd}
 .kh-rep header{display:flex;align-items:center;gap:6px}
 .kh-rep header b{font-size:12.5px;font-weight:900}
 .kh-rep-who{font-size:9.2px;font-weight:800;color:#a2919a}

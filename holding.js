@@ -13,14 +13,19 @@
   /* ---------------------------------------------------------
      0. 부서 · 직원 · 도면 좌표
   --------------------------------------------------------- */
-  var DEPT_ORDER = ['finance', 'beauty', 'daily', 'dog', 'intern'];
+  var DEPT_ORDER = ['finance', 'beauty', 'daily', 'dog', 'office', 'intern'];
 
   var DEPTS = {
-    finance: { name: '재무실', zone: '재무실', color: '#f3d6b6', deep: '#c99a6a', floor: '#fdf0e1' },
-    beauty: { name: '뷰티실', zone: '뷰티실', color: '#f5cad9', deep: '#c98ba2', floor: '#fff2f7' },
-    daily: { name: '데일리실', zone: '데일리실', color: '#cfe4d2', deep: '#8fb595', floor: '#f2faf3' },
-    dog: { name: '댕댕이수첩', zone: '댕댕이수첩', color: '#ecd9b7', deep: '#bf9c68', floor: '#fff9ee' },
+    finance: { name: '재무 부서', zone: '재무 부서', color: '#f3d6b6', deep: '#c99a6a', floor: '#fdf0e1' },
+    beauty: { name: '뷰티 부서', zone: '뷰티 부서', color: '#f5cad9', deep: '#c98ba2', floor: '#fff2f7' },
+    daily: { name: '데일리부서', zone: '데일리부서', color: '#cfe4d2', deep: '#8fb595', floor: '#f2faf3' },
+    dog: { name: '펫케어센터', zone: '펫케어센터', color: '#ecd9b7', deep: '#bf9c68', floor: '#fff9ee' },
+    office: { name: '비서실', zone: '비서실', color: '#d8ddf5', deep: '#8a93c4', floor: '#f4f6ff' },
     intern: { name: '인턴', zone: '탕비실', color: '#dad3ec', deep: '#9c8fc0', floor: '#f8f5ff' }
+  };
+  /* 옛 기본 이름 → 새 기본 이름 (사용자가 직접 바꾼 이름은 그대로 둬요) */
+  var DEPT_OLD_DEFAULT = {
+    finance: '재무실', beauty: '뷰티실', daily: '데일리실', dog: '댕댕이수첩', office: '', intern: '인턴'
   };
 
   var BOT_META = {
@@ -37,9 +42,9 @@
     INTP: { dept: 'daily', role: '아이디어·꿀팁 사원' },
     INTJ: { dept: 'daily', role: '스터디 사원' },
     INFJ: { dept: 'dog', role: '케로베로 관리인' },
-    ISTP: { dept: 'intern', role: '인턴 1' },
-    ESFP: { dept: 'intern', role: '인턴 2' },
-    ENTP: { dept: 'intern', role: '인턴 3' }
+    ISTP: { dept: 'office', role: '비서실장' },
+    ESFP: { dept: 'intern', role: '인턴 1' },
+    ENTP: { dept: 'intern', role: '인턴 2' }
   };
 
   var DEPT_MEMBERS = {
@@ -47,7 +52,8 @@
     beauty: ['ENFJ', 'ESTP', 'ISFP'],
     daily: ['ENFP', 'INFP', 'INTP', 'INTJ'],
     dog: ['INFJ'],
-    intern: ['ISTP', 'ESFP', 'ENTP']
+    office: ['ISTP'],
+    intern: ['ESFP', 'ENTP']
   };
 
   /* 단톡방 — 회사 · 부서별 4개 · 보고서방 · 투표 */
@@ -103,8 +109,8 @@
     return {
       v: 1,
       depts: {
-        finance: { name: '재무실' }, beauty: { name: '뷰티실' }, daily: { name: '데일리실' },
-        dog: { name: '댕댕이수첩' }, intern: { name: '인턴' }
+        finance: { name: '재무 부서' }, beauty: { name: '뷰티 부서' }, daily: { name: '데일리부서' },
+        dog: { name: '펫케어센터' }, office: { name: '비서실' }, intern: { name: '인턴' }
       },
       reports: {},
       shop: { want: [], bought: [] },
@@ -124,6 +130,8 @@
     DEPT_ORDER.forEach(function (k) {
       if (!h.depts[k] || typeof h.depts[k] !== 'object') h.depts[k] = { name: DEPTS[k].name };
       if (typeof h.depts[k].name !== 'string' || !h.depts[k].name.trim()) h.depts[k].name = DEPTS[k].name;
+      /* 옛 기본 이름은 새 기본 이름으로 옮겨요 (직접 고친 이름은 그대로) */
+      if (DEPT_OLD_DEFAULT[k] && h.depts[k].name === DEPT_OLD_DEFAULT[k]) h.depts[k].name = DEPTS[k].name;
     });
     if (!h.reports || typeof h.reports !== 'object') h.reports = {};
     if (!h.shop || typeof h.shop !== 'object') h.shop = { want: [], bought: [] };
@@ -177,7 +185,7 @@
   /* ---------------------------------------------------------
      3. 일간 보고서
   --------------------------------------------------------- */
-  var REPORT_DEPTS = ['finance', 'beauty', 'daily', 'dog'];
+  var REPORT_DEPTS = ['finance', 'beauty', 'daily', 'dog', 'office'];
 
   function ddayText(k) {
     if (!k) return '일정 없음';
@@ -197,6 +205,54 @@
       if (!cur || list[i].date < cur.date) return list[i];
     }
     return null;
+  }
+
+  /* 비서실장 종합 감사 — 결재·연동·미완료를 한 번에 훑어요 */
+  function auditLines() {
+    var t = K.todayKey();
+    var h = H();
+    var out = [];
+    var reps = h.reports[t] || {};
+    var depts = ['finance', 'beauty', 'daily', 'dog'];
+    var ok = 0, wait = 0, redo = 0, miss = [];
+    depts.forEach(function (d) {
+      var r = reps[d];
+      if (!r) { miss.push(deptName(d)); return; }
+      if (r.status === 'ok') ok++;
+      else { wait++; if (num(r.v) > 1) redo++; }
+    });
+    out.push('결재 ' + ok + '/' + depts.length + ' 승인 · 대기 ' + wait + (redo ? ' · 재보고 ' + redo : ''));
+    if (miss.length) out.push('보고 누락: ' + miss.join(', '));
+
+    var tasks = K.state().tasks || [];
+    var dd = (K.state().days || {})[t] || {};
+    var done = tasks.filter(function (x) { return dd.tasks && dd.tasks[x.id]; }).length;
+    var diary = h.diary.some(function (e) { return e.date === t; });
+    var ib = latestInbody();
+    out.push('연동 점검 — 할 일 ' + done + '/' + tasks.length
+      + ' · 일기 ' + (diary ? 'O' : 'X')
+      + ' · 인바디 ' + (ib ? 'O' : 'X')
+      + ' · 식단 ' + (h.meals.some(function (m) { return m.date === t; }) ? 'O' : 'X')
+      + ' · 건강 체크 ' + (h.dog.checks.some(function (c) { return c.date === t; }) ? 'O' : 'X'));
+
+    var todo = [];
+    if (!K.ledgerBudgetOf()) todo.push('이번 달 예산 미설정');
+    var want = h.shop.want.length;
+    if (want) todo.push('살 것 ' + want + '개 주문 전');
+    var dw = K.dewormNextKey();
+    if (dw && K.diffDays(t, dw) >= 0 && K.diffDays(t, dw) <= 3) todo.push('구충 ' + ddayText(dw));
+    if (miss.length) todo.push('보고 누락 ' + miss.length + '건');
+    out.push(todo.length ? '확인 필요: ' + todo.join(' · ') : '확인할 미완료 항목은 없어요');
+
+    var size = 0;
+    try { size = JSON.stringify(K.state()).length; } catch (e) { size = 0; }
+    out.push('저장 상태 ' + Math.round(size / 1024) + 'KB · 제미나이 ' + (K.aiOn() ? '연결됨' : '미연결'));
+    out.push(wait ? '총평: 결재 대기 ' + wait + '건부터 확인하겠습니다' : '총평: 오늘 결재는 모두 끝났습니다');
+    return out;
+  }
+
+  function auditText() {
+    return '비서실장 점검 결과예요.\n' + auditLines().map(function (l) { return '· ' + l; }).join('\n');
   }
 
   function buildReport(dept, version) {
@@ -279,6 +335,8 @@
         }
         var chk = H().dog.checks.filter(function (c) { return c.date === t; })[0];
         lines.push(chk ? '오늘 건강 체크: ' + chk.state : '오늘 건강 체크는 아직 안 했어요');
+      } else if (dept === 'office') {
+        lines = auditLines();
       }
     } catch (e) {
       lines = ['보고서를 정리하지 못했어요'];
@@ -718,7 +776,8 @@
 
   function chatName(key) {
     if (key.indexOf('b:') === 0) return botName(key.slice(2));
-    for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].key === key) return GROUPS[i].name;
+    var g = groupByKey(key);
+    if (g) return g.dept ? (deptName(g.dept) + ' 단톡방') : g.name;
     return '톡';
   }
   function chatRole(key) {
@@ -780,6 +839,11 @@
       var lastIb = latestInbody();
       if (lastIb) return '최근 인바디는 ' + f1(lastIb.weight) + 'kg · 체지방률 ' + f1(lastIb.bodyFat) + '% (' + (lastIb.verdicts.bodyFat || '—') + ')예요.\n' + inbodyReply(lastIb).split('\n').slice(-1)[0];
       return '인바디 표를 그대로 붙여 주시면 체중·체지방률·골격근량·BMI·체지방량을 한 번에 기록해 둘게요.';
+    }
+
+    /* 비서실장 — 전체 점검·평가 */
+    if (code === 'ISTP') {
+      return auditText();
     }
 
     /* 식단 관리 사원 */
@@ -1001,6 +1065,7 @@
     if (n.ib) out.push(['ENFJ', beautyLine(n)]);
     if (n.tasksLeft) out.push(['ENFP', '오늘 할 일 ' + n.tasksLeft + '개 남았어요. 저녁 전에 하나만 더 하면 좋겠어요.']);
     if (n.top.length) out.push(['ENTJ', '가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 이번 주는 여기부터 줄여 봐요.']);
+    out.push(['ISTP', '결재 ' + (H().reports[K.todayKey()] ? Object.keys(H().reports[K.todayKey()]).filter(function (d) { var r = H().reports[K.todayKey()][d]; return r && r.status === 'ok'; }).length : 0) + '/4 승인 상태예요. 나머지는 제가 보고 정리할게요.']);
     out.push(['ESFP', '회의는 10분 뒤에 시작할게요. 커피 준비해 둘게요.']);
     if (n.want.length) out.push(['ESTJ', '그럼 살 것은 오늘 한 번에 주문할게요. 배송비 아끼려면 모아서요.']);
     out.push(['ISTJ', '정리되면 보고서에 그대로 올릴게요.']);
@@ -1106,6 +1171,10 @@
       out.push(['INFP', '오늘 있었던 일도 한 줄 남겨 주시면 밤에 정리해 둘게요.']);
       var st0 = n.study[0];
       if (st0) out.push(['INTJ', '스터디는 ' + st0.name + ' ' + ddayText(st0.date) + '이에요.']);
+    } else if (/점검|감사|평가|보고|결재|오류|확인해|체크/.test(low)) {
+      out.push(['ISTP', auditText()]);
+      out.push(['ENFP', '저희 쪽도 오늘 보고는 다 올려 뒀어요.']);
+      out.push(['ISTJ', '대기 중인 결재는 제가 다시 확인할게요.']);
     } else if (/회의|안건|정하|어때|할까|괜찮|될까|의견/.test(low)) {
       /* 회의 주제 — 팀장들이 각자 관점으로 의견 */
       var topic = low.replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -1330,7 +1399,8 @@
     beauty:  [[69.30, 42.93], [95.84, 62.92], [76.74, 77.31], [50.20, 57.32]],
     daily:   [[24.66, 39.19], [45.00, 54.51], [24.66, 69.83], [4.32, 54.51]],
     dog:     [[45.74, 55.07], [61.12, 66.66], [40.78, 81.98], [25.40, 70.39]],
-    intern:  [[61.86, 67.22], [76.00, 77.87], [55.66, 93.19], [41.52, 82.54]]
+    office:  [[61.86, 67.22], [76.00, 77.87], [66.82, 84.78], [52.68, 74.13]],
+    intern:  [[51.94, 74.69], [66.08, 85.34], [55.66, 93.19], [41.52, 82.54]]
   };
   /* 말풍선이 위로 뜨므로 구역 안쪽으로 조금 좁혀 걷게 해요 */
   function zoneQuad(key) {
@@ -1516,7 +1586,7 @@
       var badge = status === 'ok' ? '승인 완료' : (rep.v > 1 ? '재보고 v' + rep.v : '결재 대기');
       html += '<article class="kh-rep ' + status + '" data-rep="' + dept + '">';
       html += '<header><b style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</b>'
-        + '<span class="kh-rep-who">' + esc(botName(teamLead(dept))) + ' 팀장</span>'
+        + '<span class="kh-rep-who">' + esc(botName(teamLead(dept))) + (dept === 'office' ? ' 비서실장' : ' 팀장') + '</span>'
         + '<em class="kh-rep-badge">' + esc(badge) + '</em></header>';
       html += '<ul>' + rep.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
       if (status !== 'ok') {
@@ -1776,7 +1846,7 @@
     initPositions();
     var t = K.todayKey();
     var html = '<div id="holding-root" class="kh-root">';
-    html += '<div class="kh-sec-head kh-top-date"><b>오늘의 회사</b><span>' + K.md(t) + ' ' + weekdayOf(t) + '</span></div>';
+    html += '<div class="kh-sec-head kh-top-date"><span>' + K.md(t) + ' ' + weekdayOf(t) + '</span></div>';
     html += '<div class="kh-floor" id="kh-floor">'
       + '<div class="kh-art" aria-hidden="true"></div>'
       + '<div class="kh-hits">' + floorHitHtml() + '</div>'
@@ -1847,7 +1917,7 @@
     if (chatFilter === 'group') {
       GROUPS.forEach(function (g) {
         var last = lastMsgOf(g.key);
-        rows.push({ key: g.key, name: g.name, icon: g.icon, last: last, role: '그룹톡' });
+        rows.push({ key: g.key, name: chatName(g.key), icon: g.icon, last: last, role: '그룹톡' });
       });
     } else {
       dmKeys().forEach(function (key) {
