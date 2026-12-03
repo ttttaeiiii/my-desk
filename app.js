@@ -8600,6 +8600,10 @@
         var out = { blocks: [], custom: [] };
         if (typeof r.title === 'string' && r.title.trim()) out.title = r.title.slice(0, 18);
         if (/^#[0-9a-fA-F]{6}$/.test(String(r.color || ''))) out.color = r.color;
+        if (Array.isArray(r.seq)) {
+          out.seq = [];
+          r.seq.forEach(function (k) { if (typeof k === 'string' && out.seq.indexOf(k) < 0) out.seq.push(k); });
+        }
         if (Array.isArray(r.blocks)) {
           r.blocks.forEach(function (b) {
             if (!b || typeof b.key !== 'string') return;
@@ -8671,6 +8675,14 @@
       r.blocks.forEach(function (x) { if (x.key === b.key) has = true; });
       if (!has) r.blocks.push({ key: b.key, hide: false, title: '' });
     });
+    /* 화면에 놓이는 차례 — 기본 블록과 내가 붙인 블록을 함께 기억해요 */
+    if (!Array.isArray(r.seq)) r.seq = [];
+    var valid = {};
+    r.blocks.forEach(function (b) { valid[b.key] = true; });
+    r.custom.forEach(function (cb) { valid[cb.id] = true; });
+    r.seq = r.seq.filter(function (k) { return valid[k]; });
+    r.blocks.forEach(function (b) { if (r.seq.indexOf(b.key) < 0) r.seq.push(b.key); });
+    r.custom.forEach(function (cb) { if (r.seq.indexOf(cb.id) < 0) r.seq.push(cb.id); });
     return r;
   }
 
@@ -8849,15 +8861,21 @@
     var meta = diyRoom(roomId);
     var html = '<div class="diy-stack">';
     var shown = 0;
-    meta.blocks.forEach(function (b) {
-      if (b.hide) return;
-      var frag = parts ? parts[b.key] : '';
-      if (frag === undefined || frag === null || frag === '') return;
-      shown++;
-      html += '<section class="diy-block" data-block="' + esc(b.key) + '">'
-        + blockToolsHtml(roomId, b.key) + frag + '</section>';
-    });
-    meta.custom.forEach(function (cb) {
+    meta.seq.forEach(function (key) {
+      var b = null;
+      meta.blocks.forEach(function (x) { if (x.key === key) b = x; });
+      if (b) {
+        if (b.hide) return;
+        var frag = parts ? parts[b.key] : '';
+        if (frag === undefined || frag === null || frag === '') return;
+        shown++;
+        html += '<section class="diy-block" data-block="' + esc(b.key) + '">'
+          + blockToolsHtml(roomId, b.key) + frag + '</section>';
+        return;
+      }
+      var cb = null;
+      meta.custom.forEach(function (x) { if (x.id === key) cb = x; });
+      if (!cb) return;
       shown++;
       html += customBlockHtml(roomId, cb);
     });
@@ -9054,14 +9072,20 @@
   /* ---------- 블록 도구 동작 ---------- */
   function blkMove(roomId, key, dir) {
     var meta = diyRoom(roomId);
-    var i = -1;
-    meta.blocks.forEach(function (b, k) { if (b.key === key) i = k; });
+    var i = meta.seq.indexOf(key);
     if (i < 0) return;
     var j = i + dir;
-    if (j < 0 || j >= meta.blocks.length) return;
-    var tmp = meta.blocks[i];
-    meta.blocks[i] = meta.blocks[j];
-    meta.blocks[j] = tmp;
+    /* 숨긴 블록은 건너뛰고 바로 다음 보이는 블록과 자리를 바꿔요 */
+    while (j >= 0 && j < meta.seq.length) {
+      var hidden = false;
+      meta.blocks.forEach(function (b) { if (b.key === meta.seq[j] && b.hide) hidden = true; });
+      if (!hidden) break;
+      j += dir;
+    }
+    if (j < 0 || j >= meta.seq.length) return;
+    var tmp = meta.seq[i];
+    meta.seq[i] = meta.seq[j];
+    meta.seq[j] = tmp;
     save();
     paintRoomById(roomId);
   }
