@@ -360,6 +360,8 @@
       var r = day[dept];
       if (!r || r.status === 'ok') return;
       var next = buildReport(dept, num(r.v, 1));
+      /* 수치가 그대로면 저장하지 않아요 */
+      if (JSON.stringify(r.lines) === JSON.stringify(next.lines)) return;
       r.lines = next.lines;
       r.at = next.at;
       changed = true;
@@ -387,6 +389,8 @@
       if (k < K.dayKey(K.addDays(new Date(), -7))) delete h.reports[k];
     });
     if (made) saveH();
+    /* 결재 전·재보고 보고서는 화면을 열 때마다 최신 수치로 다시 써요 */
+    refreshPendingReports(REPORT_DEPTS);
   }
 
   function pushDailyGroup(dept, rep) {
@@ -2542,6 +2546,13 @@
     return t.indexOf('홀딩스') >= 0 || t.indexOf('holding') >= 0;
   };
   K.holdUnread = unreadTotal;
+  /* 가계부·인바디 같은 데이터가 바뀌면 오늘 보고서를 최신 수치로 다시 써요 */
+  K.refreshHoldingReports = function () {
+    try {
+      ensureReports();
+      refreshPendingReports(REPORT_DEPTS);
+    } catch (e) { /* 무시 */ }
+  };
   /* 휴대폰 뒤로가기 — 대화방이 열려 있으면 채팅 목록으로 먼저 */
   K.talkBackChat = function () {
     if (!openKey) return false;

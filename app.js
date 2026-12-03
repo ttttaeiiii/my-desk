@@ -2327,6 +2327,7 @@
         L.budget = (isFinite(b) && b > 0) ? b : 0;
         save();
         renderLedger();
+        holdingReportsChanged();
         toast(L.budget ? '이번 달 예산을 ' + wonText(L.budget) + '으로 정했어요' : '예산을 비웠어요 · 수입 기준으로 볼게요');
       },
       onDelete: cur ? function () {
@@ -2334,6 +2335,7 @@
         L.budget = 0;
         save();
         renderLedger();
+        holdingReportsChanged();
         toast('예산을 비웠어요 · 수입 기준으로 볼게요');
       } : null,
       deleteLabel: '예산 지우기'
@@ -6290,6 +6292,11 @@
   }
 
   /* 봇 이름이 바뀌면 이름을 쓰는 모든 화면을 한 번에 다시 그려요 */
+  /* 케로홀딩스 오늘 보고서를 최신 데이터로 다시 써요 (결재 전·재보고만) */
+  function holdingReportsChanged() {
+    try { if (window.KH && KH.refreshHoldingReports) KH.refreshHoldingReports(); } catch (e) { /* 무시 */ }
+  }
+
   function botNamesChanged() {
     try { renderVero(); } catch (e) { /* 무시 */ }
     try { if (currentRoom === '8') renderRoom8(); } catch (e) { /* 무시 */ }
@@ -8780,6 +8787,7 @@
     if (form.id === 'ledger-form') {
       e.preventDefault();
       ledgerAdd(form);
+      holdingReportsChanged();
       return;
     }
     if (form.id === 'day-note-form') {
