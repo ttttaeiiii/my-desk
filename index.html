@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=84">
+<link rel="stylesheet" href="app.css?v=85">
 </head>
 <body data-view="home">
 
@@ -46,6 +46,7 @@
 
   <!-- ============ 입구: 연보라 하늘 · 초승달 · 아래 뭉게구름 ============ -->
   <section id="home" class="view home active">
+    <button type="button" class="home-search" data-act="open-gsearch" aria-label="통합 검색">🔍</button>
     <div class="sky-art" aria-hidden="true">
       <div class="sky-grain"></div>
       <svg class="sky-moon" viewBox="0 0 120 120" focusable="false">
@@ -567,6 +568,20 @@
   </div>
 </div>
 
+<!-- ============ 메인 🔍 통합 검색 ============ -->
+<div id="gsearch" class="gsearch" hidden>
+  <div class="gsearch-bg" data-act="close-gsearch"></div>
+  <div class="gsearch-card" role="dialog" aria-modal="true" aria-label="통합 검색">
+    <div class="gsearch-head">
+      <span class="gsearch-ic" aria-hidden="true">🔍</span>
+      <input id="gsearch-input" type="search" placeholder="방 이름이나 기록 검색" aria-label="통합 검색어" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+      <button type="button" class="gsearch-x" data-act="close-gsearch" aria-label="닫기">✕</button>
+    </div>
+    <p class="gsearch-meta" id="gsearch-meta">방 이름이나 적어 둔 내용을 찾아드려요</p>
+    <div class="gsearch-list" id="gsearch-list"></div>
+  </div>
+</div>
+
 <!-- ============ 메인 당겨서 새로고침 표시 ============ -->
 <div id="ptr" class="ptr" aria-hidden="true"><span class="ptr-ic">↻</span><b class="ptr-tx">당겨서 새로고침</b></div>
 
@@ -640,7 +655,7 @@
 </div>
 
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=101"></script>
-<script src="holding.js?v=12"></script>
+<script src="app.js?v=102"></script>
+<script src="holding.js?v=13"></script>
 </body>
 </html>

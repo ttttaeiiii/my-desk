@@ -1004,31 +1004,31 @@
   /* ---------------------------------------------------------
      4. 물방울 봇 그림
   --------------------------------------------------------- */
+  /* 비서봇 아바타 — 물방울 대신 동글동글한 파스텔 원 + 눈·볼·입 */
   function dropletSvg(bot, suffix) {
     var gid = 'dg-' + bot.id + '-' + String(suffix || 'x');
-    return '<svg class="drop" viewBox="0 0 120 134" aria-hidden="true" focusable="false">'
+    return '<svg class="drop" viewBox="0 0 120 120" aria-hidden="true" focusable="false">'
       + '<defs><linearGradient id="' + gid + '" x1="0.25" y1="0" x2="0.75" y2="1">'
       + '<stop offset="0" stop-color="' + bot.light + '"/>'
       + '<stop offset="0.5" stop-color="' + bot.base + '"/>'
       + '<stop offset="1" stop-color="' + bot.base + '"/>'
       + '</linearGradient></defs>'
-      + '<ellipse class="drop-floor" cx="60" cy="126" rx="25" ry="4.5" fill="rgba(120,90,110,.16)"/>'
       + '<g class="drop-body">'
-      + '<path d="M60 9C60 9 23 48 23 75a37 37 0 0 0 74 0C97 48 60 9 60 9Z" fill="url(#' + gid + ')"/>'
-      + '<path d="M60 9C60 9 23 48 23 75a37 37 0 0 0 74 0C97 48 60 9 60 9Z" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="2.2"/>'
-      + '<ellipse class="drop-shine" cx="42" cy="57" rx="8" ry="14" fill="#ffffff" opacity=".55" transform="rotate(-20 42 57)"/>'
-      + '<ellipse class="drop-arm arm-l" cx="18" cy="91" rx="9" ry="11" fill="' + bot.base + '" stroke="rgba(255,255,255,.95)" stroke-width="2"/>'
-      + '<ellipse class="drop-arm arm-r" cx="102" cy="91" rx="9" ry="11" fill="' + bot.base + '" stroke="rgba(255,255,255,.95)" stroke-width="2"/>'
+      + '<circle cx="60" cy="60" r="51" fill="url(#' + gid + ')"/>'
+      + '<circle cx="60" cy="60" r="51" fill="none" stroke="rgba(255,255,255,.85)" stroke-width="2.2"/>'
+      + '<ellipse class="drop-shine" cx="42" cy="39" rx="9" ry="6.5" fill="#ffffff" opacity=".5" transform="rotate(-24 42 39)"/>'
+      + '<ellipse class="drop-arm arm-l" cx="9" cy="76" rx="8" ry="10" fill="' + bot.base + '" stroke="rgba(255,255,255,.95)" stroke-width="2"/>'
+      + '<ellipse class="drop-arm arm-r" cx="111" cy="76" rx="8" ry="10" fill="' + bot.base + '" stroke="rgba(255,255,255,.95)" stroke-width="2"/>'
       + '<g class="drop-face">'
       + '<g class="drop-eyes">'
-      + '<ellipse cx="49" cy="76" rx="4.8" ry="5.9" fill="#4a3d44"/>'
-      + '<ellipse cx="71" cy="76" rx="4.8" ry="5.9" fill="#4a3d44"/>'
+      + '<ellipse cx="49" cy="63" rx="4.8" ry="5.9" fill="#4a3d44"/>'
+      + '<ellipse cx="71" cy="63" rx="4.8" ry="5.9" fill="#4a3d44"/>'
       + '</g>'
-      + '<circle cx="50.7" cy="73.7" r="1.5" fill="#ffffff"/>'
-      + '<circle cx="72.7" cy="73.7" r="1.5" fill="#ffffff"/>'
-      + '<ellipse class="drop-blush" cx="37" cy="86" rx="6" ry="3.4" fill="#ff8fb3" opacity=".38"/>'
-      + '<ellipse class="drop-blush" cx="83" cy="86" rx="6" ry="3.4" fill="#ff8fb3" opacity=".38"/>'
-      + '<path class="drop-mouth" d="M54.5 85.5c2 4.2 9 4.2 11 0" fill="none" stroke="#4a3d44" stroke-width="2.4" stroke-linecap="round"/>'
+      + '<circle cx="50.7" cy="60.7" r="1.5" fill="#ffffff"/>'
+      + '<circle cx="72.7" cy="60.7" r="1.5" fill="#ffffff"/>'
+      + '<ellipse class="drop-blush" cx="37" cy="73" rx="6" ry="3.4" fill="#ff8fb3" opacity=".38"/>'
+      + '<ellipse class="drop-blush" cx="83" cy="73" rx="6" ry="3.4" fill="#ff8fb3" opacity=".38"/>'
+      + '<path class="drop-mouth" d="M54.5 72.5c2 4.2 9 4.2 11 0" fill="none" stroke="#4a3d44" stroke-width="2.4" stroke-linecap="round"/>'
       + '</g>'
       + '</g>'
       + '</svg>';
@@ -1727,6 +1727,8 @@
   function hideBriefing() {
     if (!briefingEl) briefingEl = $('#briefing');
     if (briefingEl) briefingEl.hidden = true;
+    /* 안에 열려 있던 프로필·수정창과 대화방도 같이 정리해요 */
+    try { if (window.KH && KH.talkReset) KH.talkReset(); } catch (e) { /* 무시 */ }
     document.body.style.overflow = (sheet && !sheet.hidden) ? 'hidden' : '';
   }
   function closeBriefing() {
@@ -7438,6 +7440,7 @@
     else if (top.kind === 'diyedit') applyEditMode(false);
     else if (top.kind === 'chpop') hideChPop();
     else if (top.kind === 'trends') hideTrends();
+    else if (top.kind === 'gsearch') hideGsearch();
     else hideSheet();
     if (window.history.state && window.history.state.pastelSheet === top.id) {
       pendingPop++;
@@ -7449,8 +7452,9 @@
   function handlePopState() {
     if (pendingPop > 0) { pendingPop--; return; }
     var top = ovStack[ovStack.length - 1];
-    /* 베로톡에서 대화방을 열어 둔 채 뒤로가기를 누르면 대화방부터 닫아요 */
-    if (top && top.kind === 'briefing' && window.KH && KH.talkBackChat && KH.talkBackChat()) {
+    /* 베로톡 안(프로필·수정창·대화방)에서 뒤로가기를 누르면 그 창부터 하나만 닫고
+       히스토리 칸을 다시 채워, 다음 뒤로가기도 베로톡 목록에서 멈추게 해요. */
+    if (top && top.kind === 'briefing' && window.KH && KH.talkBackInner && KH.talkBackInner()) {
       try { window.history.pushState({ pastelSheet: top.id }, ''); } catch (e) { /* file:// 등 */ }
       return;
     }
@@ -7463,6 +7467,7 @@
       else if (top.kind === 'diyedit') applyEditMode(false);
       else if (top.kind === 'chpop') hideChPop();
       else if (top.kind === 'trends') hideTrends();
+      else if (top.kind === 'gsearch') hideGsearch();
       else hideSheet();
       return;
     }
@@ -7507,6 +7512,188 @@
     var m = h.match(/^#\/room\/([0-9A-Za-z_-]+)$/);
     if (m) go(m[1], false);
     else go('home', false);
+  }
+
+  /* ---------------------------------------------------------
+     13-1. 메인 🔍 통합 검색 — 여덟 방의 기록을 한 번에
+  --------------------------------------------------------- */
+  var gsEl = null;
+  var gsQuery = '';
+
+  function gsHoldingRoomId() {
+    var d = diyState();
+    for (var i = 0; i < d.order.length; i++) {
+      var id = d.order[i];
+      if (KH.isHoldingName && KH.isHoldingName(roomMeta(id).title)) return id;
+    }
+    return '';
+  }
+
+  /* 방마다 적어 둔 기록을 검색 후보로 모아요 */
+  function gsCollect() {
+    var out = [];
+    var d = diyState();
+    var titleCache = {};
+    function add(rid, kind, text, meta) {
+      var t = String(text || '').replace(/\s+/g, ' ').trim();
+      if (!t || !rid) return;
+      if (rid !== 'pp' && isRoomHidden(rid)) return;
+      if (!titleCache[rid]) titleCache[rid] = (rid === 'pp') ? '댕댕이수첩' : roomMeta(rid).title;
+      out.push({ rid: rid, room: titleCache[rid], kind: kind, text: t.slice(0, 120), meta: String(meta || '').slice(0, 60) });
+    }
+    /* 1번 DAILY */
+    (state.tasks || []).forEach(function (x) { add('1', '할 일', x.text, x.note); });
+    (state.routines || []).forEach(function (x) { add('1', '루틴', x.title, x.note); });
+    (state.specials || []).forEach(function (x) { add('1', '특별한 일정', x.title, x.start ? md(x.start) : ''); });
+    (state.calendarNotes || []).forEach(function (x) { add('1', '달력 기록', x.title, [x.start ? md(x.start) : '', x.note].filter(Boolean).join(' · ')); });
+    (state.ddays || []).forEach(function (x) { add('1', 'D-DAY', x.title, x.date ? md(x.date) : ''); });
+    /* 2번 BEAUTY */
+    (state.products || []).forEach(function (p) { add('2', '보유 화장품', p.name, p.role); });
+    ['morning', 'night', 'caution'].forEach(function (k) {
+      var steps = (state.cosmetics && state.cosmetics[k]) || [];
+      var label = k === 'morning' ? '모닝 루틴' : (k === 'night' ? '나이트 루틴' : '피부 주의');
+      steps.forEach(function (s) { add('2', label, s.product || s.title || '', s.note || s.text || ''); });
+    });
+    /* 3번 WORK */
+    (state.phrases || []).forEach(function (p) { add('3', '자주 쓰는 문구', p.text); });
+    (state.workList || []).forEach(function (it) { add('3', '리스트', it.text, [it.due ? md(it.due) : '', it.done ? '완료' : ''].filter(Boolean).join(' · ')); });
+    (state.workNotes || []).forEach(function (n) {
+      add('3', n.title || '메모', n.text);
+      (n.items || []).forEach(function (it) { add('3', n.title || '메모', it.text); });
+    });
+    /* 4번 WOW */
+    (state.memos || []).forEach(function (m) {
+      add('4', m.title || '메모장', m.text);
+      (m.items || []).forEach(function (it) { add('4', m.title || '메모장', it.text); });
+    });
+    /* 8번 가계부 */
+    ledgerOf().items.forEach(function (it) {
+      add('8', '가계부', it.text, [it.date ? md(it.date) : '', wonText(it.amount), it.type === 'income' ? '수입' : (it.type === 'saving' ? '저금' : '지출')].filter(Boolean).join(' · '));
+    });
+    ledgerFixedList().forEach(function (f) { add('8', '고정지출', f.name, wonText(f.amount) + ' · ' + f.day + '일'); });
+    /* 케로홀딩스 — 쇼핑·소모품·일기·스터디·펫케어 */
+    var hid = gsHoldingRoomId();
+    var h = state.holding;
+    if (hid && h && typeof h === 'object') {
+      var shop = h.shop || {};
+      (shop.want || []).forEach(function (w) { add(hid, '살 것', w.text, Number(w.price) > 0 ? wonText(w.price) : '가격 미정'); });
+      (shop.bought || []).forEach(function (b) { add(hid, '산 것', b.text, '★' + (Number(b.stars) || 3) + (b.noRebuy ? ' · 재구매 금지' : '')); });
+      (shop.consumables || []).forEach(function (c) {
+        var cyc = Number(c.cycle) || 30;
+        var last = String(c.last || '');
+        var next = /^\d{4}-\d{2}-\d{2}$/.test(last) ? dayKey(addDays(parseKey(last), cyc)) : '';
+        var gap = next ? diffDays(todayKey(), next) : null;
+        add(hid, '소모품', c.text, cyc + '일 주기 · ' + (gap === null ? '' : (gap === 0 ? '오늘 교체' : (gap > 0 ? 'D-' + gap : 'D+' + (-gap) + ' 지남'))));
+      });
+      (h.diary || []).forEach(function (d2) { add(hid, '일기', d2.text, d2.date ? md(d2.date) : ''); });
+      (h.study || []).forEach(function (s) { add(hid, '스터디', s.name, [s.type, s.date ? md(s.date) : ''].filter(Boolean).join(' · ')); });
+      (h.meals || []).forEach(function (m) { add(hid, '식단', m.text, m.date ? md(m.date) : ''); });
+      var dog = h.dog || {};
+      (dog.weights || []).forEach(function (w) { add(hid, '펫케어', '체중 ' + w.kg + 'kg', w.date ? md(w.date) : ''); });
+      (dog.checks || []).forEach(function (c) { add(hid, '펫케어', '건강 체크 ' + c.state, c.date ? md(c.date) : ''); });
+    }
+    /* 댕댕이수첩 */
+    var pp = state.petPassport || {};
+    ['kero', 'vero', 'peanut'].forEach(function (pid) {
+      var p = pp[pid];
+      if (!p) return;
+      add('pp', '댕댕이수첩', p.name, [p.breed, p.note, p.memo].filter(Boolean).join(' · '), 'passport');
+    });
+    /* 챌린지 방 · 직접 붙인 칸 */
+    d.order.forEach(function (rid) {
+      var title = roomMeta(rid).title;
+      if (/챌린지/.test(title) && state.challenge) {
+        (state.challenge.goals || []).forEach(function (g) { add(rid, '목표', g.title, g.text); });
+        (state.challenge.items || []).forEach(function (it) { add(rid, '챌린지', it.name); });
+      }
+      var meta = (d.rooms && d.rooms[rid]) || {};
+      (meta.custom || []).forEach(function (cb) {
+        if (!cb) return;
+        if (cb.type === 'memo') add(rid, cb.title || '메모장', cb.text);
+        if (cb.type === 'check') (cb.items || []).forEach(function (it) { add(rid, cb.title || '체크리스트', it.text); });
+        if (cb.type === 'link') add(rid, cb.title || '링크', cb.label, cb.url);
+      });
+    });
+    /* 댕댕이수첩은 방이 아니라 창모드로 열어요 */
+    out.forEach(function (r) { if (r.rid === 'pp') r.open = 'passport'; });
+    return out;
+  }
+
+  function gsRows(q) {
+    var all = gsCollect();
+    if (!q) return all.slice(0, 8);
+    var words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    var hit = [];
+    for (var i = 0; i < all.length; i++) {
+      var r = all[i];
+      var hay = (r.room + ' ' + r.kind + ' ' + r.text + ' ' + r.meta).toLowerCase();
+      var ok = true;
+      for (var j = 0; j < words.length; j++) {
+        if (hay.indexOf(words[j]) < 0) { ok = false; break; }
+      }
+      if (ok) hit.push(r);
+      if (hit.length >= 80) break;
+    }
+    return hit;
+  }
+
+  function paintGsearch() {
+    var listEl = $('#gsearch-list');
+    var metaEl = $('#gsearch-meta');
+    if (!listEl) return;
+    var q = String(gsQuery || '').trim();
+    var rows = gsRows(q);
+    var html = '';
+    if (!rows.length) {
+      html = '<p class="gs-empty">' + (q ? '찾는 기록이 없어요' : '방 이름이나 적어 둔 내용을 찾아드려요') + '</p>';
+    } else {
+      rows.forEach(function (r) {
+        html += '<button type="button" class="gs-row" data-act="gs-go" data-rid="' + esc(r.rid) + '" data-kind="' + esc(r.kind) + '"' + (r.open ? ' data-open="' + esc(r.open) + '"' : '') + '>'
+          + '<span class="gs-room">' + esc(r.room) + '</span>'
+          + '<span class="gs-main"><b>' + esc(r.text) + '</b>'
+          + '<em>' + esc(r.kind) + (r.meta ? ' · ' + esc(r.meta) : '') + '</em></span>'
+          + '<span class="gs-go" aria-hidden="true">›</span></button>';
+      });
+    }
+    listEl.innerHTML = html;
+    if (metaEl) metaEl.textContent = q ? '‘' + q + '’ · ' + rows.length + '개' : '방 이름이나 적어 둔 내용을 찾아드려요';
+  }
+
+  function openGsearch() {
+    if (!gsEl) gsEl = $('#gsearch');
+    if (!gsEl) return;
+    var wasHidden = gsEl.hidden;
+    gsEl.hidden = false;
+    document.body.style.overflow = 'hidden';
+    gsQuery = '';
+    var inp = $('#gsearch-input');
+    if (inp) { inp.value = ''; }
+    paintGsearch();
+    if (wasHidden) ovPush('gsearch');
+    if (inp) window.setTimeout(function () { try { inp.focus(); } catch (e) { /* 무시 */ } }, 80);
+  }
+  function hideGsearch() {
+    if (!gsEl) gsEl = $('#gsearch');
+    if (gsEl) gsEl.hidden = true;
+    document.body.style.overflow = (sheet && !sheet.hidden) ? 'hidden' : '';
+  }
+  function closeGsearch() {
+    var top = ovStack[ovStack.length - 1];
+    if (top && top.kind === 'gsearch') { ovPopTop(); return; }
+    hideGsearch();
+  }
+  function gsGo(rid, open, kind) {
+    closeGsearch();
+    if (open === 'passport') { openPassport(); return; }
+    if (!rid) return;
+    go(rid);
+    /* 케로홀딩스 기록은 그 부서 서랍을 바로 펼쳐 줘요 */
+    var tabMap = { '살 것': 'want', '산 것': 'bought', '소모품': 'cons' };
+    if (tabMap[kind]) {
+      window.setTimeout(function () {
+        try { if (KH.openHoldingDrawer) KH.openHoldingDrawer('finance', tabMap[kind]); } catch (e) { /* 무시 */ }
+      }, 80);
+    }
   }
 
   /* ---------------------------------------------------------
@@ -7575,7 +7762,8 @@
     var passOpen = !!(passportEl && !passportEl.hidden);
     var ledgerOpen = !!(ledgerEl && !ledgerEl.hidden);
     var briefOpen = !!(briefingEl && !briefingEl.hidden);
-    document.body.style.overflow = (dayOpen || passOpen || ledgerOpen || briefOpen) ? 'hidden' : '';
+    var gsOpen = !!(gsEl && !gsEl.hidden);
+    document.body.style.overflow = (dayOpen || passOpen || ledgerOpen || briefOpen || gsOpen) ? 'hidden' : '';
   }
 
   function closeSheet() {
@@ -7919,6 +8107,17 @@
         break;
       case 'cb-link-edit':
         cbLinkEdit(el.getAttribute('data-key'));
+        break;
+
+      /* ---- 메인 🔍 통합 검색 ---- */
+      case 'open-gsearch':
+        openGsearch();
+        break;
+      case 'close-gsearch':
+        closeGsearch();
+        break;
+      case 'gs-go':
+        gsGo(el.getAttribute('data-rid'), el.getAttribute('data-open'), el.getAttribute('data-kind'));
         break;
 
       /* ---- 케로베로 수첩 ---- */
@@ -9053,6 +9252,25 @@
     if (!el || el.id !== 'work-list-search') return;
     workSearch = el.value;
     paintWorkResults();
+  });
+
+  /* 메인 통합 검색 — 글자를 칠 때마다 결과만 다시 그려요 */
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'gsearch-input') return;
+    gsQuery = el.value;
+    if (e.isComposing) return;
+    paintGsearch();
+  });
+  document.addEventListener('compositionend', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'gsearch-input') return;
+    gsQuery = el.value;
+    paintGsearch();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (gsEl && !gsEl.hidden) closeGsearch();
   });
 
   /* 체크리스트 항목 입력창에서 Enter → 항목 추가 */
@@ -11530,7 +11748,20 @@
       return out;
     },
     botName: botName, botRole: botRole, mbtiBot: mbtiBot, avatar: mbtiAvatar,
-    botNamesChanged: botNamesChanged,
+    botNamesChanged: botNamesChanged, openBotRename: openBotRename,
+    /* 5번 방 트렌드 캐시 — 탐구이 선톡이 읽어요 */
+    trendTitles: function () {
+      var list = trendState.items.length ? trendState.items : (((trendCacheLoad() || {}).items) || []);
+      return list.map(function (it) { return String((it && it.title) || it || ''); });
+    },
+    trendIsLive: function () { return /실시간/.test(String(trendState.source || '')); },
+    trendKick: function () {
+      if (!trendState.items.length) {
+        var c = trendCacheLoad();
+        if (c && c.items && c.items.length) trendApply(c.items, '지난 조회 ' + trendTimeText(c.at), false);
+      }
+      if (!trendState.items.length || Date.now() - trendState.at > 3 * 60 * 60 * 1000) trendFetch();
+    },
     tone: function (b) { return Mbti.tone(b); },
     bots: function () { return Mbti.BOTS; },
     ledgerOf: ledgerOf, ledgerSum: ledgerSum, ledgerItemsOf: ledgerItemsOf,

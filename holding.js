@@ -113,12 +113,13 @@
         dog: { name: '펫케어센터' }, office: { name: '비서실' }, intern: { name: '인턴' }
       },
       reports: {},
-      shop: { want: [], bought: [] },
+      shop: { want: [], bought: [], consumables: [] },
       shopTab: 'want',
       inbody: [], meals: [], diary: [], study: [], workouts: {},
       dog: { checks: [], weights: [] },
       chats: {}, unread: {}, talkSeed: {},
-      lastProactive: '', monthlyAt: '', votes: null
+      lastProactive: '', monthlyAt: '', votes: null,
+      tipAt: '', tipText: '', trendDay: '', trendSeen: [], trendCount: 0, consPing: {}
     };
   }
 
@@ -134,10 +135,47 @@
       if (DEPT_OLD_DEFAULT[k] && h.depts[k].name === DEPT_OLD_DEFAULT[k]) h.depts[k].name = DEPTS[k].name;
     });
     if (!h.reports || typeof h.reports !== 'object') h.reports = {};
-    if (!h.shop || typeof h.shop !== 'object') h.shop = { want: [], bought: [] };
+    if (!h.shop || typeof h.shop !== 'object') h.shop = { want: [], bought: [], consumables: [] };
     if (!Array.isArray(h.shop.want)) h.shop.want = [];
     if (!Array.isArray(h.shop.bought)) h.shop.bought = [];
-    if (h.shopTab !== 'bought') h.shopTab = 'want';
+    /* 살 것 — 가격(원)은 없으면 0이에요 (예산 비교에 써요)
+       1000개 넘게 쌓여도 빠르게: 이미 맞는 항목은 건드리지 않아요 */
+    h.shop.want.forEach(function (w) {
+      if (!w || typeof w !== 'object') return;
+      if (typeof w.price === 'number' && isFinite(w.price) && w.price >= 0) return;
+      var p = Math.round(Number(w.price));
+      w.price = (isFinite(p) && p > 0) ? p : 0;
+    });
+    /* 소모품 — 이름 · 교체 주기(일) · 마지막 교체일 */
+    if (!Array.isArray(h.shop.consumables)) h.shop.consumables = [];
+    var consBad = false;
+    h.shop.consumables.forEach(function (c) {
+      if (consBad) return;
+      if (!c || typeof c !== 'object' || !String(c.text || '').trim() || !c.id ||
+        !isFinite(Number(c.cycle)) || Number(c.cycle) <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(String(c.last || ''))) consBad = true;
+    });
+    if (consBad) {
+      h.shop.consumables = h.shop.consumables.filter(function (c) {
+        return c && typeof c === 'object' && String(c.text || '').trim();
+      }).map(function (c) {
+        var cyc = Math.round(Number(c.cycle));
+        var last = /^\d{4}-\d{2}-\d{2}$/.test(String(c.last || '')) ? String(c.last) : K.todayKey();
+        return {
+          id: c.id || K.uid('sc-'),
+          text: String(c.text).replace(/\s+/g, ' ').trim().slice(0, 30),
+          cycle: (isFinite(cyc) && cyc > 0 && cyc <= 3650) ? cyc : 30,
+          last: last,
+          at: num(c.at) || 0
+        };
+      });
+    }
+    if (['want', 'bought', 'cons'].indexOf(h.shopTab) < 0) h.shopTab = 'want';
+    if (typeof h.tipAt !== 'string') h.tipAt = '';
+    if (typeof h.tipText !== 'string') h.tipText = '';
+    if (typeof h.trendDay !== 'string') h.trendDay = '';
+    if (!Array.isArray(h.trendSeen)) h.trendSeen = [];
+    if (typeof h.trendCount !== 'number') h.trendCount = 0;
+    if (!h.consPing || typeof h.consPing !== 'object') h.consPing = {};
     ['inbody', 'meals', 'diary', 'study'].forEach(function (k) {
       if (!Array.isArray(h[k])) h[k] = [];
     });
@@ -193,6 +231,47 @@
     if (n === 0) return '오늘';
     if (n > 0) return 'D-' + n;
     return 'D+' + (-n);
+  }
+
+  /* ---- 소모품 · 위시 예산 계산 ---- */
+  function consNextDate(c) {
+    var cycle = num(c.cycle, 30);
+    return K.dayKey(K.addDays(parseDay(c.last || K.todayKey()), cycle));
+  }
+  function consDday(c) {
+    return K.diffDays(K.todayKey(), consNextDate(c));
+  }
+  function consDdayText(c) {
+    var n = consDday(c);
+    if (n === 0) return '오늘 교체';
+    return n > 0 ? 'D-' + n : 'D+' + (-n) + ' 지남';
+  }
+  /* 교체가 임박(D-3)했거나 지난 소모품 — 급한 순서대로 */
+  function consDueList() {
+    return H().shop.consumables.slice()
+      .map(function (c) { return { c: c, n: consDday(c) }; })
+      .filter(function (x) { return x.n <= 3; })
+      .sort(function (a, b) { return a.n - b.n; });
+  }
+  /* 이번 달 예산 — 가계부의 한 달 예산(없으면 수입)에서 지출을 뺀 남은 돈 */
+  function monthBudget() {
+    var ym = K.todayKey().slice(0, 7);
+    var sum = K.ledgerSum(ym);
+    var base = K.ledgerBudgetOf() || sum.income;
+    return {
+      ym: ym, base: base, expense: sum.expense,
+      left: base > 0 ? base - sum.expense : 0,
+      has: base > 0
+    };
+  }
+  /* 위시 하나가 이번 달 남은 예산으로 살 수 있는지 */
+  function wishVerdict(price) {
+    var b = monthBudget();
+    var p = Math.round(Number(price) || 0);
+    if (!p) return { kind: 'none', text: '가격 미정', sub: '가격을 넣으면 예산과 비교해 드려요' };
+    if (!b.has) return { kind: 'unknown', text: '예산 미설정', sub: '가계부에서 이번 달 예산을 정하면 비교돼요' };
+    if (p <= b.left) return { kind: 'ok', text: '지금 사도 여유 있어요', sub: '남은 예산 ' + won(b.left) + ' 중 ' + won(p) };
+    return { kind: 'over', text: '다음 달 추천', sub: '남은 예산 ' + won(b.left) + '보다 ' + won(p - b.left) + ' 커요' };
   }
 
   function latestInbody() {
@@ -283,6 +362,24 @@
         if (bought.length) {
           var avg = bought.reduce(function (a, b) { return a + num(b.stars, 3); }, 0) / bought.length;
           lines.push('산 것 ' + bought.length + '개 · 평균 만족도 ' + f1(avg) + '점');
+        }
+        /* 소모품 교체 시기 — 임박·지난 것부터 */
+        var cons = H().shop.consumables;
+        var due = consDueList();
+        if (due.length) {
+          lines.push('소모품 교체: ' + due.slice(0, 4).map(function (x) {
+            return x.c.text + ' ' + consDdayText(x.c);
+          }).join(' · '));
+        } else if (cons.length) {
+          var soon = cons.slice().sort(function (a, b) { return consDday(a) - consDday(b); })[0];
+          lines.push('소모품 ' + cons.length + '개 관리 중 · 다음 교체는 ' + soon.text + ' ' + consDdayText(soon));
+        }
+        /* 위시 가격과 이번 달 남은 예산 */
+        var wishes = H().shop.want.filter(function (w) { return num(w.price) > 0; });
+        if (wishes.length) {
+          var wsum = wishes.reduce(function (a, w) { return a + num(w.price); }, 0);
+          var mb = monthBudget();
+          lines.push('위시 ' + wishes.length + '개 합계 ' + won(wsum) + (mb.has ? ' · 남은 예산 ' + won(mb.left) + (wsum <= mb.left ? ' (지금 사도 여유)' : ' (예산 초과)') : ''));
         }
       } else if (dept === 'beauty') {
         var ib = latestInbody();
@@ -820,8 +917,38 @@
     '자기 전 5분, 내일 입을 옷을 꺼내 두면 아침이 조용해져요.',
     '하루 한 번은 밖을 10분만 걸어 보세요.',
     '알림은 하루 한 번 정한 시간에만 확인해 보세요.',
-    '세탁 전 주머니를 한 번 뒤지는 습관만으로도 옷이 오래 가요.'
+    '세탁 전 주머니를 한 번 뒤지는 습관만으로도 옷이 오래 가요.',
+    '배변패드·사료처럼 자주 사는 건 소모품 칸에 주기를 적어 두면 잊지 않아요.',
+    '강아지 산책 뒤 발만 물티슈로 닦아도 바닥 청소가 훨씬 편해져요.',
+    '블로그 글감은 떠오를 때 한 줄만 메모해 두면 쓸 때가 훨씬 가벼워요.',
+    '배달 앱은 장바구니에 담아 두고 10분 뒤에 다시 보면 절반은 안 시키게 돼요.',
+    '휴대폰 충전은 잘 때 침대에서 떨어뜨려 두면 아침 수면 질이 좋아져요.',
+    '하루 물 2L는 큰 컵 8번으로 나누면 생각보다 금방 채워져요.',
+    '화장품은 뚜껑을 닫기 전에 펌프 끝을 한 번 닦으면 굳지 않아요.',
+    '영수증은 사진으로 찍어 두면 가계부 적을 때 숫자 보기 편해요.',
+    '소모품 교체일은 [교체 완료]만 눌러 주면 D-day가 알아서 다시 세어요.',
+    '주 1회 30분만 ‘정리 시간’으로 정해 두면 집이 무너지지 않아요.',
+    '냉동실에 나눠 얼려 둔 밥 한 공기는 야식 충동을 크게 줄여 줘요.',
+    '강아지 약은 달력 특별한 일정에 넣어 두면 여권 카드가 같이 챙겨요.',
+    '하루 한 번 창문을 5분만 열어도 머리가 훨씬 맑아져요.',
+    '사고 싶은 건 위시에 가격까지 적어 두면 예산과 비교해 드려요.',
+    '블로그 사진은 같은 자리에서 같은 각도로 찍으면 편집 시간이 줄어요.',
+    '목이 뻐근할 때는 팔을 벽에 대고 30초만 밀어 보세요.',
+    '통장·카드 앱 알림을 켜 두면 새는 돈을 그날 바로 알아차려요.',
+    '케로·베로 발톱은 산책 뒤에 보면 훨씬 차분해요.'
   ];
+  var IDEAS = [
+    '오늘 사진 한 장만 남겨도 일주일 뒤 블로그 글이 돼요.',
+    '안 쓰는 화장품 하나를 오늘 다 써 보고 버릴지 정해 보세요.',
+    '집 앞 10분 코스를 정해 두면 산책 고민이 사라져요.',
+    '이번 주 배달은 하루만 쉬어 보고 남은 돈을 위시에 넣어 보세요.',
+    '방 하나만 10분 타이머로 정리해 보세요.',
+    '블로그 제목을 질문형으로 바꾸면 검색이 더 잘 붙어요.'
+  ];
+  function dayPick(list, salt) {
+    var seed = hashStr(String(salt || '') + K.todayKey());
+    return list[seed % list.length];
+  }
 
   function replyFor(code, text) {
     var t = K.todayKey();
@@ -872,13 +999,37 @@
       return '오늘 일기 저장했어요. 한 달 뒤에 조용히 정리해 둘게요.\n밤 브리핑: ' + nightBrief();
     }
 
-    /* 소모품·쇼핑 우선순위 사원 */
+    /* 소모품·쇼핑 우선순위 사원 — 위시는 이름+가격을 같이 받아 이번 달 예산과 비교해요 */
     if (code === 'ESTJ') {
-      var item = String(text).replace(/살 것|사야|필요|부족|주문|추가|해줘|해 줘|:|\s+/g, ' ').trim().slice(0, 30);
-      if (!item) return '살 것이 있으면 이름을 적어 주세요.';
+      /* 예산만 물어보면 바로 남은 돈을 알려 줘요 */
+      if (/예산|남은 ?돈|얼마나 ?남/.test(text) && !/사고|위시|살 ?것/.test(text)) {
+        var bb = monthBudget();
+        if (!bb.has) return '이번 달 예산이 아직 없어요. 가계부에서 [이번 달 예산]을 정해 주시면 위시 가격과 바로 비교해 드릴게요.';
+        return '이번 달 예산 ' + won(bb.base) + ' 중 ' + won(bb.expense) + '을 썼어요. 남은 예산은 ' + won(bb.left) + '이에요.';
+      }
+      /* 소모품 교체 문의 */
+      if (/소모품|교체/.test(text) && !/사고|위시|살 ?것/.test(text)) {
+        var dd = consDueList();
+        var cc = H().shop.consumables;
+        if (!cc.length) return '등록된 소모품이 없어요. 재무 부서 서랍의 [소모품] 칸에서 이름·교체 주기·마지막 교체일을 적어 주세요.';
+        if (dd.length) return '교체할 때가 된 소모품이 있어요: ' + dd.slice(0, 5).map(function (x) { return x.c.text + ' ' + consDdayText(x.c); }).join(' · ');
+        return '소모품 ' + cc.length + '개 모두 아직 여유가 있어요. 가장 급한 건 ' + consSorted()[0].text + ' ' + consDdayText(consSorted()[0]) + '예요.';
+      }
+      var parsed = parseWantInput(text);
+      var item = String(parsed.text || '').replace(/살 것|사야|필요해?|부족|주문|추가|해줘|해 줘|올려|등록|올리기/g, ' ')
+        .replace(/[:·,]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (!item) return '살 것이 있으면 이름을 적어 주세요. (예: 에어프라이어 89,000원 위시)';
       var prio = /급|먼저|빨리/.test(text) ? 'high' : 'mid';
-      addWant(item, prio);
-      return "살 것 목록에 '" + item + "' 올렸어요. " + (prio === 'high' ? '먼저 살 것' : '보통') + '으로 두었습니다.';
+      addWant(item, prio, parsed.price);
+      var line = "살 것 목록에 '" + item + "'" + (parsed.price ? ' ' + won(parsed.price) + '으로' : '') + ' 올렸어요. '
+        + (prio === 'high' ? '먼저 살 것' : '보통') + '으로 두었습니다.';
+      if (parsed.price) {
+        var mb2 = monthBudget();
+        if (!mb2.has) line += '\n가계부에 이번 달 예산을 정해 두면 지금 사도 되는지 비교해 드릴게요.';
+        else if (parsed.price <= mb2.left) line += '\n이번 달 남은 예산 ' + won(mb2.left) + '이라 지금 사도 여유 있어요.';
+        else line += '\n이번 달 남은 예산 ' + won(mb2.left) + '보다 ' + won(parsed.price - mb2.left) + ' 커서 다음 달에 사는 걸 추천해요.';
+      }
+      return line;
     }
 
     /* 구매 후 만족도 사원 */
@@ -957,28 +1108,90 @@
     return '맡은 일은 ' + botRole(code) + '이에요. 필요한 걸 적어 주시면 그대로 처리할게요.';
   }
 
+  /* '에어프라이어 89,000원 위시'에서 이름과 가격을 나눠 읽어요 */
+  function parseWantInput(raw) {
+    var text = String(raw || '').replace(/\s+/g, ' ').trim();
+    var price = 0;
+    if (!text) return { text: '', price: 0 };
+    /* 8.9만원 → 89000원 */
+    var man = text.match(/(\d+(?:\.\d+)?)\s*만\s*원?/);
+    if (man) {
+      price = Math.round(parseFloat(man[1]) * 10000);
+      text = (text.slice(0, man.index) + ' ' + text.slice(man.index + man[0].length));
+    } else {
+      var m = text.match(/(\d[\d,\.]{2,})\s*(?:원|₩)/) || text.match(/^(?:가격\s*)?(\d[\d,]{2,})\s*$/);
+      if (m) {
+        price = Math.round(Number(String(m[1]).replace(/[^0-9]/g, '')));
+        text = (text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length));
+      }
+    }
+    text = text.replace(/위시리스트|위시|사고\s*싶어요?|사고\s*싶음|살\s*것|가격|구매\s*예정/g, ' ')
+      .replace(/[()\[\]{}<>]/g, ' ').replace(/\s+/g, ' ').trim();
+    return { text: text.slice(0, 40), price: (isFinite(price) && price > 0) ? price : 0 };
+  }
+
   /* 쇼핑 목록 */
-  function addWant(text, prio) {
+  function addWant(text, prio, price) {
     var h = H();
     var body = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!body) return null;
+    var p = Math.round(Number(price) || 0);
+    p = (isFinite(p) && p > 0) ? p : 0;
     var cur = h.shop.want.filter(function (w) { return w.text === body; })[0];
-    if (cur) { cur.prio = prio || cur.prio; saveH(); return cur; }
-    var it = { id: K.uid('sw-'), text: body, prio: prio || 'mid', at: nowMs() };
+    if (cur) {
+      cur.prio = prio || cur.prio;
+      if (p) cur.price = p;
+      saveH(); refreshPendingReports(['finance']); return cur;
+    }
+    var it = { id: K.uid('sw-'), text: body, prio: prio || 'mid', price: p, at: nowMs() };
     h.shop.want.push(it);
     saveH();
     refreshPendingReports(['finance']);
     return it;
   }
-  function addBought(text, stars) {
+  function addBought(text, stars, price) {
     var h = H();
     var body = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     if (!body) return null;
-    var it = { id: K.uid('sb-'), text: body, stars: Math.max(1, Math.min(5, Number(stars) || 3)), noRebuy: false, at: nowMs() };
+    var pr = Math.round(Number(price) || 0);
+    var it = { id: K.uid('sb-'), text: body, stars: Math.max(1, Math.min(5, Number(stars) || 3)), noRebuy: false, price: (isFinite(pr) && pr > 0) ? pr : 0, at: nowMs() };
     h.shop.bought.unshift(it);
     saveH();
     refreshPendingReports(['finance']);
     return it;
+  }
+  /* 소모품 — 이름 · 교체 주기(일) · 마지막 교체일 */
+  function saveCons(id, text, cycle, last) {
+    var h = H();
+    var name = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    var cyc = Math.round(Number(cycle));
+    if (!name) { K.toast('소모품 이름을 적어 주세요'); return null; }
+    if (!isFinite(cyc) || cyc <= 0) cyc = 30;
+    cyc = Math.min(3650, cyc);
+    var day = /^\d{4}-\d{2}-\d{2}$/.test(String(last || '')) ? String(last) : K.todayKey();
+    var cur = null;
+    if (id) h.shop.consumables.forEach(function (c) { if (c.id === id) cur = c; });
+    if (cur) {
+      cur.text = name; cur.cycle = cyc; cur.last = day;
+    } else {
+      cur = { id: K.uid('sc-'), text: name, cycle: cyc, last: day, at: nowMs() };
+      h.shop.consumables.push(cur);
+    }
+    saveH();
+    refreshPendingReports(['finance']);
+    return cur;
+  }
+  function consDone(id) {
+    var h = H();
+    var t = K.todayKey();
+    var hit = null;
+    h.shop.consumables.forEach(function (c) { if (c.id === id) c.last = t, hit = c; });
+    if (!hit) return;
+    /* 오늘 교체했다고 알렸으니 오늘 다시 알리지 않아요 */
+    if (h.consPing) delete h.consPing[id];
+    saveH();
+    refreshPendingReports(['finance']);
+    K.toast(hit.text + ' 교체 완료 · ' + consDdayText(hit));
   }
   function setDogCheck(state, note) {
     var h = H();
@@ -1399,6 +1612,130 @@
   }
 
   /* ---------------------------------------------------------
+     11-2. 탐구이(INTP) 하루 1번 선톡 · 빅뉴스/트렌드 선톡
+           · 원칙이(ESTJ) 소모품 교체 알림
+  --------------------------------------------------------- */
+  function sendBotPing(code, text) {
+    var key = 'b:' + code;
+    var chat = chatOf(key, true);
+    var last = chat[chat.length - 1];
+    if (last && last.who === 'bot' && last.text === text) return false;
+    pushMsg(key, { who: 'bot', code: code, text: text });
+    bumpUnread(key);
+    saveH();
+    return true;
+  }
+
+  /* 계미나이 없이도 바로 보내는 오늘의 꿀팁 */
+  function localTipText() {
+    return '오늘의 꿀팁 · ' + dayPick(TIPS, 'tip') + '\n한 줄 아이디어 · ' + dayPick(IDEAS, 'idea');
+  }
+
+  function tipContextLine() {
+    var t = K.todayKey();
+    var bits = [];
+    try {
+      var d = (K.state().days || {})[t] || {};
+      var tasks = K.state().tasks || [];
+      var left = tasks.filter(function (x) { return !(d.tasks && d.tasks[x.id]); }).length;
+      if (left) bits.push('오늘 남은 할 일 ' + left + '개');
+      var dw = K.dewormNextKey();
+      if (dw) bits.push('구충제 ' + ddayText(dw));
+      var due = consDueList();
+      if (due.length) bits.push('교체할 소모품 ' + due.length + '개');
+      var mb = monthBudget();
+      if (mb.has) bits.push('이번 달 남은 예산 ' + won(mb.left));
+      var ib = latestInbody();
+      if (ib) bits.push('최근 체중 ' + f1(ib.weight) + 'kg');
+    } catch (e) { /* 무시 */ }
+    return bits.join(' · ');
+  }
+
+  var tipBusy = false;
+  function ensureDailyTip() {
+    var h = H();
+    var t = K.todayKey();
+    if (h.tipAt === t || tipBusy) return;
+    var finish = function (text) {
+      tipBusy = false;
+      h.tipAt = t;
+      h.tipText = text;
+      sendBotPing('INTP', text);
+    };
+    var fallback = function () {
+      tipBusy = false;
+      finish(localTipText());
+    };
+    tipBusy = true;
+    if (K.aiOn()) {
+      var ctx = tipContextLine();
+      var sys = '너는 케로왕국 데일리부서의 INTP 아이디어·꿀팁 사원 탐구이야. ' +
+        '사장님(한국어 반말을 좋아하고 짧은 걸 좋아함)에게 매일 아침 먼저 보내는 톡이야. ' +
+        '오늘 바로 해볼 수 있는 구체적인 생활 꿀팁 1개와 블로그·집안일·강아지·돈 관리 중 하나에 쓸 수 있는 짧은 아이디어 1개를 써. ' +
+        '정확히 두 줄로, 첫 줄은 "오늘의 꿀팁 · ...", 둘째 줄은 "한 줄 아이디어 · ...". 이모지는 1개까지만. 다른 말은 쓰지 마.';
+      var user = '오늘 날짜: ' + t + (ctx ? '\n참고 상황: ' + ctx : '') + '\n두 줄로 보내 줘.';
+      try {
+        K.callGemini(sys, [], user, { maxTokens: 220, temperature: 0.9 })
+          .then(function (text) {
+            var body = String(text || '').trim();
+            if (!body) { fallback(); return; }
+            tipBusy = false;
+            finish(body);
+          })
+          .catch(fallback);
+      } catch (e) {
+        fallback();
+      }
+      return;
+    }
+    fallback();
+  }
+
+  /* 트렌드 캐시에서 새로 뜬 이슈가 잡히면 하루 최대 3번까지 따로 알려요 */
+  function ensureTrendPing() {
+    var h = H();
+    var t = K.todayKey();
+    if (!K.trendIsLive || !K.trendIsLive()) return false;
+    var titles = (K.trendTitles ? K.trendTitles() : []) || [];
+    var top = titles.slice(0, 6).map(function (x) { return String(x || '').replace(/\s+/g, ' ').trim(); }).filter(Boolean);
+    if (!top.length) return false;
+    if (h.trendDay !== t) { h.trendDay = t; h.trendCount = 0; }
+    if (num(h.trendCount) >= 3) return false;
+    var seen = h.trendSeen || [];
+    var fresh = top.filter(function (x) { return seen.indexOf(x) < 0; });
+    if (!fresh.length) return false;
+    h.trendSeen = top.concat(seen).slice(0, 80);
+    h.trendCount = num(h.trendCount) + 1;
+    saveH();
+    return sendBotPing('INTP', '지금 뜨는 이슈예요 🔥\n· ' + fresh.slice(0, 4).join('\n· ') +
+      '\n\n궁금한 거 있으면 말해 주세요, 더 파볼게요.');
+  }
+
+  /* 소모품 교체 임박·지남 — 같은 소모품은 하루에 한 번만 */
+  function ensureConsPing() {
+    var h = H();
+    var t = K.todayKey();
+    var due = consDueList();
+    if (!due.length) return false;
+    if (!h.consPing || typeof h.consPing !== 'object') h.consPing = {};
+    var fresh = due.filter(function (x) { return h.consPing[x.c.id] !== t; });
+    if (!fresh.length) return false;
+    fresh.forEach(function (x) { h.consPing[x.c.id] = t; });
+    saveH();
+    var lines = fresh.map(function (x) { return '· ' + x.c.text + ' ' + consDdayText(x.c) + ' (' + x.c.cycle + '일 주기)'; });
+    return sendBotPing('ESTJ', '교체할 때가 된 소모품이 있어요 🧴\n' + lines.join('\n') +
+      '\n\n교체하셨으면 재무 서랍 [소모품]에서 [교체 완료]만 눌러 주세요. 다음 날짜는 제가 다시 세어 둘게요.');
+  }
+
+  function kickTrendPing(tries) {
+    try { if (K.trendKick) K.trendKick(); } catch (e) { /* 무시 */ }
+    try { ensureTrendPing(); } catch (e) { /* 무시 */ }
+    if (tries > 0 && !(K.trendIsLive && K.trendIsLive())) {
+      window.setTimeout(function () { kickTrendPing(tries - 1); }, 2600);
+    }
+  }
+
+  /* ---------------------------------------------------------
      12. 3D 미니어처 오피스 도면 (파스텔 클레이 · office.svg 배경)
   --------------------------------------------------------- */
   /* office.svg(1000x760) 위의 구역 좌상단·우상단·우하단·좌하단(%) */
@@ -1638,51 +1975,248 @@
 
   var PRIO = { high: '상', mid: '중', low: '하' };
 
-  function financeDrawer() {
-    var h = H();
-    var tab = h.shopTab === 'bought' ? 'bought' : 'want';
-    var html = '<div class="kh-seg">'
-      + '<button type="button" data-kh="shop-tab" data-tab="want" class="' + (tab === 'want' ? 'on' : '') + '">살 것 <b>' + h.shop.want.length + '</b></button>'
-      + '<button type="button" data-kh="shop-tab" data-tab="bought" class="' + (tab === 'bought' ? 'on' : '') + '">산 것 <b>' + h.shop.bought.length + '</b></button>'
-+ '</div>';
-    if (tab === 'want') {
-      html += '<ul class="kh-rows">';
-      if (!h.shop.want.length) html += '<li class="kh-empty-row">살 것이 없어요</li>';
-      h.shop.want.slice().sort(function (a, b) {
-        var rank = { high: 0, mid: 1, low: 2 };
-        return (rank[a.prio] || 1) - (rank[b.prio] || 1);
-      }).forEach(function (w) {
-        html += '<li class="kh-row" data-want="' + esc(w.id) + '">'
-          + '<button type="button" class="kh-prio p-' + esc(w.prio || 'mid') + '" data-kh="want-prio" data-id="' + esc(w.id) + '">' + (PRIO[w.prio] || '중') + '</button>'
-          + '<span class="kh-row-t">' + esc(w.text) + '</span>'
-          + '<button type="button" class="kh-mini" data-kh="want-bought" data-id="' + esc(w.id) + '">샀어요</button>'
-          + '<button type="button" class="kh-x" data-kh="want-del" data-id="' + esc(w.id) + '" aria-label="지우기">✕</button>'
-+ '</li>';
+  /* ---- 재무 서랍 — 살 것 / 산 것 / 소모품 : 검색 · 필터 · 15개씩 ---- */
+  var SHOP_PAGE = 15;
+  var shopQuery = '';
+  var shopFilter = 'all';
+  var shopLimit = SHOP_PAGE;
+  var shopFiltersByTab = {
+    want: [['all', '전체'], ['wish', '위시'], ['high', '우선순위 상'], ['afford', '예산 안']],
+    bought: [['all', '전체'], ['star4', '⭐4점+'], ['nore', '재구매 금지'], ['low', '아쉬움 3점↓']],
+    cons: [['all', '전체'], ['soon', 'D-3 이내'], ['over', '교체 지남'], ['ok', '여유']]
+  };
+
+  function shopTabNow() {
+    var t = H().shopTab || 'want';
+    return t === 'bought' ? 'bought' : (t === 'cons' ? 'cons' : 'want');
+  }
+  function shopQueryNorm() { return String(shopQuery || '').trim().toLowerCase(); }
+  function shopMatchWords(hay, q) {
+    if (!q) return true;
+    var h = String(hay || '').toLowerCase();
+    var words = q.split(/\s+/);
+    for (var i = 0; i < words.length; i++) {
+      if (words[i] && h.indexOf(words[i]) < 0) return false;
+    }
+    return true;
+  }
+  function shopResetPage() { shopLimit = SHOP_PAGE; }
+
+  function wantSorted() {
+    var rank = { high: 0, mid: 1, low: 2 };
+    return H().shop.want.slice().sort(function (a, b) {
+      var d = (rank[a.prio] || 1) - (rank[b.prio] || 1);
+      if (d) return d;
+      return num(b.at) - num(a.at);
+    });
+  }
+  function boughtSorted() {
+    return H().shop.bought.slice().sort(function (a, b) { return num(b.at) - num(a.at); });
+  }
+  function consSorted() {
+    return H().shop.consumables.slice().sort(function (a, b) {
+      var d = consDday(a) - consDday(b);
+      if (d) return d;
+      return String(a.text).localeCompare(String(b.text));
+    });
+  }
+
+  function shopWantHit(w) {
+    var q = shopQueryNorm();
+    var priceText = num(w.price) ? String(num(w.price)) + ' ' + K.compactWon(num(w.price)) : '';
+    return shopMatchWords(w.text + ' ' + priceText + ' ' + (w.prio || ''), q);
+  }
+  function shopBoughtHit(b) {
+    var q = shopQueryNorm();
+    return shopMatchWords(b.text + ' ' + (num(b.stars, 3)) + ' ' + (b.noRebuy ? '재구매 금지' : ''), q);
+  }
+  function shopConsHit(c) {
+    var q = shopQueryNorm();
+    return shopMatchWords(c.text + ' ' + c.cycle + ' ' + c.last + ' ' + K.md(c.last) + ' ' + consDdayText(c), q);
+  }
+
+  function shopFiltered(tab) {
+    if (tab === 'bought') {
+      return boughtSorted().filter(function (b) {
+        if (!shopBoughtHit(b)) return false;
+        if (shopFilter === 'star4') return num(b.stars, 3) >= 4;
+        if (shopFilter === 'nore') return !!b.noRebuy;
+        if (shopFilter === 'low') return num(b.stars, 3) <= 3;
+        return true;
       });
-      html += '</ul>';
-      html += '<form class="kh-add" data-kh-form="want"><input type="text" name="text" maxlength="40" placeholder="살 것" aria-label="살 것">'
-        + '<select name="prio" aria-label="우선순위"><option value="high">상</option><option value="mid" selected>중</option><option value="low">하</option></select>'
-        + '<button type="submit">＋</button></form>';
+    }
+    if (tab === 'cons') {
+      return consSorted().filter(function (c) {
+        if (!shopConsHit(c)) return false;
+        var n = consDday(c);
+        if (shopFilter === 'soon') return n <= 3;
+        if (shopFilter === 'over') return n < 0;
+        if (shopFilter === 'ok') return n > 3;
+        return true;
+      });
+    }
+    var b = monthBudget();
+    return wantSorted().filter(function (w) {
+      if (!shopWantHit(w)) return false;
+      if (shopFilter === 'wish') return num(w.price) > 0;
+      if (shopFilter === 'high') return w.prio === 'high';
+      if (shopFilter === 'afford') return num(w.price) > 0 && b.has && num(w.price) <= b.left;
+      return true;
+    });
+  }
+
+  function shopToolsHtml(tab) {
+    var html = '<div class="kh-shop-tools">';
+    html += '<div class="kh-shop-search">'
+      + '<input type="text" id="kh-shop-search" value="' + esc(shopQuery) + '" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"'
+      + ' placeholder="🔍 ' + (tab === 'want' ? '살 것' : (tab === 'bought' ? '산 것' : '소모품')) + ' 검색" aria-label="목록 검색">'
+      + '<button type="button" class="kh-shop-clear' + (shopQueryNorm() ? ' on' : '') + '" id="kh-shop-clear" data-kh="shop-search-clear" aria-label="검색어 지우기">✕</button>'
+      + '</div>';
+    html += '<div class="kh-shop-chips" role="group" aria-label="목록 필터">';
+    (shopFiltersByTab[tab] || []).forEach(function (f) {
+      html += '<button type="button" data-kh="shop-filter" data-v="' + f[0] + '" class="' + (shopFilter === f[0] ? 'on' : '') + '">' + esc(f[1]) + '</button>';
+    });
+    html += '</div></div>';
+    return html;
+  }
+
+  function budgetCardHtml() {
+    var b = monthBudget();
+    var wishes = H().shop.want.filter(function (w) { return num(w.price) > 0; });
+    var wsum = wishes.reduce(function (a, w) { return a + num(w.price); }, 0);
+    var okN = b.has ? wishes.filter(function (w) { return num(w.price) <= b.left; }).length : 0;
+    var html = '<div class="kh-budget">';
+    if (b.has) {
+      html += '<div class="kh-budget-h"><b>이번 달 남은 예산</b>'
+        + '<strong class="' + (b.left >= 0 ? 'ok' : 'over') + '">' + won(b.left) + '</strong></div>'
+        + '<div class="kh-budget-sub">예산 ' + won(b.base) + ' · 지출 ' + won(b.expense) + '</div>';
     } else {
-      html += '<ul class="kh-rows">';
-      if (!h.shop.bought.length) html += '<li class="kh-empty-row">산 것이 없어요</li>';
-      h.shop.bought.forEach(function (b) {
-        html += '<li class="kh-row bought">'
-          + '<span class="kh-row-t">' + esc(b.text) + '</span>'
-          + '<span class="kh-stars" role="group" aria-label="만족도">';
-        for (var i = 1; i <= 5; i++) {
-          html += '<button type="button" class="' + (i <= num(b.stars, 3) ? 'on' : '') + '" data-kh="buy-star" data-id="' + esc(b.id) + '" data-n="' + i + '" aria-label="별 ' + i + '개">★</button>';
-        }
-        html += '</span>'
-          + '<button type="button" class="kh-nore ' + (b.noRebuy ? 'on' : '') + '" data-kh="buy-nore" data-id="' + esc(b.id) + '" aria-label="재구매 금지">✕ 재구매</button>'
-          + '<button type="button" class="kh-x" data-kh="buy-del" data-id="' + esc(b.id) + '" aria-label="지우기">✕</button>'
-+ '</li>';
-      });
-      html += '</ul>';
-      html += '<form class="kh-add" data-kh-form="bought"><input type="text" name="text" maxlength="40" placeholder="산 것" aria-label="산 것">'
+      html += '<div class="kh-budget-h"><b>이번 달 남은 예산</b><strong class="none">예산 미설정</strong></div>'
+        + '<div class="kh-budget-sub">가계부에서 이번 달 예산을 정하면 위시 가격과 비교해 드려요</div>';
+    }
+    if (wishes.length) {
+      html += '<div class="kh-budget-sub">위시 ' + wishes.length + '개 · ' + won(wsum)
+        + (b.has ? ' · 지금 살 수 있는 것 ' + okN + '개' : '') + '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function wantRowHtml(w) {
+    var v = wishVerdict(w.price);
+    var priceLabel = num(w.price) ? won(num(w.price)) : '＋ 가격';
+    var html = '<li class="kh-row kh-wish-row" data-want="' + esc(w.id) + '">'
+      + '<button type="button" class="kh-prio p-' + esc(w.prio || 'mid') + '" data-kh="want-prio" data-id="' + esc(w.id) + '">' + (PRIO[w.prio] || '중') + '</button>'
+      + '<span class="kh-row-main"><span class="kh-row-t">' + esc(w.text) + '</span>'
+      + '<span class="kh-wish-meta">'
+      + '<button type="button" class="kh-wish-p' + (num(w.price) ? ' on' : '') + '" data-kh="want-price" data-id="' + esc(w.id) + '" title="가격 고치기">' + esc(priceLabel) + '</button>'
+      + '<em class="kh-verdict ' + v.kind + '" title="' + esc(v.sub) + '">' + esc(v.kind === 'none' ? '' : v.text) + '</em>'
+      + '</span></span>'
+      + '<button type="button" class="kh-mini" data-kh="want-bought" data-id="' + esc(w.id) + '">샀어요</button>'
+      + '<button type="button" class="kh-x" data-kh="want-del" data-id="' + esc(w.id) + '" aria-label="지우기">✕</button>'
+      + '</li>';
+    return html;
+  }
+
+  function boughtRowHtml(b) {
+    var html = '<li class="kh-row bought">'
+      + '<span class="kh-row-main"><span class="kh-row-t">' + esc(b.text) + '</span>'
+      + (num(b.price) ? '<span class="kh-row-sub">' + won(num(b.price)) + '</span>' : '')
+      + '</span>'
+      + '<span class="kh-stars" role="group" aria-label="만족도">';
+    for (var i = 1; i <= 5; i++) {
+      html += '<button type="button" class="' + (i <= num(b.stars, 3) ? 'on' : '') + '" data-kh="buy-star" data-id="' + esc(b.id) + '" data-n="' + i + '" aria-label="별 ' + i + '개">★</button>';
+    }
+    html += '</span>'
+      + '<button type="button" class="kh-nore ' + (b.noRebuy ? 'on' : '') + '" data-kh="buy-nore" data-id="' + esc(b.id) + '" aria-label="재구매 금지">✕ 재구매</button>'
+      + '<button type="button" class="kh-x" data-kh="buy-del" data-id="' + esc(b.id) + '" aria-label="지우기">✕</button>'
+      + '</li>';
+    return html;
+  }
+
+  function consRowHtml(c) {
+    var n = consDday(c);
+    var cls = n < 0 ? ' over' : (n <= 3 ? ' soon' : '');
+    return '<li class="kh-cons">'
+      + '<div class="kh-cons-top">'
+      + '<button type="button" class="kh-cons-name" data-kh="cons-edit" data-id="' + esc(c.id) + '" title="교체 주기·마지막 교체일 고치기">' + esc(c.text) + '</button>'
+      + '<i class="kh-dday' + cls + '">' + esc(consDdayText(c)) + '</i>'
+      + '</div>'
+      + '<div class="kh-cons-bot">'
+      + '<span class="kh-cons-meta">' + c.cycle + '일마다 · 마지막 ' + K.md(c.last) + '</span>'
+      + '<button type="button" class="kh-mini" data-kh="cons-done" data-id="' + esc(c.id) + '">교체 완료</button>'
+      + '<button type="button" class="kh-x" data-kh="cons-del" data-id="' + esc(c.id) + '" aria-label="지우기">✕</button>'
+      + '</div></li>';
+  }
+
+  function shopListHtml(tab) {
+    var list = shopFiltered(tab);
+    var html = '';
+    if (tab === 'cons') {
+      html += dueBannerIfAny();
+    }
+    if (!list.length) {
+      html += '<p class="kh-empty-row">' + (shopQueryNorm() ? '검색 결과가 없어요' : (tab === 'want' ? '살 것이 없어요' : (tab === 'bought' ? '산 것이 없어요' : '소모품이 없어요'))) + '</p>';
+      return html;
+    }
+    var show = list.slice(0, shopLimit);
+    html += '<ul class="kh-rows">';
+    show.forEach(function (it) {
+      if (tab === 'want') html += wantRowHtml(it);
+      else if (tab === 'bought') html += boughtRowHtml(it);
+      else html += consRowHtml(it);
+    });
+    html += '</ul>';
+    if (list.length > show.length) {
+      html += '<button type="button" class="kh-more" data-kh="shop-more">더 보기 (+' + (list.length - show.length) + '개)</button>';
+    }
+    html += '<div class="kh-count">' + (shopQueryNorm() || shopFilter !== 'all' ? '찾은 ' : '전체 ') + list.length + '개'
+      + (list.length > show.length ? ' · ' + show.length + '개 보는 중' : '') + '</div>';
+    return html;
+  }
+
+  /* 교체 임박 소모품 안내 — 소모품 칸 맨 위 */
+  function dueBannerIfAny() {
+    var due = consDueList();
+    if (!due.length) return '';
+    return '<div class="kh-due-banner"><b>교체할 때가 됐어요</b><span>'
+      + esc(due.slice(0, 3).map(function (x) { return x.c.text + ' ' + consDdayText(x.c); }).join(' · '))
+      + (due.length > 3 ? ' 외 ' + (due.length - 3) + '개' : '')
+      + '</span></div>';
+  }
+
+  function shopAddFormHtml(tab) {
+    if (tab === 'cons') {
+      return '<form class="kh-add kh-add-cons" data-kh-form="cons" autocomplete="off">'
+        + '<input type="text" name="text" maxlength="30" placeholder="소모품 이름" aria-label="소모품 이름">'
+        + '<input type="text" name="cycle" inputmode="numeric" maxlength="4" value="30" placeholder="주기(일)" aria-label="교체 주기(일)">'
+        + '<input type="date" name="last" value="' + K.todayKey() + '" aria-label="마지막 교체일">'
+        + '<button type="submit">＋</button></form>';
+    }
+    if (tab === 'bought') {
+      return '<form class="kh-add" data-kh-form="bought"><input type="text" name="text" maxlength="40" placeholder="산 것" aria-label="산 것">'
         + '<select name="stars" aria-label="만족도"><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3" selected>★★★</option><option value="2">★★</option><option value="1">★</option></select>'
         + '<button type="submit">＋</button></form>';
     }
+    return '<form class="kh-add kh-add-want" data-kh-form="want" autocomplete="off">'
+      + '<input type="text" name="text" maxlength="40" placeholder="살 것 (예: 에어프라이어 89,000원)" aria-label="살 것">'
+      + '<input type="text" name="price" inputmode="numeric" maxlength="9" placeholder="가격(선택)" aria-label="가격(원)">'
+      + '<select name="prio" aria-label="우선순위"><option value="high">상</option><option value="mid" selected>중</option><option value="low">하</option></select>'
+      + '<button type="submit">＋</button></form>';
+  }
+
+  function financeDrawer() {
+    var h = H();
+    var tab = shopTabNow();
+    var html = '<div class="kh-seg kh-seg3">'
+      + '<button type="button" data-kh="shop-tab" data-tab="want" class="' + (tab === 'want' ? 'on' : '') + '">살 것 <b>' + h.shop.want.length + '</b></button>'
+      + '<button type="button" data-kh="shop-tab" data-tab="bought" class="' + (tab === 'bought' ? 'on' : '') + '">산 것 <b>' + h.shop.bought.length + '</b></button>'
+      + '<button type="button" data-kh="shop-tab" data-tab="cons" class="' + (tab === 'cons' ? 'on' : '') + '">소모품 <b>' + h.shop.consumables.length + '</b></button>'
+      + '</div>';
+    if (tab === 'want') html += budgetCardHtml();
+    html += shopToolsHtml(tab);
+    html += '<div id="kh-shop-list">' + shopListHtml(tab) + '</div>';
+    html += shopAddFormHtml(tab);
     return html;
   }
 
@@ -1838,6 +2372,19 @@
     return html;
   }
 
+  /* 검색·필터·더 보기는 목록 영역만 다시 그려요 — 입력칸 포커스가 끊기지 않게 */
+  function paintShopList() {
+    var tab = shopTabNow();
+    var host = document.getElementById('kh-shop-list');
+    if (host) host.innerHTML = shopListHtml(tab);
+    var clear = document.getElementById('kh-shop-clear');
+    if (clear) clear.classList.toggle('on', !!shopQueryNorm());
+    var chips = document.querySelectorAll('.kh-shop-chips [data-kh="shop-filter"]');
+    Array.prototype.forEach.call(chips, function (b) {
+      b.classList.toggle('on', b.getAttribute('data-v') === shopFilter);
+    });
+  }
+
   function paintDrawer() {
     var body = document.getElementById('kh-drawer-body');
     if (body) body.innerHTML = drawerHtml();
@@ -1904,12 +2451,13 @@
 
   function friendsHtml() {
     var html = '<div class="kh-talk-head"><b>친구</b><span>' + allCodes().length + '</span></div>';
+    html += '<p class="kh-friends-hint">직원을 꾹 누르면 이름을 바꿀 수 있어요</p>';
     html += '<div class="kh-friends">';
     DEPT_ORDER.forEach(function (dept) {
       html += '<div class="kh-fdept"><b>' + esc(deptName(dept)) + '</b></div>';
       botKeys(dept).forEach(function (code) {
         var un = unreadOf('b:' + code);
-        html += '<button type="button" class="kh-frow" data-kh="profile" data-bot="' + code + '">'
+        html += '<button type="button" class="kh-frow" data-kh="profile" data-bot="' + code + '" title="' + esc(botName(code) + ' · 꾹 누르면 이름 바꾸기') + '">'
           + avatar(code, 38)
           + '<span class="kh-frow-body"><b>' + esc(botName(code)) + '</b><em>' + esc(botRole(code)) + '</em></span>'
           + (un ? '<span class="kh-unread">' + un + '</span>' : '')
@@ -2058,6 +2606,9 @@
     if (kicker) kicker.textContent = 'VERO TALK';
     ensureReports();
     ensureProactive();
+    ensureDailyTip();
+    ensureConsPing();
+    ensureTrendPing();
     ensureMonthly();
     ensureTeamTalk();
     var t = K.todayKey();
@@ -2215,6 +2766,56 @@
     K.toast('대화 내용을 지웠어요');
   }
 
+  /* 친구 목록에서 직원 이름 바꾸기 — 케로왕국 전체에 바로 반영 */
+  function openFriendRename(code) {
+    var cur = botName(code);
+    var d = K.diyState();
+    var custom = !!(d.botNames && d.botNames[code]);
+    var html = '<form data-kh-form="friend-rename" data-bot="' + esc(code) + '">'
+      + '<div class="kh-pop-head"><b>이름 바꾸기</b><em>' + esc(code + ' · ' + botRole(code)) + '</em></div>'
+      + '<label class="kh-field"><span>이름</span><input type="text" name="name" maxlength="12" value="' + esc(cur) + '" placeholder="예: ' + esc(K.mbtiBot(code).name || '이름') + '"></label>'
+      + '<p class="kh-sheet-hint">바꾸면 케로홀딩스·베르톡·가계부·블로그 글감·정원까지 케로왕국 전체에 바로 반영돼요.</p>'
+      + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
+      + (custom ? '<button type="submit" name="reset" value="1" class="kh-pop-close">처음 이름</button>' : '')
+      + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div></form>';
+    sheetOpen(html);
+  }
+
+  /* 살 것 가격 고치기 — 이번 달 남은 예산을 함께 보여 줘요 */
+  function openPriceSheet(id) {
+    var h = H();
+    var w = null;
+    h.shop.want.forEach(function (x) { if (x.id === id) w = x; });
+    if (!w) return;
+    var b = monthBudget();
+    var hint = b.has
+      ? '이번 달 남은 예산은 ' + won(b.left) + '이에요. 가격을 넣으면 지금 사도 되는지 바로 비교해 드려요.'
+      : '가계부에서 이번 달 예산을 정해 두면 가격과 비교해 드려요.';
+    var html = '<form data-kh-form="want-price" data-id="' + esc(id) + '">'
+      + '<div class="kh-pop-head"><b>가격 적기</b><em>' + esc(w.text) + '</em></div>'
+      + '<label class="kh-field"><span>가격 (원)</span><input type="text" name="price" inputmode="numeric" maxlength="9" value="' + (num(w.price) ? num(w.price) : '') + '" placeholder="예: 89000"></label>'
+      + '<p class="kh-sheet-hint">' + esc(hint) + '</p>'
+      + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
+      + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div></form>';
+    sheetOpen(html);
+  }
+
+  /* 소모품 교체 주기·마지막 교체일 고치기 */
+  function openConsSheet(id) {
+    var h = H();
+    var c = null;
+    h.shop.consumables.forEach(function (x) { if (x.id === id) c = x; });
+    if (!c) return;
+    var html = '<form data-kh-form="cons-edit" data-id="' + esc(id) + '">'
+      + '<div class="kh-pop-head"><b>소모품 고치기</b><em>' + esc(consDdayText(c)) + '</em></div>'
+      + '<label class="kh-field"><span>이름</span><input type="text" name="text" maxlength="30" value="' + esc(c.text) + '"></label>'
+      + '<label class="kh-field"><span>교체 주기 (일)</span><input type="text" name="cycle" inputmode="numeric" maxlength="4" value="' + c.cycle + '"></label>'
+      + '<label class="kh-field"><span>마지막 교체일</span><input type="date" name="last" value="' + esc(c.last) + '"></label>'
+      + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
+      + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div></form>';
+    sheetOpen(html, true);
+  }
+
   function openBotProfile(code) {
     var html = '<div class="kh-profile">'
       + '<div class="kh-profile-av">' + avatar(code, 76) + '</div>'
@@ -2291,7 +2892,9 @@
         if (Date.now() - chatLongFired < 800) break;
         openChat(el.getAttribute('data-key')); break;
       case 'talk-back': openKey = ''; renderTalk(); break;
-      case 'profile': openBotProfile(el.getAttribute('data-bot')); break;
+      case 'profile':
+        if (Date.now() - friendLongFired < 800) break;
+        openBotProfile(el.getAttribute('data-bot')); break;
       case 'bot-chat': {
         var code = el.getAttribute('data-bot');
         sheetClose();
@@ -2305,7 +2908,35 @@
       case 'chat-clear': clearChat(el.getAttribute('data-key')); break;
 
       case 'dtab': drawerTab = el.getAttribute('data-tab'); paintDrawer(); break;
-      case 'shop-tab': H().shopTab = el.getAttribute('data-tab'); saveH(); paintDrawer(); break;
+      case 'shop-tab': {
+        var tabv = el.getAttribute('data-tab');
+        H().shopTab = (tabv === 'bought' || tabv === 'cons') ? tabv : 'want';
+        shopQuery = ''; shopFilter = 'all'; shopResetPage();
+        saveH(); paintDrawer(); break;
+      }
+      case 'shop-filter': {
+        shopFilter = el.getAttribute('data-v') || 'all';
+        shopResetPage();
+        paintShopList(); break;
+      }
+      case 'shop-more': {
+        shopLimit += SHOP_PAGE;
+        paintShopList(); break;
+      }
+      case 'shop-search-clear': {
+        shopQuery = ''; shopResetPage();
+        var sEl = document.getElementById('kh-shop-search');
+        if (sEl) { sEl.value = ''; sEl.focus(); }
+        paintShopList(); break;
+      }
+      case 'want-price': openPriceSheet(el.getAttribute('data-id')); break;
+      case 'cons-done': consDone(el.getAttribute('data-id')); paintDrawer(); break;
+      case 'cons-edit': openConsSheet(el.getAttribute('data-id')); break;
+      case 'cons-del': {
+        var hcd = H();
+        hcd.shop.consumables = hcd.shop.consumables.filter(function (c) { return c.id !== el.getAttribute('data-id'); });
+        saveH(); refreshPendingReports(['finance']); paintDrawer(); break;
+      }
       case 'want-prio': {
         var h = H();
         h.shop.want.forEach(function (w) {
@@ -2320,7 +2951,7 @@
         h2.shop.want.forEach(function (w) { if (w.id === el.getAttribute('data-id')) it = w; });
         if (it) {
           h2.shop.want = h2.shop.want.filter(function (w) { return w.id !== it.id; });
-          addBought(it.text, 3);
+          addBought(it.text, 3, it.price);
         }
         paintDrawer(); break;
       }
@@ -2378,8 +3009,40 @@
       return;
     }
     if (kind === 'want') {
-      addWant(String(fd.get('text') || ''), String(fd.get('prio') || 'mid'));
-      paintDrawer(); return;
+      var parsedWant = parseWantInput(String(fd.get('text') || ''));
+      var fieldPrice = Math.round(Number(String(fd.get('price') || '').replace(/[^0-9]/g, '')));
+      var price = (isFinite(fieldPrice) && fieldPrice > 0) ? fieldPrice : parsedWant.price;
+      if (!parsedWant.text) { K.toast('살 것을 적어 주세요'); return; }
+      var added = addWant(parsedWant.text, String(fd.get('prio') || 'mid'), price);
+      paintDrawer();
+      if (added && price) {
+        var vb = wishVerdict(price);
+        K.toast(vb.kind === 'ok' ? '지금 사도 여유 있어요 · 남은 예산 ' + won(monthBudget().left)
+          : (vb.kind === 'over' ? '다음 달 추천 · 남은 예산 ' + won(monthBudget().left) : '살 것에 올렸어요'));
+      }
+      return;
+    }
+    if (kind === 'want-price') {
+      var wpid = form.getAttribute('data-id');
+      var wp = Math.round(Number(String(fd.get('price') || '').replace(/[^0-9]/g, '')));
+      var hw = H();
+      hw.shop.want.forEach(function (w) { if (w.id === wpid) w.price = (isFinite(wp) && wp > 0) ? wp : 0; });
+      saveH(); refreshPendingReports(['finance']);
+      sheetClose(); paintDrawer();
+      K.toast(wp > 0 ? '가격을 ' + won(wp) + '으로 적었어요' : '가격을 비웠어요');
+      return;
+    }
+    if (kind === 'cons') {
+      var cn = saveCons('', String(fd.get('text') || ''), fd.get('cycle'), String(fd.get('last') || ''));
+      paintDrawer();
+      if (cn) K.toast("'" + cn.text + "' 소모품에 넣었어요 · " + consDdayText(cn));
+      return;
+    }
+    if (kind === 'cons-edit') {
+      saveCons(form.getAttribute('data-id'), String(fd.get('text') || ''), fd.get('cycle'), String(fd.get('last') || ''));
+      sheetClose(); paintDrawer();
+      K.toast('소모품을 고쳤어요');
+      return;
     }
     if (kind === 'bought') {
       addBought(String(fd.get('text') || ''), Number(fd.get('stars')) || 3);
@@ -2415,6 +3078,26 @@
       if (h.dog.weights.length > 200) h.dog.weights = h.dog.weights.slice(-200);
       saveH(); paintDrawer(); return;
     }
+    if (kind === 'friend-rename') {
+      var fcode = form.getAttribute('data-bot');
+      var df = K.diyState();
+      if (!df.botNames || typeof df.botNames !== 'object') df.botNames = {};
+      var wantReset = !!(e.submitter && e.submitter.getAttribute && e.submitter.getAttribute('name') === 'reset');
+      if (wantReset) {
+        delete df.botNames[fcode];
+      } else {
+        var fname = String(fd.get('name') || '').replace(/\s+/g, ' ').trim().slice(0, 12);
+        if (!fname) { K.toast('이름을 적어 주세요'); return; }
+        if (fname === (K.mbtiBot(fcode).name || '')) delete df.botNames[fcode];
+        else df.botNames[fcode] = fname;
+      }
+      K.save();
+      sheetClose();
+      renderTalk();
+      try { if (K.botNamesChanged) K.botNamesChanged(); } catch (e) { /* 무시 */ }
+      K.toast(df.botNames[fcode] ? fcode + ' 이름을 ' + df.botNames[fcode] + '으로 바꿨어요' : fcode + ' 이름을 처음으로 돌렸어요');
+      return;
+    }
     if (kind === 'dept-edit') {
       var dk = form.getAttribute('data-dept');
       var h2 = H();
@@ -2434,6 +3117,23 @@
       K.toast('부서와 직원 이름을 저장했어요');
       return;
     }
+  });
+
+  /* 재무 서랍 검색 — 글자를 칠 때마다 목록만 다시 그려요 (한글 조합 유지) */
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'kh-shop-search') return;
+    shopQuery = el.value;
+    shopResetPage();
+    if (e.isComposing) return;
+    paintShopList();
+  });
+  document.addEventListener('compositionend', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'kh-shop-search') return;
+    shopQuery = el.value;
+    shopResetPage();
+    paintShopList();
   });
 
   document.addEventListener('input', function (e) {
@@ -2490,6 +3190,45 @@
   document.addEventListener('pointercancel', deptPressCancel);
   document.addEventListener('contextmenu', function (e) {
     if (e.target.closest && e.target.closest('[data-dept-hit], .kh-bot')) e.preventDefault();
+  });
+
+  /* 베로톡 친구 목록 — 직원을 350ms 꾹 누르면 이름 바꾸기 */
+  var friendPress = null;
+  var friendLongFired = 0;
+  function friendPressCancel() {
+    if (!friendPress) return;
+    window.clearTimeout(friendPress.timer);
+    if (friendPress.el) friendPress.el.classList.remove('pressing');
+    friendPress = null;
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var row = e.target.closest ? e.target.closest('.kh-frow[data-bot]') : null;
+    if (!row) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    friendPressCancel();
+    friendPress = {
+      el: row, x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(function () {
+        var p = friendPress;
+        friendPress = null;
+        if (!p) return;
+        p.el.classList.remove('pressing');
+        friendLongFired = Date.now();
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
+        sheetClose();
+        openFriendRename(p.el.getAttribute('data-bot'));
+      }, 350)
+    };
+    row.classList.add('pressing');
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!friendPress) return;
+    if (Math.abs(e.clientX - friendPress.x) > 10 || Math.abs(e.clientY - friendPress.y) > 10) friendPressCancel();
+  }, { passive: true });
+  document.addEventListener('pointerup', friendPressCancel);
+  document.addEventListener('pointercancel', friendPressCancel);
+  document.addEventListener('contextmenu', function (e) {
+    if (e.target.closest && e.target.closest('.kh-frow[data-bot]')) e.preventDefault();
   });
 
   /* 채팅 목록을 350ms 꾹 누르면 대화 내용 지우기 */
@@ -2549,6 +3288,17 @@
   --------------------------------------------------------- */
   K.renderTalk = renderTalk;
   K.renderHoldingRoom = renderHoldingRoom;
+  /* 통합 검색에서 케로홀딩스 기록을 누르면 그 서랍·칸을 바로 펼쳐요 */
+  K.openHoldingDrawer = function (dept, tab) {
+    if (dept) drawerTab = dept;
+    if (tab) {
+      H().shopTab = (tab === 'bought' || tab === 'cons') ? tab : 'want';
+      shopQuery = ''; shopFilter = 'all'; shopResetPage();
+      saveH();
+    }
+    rerenderHolding();
+    paintDrawer();
+  };
   K.isHoldingName = function (name) {
     var t = String(name || '').replace(/\s+/g, '').toLowerCase();
     return t.indexOf('홀딩스') >= 0 || t.indexOf('holding') >= 0;
@@ -2568,6 +3318,18 @@
     renderTalk();
     return true;
   };
+  /* 베로톡 안에서 뒤로가기로 닫을 게 있으면 하나만 닫고 true
+     (프로필·수정창 → 대화방 → 목록 → 메인 순서) */
+  K.talkBackInner = function () {
+    if (document.querySelector('.kh-sheet-wrap')) { sheetClose(); return true; }
+    if (openKey) { openKey = ''; renderTalk(); return true; }
+    return false;
+  };
+  /* 베로톡을 닫을 때 안에 열려 있던 창·대화방도 같이 정리 */
+  K.talkReset = function () {
+    try { sheetClose(); } catch (e) { /* 무시 */ }
+    openKey = '';
+  };
   K.refreshPeople = function () {
     try {
       var b = document.getElementById('briefing');
@@ -2579,6 +3341,9 @@
   window.setTimeout(function () {
     try {
       ensureProactive();
+      ensureDailyTip();
+      ensureConsPing();
+      kickTrendPing(4);
       paintVeroBadge();
       var id = K.currentRoom();
       if (id && id.indexOf('rc-') === 0) rerenderHolding();
