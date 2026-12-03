@@ -2707,7 +2707,10 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .wp{position:absolute;left:0;top:0;pointer-events:none;will-change:transform,opacity}
 .wp-dot{width:8px;height:8px;border-radius:50%;background:radial-gradient(circle,#fff 0%,rgba(255,255,255,.92) 42%,rgba(255,255,255,0) 74%);animation:wpTwinkle 4.8s ease-in-out infinite}
 .wp-spark{clip-path:polygon(50% 0,58% 42%,100% 50%,58% 58%,50% 100%,42% 58%,0 50%,42% 42%);border-radius:0}
-.wp-cloud{background:rgba(255,255,255,.88);border-radius:999px;filter:blur(7px)}
+.wp-cloud{
+  background:radial-gradient(ellipse at 50% 50%, rgba(255,255,255,.92) 0%, rgba(255,255,255,.55) 38%, rgba(255,255,255,.18) 62%, rgba(255,255,255,0) 78%);
+  border-radius:50%;filter:blur(3px);
+}
 @keyframes wpTwinkle{0%,100%{opacity:.34}50%{opacity:1}}
 .wobj{position:absolute;left:0;top:0;padding:0;border:0;background:none;transform-origin:50% 50%;will-change:transform,opacity;-webkit-tap-highlight-color:transparent;touch-action:none}
 .wobj-star{width:var(--wstar,76px)}

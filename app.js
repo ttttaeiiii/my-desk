@@ -1022,8 +1022,8 @@
     world.w = w;
     world.h = h;
     world.cx = w / 2;
-    world.cy = h * 0.46;
-    world.R = Math.max(108, Math.min(w * 0.40, h * 0.34, 400));
+    world.cy = h * 0.47;
+    world.R = Math.max(108, Math.min(w * 0.44, h * 0.32, 400));
     world.cam = world.R * 2.5;
     world.star = Math.max(54, Math.min(w * 0.19, h * 0.10, 104));
     world.pet = Math.max(70, Math.min(w * 0.22, h * 0.15, 120));
@@ -1057,7 +1057,7 @@
       k = f * (o.size || 1);
       if (o.kind === 'pet') k = Math.min(k, 1.22);
       o.el.style.transform = 'translate(' + (world.cx + p.x * f).toFixed(1) + 'px,'
-        + (world.cy + p.y * f).toFixed(1) + 'px) translate(-50%,-50%) scale(' + k.toFixed(3) + ')';
+        + (world.cy + p.y * f * 1.14).toFixed(1) + 'px) translate(-50%,-50%) scale(' + k.toFixed(3) + ')';
       o.el.style.opacity = op.toFixed(3);
       o.el.style.zIndex = String(600 + Math.round(p.z));
     }
