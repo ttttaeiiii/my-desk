@@ -478,28 +478,28 @@
     }, 0);
   }
 
-  var STAR_COLORS = ['#ffc8dd', '#ffe6b0', '#c3ead4', '#cae4fa', '#dccdf8', '#ffd7b3', '#f7c9de', '#b9e4f7'];
+  var STAR_COLORS = ['#ffb3cd', '#ffdf8f', '#a9e6c3', '#aed6fa', '#c6b2f5', '#ffc59a', '#f6b6d2', '#9fd8f2'];
   var OBJ_DEFAULTS = {
-    '1': { name: 'DAILY', color: '#ffc8dd', lon: -76, lat: 16, size: 1, kind: 'star' },
-    '2': { name: 'BEAUTY', color: '#ffe6b0', lon: -38, lat: 35, size: 1, kind: 'star' },
-    '3': { name: 'WORK', color: '#c3ead4', lon: 0, lat: 41, size: 1, kind: 'star' },
-    '4': { name: 'WOW', color: '#cae4fa', lon: 38, lat: 35, size: 1, kind: 'star' },
-    '5': { name: 'NEW', color: '#dccdf8', lon: 76, lat: 16, size: 1, kind: 'star' },
-    '7': { name: '케로베로 수첩', color: '#bfe7cd', lon: -110, lat: -2, size: 1, kind: 'star' },
-    '8': { name: '가계부', color: '#ffdfb8', lon: 110, lat: -2, size: 1, kind: 'star' },
-    'garden': { name: '정원', color: '#b7e6ca', lon: -36, lat: -32, size: 1.02, kind: 'clover' },
-    '6': { name: '구름방', color: '#e8f2fd', lon: 36, lat: -32, size: 1.06, kind: 'cloud' }
+    '1': { name: 'DAILY', color: '#ffb3cd', lon: -76, lat: 16, size: 1, kind: 'star' },
+    '2': { name: 'BEAUTY', color: '#ffdf8f', lon: -38, lat: 35, size: 1, kind: 'star' },
+    '3': { name: 'WORK', color: '#a9e6c3', lon: 0, lat: 41, size: 1, kind: 'star' },
+    '4': { name: 'WOW', color: '#aed6fa', lon: 38, lat: 35, size: 1, kind: 'star' },
+    '5': { name: 'NEW', color: '#c6b2f5', lon: 76, lat: 16, size: 1, kind: 'star' },
+    '7': { name: '케로베로 수첩', color: '#a9e6c3', lon: -110, lat: -2, size: 1, kind: 'star' },
+    '8': { name: '가계부', color: '#ffc59a', lon: 110, lat: -2, size: 1, kind: 'star' },
+    'garden': { name: '정원', color: '#93dfb4', lon: -36, lat: -32, size: 1.02, kind: 'clover' },
+    '6': { name: '구름방', color: '#dcefff', lon: 36, lat: -32, size: 1.06, kind: 'cloud' }
   };
   var OBJ_ORDER = ['1', '2', '3', '4', '5', '7', '8', 'garden', '6'];
   var ROOM_DEFS = {
-    '1': { title: 'DAILY', color: '#ffc8dd' },
-    '2': { title: 'BEAUTY', color: '#ffe6b0' },
-    '3': { title: 'WORK', color: '#c3ead4' },
-    '4': { title: 'WOW', color: '#cae4fa' },
-    '5': { title: 'NEW', color: '#dccdf8' },
+    '1': { title: 'DAILY', color: '#ffb3cd' },
+    '2': { title: 'BEAUTY', color: '#ffdf8f' },
+    '3': { title: 'WORK', color: '#a9e6c3' },
+    '4': { title: 'WOW', color: '#aed6fa' },
+    '5': { title: 'NEW', color: '#c6b2f5' },
     '6': { title: '구름방', color: '#dbeefe' },
-    '7': { title: '케로베로 수첩', color: '#bfe7cd' },
-    '8': { title: '가계부', color: '#ffdfb8' }
+    '7': { title: '케로베로 수첩', color: '#a9e6c3' },
+    '8': { title: '가계부', color: '#ffc59a' }
   };
   var ROOM_BLOCKS = {
     '1': [
@@ -8705,83 +8705,94 @@
   var svgSeq = 0;
   function plushStarSvg(color) {
     svgSeq++;
-    var c = /^#[0-9a-fA-F]{6}$/.test(String(color || '')) ? color : '#ffc8dd';
-    var lite = mixHex(c, '#ffffff', 0.72);
-    var deep = mixHex(c, '#8b7aa6', 0.26);
-    var foot = mixHex(c, '#6f5c8c', 0.34);
+    var c = /^#[0-9a-fA-F]{6}$/.test(String(color || '')) ? color : '#ffb3cd';
+    var lite = mixHex(c, '#ffffff', 0.52);
+    var deep = mixHex(c, '#7d6b98', 0.30);
+    var foot = mixHex(c, '#5f4f7a', 0.38);
     var g = 'ps' + svgSeq;
-    var d = 'M60 10 L73 44 L108 47 L81 70 L89 105 L60 86 L31 105 L39 70 L12 47 L47 44 Z';
+    var d = 'M60 15 L75 39 L103 46 L85 68 L86 96 L60 86 L34 96 L35 68 L17 46 L45 39 Z';
     return '<svg class="plush-art" viewBox="0 0 120 120" aria-hidden="true" focusable="false">'
       + '<defs>'
-      + '<radialGradient id="' + g + '" cx="34%" cy="24%" r="86%">'
-      + '<stop offset="0" stop-color="#ffffff"/>'
-      + '<stop offset=".26" stop-color="' + lite + '"/>'
-      + '<stop offset=".70" stop-color="' + c + '"/>'
+      + '<radialGradient id="' + g + '" cx="36%" cy="26%" r="82%">'
+      + '<stop offset="0" stop-color="#ffffff" stop-opacity=".96"/>'
+      + '<stop offset=".22" stop-color="' + lite + '"/>'
+      + '<stop offset=".64" stop-color="' + c + '"/>'
       + '<stop offset="1" stop-color="' + deep + '"/>'
       + '</radialGradient>'
-      + '<linearGradient id="' + g + 'f" x1="0" y1=".42" x2="0" y2="1">'
+      + '<linearGradient id="' + g + 'f" x1="0" y1=".38" x2="0" y2="1">'
       + '<stop offset="0" stop-color="' + foot + '" stop-opacity="0"/>'
-      + '<stop offset="1" stop-color="' + foot + '" stop-opacity=".42"/>'
+      + '<stop offset="1" stop-color="' + foot + '" stop-opacity=".40"/>'
       + '</linearGradient>'
       + '<radialGradient id="' + g + 'h" cx="50%" cy="50%" r="50%">'
       + '<stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>'
       + '<stop offset="1" stop-color="#ffffff" stop-opacity="0"/>'
       + '</radialGradient>'
       + '</defs>'
-      + '<g fill="' + c + '" stroke="' + c + '" stroke-width="13" stroke-linejoin="round" stroke-linecap="round">'
+      + '<g fill="' + c + '" stroke="' + c + '" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">'
       + '<path d="' + d + '"/></g>'
       + '<path d="' + d + '" fill="url(#' + g + ')"/>'
       + '<path d="' + d + '" fill="url(#' + g + 'f)"/>'
-      + '<ellipse cx="45" cy="36" rx="15" ry="11" fill="url(#' + g + 'h)" transform="rotate(-24 45 36)"/>'
-      + '<ellipse cx="80" cy="58" rx="8" ry="5.4" fill="#ffffff" opacity=".62" transform="rotate(-14 80 58)"/>'
-      + '<ellipse cx="52" cy="62" rx="5" ry="3.4" fill="#ffffff" opacity=".4"/>'
+      + '<ellipse cx="46" cy="38" rx="16" ry="11" fill="url(#' + g + 'h)" transform="rotate(-26 46 38)"/>'
+      + '<ellipse cx="80" cy="58" rx="8" ry="5.2" fill="#ffffff" opacity=".62" transform="rotate(-14 80 58)"/>'
+      + '<ellipse cx="53" cy="63" rx="5.4" ry="3.4" fill="#ffffff" opacity=".38"/>'
       + '</svg>';
   }
 
   function plushCloverSvg(color) {
     svgSeq++;
-    var c = /^#[0-9a-fA-F]{6}$/.test(String(color || '')) ? color : '#b7e6ca';
-    var lite = mixHex(c, '#ffffff', 0.68);
-    var deep = mixHex(c, '#5f8f78', 0.28);
+    var c = /^#[0-9a-fA-F]{6}$/.test(String(color || '')) ? color : '#93dfb4';
+    var lite = mixHex(c, '#ffffff', 0.50);
+    var deep = mixHex(c, '#4f7d63', 0.30);
     var g = 'pc' + svgSeq;
+    var leaf = 'M0 3 C-14 -2 -22 -14 -16 -23 C-11 -30 -3 -25 0 -18 C3 -25 11 -30 16 -23 C22 -14 14 -2 0 3 Z';
     return '<svg class="plush-art" viewBox="0 0 120 120" aria-hidden="true" focusable="false">'
       + '<defs>'
-      + '<radialGradient id="' + g + '" cx="36%" cy="26%" r="84%">'
-      + '<stop offset="0" stop-color="#ffffff"/>'
-      + '<stop offset=".30" stop-color="' + lite + '"/>'
-      + '<stop offset=".78" stop-color="' + c + '"/>'
+      + '<radialGradient id="' + g + '" cx="34%" cy="30%" r="80%">'
+      + '<stop offset="0" stop-color="#ffffff" stop-opacity=".95"/>'
+      + '<stop offset=".26" stop-color="' + lite + '"/>'
+      + '<stop offset=".76" stop-color="' + c + '"/>'
       + '<stop offset="1" stop-color="' + deep + '"/>'
       + '</radialGradient>'
       + '<radialGradient id="' + g + 'h" cx="50%" cy="50%" r="50%">'
-      + '<stop offset="0" stop-color="#ffffff" stop-opacity=".92"/>'
+      + '<stop offset="0" stop-color="#ffffff" stop-opacity=".9"/>'
       + '<stop offset="1" stop-color="#ffffff" stop-opacity="0"/>'
       + '</radialGradient>'
       + '</defs>'
-      + '<path d="M60 74c-1 12 1 20 6 28" fill="none" stroke="' + deep + '" stroke-width="7" stroke-linecap="round" opacity=".55"/>'
+      + '<path d="M60 62c-1 14 1 24 7 33" fill="none" stroke="' + deep + '" stroke-width="7.5" stroke-linecap="round" opacity=".6"/>'
+      + '<g transform="translate(60 58)">'
       + '<g fill="' + c + '" stroke="' + c + '" stroke-width="9" stroke-linejoin="round">'
-      + '<circle cx="60" cy="36" r="19"/><circle cx="82" cy="58" r="19"/>'
-      + '<circle cx="60" cy="80" r="19"/><circle cx="38" cy="58" r="19"/></g>'
+      + '<path d="' + leaf + '" transform="rotate(0) translate(0 -22)"/>'
+      + '<path d="' + leaf + '" transform="rotate(90) translate(0 -22)"/>'
+      + '<path d="' + leaf + '" transform="rotate(180) translate(0 -22)"/>'
+      + '<path d="' + leaf + '" transform="rotate(270) translate(0 -22)"/>'
+      + '</g>'
       + '<g fill="url(#' + g + ')">'
-      + '<circle cx="60" cy="36" r="19"/><circle cx="82" cy="58" r="19"/>'
-      + '<circle cx="60" cy="80" r="19"/><circle cx="38" cy="58" r="19"/></g>'
-      + '<ellipse cx="53" cy="29" rx="9" ry="6" fill="url(#' + g + 'h)"/>'
-      + '<ellipse cx="34" cy="52" rx="6" ry="4" fill="url(#' + g + 'h)"/>'
-      + '<circle cx="60" cy="58" r="5.4" fill="' + deep + '" opacity=".5"/>'
+      + '<path d="' + leaf + '" transform="rotate(0) translate(0 -22)"/>'
+      + '<path d="' + leaf + '" transform="rotate(90) translate(0 -22)"/>'
+      + '<path d="' + leaf + '" transform="rotate(180) translate(0 -22)"/>'
+      + '<path d="' + leaf + '" transform="rotate(270) translate(0 -22)"/>'
+      + '</g>'
+      + '<g fill="url(#' + g + 'h)">'
+      + '<ellipse cx="-6" cy="-46" rx="9" ry="12" transform="rotate(-18 -6 -46)"/>'
+      + '<ellipse cx="-44" cy="-2" rx="9" ry="11" transform="rotate(-70 -44 -2)" opacity=".7"/>'
+      + '</g>'
+      + '<circle r="5.6" fill="' + deep + '" opacity=".45"/>'
+      + '</g>'
       + '</svg>';
   }
 
   function plushCloudSvg(color) {
     svgSeq++;
-    var c = /^#[0-9a-fA-F]{6}$/.test(String(color || '')) ? color : '#e8f2fd';
-    var lite = mixHex(c, '#ffffff', 0.82);
-    var deep = mixHex(c, '#8f7fa8', 0.18);
+    var c = /^#[0-9a-fA-F]{6}$/.test(String(color || '')) ? color : '#dcefff';
+    var lite = mixHex(c, '#ffffff', 0.62);
+    var deep = mixHex(c, '#8a9fc4', 0.22);
     var g = 'pd' + svgSeq;
     return '<svg class="plush-art" viewBox="0 0 132 104" aria-hidden="true" focusable="false">'
       + '<defs>'
-      + '<radialGradient id="' + g + '" cx="38%" cy="24%" r="86%">'
+      + '<radialGradient id="' + g + '" cx="36%" cy="24%" r="86%">'
       + '<stop offset="0" stop-color="#ffffff"/>'
-      + '<stop offset=".40" stop-color="' + lite + '"/>'
-      + '<stop offset=".86" stop-color="' + c + '"/>'
+      + '<stop offset=".34" stop-color="' + lite + '"/>'
+      + '<stop offset=".84" stop-color="' + c + '"/>'
       + '<stop offset="1" stop-color="' + deep + '"/>'
       + '</radialGradient>'
       + '<radialGradient id="' + g + 'h" cx="50%" cy="50%" r="50%">'
@@ -8789,14 +8800,14 @@
       + '<stop offset="1" stop-color="#ffffff" stop-opacity="0"/>'
       + '</radialGradient>'
       + '</defs>'
-      + '<g fill="' + c + '" stroke="' + c + '" stroke-width="10" stroke-linejoin="round">'
+      + '<g fill="' + c + '" stroke="' + c + '" stroke-width="11" stroke-linejoin="round">'
       + '<circle cx="44" cy="56" r="21"/><circle cx="70" cy="44" r="25"/><circle cx="96" cy="58" r="20"/>'
       + '<rect x="26" y="52" width="82" height="26" rx="15"/></g>'
       + '<g fill="url(#' + g + ')">'
       + '<circle cx="44" cy="56" r="21"/><circle cx="70" cy="44" r="25"/><circle cx="96" cy="58" r="20"/>'
       + '<rect x="26" y="52" width="82" height="26" rx="15"/></g>'
-      + '<ellipse cx="60" cy="34" rx="17" ry="10" fill="url(#' + g + 'h)" transform="rotate(-16 60 34)"/>'
-      + '<ellipse cx="46" cy="72" rx="8" ry="4.4" fill="#ffffff" opacity=".55"/>'
+      + '<ellipse cx="59" cy="33" rx="18" ry="10" fill="url(#' + g + 'h)" transform="rotate(-16 59 33)"/>'
+      + '<ellipse cx="45" cy="73" rx="8" ry="4.2" fill="#ffffff" opacity=".55"/>'
       + '</svg>';
   }
 
