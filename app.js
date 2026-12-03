@@ -1388,6 +1388,7 @@
       html += worldObjHtml(id, o);
     });
     (d.customRooms || []).forEach(function (r) {
+      if ((d.order || []).indexOf(r.id) >= 0) return; /* 이미 별 목록에 있으면 한 번만 */
       if (d.hiddenRooms && d.hiddenRooms.indexOf(r.id) >= 0) return;
       html += worldObjHtml(r.id, r);
     });
