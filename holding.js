@@ -271,10 +271,11 @@
           lines.push(todayExp.length ? '오늘 지출 ' + todayExp.length + '건 ' + won(todaySum) : '오늘은 지출 기록이 없어요');
           var top = K.ledgerTopExpenses(ym, 1)[0];
           if (top) lines.push('이번 달 가장 큰 지출은 ' + top.text + ' ' + won(top.amount));
-          if (budget) lines.push('예산 ' + won(budget) + ' 중 ' + won(Math.max(0, budget - sum.expense)) + ' 남았어요');
         } else {
           lines.push('이번 달 가계부 기록이 아직 없어요');
         }
+        /* 예산을 새로 정했으면 기록이 없어도 바로 보여요 */
+        if (budget) lines.push('예산 ' + won(budget) + ' 중 ' + won(sum.expense) + ' 썼어요 · 남은 ' + won(Math.max(0, budget - sum.expense)));
         var want = H().shop.want;
         var high = want.filter(function (w) { return w.prio === 'high'; }).length;
         lines.push('살 것 ' + want.length + '개' + (high ? ' · 먼저 살 것 ' + high + '개' : ''));
