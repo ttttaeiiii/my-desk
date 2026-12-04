@@ -25,7 +25,7 @@ function ctr(el) { var b = el.getBoundingClientRect(); return { x: b.left + b.wi
 function open(hash) {
   return new Promise(function (res) {
     fr.onload = function () { setTimeout(res, 800); };
-    fr.src = 'index.html?x=3' + hash;
+    fr.src = 'index.html?x=4' + hash;
   });
 }
 
