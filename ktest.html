@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><title>ktest</title>
+<style>
+body{font:11px/1.5 monospace;padding:8px;margin:0;background:#111;color:#eee}
+pre{white-space:pre-wrap;word-break:break-all;margin:0}
+#fr{width:412px;height:860px;border:1px solid #555;background:#fff;margin-top:6px}
+</style>
+<pre id="out">running…</pre>
+<iframe id="fr"></iframe>
+<script>
+var out = [];
+function log(s) { out.push(String(s)); document.getElementById('out').textContent = out.join('\n'); document.title = 'ktest (' + out.length + ')'; }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function fire(doc, type, x, y) {
+  var el = doc.elementFromPoint(x, y) || doc.body;
+  el.dispatchEvent(new (doc.defaultView.PointerEvent)(type, {
+    bubbles: true, cancelable: true, clientX: x, clientY: y,
+    pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 1, isPrimary: true
+  }));
+  return el;
+}
+function txt(el, n) { return el ? el.textContent.replace(/\s+/g, ' ').trim().slice(0, n || 120) : '(없음)'; }
+
+/* ---- 준비: 이 브라우저의 저장소만 씁니다 (사용자 기기·Gist 미접촉) ---- */
+try {
+  localStorage.removeItem('kk-gist-token-v1');
+  localStorage.removeItem('kk-gist-id-v1');
+  localStorage.removeItem('kk-gist-login-v1');
+  localStorage.setItem('kk-lock-v1', '392758b8949d1677f5dbc8381a8493e2d895d8590d6c9c2c3d8a646c44d2c46e');
+} catch (e) { }
+
+function key(off) {
+  var d = new Date();
+  d.setDate(d.getDate() - off);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function at(off, h, m) {
+  var d = new Date();
+  d.setDate(d.getDate() - off);
+  d.setHours(h, m, 0, 0);
+  return d.getTime();
+}
+
+var meals = [
+  { id: 'm1', date: key(0), at: at(0, 8, 20), text: '토스트와 삶은 달걀', kcal: 330, carb: 40, protein: 15, fat: 12 },
+  { id: 'm2', date: key(0), at: at(0, 12, 40), text: '김치찌개 1인분', kcal: 520, carb: 30, protein: 25, fat: 28 },
+  { id: 'm3', date: key(0), at: at(0, 19, 10), text: '닭가슴살 샐러드', kcal: 390, carb: 18, protein: 38, fat: 14 },
+  { id: 'm4', date: key(1), at: at(1, 9, 5), text: '현미밥과 된장국', kcal: 610, carb: 70, protein: 20, fat: 16 },
+  { id: 'm5', date: key(1), at: at(1, 15, 30), text: '아메리카노', kcal: 10, carb: 2, protein: 0, fat: 0 },
+  { id: 'm6', date: key(2), at: at(2, 13, 0), text: '삼계탕', kcal: 800, carb: 45, protein: 55, fat: 38 },
+  { id: 'm7', date: key(6), at: at(6, 20, 15), text: '떡볶이', kcal: 650, carb: 90, protein: 12, fat: 18 },
+  { id: 'm8', date: key(45), at: at(45, 12, 0), text: '한 달 지난 옛 기록', kcal: 1234, carb: 0, protein: 0, fat: 0 }
+];
+var sd = {};
+sd[key(1)] = 430; sd[key(2)] = 395; sd[key(3)] = 480;
+
+var seed = {
+  migratedBeautyV4: true,
+  holding: { meals: meals, reports: {}, shop: { want: [], bought: [], consumables: [] }, inbody: [], diary: [], study: [], workouts: {}, depts: {}, botOrder: {}, chats: {}, unread: {}, talkSeed: {}, dog: { checks: [], weights: [] }, work: { entries: [], years: {}, closedYears: {} } },
+  sleep: { startAt: 0, days: sd },
+  diy: { customRooms: [{ id: 'rc-testhold', name: '케로홀딩스', color: '#c0a6f2', x: 50, y: 40, size: 1, kind: 'star' }] }
+};
+localStorage.setItem('pastel-desk-v1', JSON.stringify(seed));
+
+var fr = document.getElementById('fr');
+fr.src = 'index.html?t=' + Date.now();
+
+(async function () {
+  var win, doc;
+  for (var i = 0; i < 80; i++) {
+    await sleep(250);
+    win = fr.contentWindow; doc = fr.contentDocument;
+    if (win && win.KH && doc && doc.querySelector('.view')) break;
+  }
+  if (!win || !win.KH) { log('APP NOT READY'); return; }
+  await sleep(1500);
+
+  var cut = win.KH.dayKey(win.KH.addDays(new Date(), -30));
+
+  /* ============ 1) 2번 방 수면 타이머 카드 — 그래프 없음 ============ */
+  win.location.hash = '#/room/2';
+  await sleep(1400);
+  var card = doc.querySelector('.sleep-card');
+  log('1) 2번 방 .sleep-card: ' + (card ? '있음' : '없음') +
+    ' · 카드 안 그래프: ' + (card && card.querySelector('.sleep-graph') ? '있음(실패)' : '없음(OK)'));
+  log('1) 카드 내용: ' + txt(card, 90));
+  var drawerSleep = doc.querySelector('.kh-card.kh-sleep');
+  log('1) BEAUTY 서랍 수면 카드: ' + (drawerSleep ? '있음' : '없음') +
+    ' · 7일 막대: ' + (drawerSleep && drawerSleep.querySelector('.kh-sleep-bars') ? '있음(OK·유지)' : '없음(실패)'));
+
+  /* ============ 2) 식단 30일 자동 정리 ============ */
+  var h = win.KH.state().holding;
+  var oldLeft = h.meals.filter(function (m) { return String(m.date) < cut; }).length;
+  log('2) 45일 전 식단 남은 수: ' + oldLeft + (oldLeft === 0 ? ' (OK·자동 삭제)' : ' (실패)') + ' · 전체 ' + h.meals.length + '끼');
+
+  /* ============ 3) 오늘 식단 헤더 버튼 ============ */
+  var det = drawerSleep ? drawerSleep.closest('details') : null;
+  if (det) det.open = true;
+  await sleep(300);
+  var mealCard = null;
+  Array.prototype.forEach.call(doc.querySelectorAll('.kh-card'), function (c) {
+    if (!mealCard && /오늘 식단/.test(txt(c, 20))) mealCard = c;
+  });
+  var mBtn = mealCard ? mealCard.querySelector('.kh-mcal-btn') : null;
+  log('3) 오늘 식단 카드 헤더: ' + txt(mealCard ? mealCard.querySelector('.kh-card-h') : null, 60));
+  log('3) `한 달 식단` 버튼: ' + (mBtn ? '있음 "' + txt(mBtn, 12) + '"' : '없음(실패)'));
+
+  /* ============ 4) 한 달 식단 팝업 ============ */
+  if (mBtn) mBtn.click();
+  await sleep(600);
+  var body = doc.getElementById('sheet-body');
+  var title = doc.querySelector('.sheet-title');
+  log('4) 팝업 제목: ' + txt(title, 20) + ' · 달력: ' + (body && body.querySelector('.kh-mcal') ? '있음' : '없음(실패)'));
+  log('4) 달 제목: ' + txt(body ? body.querySelector('.kh-mcal-title') : null, 30));
+  var cells = body ? body.querySelectorAll('.kh-mcal-cell[data-date]') : [];
+  var withKcal = body ? body.querySelectorAll('.kh-mcal-cell.has b') : [];
+  log('4) 날짜 칸 ' + cells.length + '개 · 칼로리 표시 ' + withKcal.length + '칸');
+  var todayCell = body ? body.querySelector('.kh-mcal-cell.today') : null;
+  log('4) 오늘 칸: "' + txt(todayCell, 20) + '" (합계 1,240 기대)');
+  var yCell = body ? body.querySelector('.kh-mcal-cell[data-date="' + key(1) + '"]') : null;
+  log('4) 어제 칸: "' + txt(yCell, 20) + '"');
+  if (yCell) yCell.click();
+  await sleep(400);
+  body = doc.getElementById('sheet-body');
+  var dayPanel = body ? body.querySelector('#kh-mcal-day') : null;
+  log('4) 어제 패널: ' + txt(dayPanel, 110));
+  var rows = dayPanel ? dayPanel.querySelectorAll('.kh-mday-list li') : [];
+  log('4) 목록 행 수: ' + rows.length + ' (2 기대) · 첫 행: ' + txt(rows[0], 60));
+  log('4) 월 요약: ' + txt(body ? body.querySelector('.kh-mcal-sum') : null, 120));
+
+  /* 이전 달·이번 달 이동 */
+  var prev = body.querySelector('[data-kh="meal-month-prev"]');
+  if (prev) prev.click();
+  await sleep(300);
+  body = doc.getElementById('sheet-body');
+  log('4) 이전 달: ' + txt(body.querySelector('.kh-mcal-title'), 30) + ' · 다음 달 버튼 ' + (body.querySelector('[data-kh="meal-month-next"]') && !body.querySelector('[data-kh="meal-month-next"]').disabled ? '활성(OK)' : '비활성(실패)'));
+  var nowBtn = body.querySelector('[data-kh="meal-month-now"]');
+  if (nowBtn) nowBtn.click();
+  await sleep(300);
+  body = doc.getElementById('sheet-body');
+  log('4) 이번 달 복귀: ' + txt(body.querySelector('.kh-mcal-title'), 30) + ' · 다음 달 버튼 ' + (body.querySelector('[data-kh="meal-month-next"]') ? (body.querySelector('[data-kh="meal-month-next"]').disabled ? '비활성(OK·미래 막힘)' : '활성(실패)') : '없음'));
+
+  /* ============ 5) ≡ 브리핑 식단 PT쌤 카드 ============ */
+  win.KH.closeSheet();
+  await sleep(200);
+  win.KH.openRoomBrief('2');
+  await sleep(500);
+  var isfp = doc.querySelector('.rb-bot[data-bot="ISFP"]');
+  log('5) PT쌤 카드: ' + (isfp ? '있음' : '없음(실패)') + ' · 버튼: ' + txt(isfp ? isfp.querySelector('.rb-more') : null, 20));
+  log('5) PT쌤 브리핑: ' + txt(isfp ? isfp.querySelector('.rb-lines') : null, 220));
+  var rbBtn = isfp ? isfp.querySelector('.rb-more') : null;
+  if (rbBtn) rbBtn.click();
+  await sleep(500);
+  log('5) 버튼 누른 뒤 팝업 제목: ' + txt(doc.querySelector('.sheet-title'), 20) + ' · 달력: ' + (doc.getElementById('sheet-body').querySelector('.kh-mcal') ? '있음(OK)' : '없음(실패)'));
+  win.KH.closeSheet();
+  await sleep(200);
+
+  /* ============ 6) 일간 보고서·월간 보고서 식단 연동 ============ */
+  var repBeauty = doc.querySelector('.kh-rep[data-rep="beauty"]');
+  log('6) 일간 보고서 BEAUTY: ' + txt(repBeauty, 240));
+  var kpRow = null;
+  Array.prototype.forEach.call(doc.querySelectorAll('#kh-period-m .kp-row'), function (r) {
+    if (!kpRow && /BEAUTY/.test(txt(r, 12))) kpRow = r;
+  });
+  log('6) 월간 보고서 BEAUTY 줄: ' + txt(kpRow, 140));
+
+  /* ============ 7) 케로홀딩스 보고서 칸 순서 ============ */
+  win.location.hash = '#/room/rc-testhold';
+  await sleep(1800);
+  function orderOf() {
+    var box = doc.getElementById('kh-sections');
+    return box ? Array.prototype.map.call(box.children, function (c) { return c.getAttribute('data-khsec'); }).join(',') : '(없음)';
+  }
+  log('7) 처음 순서: ' + orderOf() + ' · 저장값: ' + JSON.stringify(win.KH.state().holding.secOrder || null));
+
+  /* 7-1) 손잡이 짧게 눌러 순서 창 */
+  var yGrip = null;
+  var yBlock = doc.querySelector('.kh-secblock[data-khsec="y"]');
+  if (yBlock) yGrip = yBlock.querySelector('.kh-sec-grip');
+  if (yGrip) yGrip.click();
+  await sleep(500);
+  var so = doc.getElementById('sheet-body').querySelector('.kh-secorder');
+  log('7-1) 순서 창: ' + (so ? '있음 · ' + txt(so.querySelector('ul'), 80) : '없음(실패)'));
+  var upBtn = so ? so.querySelector('[data-kh="sec-up"][data-sec="y"]') : null;
+  if (upBtn) upBtn.click();
+  await sleep(400);
+  log('7-1) 년간 ▲ 누른 뒤: ' + orderOf() + ' · 저장값: ' + JSON.stringify(win.KH.state().holding.secOrder));
+  var upBtn2 = doc.getElementById('sheet-body').querySelector('[data-kh="sec-up"][data-sec="y"]');
+  if (upBtn2) upBtn2.click();
+  await sleep(400);
+  log('7-1) 한 번 더 ▲: ' + orderOf() + ' · 저장값: ' + JSON.stringify(win.KH.state().holding.secOrder));
+  win.KH.closeSheet();
+  await sleep(300);
+
+  /* 7-2) 꾹 눌러 끌기 (일간 보고서 손잡이 → 맨 아래로) */
+  var box = doc.getElementById('kh-sections');
+  var dayBlock = doc.querySelector('.kh-secblock[data-khsec="day"]');
+  var dGrip = dayBlock ? dayBlock.querySelector('.kh-sec-grip') : null;
+  if (dGrip) {
+    var gr = dGrip.getBoundingClientRect();
+    var startX = gr.left + gr.width / 2, startY = gr.top + gr.height / 2;
+    fire(doc, 'pointerdown', startX, startY);
+    await sleep(450);
+    log('7-2) 끌기 시작: body에 .kh-drag-ph ' + (doc.querySelector('.kh-drag-ph') ? '있음' : '없음') + ' · .dragging ' + (doc.querySelector('.kh-secblock.dragging') ? '있음' : '없음'));
+    var last = box.lastElementChild;
+    var lr = last.getBoundingClientRect();
+    for (var s2 = 1; s2 <= 8; s2++) {
+      fire(doc, 'pointermove', startX, startY + (lr.top + lr.height - startY) * s2 / 8);
+      await sleep(60);
+    }
+    fire(doc, 'pointerup', startX, lr.top + lr.height - 4);
+    await sleep(500);
+    log('7-2) 끌어 놓은 뒤: ' + orderOf() + ' · 저장값: ' + JSON.stringify(win.KH.state().holding.secOrder));
+  }
+
+  /* 7-3) 방을 나갔다 다시 들어와도 유지 */
+  var keep = JSON.stringify(win.KH.state().holding.secOrder);
+  win.location.hash = '#/room/2';
+  await sleep(900);
+  win.location.hash = '#/room/rc-testhold';
+  await sleep(1800);
+  log('7-3) 다시 들어온 순서: ' + orderOf() + ' · 저장값 ' + JSON.stringify(win.KH.state().holding.secOrder) + (JSON.stringify(win.KH.state().holding.secOrder) === keep ? ' (유지 OK)' : ' (실패)'));
+
+  /* 7-4) 새로고침 후에도 유지 (저장본 그대로 다시 그리기) */
+  var saved = localStorage.getItem('pastel-desk-v1');
+  log('7-4) 저장본에 secOrder: ' + (/secOrder/.test(saved || '') ? '있음(OK)' : '없음(실패)'));
+
+  /* 마지막 순서를 '월간 → 일간 → 년간'으로 맞춰 두기 */
+  win.KH.state().holding.secOrder = ['m', 'day', 'y'];
+  win.KH.save();
+  win.location.hash = '#/room/2';
+  await sleep(700);
+  win.location.hash = '#/room/rc-testhold';
+  await sleep(1600);
+  log('8) 스크린샷용 최종 순서: ' + orderOf());
+
+  log('DONE');
+})().catch(function (e) { log('ERR ' + (e && e.stack || e)); });
+</script>
+</html>
