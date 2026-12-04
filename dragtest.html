@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><title>reset</title>
+<style>body{font:12px/1.5 monospace;padding:10px}pre{white-space:pre-wrap}</style>
+<pre id="out">resetting…</pre>
+<iframe id="fr" src="index.html" style="width:400px;height:300px"></iframe>
+<script>
+var fr = document.getElementById('fr');
+fr.addEventListener('load', function () {
+  try {
+    fr.contentWindow.localStorage.removeItem('pastel-desk-v1');
+    document.getElementById('out').textContent = 'cleared';
+  } catch (e) {
+    document.getElementById('out').textContent = 'fail ' + e;
+  }
+});
+</script>
+</html>
