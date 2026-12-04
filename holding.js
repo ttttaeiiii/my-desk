@@ -487,7 +487,7 @@
     if (dept === 'office') {
       var reps = h.reports[t] || {};
       var wait = 0;
-      Object.keys(reps).forEach(function (k) { if (reps[k] && reps[k].status !== 'ok') wait++; });
+      REPORT_DEPTS.forEach(function (k) { if (k !== 'office' && reps[k] && reps[k].status !== 'ok') wait++; });
       return '비서실장 점검: 결재 대기 ' + wait + '건 · 오류 ' + bugTodayCount() + '건';
     }
     return '비서실장 점검: 확인했어요';
@@ -532,7 +532,7 @@
       var wK = dogWeightOf('kero'), wB = dogWeightOf('bero');
       var gw = K.dewormNextKey();
       var dogTxt = (wK.kg !== null || wB.kg !== null)
-        ? ('케로 ' + (wK.kg !== null ? f1(wK.kg) + 'kg' : '체중 기록 없음') + ' · 베로 ' + (wB.kg !== null ? f1(wB.kg) + 'kg' : '체중 기록 없음') + '를 계속 재고, ')
+        ? ('케로·베로 체중(케로 ' + (wK.kg !== null ? f1(wK.kg) + 'kg' : '기록 없음') + ' · 베로 ' + (wB.kg !== null ? f1(wB.kg) + 'kg' : '기록 없음') + ')을 계속 재고, ')
         : '케로·베로 체중을 계속 재고, ';
       return '팀장 결론: ' + dogTxt + (gw ? '구충 ' + ddayText(gw) + '에 맞춰 챙기겠습니다' : '구충 일정을 적어 두겠습니다');
     }
@@ -542,7 +542,7 @@
     }
     var miss = 0;
     var reps = H().reports[K.todayKey()] || {};
-    Object.keys(reps).forEach(function (k) { if (reps[k] && reps[k].status !== 'ok') miss++; });
+    REPORT_DEPTS.forEach(function (k) { if (k !== 'office' && reps[k] && reps[k].status !== 'ok') miss++; });
     return '팀장 결론: 결재 대기 ' + miss + '건을 정리하고, 부서 보고 누락 없게 마무리하겠습니다';
   }
 
@@ -703,8 +703,6 @@
         fitnessLines(2).forEach(function (l) { lines.push(l); });
         /* 2번 방 수면 타이머 기록을 같이 봐요 */
         sleepBriefLines().forEach(function (l) { lines.push(l); });
-        var wk = todayWorkout();
-        lines.push('오늘의 맨몸운동: ' + wk.title);
       } else if (dept === 'daily') {
         var d = (K.state().days || {})[t] || {};
         var tasks = K.state().tasks || [];
@@ -2963,7 +2961,7 @@
           meals.forEach(function (m) { mDays[m.date] = 1; });
           var mDayCount = Object.keys(mDays).length;
           /* 식단은 두 달치만 보관하므로 년간 칸에서는 '최근 두 달'로 알려 줘요 */
-          out.push((String(prefix).length === 4 ? '최근 두 달 식단 ' : '식단 ') + mDayCount + '일 · ' + meals.length + '끼 · 하루 평균 ' + Math.round(kcal / Math.max(1, mDayCount)) + 'kcal');
+          out.push((String(prefix).length === 4 ? '최근 두 달 식단 ' : '식단 ') + mDayCount + '일 · ' + meals.length + '끼 · 하루 평균 ' + kcalText(kcal / Math.max(1, mDayCount)) + 'kcal');
         }
         var sl = sleepAvgPeriod(prefix);
         if (sl) out.push('수면 평균 ' + sleepDur(sl));
