@@ -235,6 +235,7 @@
     if (typeof h.lastProactive !== 'string') h.lastProactive = '';
     if (typeof h.monthlyAt !== 'string') h.monthlyAt = '';
     if (!h.talkSeed || typeof h.talkSeed !== 'object') h.talkSeed = {};
+    if (!h.talkSig || typeof h.talkSig !== 'object') h.talkSig = {};
     purgeDiary(h);
     /* 식단은 최근 두 달(60일)치만 — 오래된 기록은 자동으로 지워요 (하루 한 번만 확인) */
     if (mealPurgeDay !== K.todayKey()) {
@@ -2130,11 +2131,14 @@
     return g && g.dept ? g.dept : '';
   }
 
-  /* 새 날이면 오늘 대화를 이어 붙이고, 같은 날 안에서는 수치가 바뀌면 그 자리에서 고쳐요 */
+  /* 새 날이면 오늘 대화를 이어 붙이고, 같은 날 안에서는 수치가 바뀌면 오늘 대화만 다시 써요
+     · 오늘 올린 봇 대화에 mark(tt:날짜:방:)를 붙여 두고, 내용이 달라지면 그 묶음만 지우고 다시 놓아요
+       (중간에 말이 늘거나 줄어도 같은 말이 두 번 남지 않게) */
   function ensureTeamTalk() {
     var h = H();
     var t = K.todayKey();
     if (!h.talkSeed || typeof h.talkSeed !== 'object') h.talkSeed = {};
+    if (!h.talkSig || typeof h.talkSig !== 'object') h.talkSig = {};
     var changed = false;
     var seedKeys = ['company', 'finance', 'beauty', 'daily', 'work'];
     var seedGroup = {
@@ -2145,28 +2149,21 @@
       var key = seedGroup[k];
       var msgs = k === 'company' ? companyThread() : deptThread(k);
       if (!msgs.length) return;
+      var sig = t + '|' + msgs.map(function (m) { return m[0] + ':' + m[1]; }).join('||');
+      if (h.talkSig[k] === sig) { h.talkSeed[k] = t; return; }
       var chat = chatOf(key, true);
+      var prefix = 'tt:' + t + ':' + k + ':';
+      for (var j = chat.length - 1; j >= 0; j--) {
+        if (String(chat[j] && chat[j].mark || '').indexOf(prefix) === 0) chat.splice(j, 1);
+      }
       var base = nowMs() - (msgs.length + 1) * 45000;
       msgs.forEach(function (m, i) {
-        var mark = 'tt:' + t + ':' + k + ':' + i;
-        var found = null;
-        for (var j = 0; j < chat.length; j++) {
-          if (chat[j] && chat[j].mark === mark) { found = chat[j]; break; }
-        }
-        if (found) {
-          if (found.text !== m[1] || found.code !== m[0]) {
-            found.text = m[1];
-            found.code = m[0];
-            found.at = nowMs() - (msgs.length - i) * 45000;
-            changed = true;
-          }
-          return;
-        }
-        pushMsg(key, { who: 'bot', code: m[0], text: m[1], at: base + i * 45000, mark: mark }, true);
-        bumpUnread(key);
-        changed = true;
+        pushMsg(key, { who: 'bot', code: m[0], text: m[1], at: base + i * 45000, mark: prefix + i }, true);
       });
+      h.talkSig[k] = sig;
       h.talkSeed[k] = t;
+      bumpUnread(key);
+      changed = true;
     });
     if (changed) saveH();
   }
