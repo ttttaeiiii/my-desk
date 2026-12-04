@@ -13,7 +13,7 @@
   /* ---------------------------------------------------------
      0. 부서 · 직원 · 도면 좌표
   --------------------------------------------------------- */
-  var DEPT_ORDER = ['finance', 'beauty', 'daily', 'dog', 'office', 'news', 'work'];
+  var DEPT_ORDER = ['finance', 'beauty', 'daily', 'dog', 'office', 'news', 'work', 'intern'];
 
   var DEPTS = {
     finance: { name: 'CALCULATE', zone: 'CALCULATE', color: '#f3d6b6', deep: '#c99a6a', floor: '#fdf0e1' },
@@ -24,7 +24,9 @@
     /* WORK — 예전 탕비실 자리(도면 아래쪽 방)를 그대로 써요 */
     work: { name: 'WORK', zone: 'WORK', color: '#d6c7ee', deep: '#8273ab', floor: '#f7f4ff' },
     /* NEW — 2026-12-05 비서실 옆에 새로 생긴 뉴스·브리핑 담당 자리 */
-    news: { name: 'NEW', zone: 'NEW', color: '#dfe3f7', deep: '#7b84b0', floor: '#f6f7ff' }
+    news: { name: 'NEW', zone: 'NEW', color: '#dfe3f7', deep: '#7b84b0', floor: '#f6f7ff' },
+    /* 인턴 — 2026-12-05 스터디 담당을 데일리에서 인턴 자리로 옮겼어요 */
+    intern: { name: '인턴', zone: '인턴', color: '#f6ddc4', deep: '#c09466', floor: '#fff7ee' }
   };
   /* 옛 기본 이름 → 새 기본 이름 (사용자가 직접 바꾼 이름은 그대로 둬요) */
   var DEPT_OLD_DEFAULT = {
@@ -39,9 +41,8 @@
     work: ['워크부서', '워크 부서']
   };
 
-  /* 직급 — 비서실장 > 팀장 > 직원 · 신입. 뉴담당은 NEW 부서를 맡는 직책이에요.
-     보고는 신입·직원 → 팀장 → 비서실장 → 대표님 순서로 이어집니다. */
-  var RANK_LEVEL = { '비서실장': 3, '팀장': 2, '뉴담당': 2, '직원': 1, '신입': 0 };
+  /* 직급 — 비서실장 > 팀장 > 직원 · 신입 · 인턴. 뉴담당은 NEW 부서를 맡는 직책이에요. */
+  var RANK_LEVEL = { '비서실장': 3, '팀장': 2, '뉴담당': 2, '직원': 1, '신입': 0, '인턴': 0 };
 
   var BOT_META = {
     ISTJ: { dept: 'finance', rank: '팀장', role: '재무 요약·결재' },
@@ -54,7 +55,6 @@
     ISFP: { dept: 'beauty', rank: '직원', role: '식단 관리' },
     ENFP: { dept: 'daily', rank: '팀장', role: '데일리 총괄' },
     INFP: { dept: 'daily', rank: '직원', role: '일기' },
-    INTJ: { dept: 'daily', rank: '직원', role: '스터디' },
     INFJ: { dept: 'dog', rank: '팀장', role: '케로베로 주치의' },
     /* 2026-12-05 — 꿀팁 사원이 NEW 부서 뉴담당으로 옮겨 오늘의 특별 브리핑을 맡아요 */
     INTP: { dept: 'news', rank: '뉴담당', role: '오늘의 특별 브리핑·꿀팁' },
@@ -64,18 +64,21 @@
     ESFP: { dept: 'work', rank: '팀장', role: '워크 리스트' },
     ENTP: { dept: 'work', rank: '직원', role: '금액 집계' },
     /* 2026-12-05 — 뷰티 부서 화장품 담당 신입 (18번째 직원) */
-    COCO: { dept: 'beauty', rank: '신입', role: '화장품 담당' }
+    COCO: { dept: 'beauty', rank: '신입', role: '화장품 담당' },
+    /* 2026-12-05 — 데일리의 스터디 담당을 인턴으로 옮겼어요 */
+    INTJ: { dept: 'intern', rank: '인턴', role: '스터디' }
   };
 
   var DEPT_MEMBERS = {
     finance: ['ISTJ', 'ENTJ', 'ISFJ', 'ESTJ', 'ESFJ'],
     beauty: ['ENFJ', 'ESTP', 'ISFP', 'COCO'],
-    daily: ['ENFP', 'INFP', 'INTJ'],
+    daily: ['ENFP', 'INFP'],
     dog: ['INFJ'],
     office: ['ISTP', 'BUG'],
     news: ['INTP'],
-    /* 인턴이던 두 마리를 그대로 워크부서로 옮겼어요 (인턴 0명) */
-    work: ['ESFP', 'ENTP']
+    /* 인턴이던 두 마리를 그대로 워크부서로 옮겼어요 */
+    work: ['ESFP', 'ENTP'],
+    intern: ['INTJ']
   };
 
   /* 단톡방 — 회사 · 부서별 4개 · 보고서방 · 투표 */
@@ -161,8 +164,6 @@
       if (DEPT_OLD_DEFAULT[k] && h.depts[k].name === DEPT_OLD_DEFAULT[k]) h.depts[k].name = DEPTS[k].name;
       if (DEPT_OLD_NAMES[k] && DEPT_OLD_NAMES[k].indexOf(h.depts[k].name) >= 0) h.depts[k].name = DEPTS[k].name;
     });
-    /* 인턴은 없어졌어요 — 남아 있던 이름 값만 조용히 정리 */
-    if (h.depts && h.depts.intern) delete h.depts.intern;
     /* 워크부서 기록 — 사용자가 이미 쌓은 값은 그대로 두고 모양만 맞춰요 */
     if (!h.work || typeof h.work !== 'object') h.work = { entries: [], years: {}, closedYears: {} };
     if (!Array.isArray(h.work.entries)) h.work.entries = [];
@@ -288,24 +289,6 @@
     var lv = botLevel(code) >= 3 ? ' lv3' : (botLevel(code) === 2 ? ' lv2' : (botLevel(code) === 0 ? ' lv0' : ''));
     return '<span class="kh-rank' + lv + '">' + esc(r) + '</span>';
   }
-  /* 이 부서의 보고 줄 — 신입·직원 → 팀장 → 비서실장 → 대표님 */
-  function reportChain(dept) {
-    var lead = teamLead(dept);
-    var staff = botKeys(dept).filter(function (c) { return c !== lead; });
-    return { staff: staff, lead: lead, chief: 'ISTP' };
-  }
-  function reportChainHtml(dept) {
-    var ch = reportChain(dept);
-    var parts = [];
-    ch.staff.forEach(function (c) {
-      parts.push('<b>' + esc(botName(c)) + '</b> ' + esc(botRank(c)));
-    });
-    if (ch.lead !== 'ISTP') parts.push('<b>' + esc(botName(ch.lead)) + '</b> ' + esc(botRank(ch.lead)));
-    parts.push('<b>' + esc(botName('ISTP')) + '</b> 비서실장');
-    parts.push('<b>대표님</b>');
-    return '<div class="kh-chain">' + parts.join('<i>→</i>') + '</div>';
-  }
-
   function saveH() { K.save(); }
 
   /* ---------------------------------------------------------
@@ -324,7 +307,7 @@
   /* ---------------------------------------------------------
      3. 일간 보고서
   --------------------------------------------------------- */
-  var REPORT_DEPTS = ['finance', 'beauty', 'daily', 'dog', 'work', 'office', 'news'];
+  var REPORT_DEPTS = ['finance', 'beauty', 'daily', 'dog', 'work', 'office', 'news', 'intern'];
 
   function ddayText(k) {
     if (!k) return '일정 없음';
@@ -333,6 +316,25 @@
     if (n > 0) return 'D-' + n;
     return 'D+' + (-n);
   }
+
+  /* 1번 방 D-DAY 칸 중 오늘 기준 가장 가까운 것부터 최대 n개 */
+  function nearestDdays(n) {
+    var t = K.todayKey();
+    var out = [], seen = {};
+    (K.state().ddays || []).forEach(function (dd) {
+      if (!dd || !dd.title || !dd.date) return;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dd.date))) return;
+      var gap = K.diffDays(t, dd.date);
+      if (gap < 0) return;
+      var key = String(dd.title) + '|' + String(dd.date);
+      if (seen[key]) return;
+      seen[key] = true;
+      out.push({ title: String(dd.title), date: String(dd.date), gap: gap });
+    });
+    out.sort(function (a, b) { return a.gap - b.gap; });
+    return out.slice(0, n || 3);
+  }
+  function ddayLine(x) { return x.title + ' ' + ddayText(x.date) + ' (' + K.md(x.date) + ')'; }
 
   /* ---- 소모품 · 위시 예산 계산 ---- */
   function consNextDate(c) {
@@ -533,6 +535,10 @@
       return '비서실장 점검: 헤드라인 ' + nb.national.length + '건 · 부산 ' + nb.busan.length + '건'
         + (nb.weather ? ' · 날씨 ' + nb.weather : '') + ' · 브리핑 ' + (h.tipAt === t ? 'O' : 'X');
     }
+    if (dept === 'intern') {
+      var nd = nearestDdays(3);
+      return '비서실장 점검: ' + (nd.length ? ('가까운 D-DAY ' + nd.length + '건 · ' + nd[0].title + ' ' + ddayText(nd[0].date)) : '가까운 D-DAY 없음');
+    }
     return '비서실장 점검: 확인했어요';
   }
 
@@ -569,7 +575,9 @@
       var dd = (K.state().days || {})[K.todayKey()] || {};
       var tasks = K.state().tasks || [];
       var left = tasks.filter(function (x) { return !(dd.tasks && dd.tasks[x.id]); }).length;
-      return '팀장 결론: 오늘 남은 할 일 ' + left + '개를 저녁 전에 끝내고, 일기 한 줄을 남기겠습니다';
+      var nd = nearestDdays(3);
+      return '팀장 결론: 오늘 남은 할 일 ' + left + '개를 저녁 전에 끝내고, 일기 한 줄을 남기겠습니다'
+        + (nd.length ? ' · 가까운 D-DAY ' + nd[0].title + ' ' + ddayText(nd[0].date) + '부터 챙기겠습니다' : '');
     }
     if (dept === 'dog') {
       var wK = dogWeightOf('kero'), wB = dogWeightOf('bero');
@@ -582,6 +590,12 @@
     if (dept === 'work') {
       var wd2 = workDayList();
       return '팀장 결론: 오늘 남은 리스트 ' + (wd2.todayOpen.length + wd2.late.length) + '개를 먼저 끝내고, 금액은 대괄호로 적은 대로 계속 집계하겠습니다';
+    }
+    if (dept === 'intern') {
+      var nd2 = nearestDdays(3);
+      return '인턴 결론: ' + (nd2.length
+        ? ('가까운 D-DAY ' + nd2.map(function (x) { return ddayLine(x); }).join(' · ') + '을 놓치지 않고 챙기겠습니다')
+        : '맡은 스터디 일정이 생기면 바로 정리해 두겠습니다');
     }
     if (dept === 'news') {
       var nb2 = newRoomBrief();
@@ -766,8 +780,11 @@
         }
         var diary = H().diary.filter(function (e) { return e.date === t; })[0];
         lines.push(diary ? '오늘 일기 ' + diary.text.replace(/\s+/g, ' ').slice(0, 26) + (diary.text.length > 26 ? '…' : '') : '오늘 일기는 아직 안 적었어요');
+        /* 오늘 기준 가장 가까운 D-DAY 세 개 */
+        nearestDdays(3).forEach(function (x) { lines.push('D-DAY ' + ddayLine(x)); });
+      } else if (dept === 'intern') {
         var st = H().study.filter(function (x) { return x.date; }).sort(function (a, b) { return a.date.localeCompare(b.date); })[0];
-        if (st) lines.push('스터디 ' + st.name + ' ' + ddayText(st.date) + ' (' + K.md(st.date) + ')');
+        lines.push(st ? '스터디 ' + st.name + ' ' + ddayText(st.date) + ' (' + K.md(st.date) + ')' : '맡은 스터디 일정은 아직 없어요');
       } else if (dept === 'dog') {
         var dw = K.dewormNextKey();
         var hw = K.heartNextKey();
@@ -2351,8 +2368,8 @@
       out.push([teamLead('daily'), '[부서 보고] ' + deptReportSummary('daily')]);
       out.push(['ENFP', n.tasksAll ? ('오늘 할 일 ' + n.tasksAll + '개 중 ' + (n.tasksAll - n.tasksLeft) + '개 했어요.') : '오늘 할 일이 아직 없어요.']);
       out.push(['INFP', n.diaryToday ? '오늘 일기는 이미 남겨 뒀어요. 밤에 정리해서 올릴게요.' : '오늘 있었던 일 한 줄만 남겨 주시면 밤에 정리해 둘게요.']);
-      var st = n.study[0];
-      out.push(['INTJ', st ? ('스터디는 ' + st.name + ' ' + ddayText(st.date) + '이에요.') : '스터디 일정을 적어 두면 D-day로 챙겨 드릴게요.']);
+      var ndd = nearestDdays(3);
+      out.push([teamLead('daily'), ndd.length ? ('가까운 D-DAY — ' + ndd.map(ddayLine).join(' · ')) : 'D-DAY 칸에 일정을 적어 두면 가까운 순서로 매일 브리핑할게요.']);
       out.push(['INTP', TIPS[hashStr('d-' + K.todayKey()) % TIPS.length]]);
       out.push([teamLead('daily'), teamLeadFinal('daily')]);
     } else if (dept === 'beauty') {
@@ -2963,8 +2980,9 @@
     /* 비서실 자리를 반으로 나눠 오른쪽은 비서실, 왼쪽은 NEW(뉴담당) 자리로 씀 */
     news:    [[61.86, 67.22], [67.52, 71.48], [58.34, 78.39], [52.68, 74.13]],
     office:  [[67.52, 71.48], [76.00, 77.87], [66.82, 84.78], [58.34, 78.39]],
-    /* 워크부서 — 예전 탕비실(인턴) 자리 */
-    work:    [[51.94, 74.69], [66.08, 85.34], [55.66, 93.19], [41.52, 82.54]]
+    /* 워크부서 — 예전 탕비실 자리를 둘로 나눠 왼쪽은 인턴, 오른쪽은 워크부서 */
+    work:    [[59.01, 80.02], [66.08, 85.34], [55.66, 93.19], [48.59, 87.87]],
+    intern:  [[51.94, 74.69], [59.01, 80.02], [48.59, 87.87], [41.52, 82.54]]
   };
   /* 말풍선이 위로 뜨므로 구역 안쪽으로 조금 좁혀 걷게 해요 */
   function zoneQuad(key) {
@@ -3040,7 +3058,8 @@
   var BUBBLES = {
     finance: ['예산 82% 썼어요', '고정지출 정리 끝', '살 것 5개', '커피값 줄여요', '저금 10만원'],
     beauty: ['체지방률 기록했어요', '오늘 홈트 20분', '단백질 챙겨요', '물 한 잔!', '체중 -0.3kg'],
-    daily: ['보고서 썼어요', '일기 한 줄', '할 일 3개 남음', '스터디 D-20', '오늘도 화이팅'],
+    daily: ['보고서 썼어요', '일기 한 줄', '할 일 3개 남음', 'D-DAY 챙길게요', '오늘도 화이팅'],
+    intern: ['스터디 일정 정리했어요', '조용히 챙길게요', 'D-DAY 알려 드릴게요', '할 일 도와드릴게요', '인턴 자리 지켜요'],
     dog: ['구충 D-5', '체중 6.2kg', '산책 갈까요', '심장사상충 챙겨요', '발바닥 확인!'],
     work: ['리스트 남은 거 볼게요', '금액 더해 뒀어요', '알림이랑 겹치는 거 있어요', '오늘 리스트 3개 남았어요', '기한 지난 거 하나 있어요'],
     office: ['오늘 오류 0건이에요', '이상 없음!', '저장 상태 확인했어요', '동기화 잘 돼요', '오류 나면 바로 말씀드릴게요'],
@@ -3157,7 +3176,6 @@
       html += '<header><b style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</b>'
         + '<span class="kh-rep-who">' + esc(botName(teamLead(dept))) + ' ' + esc(botRank(teamLead(dept))) + '</span>'
         + '<em class="kh-rep-badge">' + esc(badge) + '</em></header>';
-      html += reportChainHtml(dept);
       html += '<ul>' + rep.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
       if (status !== 'ok') {
         html += '<div class="kh-rep-btns">'
@@ -3628,6 +3646,10 @@
             var rdone = rout.filter(function (r) { return d0.routines && d0.routines[r.id]; }).length;
             out.push('오늘 루틴 ' + rdone + '/' + rout.length + ' (' + rout.map(function (r) { return r.title; }).join(', ') + ')');
           }
+          /* 오늘 기준 가장 가까운 D-DAY 세 개를 매일 브리핑해요 */
+          var ndd = nearestDdays(3);
+          ndd.forEach(function (x) { out.push('D-DAY ' + ddayLine(x)); });
+          if (!ndd.length) out.push('D-DAY 칸에 일정을 적어 두면 가까운 순서로 매일 알려 드릴게요');
         } else if (code === 'INFP') {
           var dy = h.diary.filter(function (e) { return e.date === t; })[0];
           out.push(dy ? ('오늘 일기 ' + workShort(dy.text.replace(/\s+/g, ' '), 34)) : '오늘 일기는 아직 안 적었어요');
@@ -3639,10 +3661,10 @@
           notes.forEach(function (n2) { items0 += (n2.items || []).length; });
           out.push('글감 칸 ' + notes.length + '개 · 적어 둔 글감 ' + items0 + '개');
           out.push('3번 방 글감 소재에 한 줄씩 쌓아 두면 글로 쓰기 쉬워요');
-        } else if (code === 'INTJ') {
-          var st0 = h.study.slice().filter(function (x) { return x.date; }).sort(function (a, b) { return a.date.localeCompare(b.date); })[0];
-          out.push(st0 ? ('스터디 ' + st0.name + ' ' + ddayText(st0.date) + ' (' + K.md(st0.date) + ')') : '등록된 스터디·시험 일정이 없어요');
         }
+      } else if (dept === 'intern') {
+        var st0 = h.study.slice().filter(function (x) { return x.date; }).sort(function (a, b) { return a.date.localeCompare(b.date); })[0];
+        out.push(st0 ? ('스터디 ' + st0.name + ' ' + ddayText(st0.date) + ' (' + K.md(st0.date) + ')') : '등록된 스터디·시험 일정이 없어요');
       } else if (dept === 'dog') {
         var dw2 = K.dewormNextKey(), hw2 = K.heartNextKey();
         out.push('구축제 ' + ddayText(dw2) + (dw2 ? ' · ' + K.shortDate(dw2) : ' · 일정을 적어 두면 챙길게요'));
@@ -3711,7 +3733,7 @@
   function roomBriefHtml(rid, depts) {
     var html = '';
     depts.forEach(function (dept) {
-      html += '<div class="rb-dept" data-botdept="' + dept + '"><div class="rb-dept-h" style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</div>' + reportChainHtml(dept);
+      html += '<div class="rb-dept" data-botdept="' + dept + '"><div class="rb-dept-h" style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</div>';
       botOrderOf(dept).forEach(function (code) {
         var lines = botBriefLines(dept, code);
         html += '<div class="rb-bot" data-bot="' + code + '">' + avatar(code, 38)
@@ -5052,20 +5074,6 @@
     } else {
       html += '<p class="kh-empty-row">지난 일기가 아직 없어요 · 적은 일기는 두 달 동안 여기에 모여요</p>';
     }
-    html += '</div>';
-    html += '<div class="kh-card"><div class="kh-card-h"><b>스터디 일정</b></div><ul class="kh-rows">';
-    var st = h.study.slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
-    if (!st.length) html += '<li class="kh-empty-row">일정이 없어요</li>';
-    st.forEach(function (s) {
-      html += '<li class="kh-row"><span class="kh-row-t">' + esc(s.name) + '<em class="kh-tag">' + esc(s.type) + '</em></span>'
-        + '<span class="kh-sub">' + K.md(s.date) + '</span>'
-        + '<b class="kh-dday">' + ddayText(s.date) + '</b>'
-        + '<button type="button" class="kh-x" data-kh="study-del" data-id="' + esc(s.id) + '" aria-label="지우기">✕</button></li>';
-    });
-    html += '</ul>';
-    html += '<form class="kh-add kh-add3" data-kh-form="study"><input type="text" name="name" maxlength="30" placeholder="이름" aria-label="스터디 이름">'
-      + '<select name="type" aria-label="종류"><option>시험일</option><option>응시일</option><option>입학</option><option>졸업</option></select>'
-      + '<input type="date" name="date" aria-label="날짜"><button type="submit">＋</button></form>';
     html += '</div>';
     return html;
   }

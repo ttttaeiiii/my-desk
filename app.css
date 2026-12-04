@@ -4103,9 +4103,6 @@ body:has(.sheet-wrap:not([hidden])) .kh-bot{visibility:hidden}
 .kh-rank.lv3{background:#ece6fb;color:#6f5aa8}
 .kh-rank.lv2{background:#e9f2fb;color:#5b7fa6}
 .kh-rank.lv0{background:#fdeef3;color:#b0708c}
-.kh-chain{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin:0 2px 6px;font-size:9.2px;font-weight:800;color:#a2919a}
-.kh-chain b{font-weight:900;color:#7d6a76}
-.kh-chain i{font-style:normal;color:#cbbcc6}
 .kh-rep[data-rep="news"]{border-left-color:#a9b2dd}
 
 /* ---------- 오늘 피부 체크 · 보유 화장품 종류·성분 ---------- */
@@ -4113,6 +4110,12 @@ body:has(.sheet-wrap:not([hidden])) .kh-bot{visibility:hidden}
 .skin-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
 .skin-head b{font-size:13px;font-weight:800;color:#7a6428}
 .skin-head span{font-size:11px;font-weight:700;color:#b3a184}
+.skin-head .skin-side{display:flex;align-items:center;gap:7px}
+.skin-head .skin-side em{font-style:normal;font-size:11px;font-weight:700;color:#b3a184}
+.skin-caution{font-size:10.5px;font-weight:800;color:#a8894f;background:#fff6e4;border:1px solid rgba(190,163,74,.34);border-radius:999px;padding:3px 9px;line-height:1.35}
+.skin-caution:active{transform:scale(.97)}
+.caution-list{margin:0}
+.caution-foot{padding:10px 2px 2px}
 .skin-row{display:flex;align-items:center;gap:8px;padding:3px 0}
 .skin-label{width:52px;flex:none;font-size:11.5px;font-weight:700;color:#8d7c60}
 .skin-chips{display:flex;gap:5px}

@@ -784,7 +784,8 @@
     var v = (s && s.v) || {};
     var sum = skinSummary();
     var html = '<div class="skin-card">';
-    html += '<div class="skin-head"><b>오늘 피부 체크</b><span>' + shortDate(todayKey()) + '</span></div>';
+    html += '<div class="skin-head"><b>오늘 피부 체크</b><span class="skin-side"><em>' + shortDate(todayKey()) + '</em>'
+      + '<button type="button" class="skin-caution" data-act="caution-open">주의사항</button></span></div>';
     SKIN_ITEMS.forEach(function (it) {
       var cur = Number(v[it.key]) || 0;
       html += '<div class="skin-row"><span class="skin-label">' + it.label + '</span><span class="skin-chips">';
@@ -5826,8 +5827,20 @@
       })
       .replace(/\s+/g, ' ').trim();
   }
-  function rssFeed(url) {
-    return fetchJsonMs('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(url), NEW_LIVE_MS * 1.5);
+  /* 연합뉴스 최신·경제·사회 — 한 피드만으로 10건이 안 채워져서 같이 받아요 */
+  var NEWS_NAT_FEEDS = [
+    'https://www.yna.co.kr/rss/news.xml',
+    'https://www.yna.co.kr/rss/economy.xml',
+    'https://www.yna.co.kr/rss/society.xml'
+  ];
+  function rssFeed(url, count) {
+    return fetchJsonMs('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(url)
+      + (count ? '&count=' + count : ''), NEW_LIVE_MS * 1.5);
+  }
+  /* 구글 뉴스 검색 피드 — 부산처럼 지역 기사가 한 피드에 모자랄 때 */
+  function gnewsFeed(q) {
+    var url = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=ko&gl=KR&ceid=KR:ko';
+    return rssFeed(url, 20);
   }
   /* 같은 사건을 여러 번 올린 기사([1보]·[2보])는 앞머리가 같아 한 번만 남겨요 */
   function dedupeNews(list) {
@@ -5839,6 +5852,29 @@
       for (var i = 0; i < seen.length; i++) if (seen[i] === k) return;
       seen.push(k);
       out.push(x);
+    });
+    return out;
+  }
+
+  /* 구글 뉴스 항목 — 제목 끝 ' - 매체'를 떼어 출처로 써요 */
+  function gnewsItems(json, n) {
+    var out = [];
+    ((json && json.items) || []).slice(0, n).forEach(function (it) {
+      var title = stripTags(it && it.title);
+      if (!title) return;
+      var source = '';
+      var idx = title.lastIndexOf(' - ');
+      if (idx > 0) {
+        var maybe = title.slice(idx + 3).trim();
+        if (maybe && maybe.length <= 20) { source = maybe; title = title.slice(0, idx).trim(); }
+      }
+      out.push({
+        title: title,
+        summary: '',
+        source: source || '구글뉴스',
+        keyword: '',
+        link: String((it && it.link) || '')
+      });
     });
     return out;
   }
@@ -5880,19 +5916,27 @@
       + '&longitude=' + BUSAN_LON + '&current=pm10,pm2_5&timezone=Asia%2FSeoul';
     var pWeather = fetchJsonMs(omUrl).catch(function () { return null; });
     var pAir = fetchJsonMs(airUrl).catch(function () { return null; });
-    var pNat = rssFeed('https://www.yna.co.kr/rss/news.xml').catch(function () { return null; });
-    var pBus = rssFeed('https://www.yna.co.kr/rss/local.xml').catch(function () { return null; });
-    Promise.all([pWeather, pAir, pNat, pBus]).then(function (res) {
-      var om = res[0], air = res[1], natJson = res[2], busJson = res[3];
+    /* 연합뉴스 최신·경제·사회 피드를 같이 받아 중복을 걸러요 */
+    var pNat = rssFeed(NEWS_NAT_FEEDS[0], 16).catch(function () { return null; });
+    var pNat2 = rssFeed(NEWS_NAT_FEEDS[1], 16).catch(function () { return null; });
+    var pNat3 = rssFeed(NEWS_NAT_FEEDS[2], 16).catch(function () { return null; });
+    var pBus = rssFeed('https://www.yna.co.kr/rss/local.xml', 40).catch(function () { return null; });
+    var pBus2 = gnewsFeed('부산').catch(function () { return null; });
+    Promise.all([pWeather, pAir, pNat, pNat2, pNat3, pBus, pBus2]).then(function (res) {
+      var om = res[0], air = res[1], natJson = res[2], nat2Json = res[3], nat3Json = res[4], busJson = res[5], bus2Json = res[6];
       var out = { date: today, updated: nowStamp() };
       var weather = buildLiveWeather(om, air, base);
       if (weather) out.weather = weather;
-      var national = dedupeNews(rssItems(natJson, 16, '연합뉴스')).slice(0, 10);
-      var localAll = rssItems(busJson, 40, '연합뉴스');
-      /* 부산 소식은 전국 피드에서 부산·울산·경남 기사만 골라요 (없으면 억지로 채우지 않음) */
-      var busan = dedupeNews(localAll.filter(function (x) {
+      var natAll = [];
+      natAll = natAll.concat(rssItems(natJson, 16, '연합뉴스'))
+        .concat(rssItems(nat2Json, 16, '연합뉴스'))
+        .concat(rssItems(nat3Json, 16, '연합뉴스'));
+      var national = dedupeNews(natAll).slice(0, 10);
+      var localAll = rssItems(busJson, 40, '연합뉴스').filter(function (x) {
         return /부산|울산|경남|김해|양산|창원|거제|밀양|진주/.test(x.title + ' ' + x.summary);
-      })).slice(0, 10);
+      });
+      /* 부산 소식 — 전국 피드의 부산·울산·경남 기사 + 구글 뉴스 부산 검색 (중복은 한 번만) */
+      var busan = dedupeNews(localAll.concat(gnewsItems(bus2Json, 20))).slice(0, 10);
       if (national.length || busan.length) {
         out.news = {
           date: today,
@@ -7166,20 +7210,8 @@
     /* 그 아래 다이어트 존 — 따로 다시 그려서 다른 칸을 건드리지 않아요 */
     parts.diet = '<div id="diet-zone">' + dietZoneHtml() + '</div>';
 
-    var html = '';
     /* 오늘 피부 체크 — 5개를 고르면 보유 화장품 종류·성분으로 오늘 모닝·나이트가 나와요 */
-    html += skinCardHtml();
-
-    /* 주의사항 — 조심할 점만 모아 둡니다 */
-    var cautions = state.cosmetics.caution || [];
-    html += '<div class="sec-title">주의사항<button class="sec-add" data-act="add-step" data-section="caution">＋ 추가</button></div>';
-    html += '<ul class="list">';
-    cautions.forEach(function (step, i) {
-      html += stepRow(step, i, 'caution', '', '');
-    });
-    html += '</ul>';
-
-    parts.routine = html;
+    parts.routine = skinCardHtml();
 
     var products = '<details class="products"><summary>보유 화장품 ' + state.products.length + '종</summary>';
     products += '<div class="prod-list">';
@@ -7201,6 +7233,27 @@
     parts.products = products;
 
     paintRoom('2', parts);
+  }
+
+  /* 주의사항 — 오늘 피부 체크 날짜 옆 버튼을 누르면 열리는 팝업 */
+  var cautionSheetOn = false;
+  function cautionRowsHtml() {
+    var cautions = (state.cosmetics && state.cosmetics.caution) || [];
+    var html = '<ul class="list caution-list">';
+    cautions.forEach(function (step) {
+      html += '<li class="row">'
+        + '<div class="row-main"><span class="row-text">' + esc(step.product) + '</span>'
+        + (step.note ? '<span class="row-note">' + esc(step.note) + '</span>' : '') + '</div>'
+        + '<button class="icon-btn" data-act="edit-step" data-id="' + esc(step.id) + '" data-section="caution" aria-label="' + esc(step.product) + ' 수정">✎</button>'
+        + '</li>';
+    });
+    html += '</ul>';
+    html += '<div class="caution-foot"><button class="sec-add" data-act="add-step" data-section="caution">＋ 추가</button></div>';
+    return html;
+  }
+  function openCautionSheet() {
+    cautionSheetOn = true;
+    openSheet({ title: '주의사항', body: cautionRowsHtml(), hideActions: true });
   }
 
   /* ---------------------------------------------------------
@@ -9307,6 +9360,7 @@
   function hideSheet() {
     sheet.hidden = true;
     activeSheet = null;
+    cautionSheetOn = false;
     var dayOpen = !!(daySheetDate && daySheet && !daySheet.hidden);
     var passOpen = !!(passportEl && !passportEl.hidden);
     var ledgerOpen = !!(ledgerEl && !ledgerEl.hidden);
@@ -10494,9 +10548,14 @@
         break;
       }
 
+      case 'caution-open':
+        openCautionSheet();
+        break;
+
       case 'add-step': {
         var sec = el.getAttribute('data-section');
         var label = sec === 'caution' ? '조심할 점' : '제품';
+        var backCaution = cautionSheetOn;
         openSheet({
           title: '단계 추가',
           fields: [
@@ -10507,6 +10566,7 @@
             if (!v.product.trim()) return;
             state.cosmetics[sec].push({ id: uid('c-'), product: v.product.trim(), note: v.note.trim() });
             save(); renderBeauty();
+            if (backCaution) openCautionSheet();
           }
         });
         break;
@@ -10514,7 +10574,9 @@
       case 'edit-step': {
         var sec2 = el.getAttribute('data-section');
         var step = findById(state.cosmetics[sec2] || [], id);
-        if (!step) break;        openSheet({
+        if (!step) break;
+        var backCaution2 = cautionSheetOn;
+        openSheet({
           title: '단계 수정',
           fields: [
             { name: 'product', label: sec2 === 'caution' ? '조심할 점' : '제품', type: sec2 === 'caution' ? 'text' : 'product', value: step.product },
@@ -10525,10 +10587,12 @@
             step.product = v.product.trim();
             step.note = v.note.trim();
             save(); renderBeauty();
+            if (backCaution2) openCautionSheet();
           },
           onDelete: function () {
             state.cosmetics[sec2] = state.cosmetics[sec2].filter(function (x) { return x.id !== step.id; });
             save(); renderBeauty();
+            if (backCaution2) window.setTimeout(openCautionSheet, 0);
           }
         });
         break;
