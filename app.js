@@ -4243,7 +4243,7 @@
       scroll: dragScrollSave()
     };
     document.body.classList.add('kk-dragging');
-    hrPressCancel();
+    hrPressDefer();
     /* 화면 위에 그대로 띄워 손가락을 따라오게 해요 — 자리는 빈 자국이 잡아 둡니다 */
     el.classList.add('dragging');
     el.style.position = 'fixed';
@@ -4528,6 +4528,22 @@
     hrPress = null;
   }
 
+  /* 꾹 누르고 있으면 구분선을 지울지 물어요 (끌기로 넘어가면 움직이기가 우선) */
+  function hrPressFire() {
+    if (!hrPress) return;
+    var target = hrPress.box;
+    var kept = hrPress.info;
+    hrPress = null;
+    if (target && target.classList) target.classList.remove('pressing');
+    askDeleteDivider(kept);
+  }
+  /* 끌기가 시작되면 지우기 타이머를 조금 미루어, 움직이면 지우지 않고 옮기게 해요 */
+  function hrPressDefer() {
+    if (!hrPress) return;
+    window.clearTimeout(hrPress.timer);
+    hrPress.timer = window.setTimeout(hrPressFire, 220);
+  }
+
   function askDeleteDivider(info) {
     if (!info) return;
     if (!window.confirm('이 구분선을 삭제할까요?')) return;
@@ -4570,16 +4586,7 @@
     hrPress = {
       info: info, box: box, pointerId: e.pointerId,
       x: e.clientX, y: e.clientY,
-      timer: window.setTimeout(function () {
-        if (!hrPress) return;
-        var target = hrPress.box;
-        var kept = hrPress.info;
-        hrPress = null;
-        if (target && target.classList) target.classList.remove('pressing');
-        /* 끌기로 넘어갔으면 지우기 대신 자리 옮기기를 따라가요 */
-        if (dragMove) return;
-        askDeleteDivider(kept);
-      }, 450)
+      timer: window.setTimeout(hrPressFire, 450)
     };
     box.classList.add('pressing');
   });
