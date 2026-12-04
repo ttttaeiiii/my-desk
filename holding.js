@@ -594,7 +594,7 @@
     if (dept === 'intern') {
       var nd2 = nearestDdays(3);
       return '인턴 결론: ' + (nd2.length
-        ? ('가까운 D-DAY ' + nd2.map(function (x) { return ddayLine(x); }).join(' · ') + '을 놓치지 않고 챙기겠습니다')
+        ? ('가까운 D-DAY ' + nd2.length + '건(' + nd2.map(function (x) { return x.title + ' ' + ddayText(x.date); }).join(' · ') + ')을 놓치지 않고 챙기겠습니다')
         : '맡은 스터디 일정이 생기면 바로 정리해 두겠습니다');
     }
     if (dept === 'news') {
