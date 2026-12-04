@@ -1700,7 +1700,7 @@
       var wm = workAlarmMatches(workMatchItems(wd));
       if (wm.length) out.push(['ESFP', '알림에 「' + workShort(wm[0].alarm, 22) + '」가 올라와 있어요. 오늘 리스트 「' + workShort(wm[0].item, 18) + '」와 ' + wm[0].tokens.join('·') + '가 겹쳐요.']);
       var wt = workTotals();
-      out.push(['ENTP', '금액은 오늘 ' + won(wt.day) + ' · 이번 달 ' + won(wt.month) + ' · 올해 ' + won(wt.year) + '로 잡혀 있어요.']);
+      out.push(['ENTP', '금액은 오늘 ' + won(wt.day) + ' · 이번 달 ' + won(wt.month) + ' · 올해 ' + won(wt.year) + '이에요.']);
       out.push(['ENTP', '리스트에 [50,000원]처럼 대괄호로 적으면 제가 바로 더해 둘게요.']);
     } else {
       out.push(['ISTP', '확인했어요. 부서에서 챙길게요.']);
