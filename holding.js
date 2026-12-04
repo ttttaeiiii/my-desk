@@ -565,7 +565,17 @@
     var title = String(it.title || '').replace(/\s+/g, ' ').trim();
     var plat = String(it.platform || '').replace(/\s+/g, ' ').trim();
     if (title || plat) return (plat ? plat + ' ' : '') + title;
-    return String(it.text || '').replace(/\s+/g, ' ').trim();
+    /* 예전 한 줄 글 — 앞의 [플랫폼]과 뒤의 [금액]을 떼어 이름만 */
+    var raw = String(it.text || '').replace(/\s+/g, ' ').trim();
+    var rest = raw;
+    var lead = raw.match(/^\[([^\]\n]{1,14})\]\s*/);
+    if (lead && !/원\s*$/.test(lead[1])) {
+      plat = lead[1].trim();
+      rest = raw.slice(lead[0].length);
+    }
+    var bare = rest.replace(/\[\s*[0-9][0-9,]*(?:\.[0-9]+)?\s*(?:만)?\s*원\s*\]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!bare) return raw;
+    return plat ? plat + ' ' + bare : bare;
   }
 
   /* 금액이 붙은 날 — 기한이 있으면 기한 날, 없으면 리스트에 적은 날 */
