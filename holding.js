@@ -983,6 +983,14 @@
   }
 
   /* 오늘 · 지난 · 기한 없는 리스트 */
+  /* 알림 교차 매칭은 잠시 쉬는 중 — 함수가 없어도 단톡방이 멈추지 않게 감싸요 */
+  function workAlarmHits(wd) {
+    try {
+      if (typeof workAlarmMatches !== 'function' || typeof workMatchItems !== 'function') return [];
+      return workAlarmMatches(workMatchItems(wd)) || [];
+    } catch (e) { return []; }
+  }
+
   function workDayList() {
     var t = K.todayKey();
     var list = (K.state().workList || []).filter(function (it) {
@@ -1838,7 +1846,7 @@
         out.push('오늘 기한으로 잡힌 리스트가 없어요. 3번 방 리스트에 날짜를 넣어 두면 제가 매일 브리핑할게요.');
       }
       if (wd.late.length) out.push('지난 리스트 ' + wd.late.length + '개가 남아 있어요.');
-      var wm = workAlarmMatches(workMatchItems(wd));
+      var wm = workAlarmHits(wd);
       if (wm.length) {
         wm.slice(0, 2).forEach(function (m) {
           out.push('알림 「' + workShort(m.alarm, 26) + '」가 「' + workShort(m.item, 20) + '」와 겹쳐요 (' + m.tokens.join('·') + ')');
@@ -2101,7 +2109,7 @@
         out.push(['ESFP', '오늘 기한으로 잡힌 리스트가 없어요. 3번 방에 기한을 넣어 두면 제가 챙길게요.']);
       }
       if (wd.late.length) out.push(['ESFP', '지난 리스트 ' + wd.late.length + '개가 남아 있어요. 하나만 오늘 안에 정리해 봐요.']);
-      var wm = workAlarmMatches(workMatchItems(wd));
+      var wm = workAlarmHits(wd);
       if (wm.length) out.push(['ESFP', '알림에 「' + workShort(wm[0].alarm, 22) + '」가 올라와 있어요. 오늘 리스트 「' + workShort(wm[0].item, 18) + '」와 ' + wm[0].tokens.join('·') + '가 겹쳐요.']);
       var wt = workTotals();
       out.push(['ENTP', '금액은 오늘 ' + won(wt.day) + ' · 이번 달 ' + won(wt.month) + ' · 올해 ' + won(wt.year) + '이에요.']);
