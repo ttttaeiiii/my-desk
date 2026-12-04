@@ -5727,31 +5727,66 @@
       work = work.replace(/\s*(?:인스타그램|인스타|instagram|릴스)\s*/ig, ' ');
     }
 
-    var due = '';
-    var dm = work.match(/(20\d{2}\s*[-.\/년]\s*\d{1,2}\s*[-.\/월]\s*\d{1,2}\s*일?|\d{1,2}\s*월\s*\d{1,2}\s*일?|\d{1,2}\s*[-.\/]\s*\d{1,2}(?!\d))/);
-    if (dm) {
-        var dk = pasteDateKey(dm[0]);
-      if (dk) { due = dk; work = work.replace(dm[0], ' '); }
-    }
-    if (!due) {
-      var dm2 = text.match(/(?:날짜|기한|마감일|마감|게시일)\s*[:：]\s*([^\n\/,·|]+)/);
-      if (dm2) { var dk2 = pasteDateKey(dm2[1]); if (dk2) { due = dk2; work = work.replace(dm2[0], ' '); } }
-    }
+    /* 12/10 처럼 슬래시로 쓴 날짜는 구분자로 자르기 전에 12-10 으로 바꿔 둬요 */
+    work = work.replace(/(^|[^\d])(\d{1,2})\s*\/\s*(\d{1,2})(?!\d)/g, '$1$2-$3');
 
+    /* 한 덩어리씩 — 날짜·금액은 따로 떼고 나머지는 이름으로 모아요 */
+    var due = '';
     var amount = 0;
-    var am = work.match(/(?:금액|단가|원고료|비용)\s*[:：]\s*([^\n\/,·|]+)/);
-    if (am) { amount = K.workAmountValue ? K.workAmountValue(am[1]) : 0; work = work.replace(am[0], ' '); }
+    var guideParts = [];
+    var titleParts = [];
+    work.split(/[\n\/|·]+|,(?!\d)/).forEach(function (seg) {
+      var t = String(seg).replace(/\s+/g, ' ').trim();
+      if (!t) return;
+      var mk;
+      if ((mk = t.match(/^(?:가이드라인|가이드|유의사항|주의사항|조건)\s*[:：]?\s*([\s\S]*)$/))) { guideParts.push(mk[1].trim()); return; }
+      if ((mk = t.match(/^(?:브랜드|제품|물품|상품)\s*[:：]\s*(.+)$/))) { titleParts.push(mk[1].trim()); return; }
+      if ((mk = t.match(/^(?:날짜|기한|마감일?|게시일|마감기한)\s*[:：]?\s*(.+)$/))) {
+        var k1 = pasteDateKey(mk[1]) || pasteDateKey(mk[1].replace(/\s*(?:마감|까지|일)\s*$/, ''));
+        if (k1) { due = k1; return; }
+      }
+      if ((mk = t.match(/^(?:금액|단가|원고료|비용)\s*[:：]?\s*(.+)$/))) {
+        var a1 = K.workAmountValue ? K.workAmountValue(mk[1]) : 0;
+        if (a1) { amount = a1; return; }
+      }
+      var kSeg = pasteDateKey(t);
+      if (kSeg) { due = kSeg; return; }
+      if (/\d/.test(t) && /^[\d,.\s]*(?:만\s*원|만원|원)?$/.test(t)) {
+        var a2 = K.workAmountValue ? K.workAmountValue(t) : 0;
+        if (a2 >= 100) { amount = a2; return; }
+      }
+      titleParts.push(t);
+    });
+
+    /* 이름 한 덩어리에 붙은 날짜·금액은 뒤에서 떼어 내요 */
+    if (!due) {
+      for (var j = 0; j < titleParts.length; j++) {
+        var dm = titleParts[j].match(/(20\d{2})\s*[-.\/년]\s*(\d{1,2})\s*[-.\/월]\s*(\d{1,2})\s*일?\s*$/)
+          || titleParts[j].match(/(\d{1,2})\s*[-.\/]\s*(\d{1,2})\s*(?:일|까지|마감)?\s*$/);
+        if (!dm) continue;
+        var dkJ = pasteDateKey(dm[0].replace(/\s*(?:일|까지|마감)\s*$/, '').trim());
+        if (!dkJ) continue;
+        due = dkJ;
+        titleParts[j] = titleParts[j].slice(0, dm.index).trim();
+        break;
+      }
+    }
     if (!amount) {
-      var am2 = work.match(/(^|[\s\[(])(\d{1,3}(?:,\d{3})+|\d{3,7})\s*(만\s*원|만원|원)?(?=$|[\s\])])/);
-      if (am2 && (am2[3] || Number(String(am2[2]).replace(/,/g, '')) >= 1000)) {
-        amount = K.workAmountValue ? K.workAmountValue(am2[2] + (am2[3] || '')) : 0;
-        if (amount) work = work.replace(am2[0], ' ' + am2[1] + ' ');
+      for (var k2 = 0; k2 < titleParts.length; k2++) {
+        var am = titleParts[k2].match(/(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?\s*만\s*원?|\d{3,7})\s*(만\s*원|만원|원)?\s*$/);
+        if (!am) continue;
+        var a3 = K.workAmountValue ? K.workAmountValue(am[0]) : 0;
+        if (!a3) continue;
+        amount = a3;
+        titleParts[k2] = titleParts[k2].slice(0, am.index).trim();
+        break;
       }
     }
 
-    var title = work.replace(/[\n\/,|·]+/g, ' ').replace(/\s+/g, ' ').trim();
+    var title = titleParts.join(' ').replace(/\s+/g, ' ').trim();
     title = title.replace(/^(?:브랜드|제품|물품|상품)\s*[:：]\s*/i, '');
     if (title.length > 60) title = title.slice(0, 60);
+    if (guideParts.length) guide = (guideParts.join(' ') + (guide ? ' ' + guide : '')).trim();
     if (!title || title.length < 2) return null;
     if (!amount && !due) return null;
     return { title: title, platform: platform, amount: amount, due: due, insta: insta, guideline: guide.slice(0, 2000) };
