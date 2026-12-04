@@ -5662,22 +5662,8 @@
     var sum = list.reduce(function (a, r) { return a + r.min; }, 0);
     return (sum / list.length / 60).toFixed(1) + 'h';
   }
-  function sleepGraphHtml() {
-    var list = sleepWeek();
-    var max = 600;
-    list.forEach(function (r) { if (r.min > max) max = r.min; });
-    var html = '<div class="sleep-graph" role="img" aria-label="최근 7일 수면 시간 그래프">';
-    list.forEach(function (r) {
-      var pct = r.min ? Math.max(4, Math.min(100, (r.min / max) * 100)) : 0;
-      html += '<div class="sg-col' + (r.min ? '' : ' empty') + '">';
-      html += '<span class="sg-val">' + (r.min ? (r.min / 60).toFixed(1) + 'h' : '–') + '</span>';
-      html += '<span class="sg-barwrap"><span class="sg-bar" style="height:' + pct.toFixed(1) + '%"></span></span>';
-      html += '<span class="sg-day">' + esc(r.day) + '</span>';
-      html += '</div>';
-    });
-    html += '</div>';
-    return html;
-  }
+  /* 2번 방 수면 타이머 카드 — 7일 막대 그래프는 사용자 요청(2026-12-04)으로 뺐어요.
+     타이머·기록 저장은 그대로 쓰고, 최근 기록은 아래 한 줄(sleepStatusText)로만 보여요. */
   /* 최근 7일 수면 기록으로 한 줄 상태 — 기록이 없으면 기록 없음만 */
   function sleepStatusText() {
     var list = sleepWeek().filter(function (r) { return r.min > 0; });
@@ -5710,7 +5696,6 @@
       html += '<button class="sleep-btn" data-act="sleep-start">취침 시작</button>';
       html += '</div>';
     }
-    html += sleepGraphHtml();
     html += '</section>';
     return html;
   }

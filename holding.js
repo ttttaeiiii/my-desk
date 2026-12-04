@@ -217,6 +217,11 @@
     if (typeof h.monthlyAt !== 'string') h.monthlyAt = '';
     if (!h.talkSeed || typeof h.talkSeed !== 'object') h.talkSeed = {};
     purgeDiary(h);
+    /* 식단은 최근 한 달(31일)치만 — 오래된 기록은 자동으로 지워요 (하루 한 번만 확인) */
+    if (mealPurgeDay !== K.todayKey()) {
+      mealPurgeDay = K.todayKey();
+      purgeMeals(h);
+    }
     return h;
   }
 
@@ -225,6 +230,17 @@
   function purgeDiary(h) {
     var cut = K.dayKey(K.addDays(new Date(), -DIARY_KEEP_DAYS));
     h.diary = h.diary.filter(function (d) { return d && d.date && d.date >= cut; });
+  }
+
+  /* 식단은 최근 한 달(오늘 포함 31일)치만 보관 — 그보다 오래된 끼니는 자동으로 지워요 */
+  var MEAL_KEEP_DAYS = 31;
+  var mealPurgeDay = '';
+  function mealCutKey() { return K.dayKey(K.addDays(new Date(), -(MEAL_KEEP_DAYS - 1))); }
+  function purgeMeals(h) {
+    var cut = mealCutKey();
+    h.meals = h.meals.filter(function (m) {
+      return m && typeof m === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(String(m.date || '')) && String(m.date) >= cut;
+    });
   }
 
   function deptName(key) { return H().depts[key].name; }
@@ -430,6 +446,13 @@
         var meals = H().meals.filter(function (m) { return m.date === t; });
         var kcal = meals.reduce(function (a, m) { return a + num(m.kcal); }, 0);
         lines.push(meals.length ? '오늘 식단 ' + meals.length + '끼 · 약 ' + Math.round(kcal) + 'kcal' : '오늘 식단 기록이 아직 없어요');
+        /* 한 달 식단 누적 — PT쌤이 이번 달 기록 일수·평균까지 같이 봐요 */
+        var mmRep = mealMonthStats(t.slice(0, 7));
+        if (mmRep.dayCount) {
+          lines.push('이번 달 식단 ' + mmRep.dayCount + '일 · 총 ' + kcalText(mmRep.total) + 'kcal · 하루 평균 ' + kcalText(mmRep.avg) + 'kcal');
+          var mfRep = mealRecentFlow(7);
+          if (mfRep) lines.push('최근 7일 중 ' + mfRep.days + '일 기록 · 하루 평균 ' + kcalText(mfRep.avg) + 'kcal');
+        }
         /* 2번 방 수면 타이머 기록을 같이 봐요 */
         sleepBriefLines().forEach(function (l) { lines.push(l); });
         var wk = todayWorkout();
@@ -1139,6 +1162,7 @@
       id: K.uid('ml-'), date: K.todayKey(), at: nowMs(), text: String(text).slice(0, 80),
       kcal: est.kcal, carb: est.carb, protein: est.protein, fat: est.fat
     });
+    purgeMeals(h);
     if (h.meals.length > 500) h.meals = h.meals.slice(-500);
     saveH();
     refreshPendingReports(['beauty']);
@@ -2381,7 +2405,7 @@
     var h = H();
     var t = K.todayKey();
     var day = h.reports[t] || {};
-    var html = '<div class="kh-sec-head"><b>일간 보고서</b><span>' + K.md(t) + ' ' + weekdayOf(t) + '</span></div>';
+    var html = '<div class="kh-sec-head"><b>일간 보고서</b><span class="kh-sec-side"><em>' + K.md(t) + ' ' + weekdayOf(t) + '</em>' + secGripHtml('일간 보고서') + '</span></div>';
     repOrder().forEach(function (dept) {
       var rep = day[dept];
       if (!rep) return;
@@ -2414,9 +2438,99 @@
     return out;
   }
 
+  /* 보고서 큰 칸(일간 · 월간 · 년간) 차례 — 사용자가 정한 순서를 저장해요 */
+  var KH_SECS = ['day', 'm', 'y'];
+  var KH_SEC_NAMES = { day: '일간 보고서', m: '월간 보고서', y: '년간 보고서' };
+  function secOrder() {
+    var h = H();
+    var cur = Array.isArray(h.secOrder) ? h.secOrder : [];
+    var out = [];
+    cur.forEach(function (k) { if (KH_SECS.indexOf(k) >= 0 && out.indexOf(k) < 0) out.push(k); });
+    KH_SECS.forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+    h.secOrder = out;
+    return out;
+  }
+  function saveSecOrder(list) {
+    if (!list) return;
+    var out = [];
+    Array.prototype.forEach.call(list.children, function (el) {
+      var k = el && el.getAttribute ? el.getAttribute('data-khsec') : '';
+      if (k && KH_SECS.indexOf(k) >= 0 && out.indexOf(k) < 0) out.push(k);
+    });
+    KH_SECS.forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+    var h = H();
+    h.secOrder = out;
+    saveH();
+  }
+  /* 순서 손잡이 — 꾹 누르면 끌어서, 짧게 누르면 순서 창으로 */
+  function secGripHtml(name) {
+    return '<button type="button" class="kh-sec-grip" aria-label="' + esc(name) + ' 순서 바꾸기" title="꾹 눌러 끌거나 눌러서 순서 바꾸기">⠿</button>';
+  }
+  /* 순서 창 — 긴 칸도 한 번씩 쉽게 옮길 수 있게 ▲▼ */
+  function secOrderSheetHtml() {
+    var html = '<div class="kh-secorder">';
+    html += '<p class="kh-sheet-hint">보고서 칸을 원하는 순서로 놓으면 저장돼요. 손잡이(⠿)를 꾹 눌러 끌어도 돼요.</p>';
+    html += '<ul class="kh-rows">';
+    var list = secOrder();
+    list.forEach(function (k, i) {
+      html += '<li class="kh-row kh-secorder-row"><span class="kh-row-t">' + esc(KH_SEC_NAMES[k]) + '</span>'
+        + '<span class="kh-secorder-mv">'
+        + '<button type="button" data-kh="sec-up" data-sec="' + k + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="' + esc(KH_SEC_NAMES[k]) + ' 위로">▲</button>'
+        + '<button type="button" data-kh="sec-down" data-sec="' + k + '"' + (i === list.length - 1 ? ' disabled' : '') + ' aria-label="' + esc(KH_SEC_NAMES[k]) + ' 아래로">▼</button>'
+        + '</span></li>';
+    });
+    html += '</ul></div>';
+    return html;
+  }
+  function openSecOrder() {
+    K.openSheet({ title: '보고서 순서', body: secOrderSheetHtml(), hideActions: true });
+  }
+  /* 화면의 칸을 저장된 차례로 바로 다시 놓기 — 스크롤 위치는 그대로 둬요 */
+  function applySecOrder() {
+    var box = document.getElementById('kh-sections');
+    if (!box) return;
+    var map = {};
+    Array.prototype.forEach.call(box.children, function (el) {
+      var k = el && el.getAttribute ? el.getAttribute('data-khsec') : '';
+      if (k) map[k] = el;
+    });
+    secOrder().forEach(function (k) { if (map[k]) box.appendChild(map[k]); });
+  }
+  function paintSecOrderSheet() {
+    var body = document.getElementById('sheet-body');
+    if (body && body.querySelector('.kh-secorder')) body.innerHTML = secOrderSheetHtml();
+  }
+  function moveSec(key, dir) {
+    var list = secOrder();
+    var i = list.indexOf(key);
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    var tmp = list[i];
+    list[i] = list[j];
+    list[j] = tmp;
+    var h = H();
+    h.secOrder = list;
+    saveH();
+    applySecOrder();
+    paintSecOrderSheet();
+  }
+  /* 순서 손잡이의 짧은 누름은 접기/펴기를 건드리지 않게 삼켜요 */
+  document.addEventListener('click', function (e) {
+    var g = e.target && e.target.closest ? e.target.closest('.kh-sec-grip') : null;
+    if (!g) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (Date.now() < repQuiet) return;
+    openSecOrder();
+  }, true);
+  
   function paintReports() {
     var el = document.getElementById('kh-reports');
     if (el) el.innerHTML = reportsHtml();
+    ['m', 'y'].forEach(function (s) {
+      var box = document.getElementById('kh-period-' + s);
+      if (box) box.innerHTML = periodAccHtml(s);
+    });
     var per = document.getElementById('kh-period');
     if (per) per.outerHTML = periodReportsHtml();
   }
@@ -2476,7 +2590,10 @@
         var meals = h.meals.filter(function (m) { return inPeriod(m.date, prefix); });
         if (meals.length) {
           var kcal = meals.reduce(function (a, m) { return a + num(m.kcal); }, 0);
-          out.push('식단 ' + meals.length + '끼 · 한 끼 평균 ' + Math.round(kcal / meals.length) + 'kcal');
+          var mDays = {};
+          meals.forEach(function (m) { mDays[m.date] = 1; });
+          var mDayCount = Object.keys(mDays).length;
+          out.push('식단 ' + mDayCount + '일 · ' + meals.length + '끼 · 하루 평균 ' + Math.round(kcal / Math.max(1, mDayCount)) + 'kcal');
         }
         var sl = sleepAvgPeriod(prefix);
         if (sl) out.push('수면 평균 ' + sleepDur(sl));
@@ -2527,24 +2644,22 @@
     return out;
   }
 
-  function periodReportsHtml() {
-    var html = '<div class="kh-period" id="kh-period">';
-    [['m', K.todayKey().slice(0, 7)], ['y', K.todayKey().slice(0, 4)]].forEach(function (pair) {
-      var scope = pair[0], prefix = pair[1];
-      var open = periodOpen(scope);
-      var rows = '';
-      DEPT_ORDER.forEach(function (dept) {
-        var lines = periodDeptLines(dept, prefix);
-        rows += '<div class="kp-row"><b class="kp-dept" style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</b>'
-          + '<span class="kp-vals">' + (lines.length ? lines.join(' · ') : '<span class="kp-empty">기록 없음</span>') + '</span></div>';
-      });
-      html += '<details class="period-acc" data-period="' + scope + '"' + (open ? ' open' : '') + '>'
-        + '<summary><span class="kh-sec-head"><b>' + (scope === 'm' ? '월간 보고서' : '년간 보고서')
-        + '</b><span>' + periodTitle(scope) + '</span></span></summary>'
-        + '<div class="kp-card">' + rows + '</div></details>';
+  function periodAccHtml(scope) {
+    var prefix = scope === 'm' ? K.todayKey().slice(0, 7) : K.todayKey().slice(0, 4);
+    var rows = '';
+    DEPT_ORDER.forEach(function (dept) {
+      var lines = periodDeptLines(dept, prefix);
+      rows += '<div class="kp-row"><b class="kp-dept" style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</b>'
+        + '<span class="kp-vals">' + (lines.length ? lines.join(' · ') : '<span class="kp-empty">기록 없음</span>') + '</span></div>';
     });
-    html += '</div>';
-    return html;
+    var name = scope === 'm' ? '월간 보고서' : '년간 보고서';
+    return '<details class="period-acc" data-period="' + scope + '"' + (periodOpen(scope) ? ' open' : '') + '>'
+      + '<summary><span class="kh-sec-head"><b>' + name + '</b><span class="kh-sec-side"><em>' + periodTitle(scope) + '</em>'
+      + secGripHtml(name) + '</span></span></summary>'
+      + '<div class="kp-card">' + rows + '</div></details>';
+  }
+  function periodReportsHtml() {
+    return '<div class="kh-period" id="kh-period">' + periodAccHtml('m') + periodAccHtml('y') + '</div>';
   }
   document.addEventListener('toggle', function (e) {
     var el = e.target;
@@ -2659,7 +2774,11 @@
           var meals2 = h.meals.filter(function (m) { return m.date === t; });
           var kcal2 = meals2.reduce(function (a, m) { return a + num(m.kcal); }, 0);
           out.push(meals2.length ? ('오늘 식단 ' + meals2.length + '끼 · 약 ' + Math.round(kcal2) + 'kcal') : '오늘 식단 기록이 아직 없어요');
-          out.push('먹은 것만 적어 주시면 칼로리까지 계산해 둘게요');
+          var mm2 = mealMonthStats(t.slice(0, 7));
+          if (mm2.dayCount) out.push('이번 달 ' + mm2.dayCount + '일 기록 · 총 ' + kcalText(mm2.total) + 'kcal · 하루 평균 ' + kcalText(mm2.avg) + 'kcal');
+          else out.push('먹은 것만 적어 주시면 칼로리까지 계산해 둘게요');
+          var mf2 = mealRecentFlow(7);
+          if (mf2) out.push('최근 7일 중 ' + mf2.days + '일 기록 · 하루 평균 ' + kcalText(mf2.avg) + 'kcal');
         }
       } else if (dept === 'daily') {
         var d0 = (K.state().days || {})[t] || {};
@@ -2753,6 +2872,7 @@
           + '<div class="rb-body"><div class="rb-who"><b>' + esc(botName(code)) + '</b><em>' + esc(botRole(code)) + '</em></div>'
           + '<ul class="rb-lines">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>'
           + (dept === 'finance' && code === 'ISFJ' ? '<button type="button" class="rb-more" data-act="ledger-fixed-open">고정지출 · 구독 관리</button>' : '')
+          + (dept === 'beauty' && code === 'ISFP' ? '<button type="button" class="rb-more" data-kh="meal-month">한 달 식단 보기</button>' : '')
           + '</div></div>';
       });
       html += '</div>';
@@ -2795,12 +2915,15 @@
   function repCardsOf(list) {
     if (!list) return [];
     return Array.prototype.filter.call(list.children, function (c) {
-      return c && c.classList && (c.classList.contains('kh-rep') || c.classList.contains('rb-bot'));
+      return c && c.classList && (c.classList.contains('kh-rep') || c.classList.contains('rb-bot') || c.classList.contains('kh-secblock'));
     });
   }
   function repTarget(t) {
     if (!t || !t.closest) return null;
-    if (t.closest('button, a, input, textarea, select')) return null;
+    if (t.closest('button, a, input, textarea, select') && !t.closest('.kh-sec-grip')) return null;
+    /* 보고서 큰 칸은 작은 손잡이(⠿)를 잡았을 때만 끌어요 */
+    var grip = t.closest('.kh-sec-grip');
+    if (grip) return grip.closest('.kh-secblock[data-khsec]');
     return t.closest('.kh-rep[data-rep]') || t.closest('.rb-bot[data-bot]');
   }
   function repHoldCancel() {
@@ -2913,7 +3036,8 @@
   }
   /* 어느 목록을 끌어 놓았는지에 따라 보고서 순서·비서봇 순서를 각각 저장해요 */
   function saveDropOrder(list) {
-    if (list && list.classList && list.classList.contains('rb-dept')) saveBotOrder(list);
+    if (list && list.id === 'kh-sections') saveSecOrder(list);
+    else if (list && list.classList && list.classList.contains('rb-dept')) saveBotOrder(list);
     else saveRepOrder(list);
   }
   function saveRepOrder(list) {
@@ -3316,6 +3440,162 @@
     return html;
   }
 
+  /* ---------------------------------------------------------
+     14-2. 한 달 식단 달력 — 최근 한 달 기록을 달력으로 보고, 날짜를 누르면 그날 목록
+     (식단 PT쌤 브리핑·월간 보고서도 같은 값을 읽어요)
+  --------------------------------------------------------- */
+  var mealMonthYm = '';
+  var mealMonthDay = '';
+  var mealMonthTouch = null;
+  var mealMonthQuiet = 0;
+
+  function kcalText(n) {
+    var v = Math.round(num(n));
+    return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function mealYmNow() { return K.todayKey().slice(0, 7); }
+  function mealYmShift(ym, n) {
+    var y = Number(String(ym).slice(0, 4)) || new Date().getFullYear();
+    var m = (Number(String(ym).slice(5, 7)) || 1) - 1 + n;
+    y += Math.floor(m / 12);
+    m = ((m % 12) + 12) % 12;
+    return y + '-' + K.pad2(m + 1);
+  }
+  /* 날짜별 총 칼로리·끼니 수 */
+  function mealDayMap() {
+    var out = {};
+    H().meals.forEach(function (m) {
+      var k = String((m && m.date) || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+      if (!out[k]) out[k] = { kcal: 0, n: 0 };
+      out[k].kcal += num(m.kcal);
+      out[k].n++;
+    });
+    return out;
+  }
+  /* 한 달 누적 — 기록한 날 수·총칼로리·기록한 날 하루 평균 */
+  function mealMonthStats(ym) {
+    var map = mealDayMap();
+    var keys = Object.keys(map).filter(function (k) { return k.slice(0, 7) === ym; });
+    var total = 0;
+    keys.forEach(function (k) { total += map[k].kcal; });
+    return { ym: ym, dayCount: keys.length, total: total, avg: keys.length ? total / keys.length : 0, map: map };
+  }
+  /* 최근 흐름 — 최근 n일 중 기록한 날 수와 하루 평균 */
+  function mealRecentFlow(n) {
+    var map = mealDayMap(), total = 0, days = 0, last = null;
+    for (var i = n - 1; i >= 0; i--) {
+      var k = K.dayKey(K.addDays(new Date(), -i));
+      if (!map[k]) continue;
+      days++;
+      total += map[k].kcal;
+      last = { key: k, kcal: map[k].kcal };
+    }
+    return days ? { n: n, days: days, avg: total / days, total: total, last: last } : null;
+  }
+
+  function mealMonthSumHtml() {
+    var st = mealMonthStats(mealMonthYm);
+    if (!st.dayCount) return '이 달은 식단 기록이 없어요';
+    return '이 달 <b>' + st.dayCount + '일</b> 기록 · 총 <b>' + kcalText(st.total) + 'kcal</b> · 기록한 날 하루 평균 <b>' + kcalText(st.avg) + 'kcal</b>';
+  }
+  function mealDayPanelHtml() {
+    if (!mealMonthDay) return '<p class="kh-mcal-empty">날짜를 누르면 그날 먹은 목록이 여기 보여요</p>';
+    var k = mealMonthDay;
+    var all = H().meals.filter(function (m) { return String(m.date) === k; })
+      .sort(function (a, b) { return num(a.at) - num(b.at); });
+    var total = all.reduce(function (a, m) { return a + num(m.kcal); }, 0);
+    var html = '<div class="kh-mday-h"><b>' + Number(k.slice(5, 7)) + '월 ' + Number(k.slice(8, 10)) + '일 ' + weekdayOf(k) + '</b>'
+      + '<span>' + (all.length ? kcalText(total) + 'kcal · ' + all.length + '끼' : '기록 없음') + '</span></div>';
+    if (!all.length) return html + '<p class="kh-mcal-empty">이 날은 기록이 없어요</p>';
+    html += '<ul class="kh-rows kh-mday-list">';
+    all.forEach(function (m) {
+      html += '<li class="kh-row"><span class="kh-sub">' + hm(m.at) + '</span><span class="kh-row-t">' + esc(m.text) + '</span>'
+        + '<b class="kh-num">' + (num(m.kcal) ? kcalText(m.kcal) + 'kcal' : '—') + '</b></li>';
+    });
+    html += '</ul>';
+    return html;
+  }
+  function mealMonthHtml() {
+    if (!/^\d{4}-\d{2}$/.test(mealMonthYm)) mealMonthYm = mealYmNow();
+    var ym = mealMonthYm, cur = mealYmNow();
+    var y = Number(ym.slice(0, 4)), mo = Number(ym.slice(5, 7));
+    var map = mealDayMap();
+    var startW = new Date(y, mo - 1, 1).getDay();
+    var lastDay = new Date(y, mo, 0).getDate();
+    var html = '<div class="kh-mcal">';
+    html += '<div class="kh-mcal-head">'
+      + '<button type="button" class="kh-mcal-nav" data-kh="meal-month-prev" aria-label="이전 달 보기">‹</button>'
+      + '<div class="kh-mcal-title"><b>' + y + '년 ' + mo + '월</b>'
+      + (ym !== cur ? '<button type="button" class="kh-mcal-now" data-kh="meal-month-now">이번 달</button>' : '')
+      + '</div>'
+      + '<button type="button" class="kh-mcal-nav" data-kh="meal-month-next"' + (ym >= cur ? ' disabled' : '') + ' aria-label="다음 달 보기">›</button>'
+      + '</div>';
+    html += '<div class="kh-mcal-week">';
+    ['일', '월', '화', '수', '목', '금', '토'].forEach(function (d, i) {
+      html += '<span class="' + (i === 0 ? 'sun' : (i === 6 ? 'sat' : '')) + '">' + d + '</span>';
+    });
+    html += '</div>';
+    html += '<div class="kh-mcal-grid" id="kh-mcal-grid">';
+    for (var b = 0; b < startW; b++) html += '<span class="kh-mcal-cell blank"></span>';
+    for (var d2 = 1; d2 <= lastDay; d2++) {
+      var key = ym + '-' + K.pad2(d2);
+      var rec = map[key];
+      var cls = 'kh-mcal-cell';
+      if (key === K.todayKey()) cls += ' today';
+      if (key === mealMonthDay) cls += ' on';
+      if (rec) cls += ' has';
+      html += '<button type="button" class="' + cls + '" data-kh="meal-month-day" data-date="' + key + '"'
+        + ' aria-label="' + mo + '월 ' + d2 + '일' + (rec ? ' · ' + kcalText(rec.kcal) + '킬로칼로리' : ' · 기록 없음') + '">'
+        + '<i>' + d2 + '</i><b>' + (rec ? kcalText(rec.kcal) : '') + '</b></button>';
+    }
+    html += '</div>';
+    html += '<p class="kh-mcal-hint">날짜를 누르면 그날 먹은 목록이 보여요 · 최근 한 달 기록만 보관해요</p>';
+    html += '</div>';
+    html += '<div class="kh-mcal-day" id="kh-mcal-day">' + mealDayPanelHtml() + '</div>';
+    html += '<div class="kh-mcal-sum" id="kh-mcal-sum">' + mealMonthSumHtml() + '</div>';
+    return html;
+  }
+  function paintMealMonth() {
+    var body = document.getElementById('sheet-body');
+    if (!body || !body.querySelector('.kh-mcal')) return;
+    var sheetEl = document.querySelector('.sheet');
+    var top = sheetEl ? sheetEl.scrollTop : 0;
+    body.innerHTML = mealMonthHtml();
+    if (sheetEl) sheetEl.scrollTop = top;
+  }
+  function openMealMonth() {
+    mealMonthYm = mealYmNow();
+    mealMonthDay = K.todayKey();
+    K.openSheet({ title: '한 달 식단', body: mealMonthHtml(), hideActions: true });
+  }
+  function mealMonthShift(n) {
+    var next = mealYmShift(mealMonthYm, n);
+    if (next > mealYmNow()) return;
+    mealMonthYm = next;
+    if (mealMonthDay && mealMonthDay.slice(0, 7) !== next) mealMonthDay = '';
+    paintMealMonth();
+  }
+  K.openMealMonth = openMealMonth;
+
+  /* 달력은 좌우로 밀어도 달이 넘어가요 (폰) — 민 뒤의 누름은 한 번 삼켜요 */
+  document.addEventListener('touchstart', function (e) {
+    var g = e.target && e.target.closest ? e.target.closest('#kh-mcal-grid') : null;
+    if (!g || !e.touches || e.touches.length !== 1) { mealMonthTouch = null; return; }
+    mealMonthTouch = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    var st = mealMonthTouch;
+    mealMonthTouch = null;
+    if (!st) return;
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var dx = t.clientX - st.x, dy = t.clientY - st.y;
+    if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+    mealMonthQuiet = Date.now() + 600;
+    mealMonthShift(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
   function beautyDrawer() {
     var h = H();
     var t = K.todayKey();
@@ -3390,7 +3670,8 @@
 
     var meals = h.meals.filter(function (m) { return m.date === t; }).sort(function (a, b) { return num(a.at) - num(b.at); });
     var kcal = meals.reduce(function (a, m) { return a + num(m.kcal); }, 0);
-    html += '<div class="kh-card"><div class="kh-card-h"><b>오늘 식단</b><span>' + (meals.length ? Math.round(kcal) + 'kcal' : '기록 없음') + '</span></div><ul class="kh-rows">';
+    html += '<div class="kh-card"><div class="kh-card-h"><b>오늘 식단</b><span class="kh-card-side"><em>' + (meals.length ? Math.round(kcal) + 'kcal' : '기록 없음') + '</em>'
+      + '<button type="button" class="kh-mcal-btn" data-kh="meal-month" aria-label="한 달 식단 달력 보기">한 달 식단</button></span></div><ul class="kh-rows">';
     meals.forEach(function (m) {
       html += '<li class="kh-row kh-meal-row" data-meal="' + esc(m.id) + '"><span class="kh-sub">' + hm(m.at) + '</span><span class="kh-row-t">' + esc(m.text) + '</span>'
         + '<b class="kh-num">' + Math.round(m.kcal) + '</b><button type="button" class="kh-x" data-kh="meal-del" data-id="' + esc(m.id) + '" aria-label="지우기">✕</button></li>';
@@ -3661,8 +3942,15 @@
       + allCodes().map(botHtml).join('')
       + deptLabelsHtml()
 + '</div>';
-    html += '<div id="kh-reports" class="kh-reports">' + reportsHtml() + '</div>';
-    html += periodReportsHtml();
+    html += '<div id="kh-sections" class="kh-sections">';
+    secOrder().forEach(function (key) {
+      if (key === 'day') {
+        html += '<section class="kh-secblock" data-khsec="day"><div id="kh-reports" class="kh-reports">' + reportsHtml() + '</div></section>';
+      } else {
+        html += '<section class="kh-secblock" data-khsec="' + key + '"><div class="kh-period" id="kh-period-' + key + '">' + periodAccHtml(key) + '</div></section>';
+      }
+    });
+    html += '</div>';
     html += '</div>';
     return html;
   }
@@ -4319,6 +4607,27 @@
         h7.meals = h7.meals.filter(function (m) { return m.id !== el.getAttribute('data-id'); });
         saveH(); refreshPendingReports(['beauty']); paintDrawer(); break;
       }
+      /* 한 달 식단 달력 */
+      case 'meal-month': openMealMonth(); break;
+      case 'meal-month-prev': mealMonthShift(-1); break;
+      case 'meal-month-next': mealMonthShift(1); break;
+      case 'meal-month-now':
+        mealMonthYm = mealYmNow();
+        mealMonthDay = K.todayKey();
+        paintMealMonth();
+        break;
+      case 'meal-month-day': {
+        if (Date.now() < mealMonthQuiet) break;
+        var mck = el.getAttribute('data-date') || '';
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(mck)) break;
+        mealMonthDay = mck;
+        paintMealMonth();
+        break;
+      }
+      /* 보고서 큰 칸 순서 — 순서 창에서 ▲▼ */
+      case 'sec-order': openSecOrder(); break;
+      case 'sec-up': moveSec(el.getAttribute('data-sec'), -1); break;
+      case 'sec-down': moveSec(el.getAttribute('data-sec'), 1); break;
       case 'meal-edit-del': {
         var hmd = H();
         hmd.meals = hmd.meals.filter(function (m) { return m.id !== el.getAttribute('data-id'); });
