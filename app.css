@@ -4018,3 +4018,32 @@ body .dragging{box-shadow:0 18px 34px rgba(120,105,140,.26),0 4px 10px rgba(120,
   background:#f4f0fa;color:#7a6795}
 .kh-secorder-mv button:disabled{opacity:.28}
 .kh-secorder-mv button:active:not(:disabled){background:#ebe3f6}
+
+/* 2026-12-04 — 월간·년간 보고서 안 부서 항목 순서 손잡이 */
+.kp-grip{flex:none;font-size:11px;line-height:1;padding:3px 5px;border-radius:7px;margin-top:1px;
+  background:#f6f2f8;color:#b3a3b9;touch-action:none;letter-spacing:1px}
+.kp-grip:active{background:#ece4f2;color:#8b779a}
+body.kk-dragging .kp-row{background:#fff9fd;border-radius:10px}
+
+/* 2026-12-04 — 케로·베로 체중 두 칸 */
+.kh-dogw{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:2px 0 4px}
+.kh-dogw-col{background:#fff;border-radius:12px;padding:8px 8px 4px;box-shadow:inset 0 0 0 1px rgba(200,180,200,.16)}
+.kh-dogw-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.kh-dogw-head b{font-size:10.5px;font-weight:900;color:#6a5a66}
+.kh-dogw-kg{font-size:12.5px;font-weight:900;color:#5a4a55;letter-spacing:-.02em}
+.kh-dogw-state{margin-top:3px;font-size:9.2px;font-weight:800;color:#9b8a95;line-height:1.4;min-height:26px}
+.kh-dogw-state i{font-style:normal;font-weight:700;color:#b3a5ae}
+.kh-dogw-state.down{color:#4e8a68}
+.kh-dogw-state.up{color:#b5705f}
+.kh-bars-sm{height:44px;padding:0 2px;margin:2px 0 2px}
+.kh-bars-sm .kh-bar span{width:8px;border-radius:4px}
+
+/* 2026-12-04 — 오류 감시 인턴 개인톡 상태 막대 */
+.kh-bugbar{display:flex;align-items:center;gap:7px;margin:6px 10px 0;padding:7px 10px;border-radius:12px;
+  background:linear-gradient(140deg,#f6f2ff,#fff);box-shadow:inset 0 0 0 1px rgba(180,168,220,.35)}
+.kh-bugbar b{flex:none;font-size:10.2px;font-weight:900;color:#6b5a9a}
+.kh-bugbar span{flex:1;min-width:0;font-size:9.4px;font-weight:800;color:#9a8fae;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kh-bugbar button{flex:none;font-size:9.4px;font-weight:900;color:#8a6f9c;background:#efe8f8;
+  padding:4px 8px;border-radius:999px;white-space:nowrap}
+.kh-bugbar button:active{background:#e6ddf4}

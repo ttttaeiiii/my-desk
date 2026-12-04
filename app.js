@@ -917,7 +917,10 @@
     if (state.mbtiChat.messages.length > 160) {
       state.mbtiChat.messages = state.mbtiChat.messages.slice(-160);
     }
-    try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 저장 공간 부족 */ }
+    try { window.localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {
+      /* 저장 공간이 꽉 찼거나 브라우저가 막은 경우 — 오류 인턴이 알려 줘요 */
+      try { if (window.KH && KH.reportBug) KH.reportBug({ source: '저장 실패', message: '기기에 기록을 저장하지 못했어요 · 저장 공간을 확인해 주세요', where: 'localStorage' }); } catch (e2) { /* 무시 */ }
+    }
     gistLocalChanged();
   }
 
@@ -6757,12 +6760,22 @@
   }
 
   function mbtiBot(code) {
-    return (Mbti && Mbti.byMbti(code)) || { mbti: String(code || ''), name: '', base: '#cccccc', trait: '' };
+    var c = String(code || '').toUpperCase();
+    /* MBTI 16마리 밖의 직원 — 시스템 오류 감시 인턴 */
+    if (c === 'BUG') return EXTRA_BOTS.BUG;
+    return (Mbti && Mbti.byMbti(c)) || { mbti: String(code || ''), name: '', base: '#cccccc', trait: '' };
   }
+
+  var EXTRA_BOTS = {
+    BUG: {
+      mbti: 'BUG', name: '버그봇', base: '#c7c2e8',
+      trait: '앱에서 나는 오류를 지켜보는 인턴입니다. 화면·저장·동기화에서 문제가 생기면 바로 개인톡으로 보고합니다.'
+    }
+  };
 
   /* 비서봇 이름 — 사용자가 꾹 눌러 바꾼 이름(diy.botNames)을 먼저 써요.
      ISFJ는 고정지출·구독 담당이라 기본 이름을 '알뜰이'로 불러요. */
-  var BOT_NAME_DEFAULT = { ISFJ: '알뜰이', ENTP: '리스트머니' };
+  var BOT_NAME_DEFAULT = { ISFJ: '알뜰이', ENTP: '리스트머니', BUG: '버그봇' };
   function botDefaultName(code) {
     return BOT_NAME_DEFAULT[code] || mbtiBot(code).name || String(code || '');
   }
@@ -8129,7 +8142,13 @@
       (h.study || []).forEach(function (s) { add(hid, '스터디', s.name, [s.type, s.date ? md(s.date) : ''].filter(Boolean).join(' · ')); });
       (h.meals || []).forEach(function (m) { add(hid, '식단', m.text, m.date ? md(m.date) : ''); });
       var dog = h.dog || {};
-      (dog.weights || []).forEach(function (w) { add(hid, '펫케어', '체중 ' + w.kg + 'kg', w.date ? md(w.date) : ''); });
+      (dog.weights || []).forEach(function (w) {
+        var t = [];
+        if (w.kero !== undefined && w.kero !== null) t.push('케로 ' + w.kero + 'kg');
+        if (w.bero !== undefined && w.bero !== null) t.push('베로 ' + w.bero + 'kg');
+        if (!t.length && w.kg !== undefined && w.kg !== null) t.push('케로 ' + w.kg + 'kg');
+        if (t.length) add(hid, '펫케어', '체중 ' + t.join(' · '), w.date ? md(w.date) : '');
+      });
       (dog.checks || []).forEach(function (c) { add(hid, '펫케어', '건강 체크 ' + c.state, c.date ? md(c.date) : ''); });
     }
     /* 댕댕이수첩 */
@@ -10175,8 +10194,12 @@
     return (m || 'GitHub에서 오류가 났어요') + ' (' + status + ')';
   }
 
-  function gistApi(path, opts) {
-    opts = opts || {};
+  /* 오류 인턴에게 알려요 — holding.js가 없거나 아직 안 떴으면 그냥 넘어가요 */
+  function khBug(source, message, where) {
+    try { if (window.KH && KH.reportBug) KH.reportBug({ source: source, message: message, where: where }); } catch (e) { /* 무시 */ }
+  }
+
+  function gistApi(path, opts) {    opts = opts || {};
     var headers = {
       'Accept': 'application/vnd.github+json',
       'Authorization': 'Bearer ' + gist.token,
@@ -10308,6 +10331,7 @@
       renderGistPanel();
       if (!silent) toast(gist.text);
       gist.pushAgain = false;
+      khBug('동기화', gist.text, 'Gist 저장');
       return false;
     });
   }
@@ -10326,7 +10350,10 @@
         return;
       }
       gistPush(true);
-    }).catch(function () { /* 확인 못 하면 올리지 않아요 — 다음 저장·동기화에서 다시 */ });
+    }).catch(function (err) {
+      /* 확인 못 하면 올리지 않아요 — 다음 저장·동기화에서 다시. 오류 인턴에게는 알려 둬요 */
+      khBug('동기화', (err && err.message) || 'Gist 확인에 실패했어요', '자동 저장');
+    });
   }
 
   function gistQueuePush() {
@@ -10371,6 +10398,7 @@
       gist.text = err.message || 'Gist를 읽지 못했어요';
       renderGistPanel();
       toast(gist.text);
+      khBug('동기화', gist.text, 'Gist 맞추기');
     });
   }
 
@@ -10395,6 +10423,7 @@
       gist.text = err.message || 'Gist를 읽지 못했어요';
       renderGistPanel();
       toast(gist.text);
+      khBug('동기화', gist.text, 'Gist 내려받기');
     });
   }
 
@@ -12471,6 +12500,25 @@
   /* ---------------------------------------------------------
      18-9. 케로홀딩스 · 베로톡(holding.js)이 쓰는 작은 연결 창구
   --------------------------------------------------------- */
+  /* 같은 출처 요청이 네트워크에서 끊기면 오류 인턴에게 알려요
+     (외부 검색 프록시는 원래 자주 실패해서 조용히 넘어감) */
+  (function () {
+    if (!window.fetch || window.__kkFetchPatched) return;
+    window.__kkFetchPatched = true;
+    var rawFetch = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+      var url = typeof input === 'string' ? input : ((input && input.url) || '');
+      return rawFetch(input, init).catch(function (err) {
+        try {
+          var same = url && (url.indexOf(location.origin) === 0 || url.charAt(0) === '/');
+          var external = /rss2json|allorigins|codetabs|googleapis|youtube|workers\.dev/.test(url);
+          if (same && !external) khBug('네트워크', (err && err.message) || '요청이 끊겼어요', url.split('?')[0].split('/').pop());
+        } catch (e2) { /* 무시 */ }
+        throw err;
+      });
+    };
+  })();
+
   window.KH = {
     state: function () { return state; },
     save: save,
@@ -12507,6 +12555,13 @@
       if (!trendState.items.length || Date.now() - trendState.at > 3 * 60 * 60 * 1000) trendFetch();
     },
     tone: function (b) { return Mbti.tone(b); },
+    /* 비서실장 점검이 저장·동기화 상태를 읽어요 */
+    gistStatus: function () {
+      return {
+        on: gistOn(), at: gist.at || '', state: gist.state || '', text: gist.text || '',
+        login: gist.login || ''
+      };
+    },
     bots: function () { return Mbti.BOTS; },
     ledgerOf: ledgerOf, ledgerSum: ledgerSum, ledgerItemsOf: ledgerItemsOf,
     ledgerTopExpenses: ledgerTopExpenses,

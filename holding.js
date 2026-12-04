@@ -52,6 +52,8 @@
     INTJ: { dept: 'daily', role: '스터디 사원' },
     INFJ: { dept: 'dog', role: '케로베로 관리인' },
     ISTP: { dept: 'office', role: '비서실장' },
+    /* 2026-12-04 — 시스템 오류를 감시해 개인톡으로 보고하는 전담 인턴 */
+    BUG: { dept: 'office', role: '시스템 오류 감시 인턴' },
     ESFP: { dept: 'work', role: '워크부팀장' },
     ENTP: { dept: 'work', role: '금액 집계 사원' }
   };
@@ -61,7 +63,7 @@
     beauty: ['ENFJ', 'ESTP', 'ISFP'],
     daily: ['ENFP', 'INFP', 'INTP', 'INTJ'],
     dog: ['INFJ'],
-    office: ['ISTP'],
+    office: ['ISTP', 'BUG'],
     /* 인턴이던 두 마리를 그대로 워크부서로 옮겼어요 (인턴 0명) */
     work: ['ESFP', 'ENTP']
   };
@@ -203,6 +205,7 @@
     if (typeof h.trendCount !== 'number') h.trendCount = 0;
     if (!h.consPing || typeof h.consPing !== 'object') h.consPing = {};
     if (!Array.isArray(h.repOrder)) h.repOrder = [];
+    if (!h.periodOrder || typeof h.periodOrder !== 'object') h.periodOrder = {};
     if (!h.botOrder || typeof h.botOrder !== 'object') h.botOrder = {};
     ['inbody', 'meals', 'diary', 'study'].forEach(function (k) {
       if (!Array.isArray(h[k])) h[k] = [];
@@ -211,13 +214,29 @@
     if (!h.dog || typeof h.dog !== 'object') h.dog = { checks: [], weights: [] };
     if (!Array.isArray(h.dog.checks)) h.dog.checks = [];
     if (!Array.isArray(h.dog.weights)) h.dog.weights = [];
+    /* 2026-12-04 — 케로·베로 체중을 따로 기록해요. 예전 한 마리 기록(kg)은 케로로 옮겨요 */
+    if (h.dog.wv !== 2) {
+      var dogBad = false;
+      h.dog.weights = h.dog.weights.map(function (w) {
+        if (!w || typeof w !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(String(w.date || ''))) { dogBad = true; return null; }
+        var o = { date: String(w.date) };
+        var k = (w.kero !== undefined && w.kero !== null) ? Number(w.kero) : (w.kg !== undefined && w.kg !== null ? Number(w.kg) : null);
+        var b = (w.bero !== undefined && w.bero !== null) ? Number(w.bero) : null;
+        if (isFinite(k) && k > 0 && k < 100) o.kero = Math.round(k * 100) / 100; else k = null;
+        if (isFinite(b) && b > 0 && b < 100) o.bero = Math.round(b * 100) / 100; else b = null;
+        if (k === null && b === null) { dogBad = true; return null; }
+        return o;
+      }).filter(Boolean);
+      h.dog.wv = 2;
+      if (dogBad) { /* 버린 기록은 그대로 두고 표시만 */ }
+    }
     if (!h.chats || typeof h.chats !== 'object') h.chats = {};
     if (!h.unread || typeof h.unread !== 'object') h.unread = {};
     if (typeof h.lastProactive !== 'string') h.lastProactive = '';
     if (typeof h.monthlyAt !== 'string') h.monthlyAt = '';
     if (!h.talkSeed || typeof h.talkSeed !== 'object') h.talkSeed = {};
     purgeDiary(h);
-    /* 식단은 최근 한 달(31일)치만 — 오래된 기록은 자동으로 지워요 (하루 한 번만 확인) */
+    /* 식단은 최근 두 달(60일)치만 — 오래된 기록은 자동으로 지워요 (하루 한 번만 확인) */
     if (mealPurgeDay !== K.todayKey()) {
       mealPurgeDay = K.todayKey();
       purgeMeals(h);
@@ -232,8 +251,8 @@
     h.diary = h.diary.filter(function (d) { return d && d.date && d.date >= cut; });
   }
 
-  /* 식단은 최근 한 달(오늘 포함 31일)치만 보관 — 그보다 오래된 끼니는 자동으로 지워요 */
-  var MEAL_KEEP_DAYS = 31;
+  /* 식단은 최근 두 달(오늘 포함 60일)치만 보관 — 그보다 오래된 끼니는 자동으로 지워요 */
+  var MEAL_KEEP_DAYS = 60;
   var mealPurgeDay = '';
   function mealCutKey() { return K.dayKey(K.addDays(new Date(), -(MEAL_KEEP_DAYS - 1))); }
   function purgeMeals(h) {
@@ -359,6 +378,39 @@
       + ' · 식단 ' + (h.meals.some(function (m) { return m.date === t; }) ? 'O' : 'X')
       + ' · 건강 체크 ' + (h.dog.checks.some(function (c) { return c.date === t; }) ? 'O' : 'X'));
 
+    /* 챌린지 목표 달성률 — 팀장들이 같은 숫자를 보고 움직이게 */
+    var chn = challengeSnapshot();
+    if (chn.has) {
+      var missCh = chn.items.filter(function (x) { return x.state !== 'ok'; }).length;
+      out.push('챌린지 오늘 ' + chn.todayOk + '/' + (chn.todayAll || chn.items.length) + ' 성공 · 이번 주 ' + (chn.weekPct || 0) + '%'
+        + (missCh ? ' · 아직 안 한 목표 ' + missCh + '개' : ' · 오늘 목표는 다 채웠어요'));
+    } else {
+      out.push('챌린지 목표가 아직 없어요 — 챌린지 방에 목표를 적으면 여기서 같이 보겠습니다');
+    }
+    /* 목표 체중 진행률 */
+    var cw = curWeightKg(), gw = goalWeightKg();
+    if (gw && cw) {
+      var leftKg = Math.round((cw.kg - gw) * 10) / 10;
+      out.push(leftKg > 0
+        ? ('목표 체중 ' + f1(gw) + 'kg까지 ' + f1(leftKg) + 'kg 남았어요 (현재 ' + f1(cw.kg) + 'kg)')
+        : ('목표 체중 ' + f1(gw) + 'kg 달성 (현재 ' + f1(cw.kg) + 'kg) — 이제 유지 단계예요'));
+    } else if (gw) {
+      out.push('목표 체중 ' + f1(gw) + 'kg · 2번 방에 오늘 체중을 적으면 진행률을 계산해 드려요');
+    } else {
+      out.push('목표 체중이 비어 있어요 — 2번 방 체중 칸에서 정해 주세요');
+    }
+    /* 부서별 기록 여부 + 저장·동기화 */
+    out.push('부서 기록 — ' + deptDataText());
+    var gs = null;
+    try { gs = K.gistStatus ? K.gistStatus() : null; } catch (e) { gs = null; }
+    var gAt = (gs && gs.at) ? new Date(gs.at).getTime() : 0;
+    out.push('저장·동기화 — ' + (gs && gs.on
+      ? ('Gist 연결됨' + (gAt ? ' · 마지막 ' + hm(gAt) : '') + (gs.state === 'fail' ? ' · 마지막 시도 실패' : ''))
+      : '이 기기에만 저장 중 (Gist 미연결)'));
+    /* 오류 감시 인턴 보고 */
+    var bt = bugTodayCount();
+    out.push('오류 감시 — ' + (bt ? ('오늘 ' + bt + '건 보고됨 · ' + botName('BUG') + ' 개인톡 확인') : '오늘 0건 · 이상 없음'));
+
     var todo = [];
     if (!K.ledgerBudgetOf()) todo.push('이번 달 예산 미설정');
     var want = h.shop.want.length;
@@ -371,13 +423,210 @@
     var size = 0;
     try { size = JSON.stringify(K.state()).length; } catch (e) { size = 0; }
     out.push('저장 상태 ' + Math.round(size / 1024) + 'KB · 제미나이 ' + (K.aiOn() ? '연결됨' : '미연결'));
+    out.push('팀장 전달 — ' + teamLeadNotes());
     out.push(wait ? '총평: 결재 대기 ' + wait + '건부터 확인하겠습니다' : '총평: 오늘 결재는 모두 끝났습니다');
     return out;
+  }
+
+  /* 부서별로 오늘 기록이 있는지 한 줄로 */
+  function deptDataText() {
+    var t = K.todayKey(), h = H();
+    var ym = t.slice(0, 7);
+    var fin = K.ledgerItemsOf(ym).some(function (it) { return it.date === t; });
+    return [
+      '재무 ' + (fin ? 'O' : 'X'),
+      '뷰티 ' + (h.meals.some(function (m) { return m.date === t; }) ? 'O' : 'X'),
+      '데일리 ' + (h.diary.some(function (e) { return e.date === t; }) ? 'O' : 'X'),
+      '펫케어 ' + (h.dog.checks.some(function (c) { return c.date === t; }) || h.dog.weights.some(function (w) { return w.date === t; }) ? 'O' : 'X'),
+      '워크 ' + ((K.state().workList || []).some(function (it) { return it && it.due === t; }) ? 'O' : 'X')
+    ].join(' · ');
+  }
+
+  /* 비서실장이 각 팀장에게 넘기는 한 줄 */
+  function teamLeadNotes() {
+    var d = dietToday();
+    var notes = [];
+    notes.push('재무는 남은 예산부터');
+    notes.push('뷰티는 ' + (d.n ? ('오늘 ' + kcalText(d.kcal) + 'kcal 기준으로 식단·운동 맞추기') : '식단 기록부터 채우기'));
+    notes.push('데일리는 남은 할 일');
+    notes.push('펫케어는 케로·베로 체중');
+    notes.push('워크는 오늘 기한 리스트');
+    return notes.join(' · ');
+  }
+
+  /* 부서 보고서 맨 위에 붙는 비서실장 점검 한 줄 */
+  function secretaryNote(dept) {
+    var t = K.todayKey(), h = H();
+    if (dept === 'finance') {
+      var ym = t.slice(0, 7);
+      var sum = K.ledgerSum(ym);
+      var budget = K.ledgerBudgetOf() || sum.income;
+      return '비서실장 점검: ' + (budget ? '이번 달 예산의 ' + Math.round(sum.expense / budget * 100) + '% 사용' : '예산 미설정') + ' · 살 것 ' + h.shop.want.length + '개';
+    }
+    if (dept === 'beauty') {
+      var d = dietToday();
+      return '비서실장 점검: 오늘 식단 ' + (d.n ? (d.n + '끼 · ' + kcalText(d.kcal) + 'kcal') : '기록 없음')
+        + ' · 수면 ' + (sleepLastNightMin() ? sleepDur(sleepLastNightMin()) : '기록 없음') + ' · 인바디 ' + (latestInbody() ? 'O' : 'X');
+    }
+    if (dept === 'daily') {
+      var dd = (K.state().days || {})[t] || {};
+      var tasks = K.state().tasks || [];
+      var done = tasks.filter(function (x) { return dd.tasks && dd.tasks[x.id]; }).length;
+      return '비서실장 점검: 할 일 ' + done + '/' + tasks.length + ' · 일기 ' + (h.diary.some(function (e) { return e.date === t; }) ? 'O' : 'X');
+    }
+    if (dept === 'dog') {
+      return '비서실장 점검: ' + dogWeightLine('kero') + ' / ' + dogWeightLine('bero')
+        + ' · 건강 체크 ' + (h.dog.checks.some(function (c) { return c.date === t; }) ? 'O' : 'X');
+    }
+    if (dept === 'work') {
+      var wd = workDayList();
+      var wt = workTotals();
+      return '비서실장 점검: 오늘 리스트 ' + wd.todayDone.length + '/' + wd.today.length + ' · 오늘 금액 ' + won(wt.day);
+    }
+    if (dept === 'office') {
+      var reps = h.reports[t] || {};
+      var wait = 0;
+      Object.keys(reps).forEach(function (k) { if (reps[k] && reps[k].status !== 'ok') wait++; });
+      return '비서실장 점검: 결재 대기 ' + wait + '건 · 오류 ' + bugTodayCount() + '건';
+    }
+    return '비서실장 점검: 확인했어요';
+  }
+
+  /* 부서 보고서에서 단톡방에 공유할 앞부분만 */
+  function deptReportSummary(dept) {
+    try {
+      var r = buildReport(dept, 1);
+      var lines = (r.lines || []).filter(function (l) { return l.indexOf('팀장 결론') < 0; });
+      return lines.slice(0, 3).join(' · ');
+    } catch (e) { return '오늘 기록을 정리하고 있어요'; }
+  }
+
+  /* 팀장이 부서 대화를 종합해 내리는 최종 결론 */
+  function teamLeadFinal(dept) {
+    var d = dietToday();
+    var tgt = d.tgt;
+    var chn = challengeSnapshot();
+    if (dept === 'finance') {
+      var mb = monthBudget();
+      var topExp = K.ledgerTopExpenses(K.todayKey().slice(0, 7), 1)[0];
+      var baseTxt = mb.has ? ('남은 예산 ' + won(mb.left) + ' 안에서 ') : '예산부터 정하고 ';
+      var pickTxt = H().shop.want.length ? ('살 것 ' + H().shop.want.length + '개만 순서대로 ') : '지출 없이 ';
+      var tailTxt = topExp ? (workShort(topExp.text, 10) + ' 지출은 이번 주에 줄이겠습니다') : '가겠습니다';
+      return '팀장 결론: ' + baseTxt + pickTxt + tailTxt;
+    }
+    if (dept === 'beauty') {
+      var tail = d.n
+        ? ('오늘 ' + kcalText(d.kcal) + 'kcal라 ' + (d.level > 0 ? '유산소 15분 추가' : (d.level < 0 ? '단백질 보충' : '계획한 운동 20분')) + '로 맞췄습니다')
+        : '식단 기록부터 채우고 운동 강도를 맞추겠습니다';
+      return '팀장 결론: 이번 주는 하루 ' + kcalText(tgt.lo) + '~' + kcalText(tgt.hi) + 'kcal · 저녁 8시 전 마무리, ' + tail
+        + (chn.has ? (' · 챌린지 ' + (chn.weekPct || 0) + '% 유지') : '');
+    }
+    if (dept === 'daily') {
+      var dd = (K.state().days || {})[K.todayKey()] || {};
+      var tasks = K.state().tasks || [];
+      var left = tasks.filter(function (x) { return !(dd.tasks && dd.tasks[x.id]); }).length;
+      return '팀장 결론: 오늘 남은 할 일 ' + left + '개를 저녁 전에 끝내고, 일기 한 줄을 남기겠습니다';
+    }
+    if (dept === 'dog') {
+      var wK = dogWeightOf('kero'), wB = dogWeightOf('bero');
+      var gw = K.dewormNextKey();
+      return '팀장 결론: 케로 ' + (wK.kg !== null ? f1(wK.kg) + 'kg' : '체중 기록') + ' · 베로 ' + (wB.kg !== null ? f1(wB.kg) + 'kg' : '체중 기록')
+        + '를 계속 재고, ' + (gw ? '구충 ' + ddayText(gw) + '에 맞춰 챙기겠습니다' : '구충 일정을 적어 두겠습니다');
+    }
+    if (dept === 'work') {
+      var wd2 = workDayList();
+      return '팀장 결론: 오늘 남은 리스트 ' + (wd2.todayOpen.length + wd2.late.length) + '개를 먼저 끝내고, 금액은 대괄호로 적은 대로 계속 집계하겠습니다';
+    }
+    var miss = 0;
+    var reps = H().reports[K.todayKey()] || {};
+    Object.keys(reps).forEach(function (k) { if (reps[k] && reps[k].status !== 'ok') miss++; });
+    return '팀장 결론: 결재 대기 ' + miss + '건을 정리하고, 부서 보고 누락 없게 마무리하겠습니다';
   }
 
   function auditText() {
     return '비서실장 점검 결과예요.\n' + auditLines().map(function (l) { return '· ' + l; }).join('\n');
   }
+
+  /* ---------------------------------------------------------
+     3-1. 오류 감시 인턴 — 앱에서 난 오류를 모아 개인톡으로 보고
+     · 같은 오류는 10분 안에 한 번만(횟수만 올려요)
+     · 보고는 베로톡 'b:BUG' 개인톡 + 안 읽음 배지
+  --------------------------------------------------------- */
+  var BUG_KEY = 'b:BUG';
+  function bugStore() {
+    var h = H();
+    if (!h.bugs || typeof h.bugs !== 'object') h.bugs = { items: [], lastAt: 0 };
+    if (!Array.isArray(h.bugs.items)) h.bugs.items = [];
+    if (typeof h.bugs.lastAt !== 'number') h.bugs.lastAt = 0;
+    return h.bugs;
+  }
+  function bugTodayCount() {
+    var t = K.todayKey();
+    return bugStore().items.filter(function (x) {
+      return x && num(x.at) && K.dayKey(new Date(num(x.at))) === t;
+    }).length;
+  }
+  function bugStatusLines() {
+    var b = bugStore();
+    var today = bugTodayCount();
+    var out = [];
+    out.push(today ? ('오늘 오류 ' + today + '건을 개인톡으로 보고했어요') : '오늘 오류 0건 · 이상 없음');
+    var last = b.items.length ? b.items[b.items.length - 1] : null;
+    if (last) out.push('최근: ' + hm(last.at) + ' ' + (last.source || '오류') + ' — ' + workShort(last.message, 24) + (num(last.n) > 1 ? ' (' + last.n + '회)' : ''));
+    else out.push('화면·저장·동기화를 계속 지켜보고 있어요');
+    out.push('오류가 나면 바로 이 톡으로 알려 드려요');
+    return out;
+  }
+  function bugMsgText(it) {
+    return '[오류 보고] ' + hm(it.at) + ' · ' + (it.source || '오류') + '\n'
+      + (it.where ? '· 위치: ' + it.where + '\n' : '')
+      + '· 내용: ' + it.message + '\n'
+      + (num(it.n) > 1 ? '· 같은 오류 ' + it.n + '번째 · 계속 모으고 있어요\n' : '')
+      + '고치시면 제가 다시 확인할게요!';
+  }
+  var bugRunSeen = {};
+  var bugRunAt = 0;
+  function khBugReport(info) {
+    try {
+      if (!info) return;
+      var now = nowMs();
+      var msg = String(info.message || '알 수 없는 오류').replace(/\s+/g, ' ').replace(/^(Uncaught\s+)?(Error:\s*)?/i, '').slice(0, 160);
+      if (!msg) return;
+      var source = String(info.source || '오류').slice(0, 16);
+      var where = String(info.where || '').slice(0, 70);
+      var sig = source + '|' + msg.replace(/\d+/g, '#').slice(0, 90);
+      /* 같은 오류가 짧은 사이에 몰리면 한 번만 */
+      if (bugRunSeen[sig] && now - bugRunSeen[sig] < 15000) return;
+      bugRunSeen[sig] = now;
+      if (now - bugRunAt < 1200) return;
+      bugRunAt = now;
+      var b = bugStore();
+      var same = null;
+      for (var i = b.items.length - 1; i >= 0; i--) {
+        if (b.items[i].sig === sig && now - num(b.items[i].at) < 10 * 60000) { same = b.items[i]; break; }
+      }
+      if (same) {
+        same.n = num(same.n) + 1;
+        same.at = now;
+        var chat0 = chatOf(BUG_KEY, true);
+        for (var j = 0; j < chat0.length; j++) {
+          if (chat0[j].bugId === same.id) { chat0[j].text = bugMsgText(same); chat0[j].at = now; }
+        }
+      } else {
+        var item = { id: K.uid('bg-'), at: now, source: source, message: msg, where: where, n: 1, sig: sig };
+        b.items.push(item);
+        if (b.items.length > 40) b.items = b.items.slice(-40);
+        pushMsg(BUG_KEY, { who: 'bot', code: 'BUG', text: bugMsgText(item), bugId: item.id }, true);
+      }
+      b.lastAt = now;
+      saveH();
+      bumpUnread(BUG_KEY);
+      if (openKey === BUG_KEY) renderTalk();
+      else paintVeroBadge();
+    } catch (e) { /* 오류 감시 중의 오류는 조용히 */ }
+  }
+  K.reportBug = khBugReport;
+
 
   function buildReport(dept, version) {
     var t = K.todayKey();
@@ -443,16 +692,12 @@
             lines.push('인바디 기록이 아직 없어요');
           }
         }
-        var meals = H().meals.filter(function (m) { return m.date === t; });
-        var kcal = meals.reduce(function (a, m) { return a + num(m.kcal); }, 0);
-        lines.push(meals.length ? '오늘 식단 ' + meals.length + '끼 · 약 ' + Math.round(kcal) + 'kcal' : '오늘 식단 기록이 아직 없어요');
-        /* 한 달 식단 누적 — PT쌤이 이번 달 기록 일수·평균까지 같이 봐요 */
-        var mmRep = mealMonthStats(t.slice(0, 7));
-        if (mmRep.dayCount) {
-          lines.push('이번 달 식단 ' + mmRep.dayCount + '일 · 총 ' + kcalText(mmRep.total) + 'kcal · 하루 평균 ' + kcalText(mmRep.avg) + 'kcal');
-          var mfRep = mealRecentFlow(7);
-          if (mfRep) lines.push('최근 7일 중 ' + mfRep.days + '일 기록 · 하루 평균 ' + kcalText(mfRep.avg) + 'kcal');
-        }
+        /* 오늘 하루 식단 평가 — PT쌤이 칼로리·끼니·잔소리까지 */
+        dietTodayLines(2).forEach(function (l) { lines.push(l); });
+        /* 이번 달 식단 총평 */
+        dietMonthLines(2).forEach(function (l) { lines.push(l); });
+        /* 운동 PT쌤 — 목표 체중·챌린지·오늘 식단에 맞춘 강도 */
+        fitnessLines(2).forEach(function (l) { lines.push(l); });
         /* 2번 방 수면 타이머 기록을 같이 봐요 */
         sleepBriefLines().forEach(function (l) { lines.push(l); });
         var wk = todayWorkout();
@@ -479,11 +724,10 @@
         lines.push('심장사상충 ' + ddayText(hw) + (hw ? ' · ' + K.shortDate(hw) : ''));
         var ws = H().dog.weights.slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
         if (ws.length) {
-          var lastW = ws[ws.length - 1];
-          var prevW = ws.length > 1 ? ws[ws.length - 2] : null;
-          lines.push('이번 주 체중 ' + f1(lastW.kg) + 'kg' + (prevW ? ' (' + (lastW.kg - prevW.kg > 0 ? '+' : '') + f1(lastW.kg - prevW.kg) + 'kg)' : ''));
+          lines.push(dogWeightLine('kero'));
+          lines.push(dogWeightLine('bero'));
         } else {
-          lines.push('체중 기록이 아직 없어요');
+          lines.push('케로·베로 체중 기록이 아직 없어요');
         }
         var chk = H().dog.checks.filter(function (c) { return c.date === t; })[0];
         lines.push(chk ? '오늘 건강 체크: ' + chk.state : '오늘 건강 체크는 아직 안 했어요');
@@ -496,6 +740,11 @@
       lines = ['보고서를 정리하지 못했어요'];
     }
     if (version > 1) lines.unshift('지난 보고에서 지적된 부분을 다시 확인해 보완했습니다');
+    /* 비서실장 점검 → 부서 논의 → 팀장 결론 */
+    try {
+      lines.unshift(secretaryNote(dept));
+      lines.push(teamLeadFinal(dept));
+    } catch (e) { /* 무시 */ }
     return { v: version || 1, at: nowMs(), lines: lines, status: 'pending' };
   }
 
@@ -1213,6 +1462,54 @@
     return ws.length ? ws[ws.length - 1] : null;
   }
 
+  /* --- 댕댕이 체중 — 케로 · 베로 두 마리를 따로 봐요 --- */
+  var DOG_KEYS = [{ key: 'kero', name: '케로', emoji: '🐕' }, { key: 'bero', name: '베로', emoji: '🐶' }];
+  function dogWeightOf(key) {
+    var rows = H().dog.weights.filter(function (w) {
+      return w && w[key] !== undefined && w[key] !== null && isFinite(Number(w[key])) && Number(w[key]) > 0;
+    }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+    var cur = rows.length ? rows[rows.length - 1] : null;
+    var prev = rows.length > 1 ? rows[rows.length - 2] : null;
+    var diff = (cur && prev) ? Math.round((Number(cur[key]) - Number(prev[key])) * 100) / 100 : null;
+    return {
+      key: key, cur: cur, prev: prev, diff: diff,
+      kg: cur ? Number(cur[key]) : null,
+      date: cur ? String(cur.date) : '',
+      prevKg: prev ? Number(prev[key]) : null,
+      prevDate: prev ? String(prev.date) : ''
+    };
+  }
+  /* 상태 — 이전 기록 대비 증감과 경과일로 판단해요 */
+  function dogStateText(w) {
+    if (!w || w.kg === null) return '기록 없음';
+    if (w.diff === null) return '첫 기록';
+    var d = Math.abs(w.diff);
+    if (d < 0.05) return '그대로';
+    if (d >= 0.3) return w.diff > 0 ? '증가' : '감소';
+    return w.diff > 0 ? '조금 증가' : '조금 감소';
+  }
+  function dogWeightLine(key) {
+    var w = dogWeightOf(key);
+    var name = key === 'kero' ? '케로' : '베로';
+    if (w.kg === null) return name + ' 체중 기록이 아직 없어요';
+    var out = name + ' ' + f1(w.kg) + 'kg';
+    if (w.diff !== null) out += ' (' + (w.diff > 0 ? '+' : '') + f1(w.diff) + 'kg · ' + dogStateText(w) + ')';
+    out += ' · ' + K.shortDate(w.date) + ' 기록';
+    var days = K.diffDays(w.date, K.todayKey());
+    if (days >= 7) out += ' (' + days + '일 전)';
+    return out;
+  }
+  function dogWeekRows(key) {
+    var h = H();
+    var out = [];
+    for (var i = 6; i >= 0; i--) {
+      var k = K.dayKey(K.addDays(new Date(), -i));
+      var rec = h.dog.weights.filter(function (w) { return w.date === k; })[0];
+      out.push({ date: k, kg: (rec && rec[key] !== undefined && rec[key] !== null && isFinite(Number(rec[key]))) ? Number(rec[key]) : null });
+    }
+    return out;
+  }
+
   /* ---------------------------------------------------------
      8. 톡 저장 · 읽음
   --------------------------------------------------------- */
@@ -1352,6 +1649,11 @@
     var t = K.todayKey();
     var low = String(text || '').toLowerCase();
 
+    /* 오류 감시 인턴 — 지금 상태를 물으면 바로 알려 줘요 */
+    if (code === 'BUG') {
+      return bugStatusLines().join('\n');
+    }
+
     /* 뷰티실 건강체크 팀장 — 인바디 표를 붙이면 바로 기록 */
     if (code === 'ENFJ') {
       var ib = parseInbody(text);
@@ -1459,14 +1761,31 @@
 
     /* 케로베로 관리인 */
     if (code === 'INFJ') {
-      var kg = String(text).match(/(\d{1,2}(?:\.\d+)?)\s*kg/i);
-      if (kg) {
-        var h = H();
-        h.dog.weights = h.dog.weights.filter(function (w) { return w.date !== t; });
-        h.dog.weights.push({ date: t, kg: parseFloat(kg[1]) });
+      var lowDog = String(text);
+      var nums = [];
+      var reDog = /(\d{1,2}(?:\.\d+)?)\s*(?:kg|키로)/gi;
+      var mDog;
+      while ((mDog = reDog.exec(lowDog))) nums.push(parseFloat(mDog[1]));
+      if (nums.length) {
+        var hDog = H();
+        var tDog = K.todayKey();
+        var recDog = null;
+        hDog.dog.weights.forEach(function (w) { if (w.date === tDog) recDog = w; });
+        if (!recDog) { recDog = { date: tDog }; hDog.dog.weights.push(recDog); }
+        var wantK = /케로/.test(lowDog), wantB = /베로/.test(lowDog);
+        var said = [];
+        if (wantK && !wantB) { recDog.kero = nums[0]; said.push('케로 ' + f1(nums[0]) + 'kg'); }
+        else if (wantB && !wantK) { recDog.bero = nums[0]; said.push('베로 ' + f1(nums[0]) + 'kg'); }
+        else if (nums.length >= 2) {
+          recDog.kero = nums[0]; recDog.bero = nums[1];
+          said.push('케로 ' + f1(nums[0]) + 'kg', '베로 ' + f1(nums[1]) + 'kg');
+        } else {
+          recDog.kero = nums[0]; said.push('케로 ' + f1(nums[0]) + 'kg');
+        }
+        hDog.dog.weights.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
         saveH();
-        var prev = dogNextWeight();
-        return '케로베로 체중 ' + f1(kg[1]) + 'kg 기록했어요.' + (prev ? ' 지난 기록은 ' + f1(prev.kg) + 'kg이에요.' : '');
+        refreshPendingReports(['dog']);
+        return said.join(' · ') + ' 기록했어요.\n' + dogWeightLine('kero') + '\n' + dogWeightLine('bero');
       }
       var stt = /좋음|좋아|괜찮/.test(text) ? '좋음' : (/나쁨|안좋|별로/.test(text) ? '나쁨' : (/보통/.test(text) ? '보통' : ''));
       if (stt) {
@@ -1477,7 +1796,7 @@
         var dw = K.dewormNextKey(), hw = K.heartNextKey();
         return '구충제 ' + ddayText(dw) + (dw ? ' (' + K.shortDate(dw) + ')' : '') + '\n심장사상충 ' + ddayText(hw) + (hw ? ' (' + K.shortDate(hw) + ')' : '');
       }
-      return '케로베로 체중이나 오늘 건강 상태(좋음·보통·나쁨)를 적어 주시면 수첩에 남길게요.';
+      return '케로·베로 체중을 따로 적어 주세요. (예: 케로 6.2kg 베로 3.1kg)\n' + dogWeightLine('kero') + '\n' + dogWeightLine('bero');
     }
 
     if (code === 'ISTJ') return budgetLine() + '\n' + (H().shop.want.length ? '살 것 목록은 ' + H().shop.want.length + '개예요.' : '살 것 목록은 비어 있어요.');
@@ -1721,17 +2040,18 @@
     out.push(['ISTJ', moneyLine(n)]);
     out.push(['ESTJ', wantLine(n)]);
     if (n.dw || n.hw) out.push(['INFJ', dogLine(n)]);
-    if (n.ib) out.push(['ENFJ', beautyLine(n)]);
+    /* 식단 PT쌤 ↔ 운동 PT쌤 — 오늘 칼로리와 목표 체중으로 강도를 맞춰요 */
+    out.push(['ISFP', '오늘 식단 — ' + dietTodayLines(2)[0]]);
+    out.push(['ESTP', dietPairLine()]);
     if (n.tasksLeft) out.push(['ENFP', '오늘 할 일 ' + n.tasksLeft + '개 남았어요. 저녁 전에 하나만 더 하면 좋겠어요.']);
     if (n.top.length) out.push(['ENTJ', '가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 이번 주는 여기부터 줄여 봐요.']);
-    var repDay = H().reports[K.todayKey()] || {};
-    var okReps = Object.keys(repDay).filter(function (d) { var r = repDay[d]; return r && r.status === 'ok'; }).length;
-    out.push(['ISTP', '결재 ' + okReps + '/' + REPORT_DEPTS.length + ' 승인 상태예요. 나머지는 제가 보고 정리할게요.']);
-    var wd = workDayList();
-    out.push(['ESFP', wd.today.length ? ('오늘 워크 리스트 ' + wd.today.length + '개 중 ' + wd.todayDone.length + '개 했어요. 남은 건 제가 다시 짚어 볼게요.') : '오늘 기한 워크 리스트는 없어요. 새로 생기면 바로 브리핑할게요.']);
-    if (n.want.length) out.push(['ESTJ', '그럼 살 것은 오늘 한 번에 주문할게요. 배송비 아끼려면 모아서요.']);
-    out.push(['ISTJ', '정리되면 보고서에 그대로 올릴게요.']);
-    return out.slice(0, 7);
+    /* 비서실장 점검 → 각 팀장이 대화를 종합한 결론 */
+    out.push(['ISTP', '비서실장 점검 공유합니다. ' + auditLines().slice(0, 3).join(' · ')]);
+    out.push([teamLead('finance'), teamLeadFinal('finance')]);
+    out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
+    out.push([teamLead('work'), teamLeadFinal('work')]);
+    out.push(['ISTP', '정리되면 보고서에 그대로 올릴게요.']);
+    return out.slice(0, 12);
   }
 
   /* 부서 단톡방 — 부서원끼리 업무 분담 */
@@ -1739,6 +2059,7 @@
     var n = todayData();
     var out = [];
     if (dept === 'finance') {
+      out.push([teamLead('finance'), '[부서 보고] ' + deptReportSummary('finance')]);
       out.push(['ISTJ', moneyLine(n)]);
       out.push(['ENTJ', n.top.length ? ('가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 다음 주엔 이 항목부터 줄여 볼게요.') : '이번 달 지출이 아직 적어요. 고정지출부터 채워 두면 분석이 쉬워져요.']);
       out.push(['ISFJ', fixedLine(n)]);
@@ -1750,22 +2071,29 @@
         out.push(['ESFJ', '산 것 목록이 비어 있어요. 사고 나면 좋아·싫어만 남겨 주세요.']);
       }
       if (n.want.length) out.push(['ISFJ', '그럼 ' + n.want[0].text + '은 이번 주 안에 주문하는 걸로 정리할게요.']);
-      out.push(['ISTJ', '예산 넘지 않게 제가 보고 있을게요.']);
+      out.push([teamLead('finance'), teamLeadFinal('finance')]);
     } else if (dept === 'daily') {
+      out.push([teamLead('daily'), '[부서 보고] ' + deptReportSummary('daily')]);
       out.push(['ENFP', n.tasksAll ? ('오늘 할 일 ' + n.tasksAll + '개 중 ' + (n.tasksAll - n.tasksLeft) + '개 했어요.') : '오늘 할 일이 아직 없어요.']);
       out.push(['INFP', n.diaryToday ? '오늘 일기는 이미 남겨 뒀어요. 밤에 정리해서 올릴게요.' : '오늘 있었던 일 한 줄만 남겨 주시면 밤에 정리해 둘게요.']);
       var st = n.study[0];
       out.push(['INTJ', st ? ('스터디는 ' + st.name + ' ' + ddayText(st.date) + '이에요.') : '스터디 일정을 적어 두면 D-day로 챙겨 드릴게요.']);
       out.push(['INTP', TIPS[hashStr('d-' + K.todayKey()) % TIPS.length]]);
-      out.push(['ENFP', '그럼 오늘은 남은 할 일부터 하나씩 지워 볼게요.']);
+      out.push([teamLead('daily'), teamLeadFinal('daily')]);
     } else if (dept === 'beauty') {
-      out.push(['ENFJ', beautyLine(n)]);
-      var wk = todayWorkout();
-      out.push(['ESTP', '오늘 운동은 「' + wk.title + '」 20분 어때요?']);
-      out.push(['ISFP', n.meals.length ? ('오늘 식단은 ' + n.meals.length + '끼 기록됐어요. ' + Math.round(n.meals.reduce(function (a, m) { return a + num(m.kcal); }, 0)) + 'kcal예요.') : '오늘 먹은 것도 한 줄씩 적어 주시면 칼로리 계산해 둘게요.']);
-      if (n.ib) out.push(['ENFJ', '체지방률 ' + f1(n.ib.bodyFat) + '%면 이번 주는 단백질 위주가 좋아요.']);
-      out.push(['ESTP', '저는 점심 전에 스트레칭 영상 하나 찾아 둘게요.']);
+      /* 부서 보고서 → 식단·운동 PT쌤 맞춤 논의 → 팀장 결론 */
+      out.push([teamLead('beauty'), '[부서 보고] ' + deptReportSummary('beauty')]);
+      var dT = dietToday();
+      out.push(['ISFP', dietTodayLines(2)[0]]);
+      out.push(['ISFP', dietTodayLines(3)[2] || '오늘 식단 흐름은 제가 계속 볼게요.']);
+      out.push(['ISFP', dietMonthLines(2)[0]]);
+      out.push(['ESTP', dietPairLine()]);
+      var fit = fitnessLines(3);
+      out.push(['ESTP', fit[1] || '오늘 운동은 가볍게 20분부터 가요.']);
+      if (!dT.n) out.push(['ENFJ', '식단이 비어 있으면 제가 강도를 못 맞춰요. 저녁이라도 한 끼만 적어 주세요.']);
+      out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
     } else if (dept === 'work') {
+      out.push([teamLead('work'), '[부서 보고] ' + deptReportSummary('work')]);
       var wd = workDayList();
       if (wd.today.length) {
         out.push(['ESFP', '오늘 리스트 ' + wd.todayDone.length + '/' + wd.today.length + ' 끝났어요.' + (wd.todayOpen.length ? ' 남은 ' + wd.todayOpen.length + '개부터 보면 좋겠어요.' : ' 오늘 몫은 다 했어요!')]);
@@ -1778,6 +2106,7 @@
       var wt = workTotals();
       out.push(['ENTP', '금액은 오늘 ' + won(wt.day) + ' · 이번 달 ' + won(wt.month) + ' · 올해 ' + won(wt.year) + '이에요.']);
       out.push(['ENTP', '리스트에 [50,000원]처럼 대괄호로 적으면 제가 바로 더해 둘게요.']);
+      out.push([teamLead('work'), teamLeadFinal('work')]);
     } else {
       out.push(['ISTP', '확인했어요. 부서에서 챙길게요.']);
       out.push(['ISTJ', '가계부와 기록에 같이 반영해 둘게요.']);
@@ -1790,32 +2119,45 @@
     return g && g.dept ? g.dept : '';
   }
 
-  /* 새 날이면 오늘 대화를 한 번 이어 붙여요 (지난 대화는 그대로) */
+  /* 새 날이면 오늘 대화를 이어 붙이고, 같은 날 안에서는 수치가 바뀌면 그 자리에서 고쳐요 */
   function ensureTeamTalk() {
     var h = H();
     var t = K.todayKey();
     if (!h.talkSeed || typeof h.talkSeed !== 'object') h.talkSeed = {};
-    var made = false;
+    var changed = false;
     var seedKeys = ['company', 'finance', 'beauty', 'daily', 'work'];
     var seedGroup = {
       company: GROUP_KEYS.company, finance: GROUP_KEYS.finance,
       beauty: GROUP_KEYS.beauty, daily: GROUP_KEYS.daily, work: GROUP_KEYS.work
     };
     seedKeys.forEach(function (k) {
-      if (h.talkSeed[k] === t) return;
       var key = seedGroup[k];
       var msgs = k === 'company' ? companyThread() : deptThread(k);
-      if (msgs.length) {
-        var base = nowMs() - (msgs.length + 1) * 45000;
-        msgs.forEach(function (m, i) {
-          pushMsg(key, { who: 'bot', code: m[0], text: m[1], at: base + i * 45000 }, true);
-          bumpUnread(key);
-        });
-        made = true;
-      }
+      if (!msgs.length) return;
+      var chat = chatOf(key, true);
+      var base = nowMs() - (msgs.length + 1) * 45000;
+      msgs.forEach(function (m, i) {
+        var mark = 'tt:' + t + ':' + k + ':' + i;
+        var found = null;
+        for (var j = 0; j < chat.length; j++) {
+          if (chat[j] && chat[j].mark === mark) { found = chat[j]; break; }
+        }
+        if (found) {
+          if (found.text !== m[1] || found.code !== m[0]) {
+            found.text = m[1];
+            found.code = m[0];
+            found.at = nowMs() - (msgs.length - i) * 45000;
+            changed = true;
+          }
+          return;
+        }
+        pushMsg(key, { who: 'bot', code: m[0], text: m[1], at: base + i * 45000, mark: mark }, true);
+        bumpUnread(key);
+        changed = true;
+      });
       h.talkSeed[k] = t;
     });
-    if (made) saveH();
+    if (changed) saveH();
   }
 
   /* 사용자 말에 여러 봇이 이어서 답하는 회사 단톡방 */
@@ -1851,6 +2193,7 @@
       if (st0) out.push(['INTJ', '스터디는 ' + st0.name + ' ' + ddayText(st0.date) + '이에요.']);
     } else if (/점검|감사|평가|보고|결재|오류|확인해|체크/.test(low)) {
       out.push(['ISTP', auditText()]);
+      out.push(['BUG', bugStatusLines()[0] + ' · ' + bugStatusLines()[1]]);
       out.push(['ENFP', '저희 쪽도 오늘 보고는 다 올려 뒀어요.']);
       out.push(['ISTJ', '대기 중인 결재는 제가 다시 확인할게요.']);
     } else if (/회의|안건|정하|어때|할까|괜찮|될까|의견/.test(low)) {
@@ -1907,14 +2250,20 @@
     } else if (dept === 'beauty') {
       if (/운동|홈트|스트레칭/.test(low)) {
         out.push(['ESTP', '「' + todayWorkout().title + '」 20분으로 잡아 둘게요.']);
-        out.push(['ENFJ', '무리하면 다음 날 못 하니 가볍게 가요.']);
-      } else if (/식단|먹|칼로리/.test(low)) {
-        out.push(['ISFP', '먹은 것 그대로 적어 주시면 칼로리 계산해 둘게요.']);
-        out.push(['ENFJ', '단백질 한 번 더 챙기면 좋아요.']);
+        out.push(['ISFP', dietPairLine()]);
+        out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
+      } else if (/식단|먹|칼로리|한 달|한달/.test(low)) {
+        var dR = dietToday();
+        out.push(['ISFP', dietTodayLines(2)[0]]);
+        out.push(['ISFP', dietTodayLines(3)[2] || '오늘 식단 흐름은 제가 볼게요.']);
+        out.push(['ISFP', dietMonthLines(1)[0]]);
+        out.push(['ESTP', dietPairLine()]);
+        out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
       } else {
-        out.push(['ENFJ', beautyLine(n)]);
-        out.push(['ESTP', '오늘은 「' + todayWorkout().title + '」 어때요?']);
-        out.push(['ISFP', '식단도 같이 볼게요.']);
+        out.push([teamLead('beauty'), '[부서 보고] ' + deptReportSummary('beauty')]);
+        out.push(['ISFP', dietTodayLines(2)[0]]);
+        out.push(['ESTP', dietPairLine()]);
+        out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
       }
     } else if (dept === 'work') {
       var wdr = workDayList();
@@ -1967,7 +2316,9 @@
       }
     } catch (e) { /* 무시 */ }
     var meals = H().meals.filter(function (m) { return String(m.date).slice(0, 7) === ym; });
-    if (meals.length) lines.push('식단 기록 ' + meals.length + '끼 · 하루 평균 ' + Math.round(meals.reduce(function (a, m) { return a + num(m.kcal); }, 0) / Math.max(1, new Set( meals.map(function (m) { return m.date; }) ).size)) + 'kcal');
+    if (meals.length) {
+      dietMonthLines(2).forEach(function (l) { lines.push(l); });
+    }
     try {
       var wt = workTotals();
       if (wt.month || wt.year) lines.push('워크 금액 이번 달 ' + won(wt.month) + ' · 올해 ' + won(wt.year));
@@ -2303,7 +2654,8 @@
     beauty: ['체지방률 기록했어요', '오늘 홈트 20분', '단백질 챙겨요', '물 한 잔!', '체중 -0.3kg'],
     daily: ['보고서 썼어요', '일기 한 줄', '할 일 3개 남음', '스터디 D-20', '오늘도 화이팅'],
     dog: ['구충 D-5', '체중 6.2kg', '산책 갈까요', '심장사상충 챙겨요', '발바닥 확인!'],
-    work: ['리스트 남은 거 볼게요', '금액 더해 뒀어요', '알림이랑 겹치는 거 있어요', '오늘 리스트 3개 남았어요', '기한 지난 거 하나 있어요']
+    work: ['리스트 남은 거 볼게요', '금액 더해 뒀어요', '알림이랑 겹치는 거 있어요', '오늘 리스트 3개 남았어요', '기한 지난 거 하나 있어요'],
+    office: ['오늘 오류 0건이에요', '이상 없음!', '저장 상태 확인했어요', '동기화 잘 돼요', '오류 나면 바로 말씀드릴게요']
   };
 
   function bubbleLine(code) {
@@ -2516,6 +2868,15 @@
   }
   /* 순서 손잡이의 짧은 누름은 접기/펴기를 건드리지 않게 삼켜요 */
   document.addEventListener('click', function (e) {
+    var kg = e.target && e.target.closest ? e.target.closest('.kp-grip') : null;
+    if (!kg) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (Date.now() < repQuiet) return;
+    var card = kg.closest('.kp-card');
+    openPeriodOrder(card ? card.getAttribute('data-kpscope') : 'm');
+  }, true);
+  document.addEventListener('click', function (e) {
     var g = e.target && e.target.closest ? e.target.closest('.kh-sec-grip') : null;
     if (!g) return;
     e.preventDefault();
@@ -2593,7 +2954,8 @@
           var mDays = {};
           meals.forEach(function (m) { mDays[m.date] = 1; });
           var mDayCount = Object.keys(mDays).length;
-          out.push('식단 ' + mDayCount + '일 · ' + meals.length + '끼 · 하루 평균 ' + Math.round(kcal / Math.max(1, mDayCount)) + 'kcal');
+          /* 식단은 두 달치만 보관하므로 년간 칸에서는 '최근 두 달'로 알려 줘요 */
+          out.push((String(prefix).length === 4 ? '최근 두 달 식단 ' : '식단 ') + mDayCount + '일 · ' + meals.length + '끼 · 하루 평균 ' + Math.round(kcal / Math.max(1, mDayCount)) + 'kcal');
         }
         var sl = sleepAvgPeriod(prefix);
         if (sl) out.push('수면 평균 ' + sleepDur(sl));
@@ -2619,7 +2981,15 @@
           out.push('건강 체크 ' + chk.length + '일 · 좋음 ' + good + '일');
         }
         var dw = h.dog.weights.filter(function (w) { return inPeriod(w.date, prefix); });
-        if (dw.length) out.push('체중 ' + f1(dw[dw.length - 1].kg) + 'kg (' + dw.length + '회 기록)');
+        if (dw.length) {
+          var kRows = dw.filter(function (w) { return w.kero !== undefined && w.kero !== null; });
+          var bRows = dw.filter(function (w) { return w.bero !== undefined && w.bero !== null; });
+          var kLast = kRows.length ? kRows[kRows.length - 1] : null;
+          var bLast = bRows.length ? bRows[bRows.length - 1] : null;
+          if (kLast) out.push('케로 ' + f1(kLast.kero) + 'kg');
+          if (bLast) out.push('베로 ' + f1(bLast.bero) + 'kg');
+          out.push('체중 기록 ' + dw.length + '회');
+        }
       } else if (dept === 'work') {
         var entries = ((h.work && h.work.entries) || []).filter(function (e) { return inPeriod(e.day, prefix); });
         if (entries.length) {
@@ -2644,19 +3014,81 @@
     return out;
   }
 
+  /* 월간·년간 보고서 안 부서 항목 순서 — 사용자가 정한 차례를 저장해요 */
+  function periodOrder(scope) {
+    var h = H();
+    if (!h.periodOrder || typeof h.periodOrder !== 'object') h.periodOrder = {};
+    var cur = Array.isArray(h.periodOrder[scope]) ? h.periodOrder[scope] : [];
+    var out = [];
+    cur.forEach(function (k) { if (DEPT_ORDER.indexOf(k) >= 0 && out.indexOf(k) < 0) out.push(k); });
+    DEPT_ORDER.forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+    h.periodOrder[scope] = out;
+    return out;
+  }
+  function savePeriodOrder(list) {
+    if (!list) return;
+    var scope = String(list.getAttribute('data-kpscope') || 'm');
+    var out = [];
+    Array.prototype.forEach.call(list.children, function (el) {
+      var k = el && el.getAttribute ? el.getAttribute('data-kpdept') : '';
+      if (k && DEPT_ORDER.indexOf(k) >= 0 && out.indexOf(k) < 0) out.push(k);
+    });
+    DEPT_ORDER.forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+    var h = H();
+    if (!h.periodOrder || typeof h.periodOrder !== 'object') h.periodOrder = {};
+    h.periodOrder[scope] = out;
+    saveH();
+  }
+  /* 항목 순서 창 — ▲▼로도 옮길 수 있게 */
+  function periodOrderSheetHtml(scope) {
+    var list = periodOrder(scope);
+    var name = scope === 'm' ? '월간 보고서' : '년간 보고서';
+    var html = '<div class="kh-secorder"><p class="kh-sheet-hint">' + esc(name) + ' 안의 부서 항목 차례예요. 손잡이(⠿)를 꾹 눌러 끌거나 ▲▼로 옮겨요.</p><ul class="kh-rows">';
+    list.forEach(function (k, i) {
+      html += '<li class="kh-row kh-secorder-row"><span class="kh-row-t">' + esc(deptName(k)) + '</span><span class="kh-secorder-mv">'
+        + '<button type="button" data-kh="kp-up" data-scope="' + scope + '" data-dept="' + k + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="' + esc(deptName(k)) + ' 위로">▲</button>'
+        + '<button type="button" data-kh="kp-down" data-scope="' + scope + '" data-dept="' + k + '"' + (i === list.length - 1 ? ' disabled' : '') + ' aria-label="' + esc(deptName(k)) + ' 아래로">▼</button>'
+        + '</span></li>';
+    });
+    html += '</ul></div>';
+    return html;
+  }
+  function openPeriodOrder(scope) {
+    var s = scope === 'y' ? 'y' : 'm';
+    K.openSheet({ title: (s === 'm' ? '월간' : '년간') + ' 보고서 항목 순서', body: periodOrderSheetHtml(s), hideActions: true });
+  }
+  function movePeriodRow(scope, dept, dir) {
+    var list = periodOrder(scope);
+    var i = list.indexOf(dept);
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    var tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+    var h = H();
+    if (!h.periodOrder || typeof h.periodOrder !== 'object') h.periodOrder = {};
+    h.periodOrder[scope] = list;
+    saveH();
+    paintPeriodAccs();
+    var body = document.getElementById('sheet-body');
+    if (body && body.querySelector('.kh-secorder')) body.innerHTML = periodOrderSheetHtml(scope);
+  }
+  function paintPeriodAccs() {
+    paintReports();
+  }
+
   function periodAccHtml(scope) {
     var prefix = scope === 'm' ? K.todayKey().slice(0, 7) : K.todayKey().slice(0, 4);
     var rows = '';
-    DEPT_ORDER.forEach(function (dept) {
+    periodOrder(scope).forEach(function (dept) {
       var lines = periodDeptLines(dept, prefix);
-      rows += '<div class="kp-row"><b class="kp-dept" style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</b>'
+      rows += '<div class="kp-row" data-kpdept="' + dept + '"><button type="button" class="kp-grip" aria-label="' + esc(deptName(dept)) + ' 순서 바꾸기" title="꾹 눌러 끌거나 눌러서 순서 바꾸기">⠿</button>'
+        + '<b class="kp-dept" style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</b>'
         + '<span class="kp-vals">' + (lines.length ? lines.join(' · ') : '<span class="kp-empty">기록 없음</span>') + '</span></div>';
     });
     var name = scope === 'm' ? '월간 보고서' : '년간 보고서';
     return '<details class="period-acc" data-period="' + scope + '"' + (periodOpen(scope) ? ' open' : '') + '>'
       + '<summary><span class="kh-sec-head"><b>' + name + '</b><span class="kh-sec-side"><em>' + periodTitle(scope) + '</em>'
       + secGripHtml(name) + '</span></span></summary>'
-      + '<div class="kp-card">' + rows + '</div></details>';
+      + '<div class="kp-card" data-kpscope="' + scope + '">' + rows + '</div></details>';
   }
   function periodReportsHtml() {
     return '<div class="kh-period" id="kh-period">' + periodAccHtml('m') + periodAccHtml('y') + '</div>';
@@ -2769,16 +3201,13 @@
         } else if (code === 'ESTP') {
           var wk = todayWorkout();
           out.push('오늘은 「' + wk.title + '」 (' + wk.note + ')');
-          out.push('2번 방 다이어트 존에서 단식 타이머와 물 컵도 같이 볼 수 있어요');
+          /* 식단 PT쌤 오늘 칼로리를 보고 강도를 맞춰요 */
+          fitnessLines(3).slice(1).forEach(function (l) { out.push(l); });
         } else if (code === 'ISFP') {
-          var meals2 = h.meals.filter(function (m) { return m.date === t; });
-          var kcal2 = meals2.reduce(function (a, m) { return a + num(m.kcal); }, 0);
-          out.push(meals2.length ? ('오늘 식단 ' + meals2.length + '끼 · 약 ' + Math.round(kcal2) + 'kcal') : '오늘 식단 기록이 아직 없어요');
-          var mm2 = mealMonthStats(t.slice(0, 7));
-          if (mm2.dayCount) out.push('이번 달 ' + mm2.dayCount + '일 기록 · 총 ' + kcalText(mm2.total) + 'kcal · 하루 평균 ' + kcalText(mm2.avg) + 'kcal');
-          else out.push('먹은 것만 적어 주시면 칼로리까지 계산해 둘게요');
-          var mf2 = mealRecentFlow(7);
-          if (mf2) out.push('최근 7일 중 ' + mf2.days + '일 기록 · 하루 평균 ' + kcalText(mf2.avg) + 'kcal');
+          /* 오늘 하루 식단 평가 — 칼로리·끼니·잔소리 */
+          dietTodayLines(3).forEach(function (l) { out.push(l); });
+          /* 이번 달 총평 */
+          dietMonthLines(2).forEach(function (l) { out.push(l); });
         }
       } else if (dept === 'daily') {
         var d0 = (K.state().days || {})[t] || {};
@@ -2812,9 +3241,9 @@
         out.push('심장사상충 ' + ddayText(hw2) + (hw2 ? ' · ' + K.shortDate(hw2) : ''));
         var ws2 = h.dog.weights.slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
         if (ws2.length) {
-          var lw = ws2[ws2.length - 1], pw = ws2.length > 1 ? ws2[ws2.length - 2] : null;
-          out.push('이번 주 체중 ' + f1(lw.kg) + 'kg' + (pw ? ' (' + (lw.kg - pw.kg > 0 ? '+' : '') + f1(lw.kg - pw.kg) + 'kg)' : ''));
-        } else out.push('체중 기록이 아직 없어요');
+          out.push(dogWeightLine('kero'));
+          out.push(dogWeightLine('bero'));
+        } else out.push('케로·베로 체중 기록이 아직 없어요');
         var ck = h.dog.checks.filter(function (c) { return c.date === t; })[0];
         out.push(ck ? ('오늘 건강 체크: ' + ck.state) : '오늘 건강 체크는 아직 안 했어요');
       } else if (dept === 'work') {
@@ -2830,7 +3259,8 @@
           out.push(withAmt.length ? ('오늘 금액 붙은 항목 ' + withAmt.length + '개') : '오늘 금액이 붙은 항목은 아직 없어요');
         }
       } else if (dept === 'office') {
-        auditLines().forEach(function (l) { out.push(l); });
+        if (code === 'BUG') bugStatusLines().forEach(function (l) { out.push(l); });
+        else auditLines().forEach(function (l) { out.push(l); });
       }
     } catch (e) { /* 무시 */ }
     if (!out.length) out.push('아직 정리할 기록이 없어요');
@@ -2915,15 +3345,18 @@
   function repCardsOf(list) {
     if (!list) return [];
     return Array.prototype.filter.call(list.children, function (c) {
-      return c && c.classList && (c.classList.contains('kh-rep') || c.classList.contains('rb-bot') || c.classList.contains('kh-secblock'));
+      return c && c.classList && (c.classList.contains('kh-rep') || c.classList.contains('rb-bot') || c.classList.contains('kh-secblock') || c.classList.contains('kp-row'));
     });
   }
   function repTarget(t) {
     if (!t || !t.closest) return null;
-    if (t.closest('button, a, input, textarea, select') && !t.closest('.kh-sec-grip')) return null;
+    if (t.closest('button, a, input, textarea, select') && !t.closest('.kh-sec-grip') && !t.closest('.kp-grip')) return null;
     /* 보고서 큰 칸은 작은 손잡이(⠿)를 잡았을 때만 끌어요 */
     var grip = t.closest('.kh-sec-grip');
     if (grip) return grip.closest('.kh-secblock[data-khsec]');
+    /* 월간·년간 보고서 안 부서 항목도 자기 손잡이로만 끌어요 */
+    var kg = t.closest('.kp-grip');
+    if (kg) return kg.closest('.kp-row[data-kpdept]');
     return t.closest('.kh-rep[data-rep]') || t.closest('.rb-bot[data-bot]');
   }
   function repHoldCancel() {
@@ -3037,6 +3470,7 @@
   /* 어느 목록을 끌어 놓았는지에 따라 보고서 순서·비서봇 순서를 각각 저장해요 */
   function saveDropOrder(list) {
     if (list && list.id === 'kh-sections') saveSecOrder(list);
+    else if (list && list.getAttribute && list.getAttribute('data-kpscope')) savePeriodOrder(list);
     else if (list && list.classList && list.classList.contains('rb-dept')) saveBotOrder(list);
     else saveRepOrder(list);
   }
@@ -3494,6 +3928,266 @@
     return days ? { n: n, days: days, avg: total / days, total: total, last: last } : null;
   }
 
+  /* ---------------------------------------------------------
+     12-1. 식단 PT쌤 · 운동 PT쌤 — 오늘 하루 · 이번 달 코칭
+     · 2번 방 목표 체중(state.diet.goal)과 체중 기록(state.diet.weigh)
+     · 챌린지 방 100일 기록(K.challenge)을 같이 읽어서 서로 맞춰요.
+  --------------------------------------------------------- */
+  /* 체중 기록 — 2번 방 체중과 인바디 체중을 날짜순으로 합칩니다 */
+  function weighRows() {
+    var out = [];
+    try {
+      var st = K.state();
+      if (st.diet && Array.isArray(st.diet.weigh)) {
+        st.diet.weigh.forEach(function (r) {
+          if (r && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date)) && isFinite(Number(r.kg)) && Number(r.kg) > 0) {
+            out.push({ date: String(r.date), kg: Number(r.kg) });
+          }
+        });
+      }
+      H().inbody.forEach(function (r) {
+        if (r && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date)) && isFinite(Number(r.weight)) && Number(r.weight) > 0) {
+          out.push({ date: String(r.date), kg: Number(r.weight) });
+        }
+      });
+    } catch (e) { /* 무시 */ }
+    out.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+    var last = null, res = [];
+    out.forEach(function (r) {
+      if (last && last.date === r.date) { res[res.length - 1] = r; return; }
+      res.push(r); last = r;
+    });
+    return res;
+  }
+  function curWeightKg() {
+    var list = weighRows();
+    return list.length ? list[list.length - 1] : null;
+  }
+  function goalWeightKg() {
+    try {
+      var st = K.state();
+      var g = st.diet ? Number(st.diet.goal) : 0;
+      return (isFinite(g) && g > 0 && g < 300) ? Math.round(g * 10) / 10 : 0;
+    } catch (e) { return 0; }
+  }
+  /* 하루 칼로리 기준 — 목표 체중보다 무거우면 감량 기준(1,500), 이미 목표면 유지(1,800) */
+  function dietTarget() {
+    var cur = curWeightKg();
+    var goal = goalWeightKg();
+    var losing = !!(cur && goal && cur.kg > goal + 0.3);
+    var base = losing ? 1500 : (cur && goal ? 1800 : 1700);
+    return {
+      base: base, lo: Math.round(base * 0.82), hi: Math.round(base * 1.15),
+      cur: cur, goal: goal, losing: losing
+    };
+  }
+  function dietTargetText(t) {
+    return '하루 ' + kcalText(t.lo) + '~' + kcalText(t.hi) + 'kcal';
+  }
+
+  /* 오늘 먹은 기록을 한 번에 정리 */
+  function dietToday() {
+    var t = K.todayKey();
+    var list = H().meals.filter(function (m) { return String(m.date) === t; })
+      .sort(function (a, b) { return num(a.at) - num(b.at); });
+    var kcal = 0, carb = 0, protein = 0, fat = 0, late = 0;
+    list.forEach(function (m) {
+      kcal += num(m.kcal); carb += num(m.carb); protein += num(m.protein); fat += num(m.fat);
+      var hh = new Date(num(m.at) || nowMs()).getHours();
+      if (hh >= 21) late++;
+    });
+    var n = list.length;
+    var tgt = dietTarget();
+    var verdict = '기록 없음', level = 0;
+    if (n) {
+      if (kcal < tgt.lo * 0.7) { verdict = '많이 부족'; level = -2; }
+      else if (kcal < tgt.lo) { verdict = '조금 부족'; level = -1; }
+      else if (kcal <= tgt.hi) { verdict = '균형'; level = 0; }
+      else if (kcal <= tgt.hi * 1.18) { verdict = '조금 과다'; level = 1; }
+      else { verdict = '과다'; level = 2; }
+      if (n >= 4) { verdict += ' · 잦은 끼니'; }
+    }
+    return { list: list, n: n, kcal: kcal, carb: carb, protein: protein, fat: fat, late: late, tgt: tgt, verdict: verdict, level: level };
+  }
+
+  /* 현실적인 잔소리 — 날짜·판정에 따라 같은 말이 반복되지 않게 골라요 */
+  var DIET_TALK = {
+    none: [
+      '오늘 식단이 아직 비었어요. 한 끼라도 적어 주셔야 제가 뭐가 문제인지 짚어 드리죠. 지금이라도 늦은 저녁 적어 주세요.',
+      '기록이 없으면 칼로리도, 습관도 안 보여요. 내일 아침에라도 오늘 먹은 것 한 줄만 적어 주세요.'
+    ],
+    low: [
+      '굶는 건 다이어트가 아니에요. 다음 끼니에 몰아 먹으면 그대로 돌아옵니다. 단백질 한 번만 더 챙겨요.',
+      '너무 적게 먹으면 다음 날 더 당겨요. 밥 반 공기라도 꼭 챙기고, 저녁을 거르지는 마세요.',
+      '적게 먹은 날은 괜찮아 보여도 근손실이 먼저 와요. 계란·두부라도 하나 넣어요.'
+    ],
+    ok: [
+      '이 정도면 잘하고 계세요. 다만 저녁이 늦으면 다음 날 붓기로 돌아오니 8시 전에 마무리해요.',
+      '오늘은 균형 잡혔어요. 내일은 단백질을 조금 더 올려 볼까요? 살은 근육이 태워요.',
+      '좋아요, 이 흐름 유지해요. 물 한 잔 더 마시고 오늘은 여기서 끊는 겁니다.'
+    ],
+    high: [
+      '오늘은 확실히 넘었어요. 내일 아침은 가볍게, 점심에 단백질 채우면 금방 돌아옵니다. 야식만은 참아요!',
+      '맛있게 드신 건 알겠는데 숫자가 너무 솔직해요. 저녁 후 산책 20분으로 조금 상쇄해요.',
+      '이 정도면 내일 하루가 중요해요. 배달·야식은 쉬고, 물 2L 채우고 자요.'
+    ],
+    late: [
+      '늦은 시간에 먹은 기록이 있어요. 밤에 먹은 건 다음 날 붓기로 오니 내일은 8시 전에 끝내요.'
+    ]
+  };
+  function dietComment(d) {
+    var pool = d.n ? (d.level < 0 ? DIET_TALK.low : (d.level > 0 ? DIET_TALK.high : DIET_TALK.ok)) : DIET_TALK.none;
+    var pick = pool[hashStr('diet-' + K.todayKey() + '-' + d.verdict) % pool.length];
+    if (d.late && d.level >= 0) pick += ' ' + DIET_TALK.late[0];
+    return pick;
+  }
+
+  /* 오늘 하루 식단 평가 — 브리핑·보고서·단톡방에서 같이 써요 */
+  function dietTodayLines(max) {
+    var d = dietToday();
+    var lim = max || 3;
+    var out = [];
+    if (!d.n) {
+      out.push('오늘 식단 기록이 아직 없어요 · 기준 ' + dietTargetText(d.tgt));
+      out.push(dietComment(d));
+      return out.slice(0, lim);
+    }
+    var diff = Math.round(d.kcal - d.tgt.hi);
+    var diffTxt = d.level > 0 ? ('기준보다 ' + kcalText(diff) + 'kcal 많아요')
+      : (d.level < 0 ? ('기준보다 ' + kcalText(Math.round(d.tgt.lo - d.kcal)) + 'kcal 적어요') : '기준 안에 들어와요');
+    out.push('오늘 ' + d.n + '끼 · 약 ' + kcalText(d.kcal) + 'kcal — ' + d.verdict + ' (' + diffTxt + ')');
+    out.push(d.list.slice(0, 3).map(function (m) {
+      return hm(m.at) + ' ' + workShort(String(m.text || '').replace(/\s+/g, ' '), 14) + ' ' + (num(m.kcal) ? kcalText(m.kcal) : '—');
+    }).join(' / ') + (d.list.length > 3 ? ' 외 ' + (d.list.length - 3) + '끼' : ''));
+    out.push(dietComment(d));
+    return out.slice(0, lim);
+  }
+
+  /* 이번 달 식단 총평 */
+  function dietMonthLines(max) {
+    var ym = K.todayKey().slice(0, 7);
+    var st = mealMonthStats(ym);
+    var tgt = dietTarget();
+    var out = [];
+    if (!st.dayCount) {
+      out.push('이번 달은 아직 식단 기록이 없어요 · 기준 ' + dietTargetText(tgt));
+      return out.slice(0, max || 3);
+    }
+    var elapsed = Math.max(1, Number(K.todayKey().slice(8, 10)));
+    var avgGap = Math.round(st.avg - tgt.hi);
+    out.push('이번 달 ' + st.dayCount + '일 기록(오늘까지 ' + elapsed + '일) · 하루 평균 ' + kcalText(st.avg) + 'kcal'
+      + (avgGap > 0 ? ' — 기준보다 ' + kcalText(avgGap) + 'kcal 높아요' : (st.avg < tgt.lo ? ' — 조금 적어요' : ' — 기준 안이에요')));
+    var over = 0, top = null;
+    Object.keys(st.map).forEach(function (k) {
+      if (k.slice(0, 7) !== ym) return;
+      if (st.map[k].kcal > tgt.hi) over++;
+      if (!top || st.map[k].kcal > top.kcal) top = { key: k, kcal: st.map[k].kcal, n: st.map[k].n };
+    });
+    out.push('기준 넘긴 날 ' + over + '일' + (top ? ' · 가장 많았던 날 ' + K.shortDate(top.key) + ' ' + kcalText(top.kcal) + 'kcal(' + top.n + '끼)' : ''));
+    var miss = Math.max(0, elapsed - st.dayCount);
+    out.push(miss ? ('기록 빠진 날 ' + miss + '일 — 한 끼만 적어도 하루로 세요') : '이번 달은 하루도 빠짐없이 적고 있어요');
+    var flow = mealRecentFlow(7);
+    if (flow) out.push('최근 7일 중 ' + flow.days + '일 기록 · 하루 평균 ' + kcalText(flow.avg) + 'kcal');
+    return out.slice(0, max || 3);
+  }
+
+  /* 챌린지 방 — 오늘 성공 수와 이번 주 성공률 */
+  function challengeSnapshot() {
+    var res = { items: [], todayOk: 0, todayAll: 0, weekPct: 0, weekCells: 0, has: false };
+    try {
+      var c = K.challenge();
+      if (!c || !Array.isArray(c.items) || !c.items.length) return res;
+      res.has = true;
+      var t = K.todayKey();
+      var ok = 0, half = 0, cells = 0;
+      c.items.forEach(function (it) {
+        if (!it) return;
+        var start = /^\d{4}-\d{2}-\d{2}$/.test(String(it.start || '')) ? String(it.start) : String(c.start || '');
+        var idx = K.diffDays(start, t) + 1;
+        var v = (it.days && it.days[String(idx)]) || '';
+        res.items.push({ name: String(it.name || '챌린지'), day: idx, state: v });
+        if (idx >= 1 && idx <= 100) { res.todayAll++; if (v === 'ok') { res.todayOk++; } }
+        for (var i = idx - 6; i <= idx; i++) {
+          if (i < 1 || i > 100) continue;
+          var sv = it.days && it.days[String(i)];
+          if (sv !== 'ok' && sv !== 'half' && sv !== 'fail') continue;
+          cells++;
+          if (sv === 'ok') ok++;
+          else if (sv === 'half') half++;
+        }
+      });
+      res.weekCells = cells;
+      res.weekPct = cells ? Math.round((ok + half * 0.5) / cells * 100) : 0;
+    } catch (e) { /* 무시 */ }
+    return res;
+  }
+
+  /* 운동 PT쌤 — 오늘 운동 강도와 목표 체중 페이스, 식단과 맞춤 */
+  function fitnessLines(max) {
+    var out = [];
+    var wk = todayWorkout();
+    var cur = curWeightKg(), goal = goalWeightKg();
+    var d = dietToday();
+    var tgt = d.tgt;
+    out.push('오늘 운동은 「' + wk.title + '」 (' + wk.note + ')');
+    if (cur && goal) {
+      var remain = Math.round(Math.abs(cur.kg - goal) * 10) / 10;
+      var rows = weighRows().filter(function (r) { return K.diffDays(r.date, K.todayKey()) <= 30; });
+      var pace = '';
+      if (rows.length >= 2) {
+        var days = Math.max(1, K.diffDays(rows[0].date, rows[rows.length - 1].date));
+        var perWeek = (rows[rows.length - 1].kg - rows[0].kg) / days * 7;
+        if (perWeek < -0.05) {
+          var weeks = remain / Math.abs(perWeek);
+          pace = ' · 최근 ' + days + '일 -' + f1(Math.abs(rows[rows.length - 1].kg - rows[0].kg)) + 'kg, 이 페이스면 약 ' + Math.max(1, Math.round(weeks)) + '주';
+        } else if (perWeek > 0.05) {
+          pace = ' · 최근 ' + days + '일에 +' + f1(perWeek) + 'kg 늘었어요, 지금은 유지가 먼저예요';
+        } else {
+          pace = ' · 최근 체중은 거의 그대로예요';
+        }
+      }
+      if (cur.kg > goal + 0.3) out.push('체중 ' + f1(cur.kg) + 'kg → 목표 ' + f1(goal) + 'kg · ' + f1(remain) + 'kg 남았어요' + pace);
+      else if (Math.abs(cur.kg - goal) <= 0.3) out.push('체중 ' + f1(cur.kg) + 'kg · 목표 ' + f1(goal) + 'kg에 닿았어요. 이제 유지가 목표예요' + pace);
+      else out.push('체중 ' + f1(cur.kg) + 'kg · 목표 ' + f1(goal) + 'kg보다 ' + f1(remain) + 'kg 가벼워요' + pace);
+    } else if (goal) {
+      out.push('목표 ' + f1(goal) + 'kg — 2번 방 체중 칸에 오늘 체중을 적으면 남은 kg과 페이스를 계산해 드려요');
+    } else {
+      out.push('2번 방에서 목표 체중을 정하면 남은 kg과 페이스까지 맞춰 드려요');
+    }
+    /* 식단과 맞춤 — 오늘 칼로리에 따라 운동 강도를 조절 */
+    if (d.n) {
+      if (d.level > 0) {
+        out.push('오늘 ' + kcalText(d.kcal) + 'kcal라 기준보다 ' + kcalText(Math.round(d.kcal - tgt.hi)) + 'kcal 많아요 — 유산소 15분이나 저녁 산책 20분을 더해요');
+      } else if (d.level < 0) {
+        out.push('오늘 ' + kcalText(d.kcal) + 'kcal로 적어요 — 근손실 안 오게 단백질 챙기고 스쿼트·플랭크 위주로 짧게 해요');
+      } else {
+        out.push('오늘 ' + kcalText(d.kcal) + 'kcal로 균형이에요 — 계획한 「' + wk.title + '」 그대로 20분만 해요');
+      }
+    } else {
+      out.push('오늘 식단이 비어 있어서 강도를 못 맞췄어요 — 먹은 것만 적어 주시면 운동량을 맞춰 드려요');
+    }
+    var ch = challengeSnapshot();
+    if (ch.has) {
+      var named = ch.items.filter(function (x) { return /만보|걷|걸음|운동|홈트|스쿼트|금주|술|물|단식/.test(x.name); })[0] || ch.items[0];
+      out.push('챌린지 「' + named.name + '」 오늘 ' + (named.state === 'ok' ? '성공' : named.state === 'half' ? '반 성공' : named.state === 'fail' ? '실패' : '아직') + ' · 이번 주 ' + ch.weekPct + '%');
+    }
+    return out.slice(0, max || 4);
+  }
+
+  /* 팀장·단톡방에서 쓰는 짧은 한 줄 */
+  function dietPairLine() {
+    var d = dietToday();
+    var tgt = d.tgt;
+    if (!d.n) return '오늘 식단 기록이 없어서 운동 강도를 못 맞췄어요. 먹은 것만 적어 주시면 바로 조정할게요.';
+    if (d.level > 0) return '오늘 ' + kcalText(d.kcal) + 'kcal(기준 ' + kcalText(tgt.hi) + ')라 유산소 15분을 더 붙이고 내일 아침은 가볍게 갈게요.';
+    if (d.level < 0) return '오늘 ' + kcalText(d.kcal) + 'kcal로 적으니 근손실이 걱정돼요. 단백질 채우고 근력 위주로 짧게 갈게요.';
+    return '오늘 ' + kcalText(d.kcal) + 'kcal로 기준 안이라 계획한 운동 20분 그대로 가면 됩니다.';
+  }
+  K.dietToday = dietToday;
+  K.dietTodayLines = dietTodayLines;
+  K.dietMonthLines = dietMonthLines;
+  K.fitnessLines = fitnessLines;
+
   function mealMonthSumHtml() {
     var st = mealMonthStats(mealMonthYm);
     if (!st.dayCount) return '이 달은 식단 기록이 없어요';
@@ -3550,7 +4244,7 @@
         + '<i>' + d2 + '</i><b>' + (rec ? kcalText(rec.kcal) : '') + '</b></button>';
     }
     html += '</div>';
-    html += '<p class="kh-mcal-hint">날짜를 누르면 그날 먹은 목록이 보여요 · 최근 한 달 기록만 보관해요</p>';
+    html += '<p class="kh-mcal-hint">날짜를 누르면 그날 먹은 목록이 보여요 · 최근 두 달 기록만 보관해요</p>';
     html += '</div>';
     html += '<div class="kh-mcal-day" id="kh-mcal-day">' + mealDayPanelHtml() + '</div>';
     html += '<div class="kh-mcal-sum" id="kh-mcal-sum">' + mealMonthSumHtml() + '</div>';
@@ -3751,19 +4445,35 @@
       + '<div class="kh-card mini"><span class="kh-card-k">심장사상충</span><b class="kh-big-d">' + ddayText(hw) + '</b><span class="kh-sub">' + (hw ? K.md(hw) : '—') + '</span></div>'
 + '</div>';
 
-    var ws = weekWeights();
-    var vals = ws.filter(function (w) { return w.kg; }).map(function (w) { return w.kg; });
-    var max = vals.length ? Math.max.apply(null, vals) : 0;
-    var min = vals.length ? Math.min.apply(null, vals) : 0;
-    html += '<div class="kh-card"><div class="kh-card-h"><b>주간 체중</b><span>' + (vals.length ? f1(vals[vals.length - 1]) + 'kg' : '기록 없음') + '</span></div>';
-    html += '<div class="kh-bars" aria-label="주간 체중 변화">';
-    ws.forEach(function (w) {
-      var hgt = w.kg && max > min ? 22 + (w.kg - min) / (max - min) * 38 : 26;
-      html += '<div class="kh-bar"><span style="height:' + hgt + 'px" class="' + (w.kg ? 'on' : '') + '"></span>'
-        + '<em>' + ['일', '월', '화', '수', '목', '금', '토'][parseDay(w.date).getDay()] + '</em></div>';
+    /* 케로 · 베로 체중 — 두 마리를 따로 기록하고 변화를 봐요 */
+    var wK = dogWeightOf('kero'), wB = dogWeightOf('bero');
+    html += '<div class="kh-card"><div class="kh-card-h"><b>케로 · 베로 체중</b><span>' + (wK.kg !== null || wB.kg !== null ? '최근 기록' : '기록 없음') + '</span></div>';
+    html += '<div class="kh-dogw">';
+    DOG_KEYS.forEach(function (dog) {
+      var w = dogWeightOf(dog.key);
+      var rows = dogWeekRows(dog.key);
+      var vals = rows.filter(function (r) { return r.kg; }).map(function (r) { return r.kg; });
+      var max = vals.length ? Math.max.apply(null, vals) : 0;
+      var min = vals.length ? Math.min.apply(null, vals) : 0;
+      var cls = w.diff === null ? '' : (w.diff > 0 ? ' up' : (w.diff < 0 ? ' down' : ' flat'));
+      html += '<div class="kh-dogw-col"><div class="kh-dogw-head"><b>' + dog.emoji + ' ' + dog.name + '</b>'
+        + '<span class="kh-dogw-kg">' + (w.kg !== null ? f1(w.kg) + 'kg' : '—') + '</span></div>';
+      html += '<div class="kh-dogw-state' + cls + '">'
+        + (w.kg === null ? '오늘 체중을 적어 주세요'
+          : (w.diff === null ? K.shortDate(w.date) + ' 첫 기록'
+            : (w.diff > 0 ? '+' : '') + f1(w.diff) + 'kg · ' + dogStateText(w) + ' <i>' + K.shortDate(w.prevDate) + ' 대비</i>'))
+        + '</div>';
+      html += '<div class="kh-bars kh-bars-sm" aria-label="' + dog.name + ' 주간 체중">';
+      rows.forEach(function (r) {
+        var hgt = r.kg && max > min ? 16 + (r.kg - min) / (max - min) * 26 : 20;
+        html += '<div class="kh-bar"><span style="height:' + hgt + 'px" class="' + (r.kg ? 'on' : '') + '"></span>'
+          + '<em>' + ['일', '월', '화', '수', '목', '금', '토'][parseDay(r.date).getDay()] + '</em></div>';
+      });
+      html += '</div></div>';
     });
     html += '</div>';
-    html += '<form class="kh-add" data-kh-form="dogw"><input type="text" name="kg" inputmode="decimal" maxlength="5" placeholder="오늘 체중 kg" aria-label="케로베로 체중"><button type="submit">＋</button></form></div>';
+    html += '<form class="kh-add" data-kh-form="dogw"><input type="text" name="kero" inputmode="decimal" maxlength="5" placeholder="케로 6.2 kg" aria-label="케로 체중">'
+      + '<input type="text" name="bero" inputmode="decimal" maxlength="5" placeholder="베로 3.1 kg" aria-label="베로 체중"><button type="submit">＋</button></form></div>';
 
     var chk = h.dog.checks.filter(function (c) { return c.date === t; })[0];
     html += '<div class="kh-card"><div class="kh-card-h"><b>오늘 건강 체크</b></div>'
@@ -4096,10 +4806,18 @@
       + '<button type="button" class="kh-back" data-kh="talk-back" aria-label="뒤로">‹</button>';
     if (code) html += avatar(code, 32);
     html += '<div class="kh-chat-top-body"><b>' + esc(name) + '</b><em>' + esc(chatRole(key)) + '</em></div></div>';
+    /* 오류 감시 인턴 — 지금 상태와 최근 오류 지우기 */
+    if (code === 'BUG') {
+      var bt = bugTodayCount();
+      var bl = bugStore();
+      html += '<div class="kh-bugbar"><b>' + (bt ? ('오늘 오류 ' + bt + '건') : '오늘 0건 · 이상 없음') + '</b>'
+        + '<span>' + (bl.lastAt ? ('마지막 보고 ' + hm(bl.lastAt)) : '화면·저장·동기화를 지켜보는 중') + '</span>'
+        + '<button type="button" data-kh="bug-clear">최근 오류 지우기</button></div>';
+    }
     html += '<div class="kh-msgs" id="kh-msgs">';
     if (isGroup && key === GROUP_KEYS.vote) html += '<div id="kh-vote" class="kh-vote">' + voteHtml() + '</div>';
     var chat = chatOf(key, false);
-    if (!chat.length) html += '<div class="kh-msgs-empty">' + (isGroup && key === GROUP_KEYS.vote ? '' : '아직 대화가 없어요') + '</div>';
+    if (!chat.length) html += '<div class="kh-msgs-empty">' + (isGroup && key === GROUP_KEYS.vote ? '' : (code === 'BUG' ? '아직 보고된 오류가 없어요 · 이상 없음' : '아직 대화가 없어요')) + '</div>';
     chat.forEach(function (m) { html += msgHtml(m, key); });
     html += '</div>';
     html += '<form class="kh-send" data-kh-form="talk" data-key="' + esc(key) + '">'
@@ -4528,6 +5246,17 @@
         break;
       }
       case 'dept-edit': openDeptEdit(el.getAttribute('data-dept')); break;
+      case 'bug-clear': {
+        var hb = H();
+        hb.bugs = { items: [], lastAt: 0 };
+        hb.chats[BUG_KEY] = [];
+        if (hb.unread) delete hb.unread[BUG_KEY];
+        saveH();
+        paintVeroBadge();
+        renderTalk();
+        K.toast('최근 오류 내역을 지웠어요');
+        break;
+      }
       case 'bot-rename': openFriendRename(el.getAttribute('data-bot')); break;
       case 'chat-clear': clearChat(el.getAttribute('data-key')); break;
 
@@ -4628,6 +5357,9 @@
       case 'sec-order': openSecOrder(); break;
       case 'sec-up': moveSec(el.getAttribute('data-sec'), -1); break;
       case 'sec-down': moveSec(el.getAttribute('data-sec'), 1); break;
+      /* 월간·년간 보고서 안 부서 항목 순서 */
+      case 'kp-up': movePeriodRow(el.getAttribute('data-scope'), el.getAttribute('data-dept'), -1); break;
+      case 'kp-down': movePeriodRow(el.getAttribute('data-scope'), el.getAttribute('data-dept'), 1); break;
       case 'meal-edit-del': {
         var hmd = H();
         hmd.meals = hmd.meals.filter(function (m) { return m.id !== el.getAttribute('data-id'); });
@@ -4800,13 +5532,29 @@
       paintDrawer(); return;
     }
     if (kind === 'dogw') {
-      var kg = parseFloat(String(fd.get('kg') || '').replace(/[^\d.]/g, ''));
-      if (!kg) { K.toast('체중을 숫자로 적어 주세요'); return; }
+      var kero = parseFloat(String(fd.get('kero') || '').replace(/[^\d.]/g, ''));
+      var bero = parseFloat(String(fd.get('bero') || '').replace(/[^\d.]/g, ''));
+      /* 예전 화면(한 마리 입력)도 케로로 받아요 */
+      var oldKg = parseFloat(String(fd.get('kg') || '').replace(/[^\d.]/g, ''));
+      if ((!kero || !isFinite(kero)) && oldKg && isFinite(oldKg)) kero = oldKg;
+      var kOk = kero && isFinite(kero) && kero > 0 && kero < 100;
+      var bOk = bero && isFinite(bero) && bero > 0 && bero < 100;
+      if (!kOk && !bOk) { K.toast('케로·베로 체중을 숫자로 적어 주세요'); return; }
       var h = H();
-      h.dog.weights = h.dog.weights.filter(function (w) { return w.date !== K.todayKey(); });
-      h.dog.weights.push({ date: K.todayKey(), kg: kg });
-      if (h.dog.weights.length > 200) h.dog.weights = h.dog.weights.slice(-200);
-      saveH(); paintDrawer(); return;
+      var today = K.todayKey();
+      var rec = null;
+      h.dog.weights.forEach(function (w) { if (w.date === today) rec = w; });
+      if (!rec) { rec = { date: today }; h.dog.weights.push(rec); }
+      if (kOk) rec.kero = Math.round(kero * 100) / 100;
+      if (bOk) rec.bero = Math.round(bero * 100) / 100;
+      h.dog.weights.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+      if (h.dog.weights.length > 400) h.dog.weights = h.dog.weights.slice(-400);
+      saveH(); refreshPendingReports(['dog']); paintDrawer();
+      var said = [];
+      if (kOk) said.push('케로 ' + f1(rec.kero) + 'kg');
+      if (bOk) said.push('베로 ' + f1(rec.bero) + 'kg');
+      K.toast(said.join(' · ') + ' 기록했어요');
+      return;
     }
     if (kind === 'sleep') {
       var sh = String(fd.get('h') || '').replace(/[^0-9]/g, '');
@@ -5208,5 +5956,42 @@
       if (document.getElementById('briefing') && !document.getElementById('briefing').hidden) renderTalk();
     } catch (e) { /* 무시 */ }
   }, 500);
+
+  /* ---------------------------------------------------------
+     오류 감시 — 실제로 난 오류만 전담 인턴(BUG) 개인톡으로 보내요
+     · window.onerror · unhandledrejection · 같은 출처 네트워크 오류
+     · 앱을 열 때 바로 걸어 두어, 첫 화면 오류도 잡아요
+  --------------------------------------------------------- */
+  function installBugWatch() {
+    window.addEventListener('error', function (e) {
+      try {
+        if (!e) return;
+        /* 이미지·스크립트를 못 불러온 경우 */
+        var tg = e.target;
+        if (tg && tg !== window && tg.tagName) {
+          var tag = String(tg.tagName).toUpperCase();
+          if (tag === 'IMG' || tag === 'SCRIPT' || tag === 'LINK') {
+            var src = String(tg.getAttribute('src') || tg.getAttribute('href') || '');
+            khBugReport({ source: '불러오기 실패', message: (tg.getAttribute('alt') || '') + (src ? ' ' + src.split('/').pop() : tag), where: tag });
+          }
+          return;
+        }
+        if (!e.message) return;
+        var where = '';
+        if (e.filename) {
+          where = String(e.filename).split('/').pop() + (e.lineno ? ':' + e.lineno : '');
+        }
+        khBugReport({ source: '화면 오류', message: e.message, where: where });
+      } catch (err) { /* 무시 */ }
+    }, true);
+    window.addEventListener('unhandledrejection', function (e) {
+      try {
+        var r = e && e.reason;
+        var msg = r && (r.message || r.msg) ? String(r.message || r.msg) : String(r || '알 수 없는 오류');
+        khBugReport({ source: '처리 안 된 오류', message: msg, where: (r && r.status ? 'HTTP ' + r.status : '') });
+      } catch (err) { /* 무시 */ }
+    });
+  }
+  installBugWatch();
 
 })();
