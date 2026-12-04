@@ -389,8 +389,8 @@
         lines.push('살 것 ' + want.length + '개' + (high ? ' · 먼저 살 것 ' + high + '개' : ''));
         var bought = H().shop.bought;
         if (bought.length) {
-          var avg = bought.reduce(function (a, b) { return a + num(b.stars, 3); }, 0) / bought.length;
-          lines.push('산 것 ' + bought.length + '개 · 평균 만족도 ' + f1(avg) + '점');
+          var likeN = bought.filter(function (b) { return boughtLike(b); }).length;
+          lines.push('산 것 ' + bought.length + '개 · 좋아 ' + likeN + ' · 싫어 ' + (bought.length - likeN));
         }
         /* 소모품 교체 시기 — 임박·지난 것부터 */
         var cons = H().shop.consumables;
@@ -1406,13 +1406,14 @@
       return line;
     }
 
-    /* 구매 후 만족도 사원 */
+    /* 산 것 좋아/싫어 사원 */
     if (code === 'ESFJ') {
-      var stars = String(text).match(/([1-5])\s*(?:점|개|별|\/5)/);
-      var nm = String(text).replace(/([1-5])\s*(?:점|개|별|\/5)/g, '').replace(/샀|구매|샀어|샀어요|별점|:|\s+/g, ' ').trim().slice(0, 30);
-      if (!nm) return '산 물건 이름과 별점을 같이 적어 주세요. (예: 배변패드 5점)';
-      addBought(nm, stars ? Number(stars[1]) : 3);
-      return "'" + nm + "' 산 것에 넣고 만족도 " + (stars ? stars[1] : '3') + '점으로 기록했어요.';
+      var bLow = String(text);
+      var bLike = !/싫|싫었|별로|실망|후회|아쉬|재구매\s*(?:안|금지|no)/.test(bLow);
+      var nm = bLow.replace(/좋아|좋았|좋았어|좋았어요|만족|싫어|싫었|싫었어|싫었어요|별로|실망|후회|아쉬|샀|구매|샀어|샀어요|별점|:|\(|\)|\s+/g, ' ').trim().slice(0, 30);
+      if (!nm) return '산 물건 이름과 좋아/싫어를 같이 적어 주세요. (예: 배변패드 좋아)';
+      addBought(nm, bLike);
+      return "'" + nm + "' 산 것에 넣고 '" + (bLike ? '좋아' : '싫어') + "'로 기록했어요.";
     }
 
     /* 스터디 사원 */
@@ -1468,8 +1469,8 @@
     if (code === 'ESFJ') {
       var b = H().shop.bought;
       if (!b.length) return '산 것 기록이 아직 없어요.';
-      var avg = b.reduce(function (a, x) { return a + num(x.stars, 3); }, 0) / b.length;
-      return '산 것 ' + b.length + '개 · 평균 만족도 ' + f1(avg) + '점이에요.';
+      var bLike = b.filter(function (x) { return boughtLike(x); }).length;
+      return '산 것 ' + b.length + '개 · 좋아 ' + bLike + ' · 싫어 ' + (b.length - bLike) + '이에요.';
     }
     if (code === 'ENFP') {
       var dd = (K.state().days || {})[t] || {};
@@ -1563,12 +1564,14 @@
     refreshPendingReports(['finance']);
     return it;
   }
-  function addBought(text, stars, price) {
+  function addBought(text, like, price, brand) {
     var h = H();
     var body = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    var br = String(brand || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    if (!body) body = br;
     if (!body) return null;
     var pr = Math.round(Number(price) || 0);
-    var it = { id: K.uid('sb-'), text: body, stars: Math.max(1, Math.min(5, Number(stars) || 3)), noRebuy: false, price: (isFinite(pr) && pr > 0) ? pr : 0, at: nowMs() };
+    var it = { id: K.uid('sb-'), brand: br, text: body, like: like !== false, price: (isFinite(pr) && pr > 0) ? pr : 0, at: nowMs() };
     h.shop.bought.unshift(it);
     saveH();
     refreshPendingReports(['finance']);
@@ -1718,9 +1721,9 @@
       out.push(['ESTJ', wantLine(n)]);
       if (n.bought.length) {
         var b = n.bought[n.bought.length - 1];
-        out.push(['ESFJ', "'" + b.text + "'은 만족도 " + (b.stars || 3) + '점으로 남겨 뒀어요.' + (b.noRebuy ? ' 재구매는 안 하는 걸로 해요.' : '')]);
+        out.push(['ESFJ', "'" + b.text + "'은 '" + (boughtLike(b) ? '좋아' : '싫어') + "'로 남겨 뒀어요." + (boughtLike(b) ? '' : ' 다시 사지는 않을게요.')]);
       } else {
-        out.push(['ESFJ', '산 것 목록이 비어 있어요. 사고 나면 만족도를 남겨 주세요.']);
+        out.push(['ESFJ', '산 것 목록이 비어 있어요. 사고 나면 좋아·싫어만 남겨 주세요.']);
       }
       if (n.want.length) out.push(['ISFJ', '그럼 ' + n.want[0].text + '은 이번 주 안에 주문하는 걸로 정리할게요.']);
       out.push(['ISTJ', '예산 넘지 않게 제가 보고 있을게요.']);
@@ -1859,7 +1862,7 @@
       } else if (/예산|절약|지출|저금/.test(low)) {
         out.push(['ISTJ', moneyLine(n)]);
         out.push(['ENTJ', n.top.length ? ('가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요.') : '지출이 적어서 지금 기준을 잡아 두면 좋아요.']);
-        out.push(['ESFJ', '쓴 것 만족도도 같이 남겨 두면 다음 선택이 쉬워져요.']);
+        out.push(['ESFJ', '쓴 것 좋아·싫어도 같이 남겨 두면 다음 선택이 쉬워져요.']);
       } else {
         out.push(['ISTJ', '네, 가계부에 반영해 둘게요. ' + moneyLine(n)]);
         out.push(['ENTJ', '필요하면 이번 주 줄일 항목도 같이 골라 드릴게요.']);
@@ -2632,10 +2635,9 @@
           var bought = h.shop.bought;
           if (!bought.length) out.push('산 것 기록이 아직 없어요');
           else {
-            var avg = bought.reduce(function (a, b) { return a + num(b.stars, 3); }, 0) / bought.length;
-            out.push('산 것 ' + bought.length + '개 · 평균 만족도 ' + f1(avg) + '점');
-            var noBuy = bought.filter(function (b) { return b.noRebuy; }).length;
-            out.push(noBuy ? ('다시는 안 살 것 ' + noBuy + '개로 적어 뒀어요') : '다시 안 살 것은 없어요');
+            var likeN = bought.filter(function (b) { return boughtLike(b); }).length;
+            out.push('산 것 ' + bought.length + '개 · 좋아 ' + likeN + ' · 싫어 ' + (bought.length - likeN));
+            out.push(likeN < bought.length ? ('싫어 ' + (bought.length - likeN) + '개는 다시 사지 않을게요') : '싫어로 남긴 것은 없어요');
           }
         }
       } else if (dept === 'beauty') {
@@ -3007,9 +3009,12 @@
   var shopQuery = '';
   var shopFilter = 'all';
   var shopLimit = SHOP_PAGE;
+  /* 살 것 가격 정렬 — 기본(우선순위·최신) → 최저가 → 최고가 → 기본 … */
+  var shopSort = 'default';
+  var SHOP_SORT_TEXT = { 'default': '⇅ 가격순', low: '⇅ 최저가', high: '⇅ 최고가' };
   var shopFiltersByTab = {
-    want: [['all', '전체'], ['wish', '위시'], ['high', '우선순위 상'], ['afford', '예산 안']],
-    bought: [['all', '전체'], ['star4', '⭐4점+'], ['nore', '재구매 금지'], ['low', '아쉬움 3점↓']],
+    want: [['all', '전체'], ['high', '상'], ['mid', '중'], ['low', '하']],
+    bought: [['all', '전체'], ['like', '좋아'], ['dislike', '싫어']],
     cons: [['all', '전체'], ['soon', 'D-3 이내'], ['over', '교체 지남'], ['ok', '여유']]
   };
 
@@ -3029,9 +3034,35 @@
   }
   function shopResetPage() { shopLimit = SHOP_PAGE; }
 
+  /* 가격 정렬 — 가격을 안 적은 항목은 어느 쪽이든 맨 뒤로 보내요 */
+  function shopSortLabel() { return SHOP_SORT_TEXT[shopSort] || SHOP_SORT_TEXT['default']; }
+  function shopSortNext() {
+    shopSort = shopSort === 'default' ? 'low' : (shopSort === 'low' ? 'high' : 'default');
+  }
+  function shopSortAria() {
+    return '가격 정렬 · 지금 ' + (shopSort === 'default' ? '기본순' : (shopSort === 'low' ? '최저가순' : '최고가순'))
+      + ' · 누르면 ' + (shopSort === 'default' ? '최저가순' : (shopSort === 'low' ? '최고가순' : '기본순')) + '으로 바뀌어요';
+  }
   function wantSorted() {
     var rank = { high: 0, mid: 1, low: 2 };
-    return H().shop.want.slice().sort(function (a, b) {
+    var list = H().shop.want.slice();
+    if (shopSort === 'low' || shopSort === 'high') {
+      var dir = shopSort === 'low' ? 1 : -1;
+      return list.sort(function (a, b) {
+        var pa = num(a.price), pb = num(b.price);
+        if (!pa && !pb) {
+          var d0 = (rank[a.prio] || 1) - (rank[b.prio] || 1);
+          return d0 || (num(b.at) - num(a.at));
+        }
+        if (!pa) return 1;
+        if (!pb) return -1;
+        if (pa !== pb) return (pa - pb) * dir;
+        var d = (rank[a.prio] || 1) - (rank[b.prio] || 1);
+        if (d) return d;
+        return num(b.at) - num(a.at);
+      });
+    }
+    return list.sort(function (a, b) {
       var d = (rank[a.prio] || 1) - (rank[b.prio] || 1);
       if (d) return d;
       return num(b.at) - num(a.at);
@@ -3053,9 +3084,15 @@
     var priceText = num(w.price) ? String(num(w.price)) + ' ' + K.compactWon(num(w.price)) : '';
     return shopMatchWords(w.text + ' ' + priceText + ' ' + (w.prio || ''), q);
   }
+  /* 좋아/싫어 — 옛 별점(4~5점 좋아 · 1~3점/재구매 금지 싫어)을 그대로 이어 받아요 */
+  function boughtLike(b) {
+    if (b && typeof b.like === 'boolean') return b.like;
+    return num(b && b.stars, 3) >= 4 && !(b && b.noRebuy);
+  }
   function shopBoughtHit(b) {
     var q = shopQueryNorm();
-    return shopMatchWords(b.text + ' ' + (num(b.stars, 3)) + ' ' + (b.noRebuy ? '재구매 금지' : ''), q);
+    var priceText = num(b.price) ? String(num(b.price)) + ' ' + K.compactWon(num(b.price)) : '';
+    return shopMatchWords(b.text + ' ' + (b.brand || '') + ' ' + priceText + ' ' + (boughtLike(b) ? '좋아' : '싫어'), q);
   }
   function shopConsHit(c) {
     var q = shopQueryNorm();
@@ -3066,9 +3103,8 @@
     if (tab === 'bought') {
       return boughtSorted().filter(function (b) {
         if (!shopBoughtHit(b)) return false;
-        if (shopFilter === 'star4') return num(b.stars, 3) >= 4;
-        if (shopFilter === 'nore') return !!b.noRebuy;
-        if (shopFilter === 'low') return num(b.stars, 3) <= 3;
+        if (shopFilter === 'like') return boughtLike(b);
+        if (shopFilter === 'dislike') return !boughtLike(b);
         return true;
       });
     }
@@ -3082,50 +3118,33 @@
         return true;
       });
     }
-    var b = monthBudget();
     return wantSorted().filter(function (w) {
       if (!shopWantHit(w)) return false;
-      if (shopFilter === 'wish') return num(w.price) > 0;
       if (shopFilter === 'high') return w.prio === 'high';
-      if (shopFilter === 'afford') return num(w.price) > 0 && b.has && num(w.price) <= b.left;
+      if (shopFilter === 'mid') return !w.prio || w.prio === 'mid';
+      if (shopFilter === 'low') return w.prio === 'low';
       return true;
     });
   }
 
   function shopToolsHtml(tab) {
     var html = '<div class="kh-shop-tools">';
+    html += '<div class="kh-shop-top">';
     html += '<div class="kh-shop-search">'
       + '<input type="text" id="kh-shop-search" value="' + esc(shopQuery) + '" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"'
       + ' placeholder="🔍 ' + (tab === 'want' ? '살 것' : (tab === 'bought' ? '산 것' : '소모품')) + ' 검색" aria-label="목록 검색">'
       + '<button type="button" class="kh-shop-clear' + (shopQueryNorm() ? ' on' : '') + '" id="kh-shop-clear" data-kh="shop-search-clear" aria-label="검색어 지우기">✕</button>'
       + '</div>';
+    if (tab === 'want') {
+      html += '<button type="button" class="kh-shop-sort' + (shopSort !== 'default' ? ' on' : '') + '" id="kh-shop-sort" data-kh="shop-sort"'
+        + ' aria-label="' + esc(shopSortAria()) + '">' + shopSortLabel() + '</button>';
+    }
+    html += '</div>';
     html += '<div class="kh-shop-chips" role="group" aria-label="목록 필터">';
     (shopFiltersByTab[tab] || []).forEach(function (f) {
       html += '<button type="button" data-kh="shop-filter" data-v="' + f[0] + '" class="' + (shopFilter === f[0] ? 'on' : '') + '">' + esc(f[1]) + '</button>';
     });
     html += '</div></div>';
-    return html;
-  }
-
-  function budgetCardHtml() {
-    var b = monthBudget();
-    var wishes = H().shop.want.filter(function (w) { return num(w.price) > 0; });
-    var wsum = wishes.reduce(function (a, w) { return a + num(w.price); }, 0);
-    var okN = b.has ? wishes.filter(function (w) { return num(w.price) <= b.left; }).length : 0;
-    var html = '<div class="kh-budget">';
-    if (b.has) {
-      html += '<div class="kh-budget-h"><b>이번 달 남은 예산</b>'
-        + '<strong class="' + (b.left >= 0 ? 'ok' : 'over') + '">' + won(b.left) + '</strong></div>'
-        + '<div class="kh-budget-sub">예산 ' + won(b.base) + ' · 지출 ' + won(b.expense) + '</div>';
-    } else {
-      html += '<div class="kh-budget-h"><b>이번 달 남은 예산</b><strong class="none">예산 미설정</strong></div>'
-        + '<div class="kh-budget-sub">가계부에서 이번 달 예산을 정하면 위시 가격과 비교해 드려요</div>';
-    }
-    if (wishes.length) {
-      html += '<div class="kh-budget-sub">위시 ' + wishes.length + '개 · ' + won(wsum)
-        + (b.has ? ' · 지금 살 수 있는 것 ' + okN + '개' : '') + '</div>';
-    }
-    html += '</div>';
     return html;
   }
 
@@ -3145,17 +3164,22 @@
     return html;
   }
 
+  function rateButtonsHtml(id, like) {
+    return '<span class="kh-rate" role="group" aria-label="좋아/싫어">'
+      + '<button type="button" class="like' + (like ? ' on' : '') + '" data-kh="buy-rate" data-id="' + esc(id) + '" data-v="like" aria-pressed="' + (like ? 'true' : 'false') + '">좋아</button>'
+      + '<button type="button" class="dislike' + (like ? '' : ' on') + '" data-kh="buy-rate" data-id="' + esc(id) + '" data-v="dislike" aria-pressed="' + (like ? 'false' : 'true') + '">싫어</button>'
+      + '</span>';
+  }
   function boughtRowHtml(b) {
+    var brand = String(b.brand || '').replace(/\s+/g, ' ').trim();
+    var meta = [];
+    if (brand) meta.push(brand);
+    if (num(b.price)) meta.push(won(num(b.price)));
     var html = '<li class="kh-row bought" data-buy="' + esc(b.id) + '">'
       + '<span class="kh-row-main"><span class="kh-row-t">' + esc(b.text) + '</span>'
-      + (num(b.price) ? '<span class="kh-row-sub">' + won(num(b.price)) + '</span>' : '')
+      + (meta.length ? '<span class="kh-row-sub">' + esc(meta.join(' · ')) + '</span>' : '')
       + '</span>'
-      + '<span class="kh-stars" role="group" aria-label="만족도">';
-    for (var i = 1; i <= 5; i++) {
-      html += '<button type="button" class="' + (i <= num(b.stars, 3) ? 'on' : '') + '" data-kh="buy-star" data-id="' + esc(b.id) + '" data-n="' + i + '" aria-label="별 ' + i + '개">★</button>';
-    }
-    html += '</span>'
-      + '<button type="button" class="kh-nore ' + (b.noRebuy ? 'on' : '') + '" data-kh="buy-nore" data-id="' + esc(b.id) + '" aria-label="재구매 금지">✕ 재구매</button>'
+      + rateButtonsHtml(b.id, boughtLike(b))
       + '<button type="button" class="kh-x" data-kh="buy-del" data-id="' + esc(b.id) + '" aria-label="지우기">✕</button>'
       + '</li>';
     return html;
@@ -3221,6 +3245,13 @@
       if (shopQueryNorm()) clear.classList.add('on');
       else clear.classList.remove('on');
     }
+    var sortBtn = body ? body.querySelector('#kh-shop-sort') : null;
+    if (sortBtn) {
+      sortBtn.innerHTML = shopSortLabel();
+      sortBtn.setAttribute('aria-label', shopSortAria());
+      if (shopSort !== 'default') sortBtn.classList.add('on');
+      else sortBtn.classList.remove('on');
+    }
   }
 
   /* 교체 임박 소모품 안내 — 소모품 칸 맨 위 */
@@ -3242,9 +3273,17 @@
         + '<button type="submit">＋</button></form>';
     }
     if (tab === 'bought') {
-      return '<form class="kh-add" data-kh-form="bought"><input type="text" name="text" maxlength="40" placeholder="산 것" aria-label="산 것">'
-        + '<select name="stars" aria-label="만족도"><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3" selected>★★★</option><option value="2">★★</option><option value="1">★</option></select>'
-        + '<button type="submit">＋</button></form>';
+      return '<form class="kh-add kh-add-bought" data-kh-form="bought" autocomplete="off">'
+        + '<div class="kh-ab-line">'
+        + '<input type="text" name="brand" maxlength="30" placeholder="브랜드명" aria-label="브랜드명 (비워도 돼요)">'
+        + '<input type="text" name="price" inputmode="numeric" maxlength="9" placeholder="가격" aria-label="가격(원, 비워도 돼요)">'
+        + '</div>'
+        + '<div class="kh-ab-line">'
+        + '<input type="text" name="text" maxlength="40" placeholder="제품명" aria-label="제품명">'
+        + '<label class="kh-rate-pick"><input type="radio" name="like" value="like" checked><span>좋아</span></label>'
+        + '<label class="kh-rate-pick"><input type="radio" name="like" value="dislike"><span>싫어</span></label>'
+        + '<button type="submit">등록</button>'
+        + '</div></form>';
     }
     return '<form class="kh-add kh-add-want" data-kh-form="want" autocomplete="off">'
       + '<input type="text" name="text" maxlength="40" placeholder="살 것 (예: 에어프라이어 89,000원)" aria-label="살 것">'
@@ -3270,7 +3309,6 @@
       + '<button type="button" data-kh="shop-tab" data-tab="bought" class="' + (tab === 'bought' ? 'on' : '') + '">산 것 <b>' + h.shop.bought.length + '</b></button>'
       + '<button type="button" data-kh="shop-tab" data-tab="cons" class="' + (tab === 'cons' ? 'on' : '') + '">소모품 <b>' + h.shop.consumables.length + '</b></button>'
       + '</div>';
-    if (tab === 'want') html += budgetCardHtml();
     html += shopToolsHtml(tab);
     html += '<div id="kh-shop-list">' + shopListHtml(tab) + '</div>';
     html += shopAddFormHtml(tab);
@@ -4065,16 +4103,16 @@
     var b = null;
     h.shop.bought.forEach(function (x) { if (x.id === id) b = x; });
     if (!b) return;
+    var like = boughtLike(b);
     var html = '<form data-kh-form="bought-edit" data-id="' + esc(id) + '">'
       + '<div class="kh-pop-head"><b>산 것 고치기</b><em>' + (num(b.at) ? K.shortDate(K.dayKey(new Date(num(b.at)))) : '') + '</em></div>'
-      + '<label class="kh-field"><span>이름</span><input type="text" name="text" maxlength="40" value="' + esc(b.text) + '"></label>'
-      + '<label class="kh-field"><span>금액 (원 · 비워도 돼요)</span><input type="text" name="price" inputmode="numeric" maxlength="9" value="' + (num(b.price) ? num(b.price) : '') + '" placeholder="예: 12900"></label>'
-      + '<label class="kh-field"><span>만족도</span><select name="stars">'
-      + [5, 4, 3, 2, 1].map(function (n) {
-        return '<option value="' + n + '"' + (num(b.stars, 3) === n ? ' selected' : '') + '>' + '★★★★★'.slice(0, n) + ' (' + n + ')</option>';
-      }).join('')
-      + '</select></label>'
-      + '<label class="kh-field check"><input type="checkbox" name="nore"' + (b.noRebuy ? ' checked' : '') + '><span>다시는 안 살 것</span></label>'
+      + '<label class="kh-field"><span>브랜드명 (비워도 돼요)</span><input type="text" name="brand" maxlength="30" value="' + esc(b.brand || '') + '" placeholder="예: 무신사"></label>'
+      + '<label class="kh-field"><span>제품명</span><input type="text" name="text" maxlength="40" value="' + esc(b.text) + '"></label>'
+      + '<label class="kh-field"><span>가격 (원 · 비워도 돼요)</span><input type="text" name="price" inputmode="numeric" maxlength="9" value="' + (num(b.price) ? num(b.price) : '') + '" placeholder="예: 12900"></label>'
+      + '<div class="kh-field"><span>평가</span><div class="kh-rate-pick-row">'
+      + '<label class="kh-rate-pick"><input type="radio" name="like" value="like"' + (like ? ' checked' : '') + '><span>좋아</span></label>'
+      + '<label class="kh-rate-pick"><input type="radio" name="like" value="dislike"' + (like ? '' : ' checked') + '><span>싫어</span></label>'
+      + '</div></div>'
       + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div></form>';
     sheetOpen(html);
@@ -4190,11 +4228,16 @@
       case 'shop-tab': {
         var tabv = el.getAttribute('data-tab');
         H().shopTab = (tabv === 'bought' || tabv === 'cons') ? tabv : 'want';
-        shopQuery = ''; shopFilter = 'all'; shopResetPage();
+        shopQuery = ''; shopFilter = 'all'; shopSort = 'default'; shopResetPage();
         saveH(); paintDrawer(); break;
       }
       case 'shop-filter': {
         shopFilter = el.getAttribute('data-v') || 'all';
+        shopResetPage();
+        paintShopList(); break;
+      }
+      case 'shop-sort': {
+        shopSortNext();
         shopResetPage();
         paintShopList(); break;
       }
@@ -4233,7 +4276,7 @@
         h2.shop.want.forEach(function (w) { if (w.id === el.getAttribute('data-id')) it = w; });
         if (it) {
           h2.shop.want = h2.shop.want.filter(function (w) { return w.id !== it.id; });
-          addBought(it.text, 3, it.price);
+          addBought(it.text, true, it.price);
         }
         paintDrawer(); break;
       }
@@ -4242,15 +4285,11 @@
         h3.shop.want = h3.shop.want.filter(function (w) { return w.id !== el.getAttribute('data-id'); });
         saveH(); paintDrawer(); break;
       }
-      case 'buy-star': {
+      case 'buy-rate': {
         var h4 = H();
-        h4.shop.bought.forEach(function (b) { if (b.id === el.getAttribute('data-id')) b.stars = num(el.getAttribute('data-n'), 3); });
-        saveH(); paintDrawer(); break;
-      }
-      case 'buy-nore': {
-        var h5 = H();
-        h5.shop.bought.forEach(function (b) { if (b.id === el.getAttribute('data-id')) b.noRebuy = !b.noRebuy; });
-        saveH(); paintDrawer(); break;
+        var rv = el.getAttribute('data-v') === 'dislike' ? false : true;
+        h4.shop.bought.forEach(function (b) { if (b.id === el.getAttribute('data-id')) b.like = rv; });
+        saveH(); paintShopList(); break;
       }
       case 'buy-del': {
         var h6 = H();
@@ -4339,15 +4378,16 @@
       hbe.shop.bought.forEach(function (b) { if (b.id === beId) be = b; });
       if (!be) { sheetClose(); return; }
       var beName = String(fd.get('text') || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-      if (!beName) { K.toast('이름을 적어 주세요'); return; }
+      var beBrand = String(fd.get('brand') || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (!beName && !beBrand) { K.toast('제품명을 적어 주세요'); return; }
       var bePrice = Math.round(Number(String(fd.get('price') || '').replace(/[^0-9]/g, '')));
-      be.text = beName;
+      be.brand = beBrand;
+      be.text = beName || beBrand;
       be.price = (isFinite(bePrice) && bePrice > 0) ? bePrice : 0;
-      be.stars = Math.max(1, Math.min(5, Number(fd.get('stars')) || 3));
-      be.noRebuy = !!fd.get('nore');
+      be.like = String(fd.get('like') || 'like') !== 'dislike';
       saveH(); refreshPendingReports(['finance']);
       sheetClose(); paintDrawer();
-      K.toast('산 것을 고쳤어요');
+      K.toast('산 것을 고쳤어요 · ' + (be.like ? '좋아' : '싫어'));
       return;
     }
     if (kind === 'diary-days') {
@@ -4376,8 +4416,13 @@
       return;
     }
     if (kind === 'bought') {
-      addBought(String(fd.get('text') || ''), Number(fd.get('stars')) || 3);
-      paintDrawer(); return;
+      var bInLike = String(fd.get('like') || 'like') !== 'dislike';
+      var bInPrice = Math.round(Number(String(fd.get('price') || '').replace(/[^0-9]/g, '')));
+      var bIn = addBought(String(fd.get('text') || ''), bInLike, bInPrice, String(fd.get('brand') || ''));
+      paintDrawer();
+      if (bIn) K.toast("'" + bIn.text + "' 산 것에 넣었어요 · " + (bInLike ? '좋아' : '싫어'));
+      else K.toast('제품명을 적어 주세요');
+      return;
     }
     if (kind === 'meal') {
       var text = String(fd.get('text') || '').replace(/\s+/g, ' ').trim();
@@ -4698,7 +4743,7 @@
     if (!DEPT_HOST[dept]) return;
     if (tab) {
       H().shopTab = (tab === 'bought' || tab === 'cons') ? tab : 'want';
-      shopQuery = ''; shopFilter = 'all'; shopResetPage();
+      shopQuery = ''; shopFilter = 'all'; shopSort = 'default'; shopResetPage();
       saveH();
     }
     setPanelOpen(dept, true);

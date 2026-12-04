@@ -8129,7 +8129,10 @@
     if (hid && h && typeof h === 'object') {
       var shop = h.shop || {};
       (shop.want || []).forEach(function (w) { add(hid, '살 것', w.text, Number(w.price) > 0 ? wonText(w.price) : '가격 미정'); });
-      (shop.bought || []).forEach(function (b) { add(hid, '산 것', b.text, '★' + (Number(b.stars) || 3) + (b.noRebuy ? ' · 재구매 금지' : '')); });
+      (shop.bought || []).forEach(function (b) {
+        var lk = (typeof b.like === 'boolean') ? b.like : ((Number(b.stars) || 3) >= 4 && !b.noRebuy);
+        add(hid, '산 것', b.text, [String(b.brand || '').trim(), Number(b.price) > 0 ? wonText(b.price) : '', lk ? '좋아' : '싫어'].filter(Boolean).join(' · '));
+      });
       (shop.consumables || []).forEach(function (c) {
         var cyc = Number(c.cycle) || 30;
         var last = String(c.last || '');
