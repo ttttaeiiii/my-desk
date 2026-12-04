@@ -5689,11 +5689,13 @@
   function newRoomData() {
     var src = (fortuneData && typeof fortuneData === 'object') ? fortuneData : {};
     var c = newLiveStored();
+    var fresh = (c && c.date === todayKey()) ? c : null;
+    /* 오늘 받아 둔 새 소식이 있으면 그것부터 — 화면이 다 그려지기 전에도 같은 값을 봐요 */
     return {
-      news: src.news || null,
-      weather: src.weather || null,
+      news: (fresh && fresh.news) || src.news || null,
+      weather: (fresh && fresh.weather) || src.weather || null,
       events: src.events || null,
-      updated: (c && c.date === todayKey() ? c.updated : '') || src.updated || ''
+      updated: (fresh && fresh.updated) || src.updated || ''
     };
   }
 
