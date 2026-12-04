@@ -459,10 +459,12 @@
   function secretaryNote(dept) {
     var t = K.todayKey(), h = H();
     if (dept === 'finance') {
-      var ym = t.slice(0, 7);
-      var sum = K.ledgerSum(ym);
-      var budget = K.ledgerBudgetOf() || sum.income;
-      return '비서실장 점검: ' + (budget ? '이번 달 예산의 ' + Math.round(sum.expense / budget * 100) + '% 사용' : '예산 미설정') + ' · 살 것 ' + h.shop.want.length + '개';
+      var ym2 = t.slice(0, 7);
+      var sum3 = K.ledgerSum(ym2);
+      var budget2 = K.ledgerBudgetOf() || sum3.income;
+      return '비서실장 점검: ' + (budget2 ? '이번 달 예산의 ' + Math.round(sum3.expense / budget2 * 100) + '% 사용' : '예산 미설정')
+        + ' · 살 것 ' + h.shop.want.length + '개'
+        + (debtOpenList().length ? ' · 미납·채무 ' + debtOpenList().length + '건' : '');
     }
     if (dept === 'beauty') {
       var d = dietToday();
@@ -652,6 +654,8 @@
         }
         /* 예산을 새로 정했으면 기록이 없어도 바로 보여요 */
         if (budget) lines.push('예산 ' + won(budget) + ' 중 ' + won(sum.expense) + ' 썼어요 · 남은 ' + won(Math.max(0, budget - sum.expense)));
+        /* 미납·채무 */
+        lines.push(debtSummaryLine());
         var want = H().shop.want;
         var high = want.filter(function (w) { return w.prio === 'high'; }).length;
         lines.push('살 것 ' + want.length + '개' + (high ? ' · 먼저 살 것 ' + high + '개' : ''));
@@ -2952,12 +2956,18 @@
     try {
       if (dept === 'finance') {
         var s = ledgerPeriodSum(prefix);
-        if (!s.n) return [];
+        var dbt = debtOpenList();
+        if (!s.n) {
+          if (dbt.length) out.push('미납·채무 ' + dbt.length + '건 · ' + won(debtTotal(dbt)));
+          return out;
+        }
         var t1 = '지출 ' + won(s.expense);
         if (s.income) t1 += ' · 수입 ' + won(s.income);
         if (s.saving) t1 += ' · 저금 ' + won(s.saving);
         out.push(t1);
         out.push('기록 ' + s.n + '건');
+        /* 미납·채무는 지금 남은 전체 (기간 보고서에도 같이 보여 줘요) */
+        if (dbt.length) out.push('미납·채무 ' + dbt.length + '건 · ' + won(debtTotal(dbt)));
       } else if (dept === 'beauty') {
         var meals = h.meals.filter(function (m) { return inPeriod(m.date, prefix); });
         if (meals.length) {
@@ -3180,6 +3190,8 @@
             var parts = brief.split('. ').filter(function (x) { return x.trim(); });
             out.push(workShort(parts[parts.length - 1] || brief, 64));
           }
+          /* 미납·채무 */
+          out.push(debtSummaryLine());
         } else if (code === 'ESTJ') {
           var want = h.shop.want;
           var high = want.filter(function (w) { return w.prio === 'high'; }).length;
@@ -3873,6 +3885,163 @@
       + '<button type="submit">＋</button></form>';
   }
 
+  /* ---- 미납 · 채무 ----
+     · 갚아야 할 돈을 적어 두고, 완납을 누르면 오늘 지출에 넣을지 물어봐요.
+     · 재무 브리핑·일간/월간 보고서에는 남은 건수와 합계가 같이 올라갑니다. */
+  function debtStore() {
+    var h = H();
+    if (!Array.isArray(h.debts)) h.debts = [];
+    h.debts = h.debts.filter(function (d) { return d && typeof d === 'object'; });
+    h.debts.forEach(function (d, i) {
+      if (!d.id) d.id = 'db-' + i + '-' + String(num(d.at) || i);
+      if (typeof d.name !== 'string') d.name = String(d.name || '');
+      d.amount = Math.round(num(d.amount));
+      if (typeof d.memo !== 'string') d.memo = '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d.due || ''))) d.due = '';
+      d.done = !!d.done;
+    });
+    return h.debts;
+  }
+  function debtOpenList() {
+    return debtStore().filter(function (d) { return !d.done; }).slice().sort(function (a, b) {
+      var da = String(a.due || '9999-99-99'), db = String(b.due || '9999-99-99');
+      if (da !== db) return da < db ? -1 : 1;
+      return num(a.at) - num(b.at);
+    });
+  }
+  function debtDoneList() {
+    return debtStore().filter(function (d) { return d.done; })
+      .sort(function (a, b) { return num(b.doneAt) - num(a.doneAt); });
+  }
+  function debtTotal(list) {
+    return (list || debtOpenList()).reduce(function (a, d) { return a + num(d.amount); }, 0);
+  }
+  function debtDdayText(d) {
+    if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(String(d.due || ''))) return '';
+    var gap = K.diffDays(K.todayKey(), String(d.due));
+    if (!isFinite(gap)) return '';
+    if (gap < 0) return Math.abs(gap) + '일 지났어요';
+    if (gap === 0) return '오늘까지';
+    return 'D-' + gap;
+  }
+  function debtRowHtml(d) {
+    var dd = debtDdayText(d);
+    var sub = [];
+    if (d.due) sub.push(K.md(d.due) + (dd ? ' · ' + dd : ''));
+    if (d.memo) sub.push(String(d.memo).replace(/\s+/g, ' ').slice(0, 24));
+    return '<li class="kh-row kh-debt-row' + (d.done ? ' done' : '') + '" data-debt="' + esc(d.id) + '">'
+      + '<span class="kh-row-main"><span class="kh-row-t">' + esc(d.name || '이름 없음') + '</span>'
+      + (sub.length ? '<span class="kh-row-sub">' + esc(sub.join(' · ')) + '</span>' : '') + '</span>'
+      + '<b class="kh-num' + (d.done ? ' off' : '') + '">' + won(d.amount) + '</b>'
+      + (d.done
+        ? '<span class="kh-debt-tag">완납' + (d.paid ? ' · 지출' : '') + '</span>'
+        : '<button type="button" class="kh-debt-pay" data-kh="debt-done" data-id="' + esc(d.id) + '" aria-label="' + esc(d.name) + ' 완납">완납</button>')
+      + '</li>';
+  }
+  function debtCardHtml() {
+    var open = debtOpenList(), done = debtDoneList().slice(0, 3);
+    var total = debtTotal(open);
+    var html = '<div class="kh-card kh-debt" id="kh-debt">';
+    html += '<div class="kh-card-h"><b>미납 · 채무</b><span class="kh-card-side"><em>' + (open.length ? (open.length + '건 · ' + won(total)) : '남은 게 없어요') + '</em>'
+      + '<button type="button" class="kh-mini" data-kh="debt-add">＋ 추가</button></span></div>';
+    if (open.length) {
+      html += '<ul class="kh-rows">';
+      open.forEach(function (d) { html += debtRowHtml(d); });
+      html += '</ul>';
+    } else {
+      html += '<p class="kh-empty-row">미납·채무가 없어요 · 외상·카드값·빌린 돈을 적어 두면 여기서 같이 봐요</p>';
+    }
+    if (done.length) {
+      html += '<div class="kh-debt-donehead">완납한 것</div><ul class="kh-rows">';
+      done.forEach(function (d) { html += debtRowHtml(d); });
+      html += '</ul>';
+    }
+    html += '<p class="kh-work-note">꾹 누르면 고치거나 지울 수 있어요 · 완납을 누르면 오늘 지출에도 기록할지 물어봐요.</p>';
+    html += '</div>';
+    return html;
+  }
+  function debtSummaryLine() {
+    var open = debtOpenList();
+    if (!open.length) return '미납·채무는 없어요';
+    var soon = open.slice().filter(function (d) { return d.due; })[0];
+    return '미납·채무 ' + open.length + '건 · ' + won(debtTotal(open))
+      + (soon ? ' · 가장 급한 건 ' + soon.name + ' ' + debtDdayText(soon) : '');
+  }
+  function openDebtSheet(id) {
+    var item = null;
+    debtStore().forEach(function (d) { if (d.id === id) item = d; });
+    var isNew = !item;
+    K.openSheet({
+      title: isNew ? '미납 · 채무 추가' : '미납 · 채무 고치기',
+      fields: [
+        { name: 'name', label: '항목 · 대상', type: 'text', value: item ? item.name : '', placeholder: '예) 엄마 카드값 · 친구에게 빌린 돈 · 병원비' },
+        { name: 'amount', label: '금액 (원)', type: 'text', value: item ? String(item.amount) : '', placeholder: '예) 120000' },
+        { name: 'due', label: '기한 (비워도 돼요)', type: 'date', value: item ? item.due : '' },
+        { name: 'memo', label: '메모 (비워도 돼요)', type: 'text', value: item ? item.memo : '', placeholder: '예) 12월 카드값 · 다음 달 10일까지' }
+      ],
+      onSubmit: function (v) {
+        var name = String(v.name || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+        var amount = Math.round(Number(String(v.amount || '').replace(/[^0-9]/g, '')));
+        if (!name) { K.toast('항목명을 적어 주세요'); return; }
+        if (!isFinite(amount) || amount <= 0) { K.toast('금액을 숫자로 적어 주세요'); return; }
+        var due = String(v.due || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) due = '';
+        var rec = isNew ? { id: 'db-' + nowMs().toString(36), at: nowMs(), done: false } : item;
+        rec.name = name;
+        rec.amount = amount;
+        rec.due = due;
+        rec.memo = String(v.memo || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (isNew) debtStore().push(rec);
+        saveH();
+        paintDrawer();
+        refreshPendingReports(['finance']);
+        K.toast(name + ' ' + won(amount) + (isNew ? ' 미납에 올렸어요' : ' 고쳤어요'));
+      },
+      onDelete: isNew ? null : function () {
+        var h = H();
+        h.debts = debtStore().filter(function (d) { return d.id !== item.id; });
+        saveH();
+        paintDrawer();
+        refreshPendingReports(['finance']);
+        K.toast('미납 항목을 지웠어요');
+      },
+      deleteLabel: '지우기'
+    });
+  }
+  /* 완납 — 오늘 지출에도 기록할지 먼저 물어봐요 */
+  function openDebtPaySheet(id) {
+    var item = null;
+    debtStore().forEach(function (d) { if (d.id === id) item = d; });
+    if (!item) return;
+    var html = '<div class="kh-pop-head"><b>완납 처리</b><em>' + esc(item.name) + ' · ' + won(item.amount) + '</em></div>'
+      + '<p class="kh-sheet-hint">오늘 지출로도 기록할까요? 기록하면 이번 달 지출·예산에 바로 반영돼요.</p>'
+      + '<div class="kh-pop-btns kh-debt-btns">'
+      + '<button type="button" class="kh-pop-edit" data-kh="debt-pay" data-id="' + esc(id) + '" data-expense="1">오늘 지출로 기록하고 완납</button>'
+      + '<button type="button" class="kh-pop-close" data-kh="debt-pay" data-id="' + esc(id) + '" data-expense="0">완납만 (지출 기록 없이)</button>'
+      + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div>';
+    sheetOpen(html);
+  }
+  function debtPay(id, asExpense) {
+    var item = null;
+    debtStore().forEach(function (d) { if (d.id === id) item = d; });
+    if (!item) return;
+    var t = K.todayKey();
+    item.done = true;
+    item.doneAt = nowMs();
+    item.paid = !!asExpense;
+    if (asExpense) {
+      item.paidAt = t;
+      if (K.ledgerAddExpense) {
+        try { K.ledgerAddExpense(String(item.name || '미납') + ' 완납', item.amount, t); } catch (e) { /* 무시 */ }
+      }
+    }
+    saveH();
+    sheetClose();
+    paintDrawer();
+    refreshPendingReports(['finance']);
+    K.toast(item.name + ' ' + won(item.amount) + ' 완납했어요' + (asExpense ? ' · 오늘 지출에 기록했어요' : ''));
+  }
+
   function financeDrawer() {
     var h = H();
     var tab = shopTabNow();
@@ -3885,6 +4054,8 @@
         + '<span>' + (fxList.length ? (fxList.length + '개 · 한 달 ' + won(K.ledgerFixedTotal())) : '아직 없어요') + '</span>'
         + '<em>관리</em></button>';
     } catch (e) { /* 무시 */ }
+    /* 미납 · 채무 — 갚아야 할 돈을 적어 두고 완납하면 정리해요 */
+    try { html += debtCardHtml(); } catch (e) { /* 무시 */ }
     html += '<div class="kh-seg kh-seg3">'
       + '<button type="button" data-kh="shop-tab" data-tab="want" class="' + (tab === 'want' ? 'on' : '') + '">살 것 <b>' + h.shop.want.length + '</b></button>'
       + '<button type="button" data-kh="shop-tab" data-tab="bought" class="' + (tab === 'bought' ? 'on' : '') + '">산 것 <b>' + h.shop.bought.length + '</b></button>'
@@ -5357,6 +5528,13 @@
         }
         break;
       }
+      /* 미납 · 채무 */
+      case 'debt-add': openDebtSheet(''); break;
+      case 'debt-done':
+        if (Date.now() - debtLongFired < 800) break;
+        openDebtPaySheet(el.getAttribute('data-id')); break;
+      case 'debt-pay':
+        debtPay(el.getAttribute('data-id'), el.getAttribute('data-expense') === '1'); break;
       case 'tab': {
         var tb = el.getAttribute('data-tab') === 'friends' ? 'friends' : 'chats';
         if (tb === 'chats' && talkTab === 'chats' && !openKey) {
@@ -5908,8 +6086,7 @@
   document.addEventListener('pointercancel', chatPressCancel);
 
   /* 재무 서랍 — 살 것·산 것·소모품을 350ms 꾹 누르면 수정 시트 */
-  var shopPress = null;
-  var shopLongFired = 0;
+  var shopPress = null;  var shopLongFired = 0;
   function shopPressCancel() {
     if (!shopPress) return;
     window.clearTimeout(shopPress.timer);
@@ -5949,6 +6126,48 @@
   document.addEventListener('pointercancel', shopPressCancel);
   document.addEventListener('contextmenu', function (e) {
     if (shopPressRow(e.target)) e.preventDefault();
+  });
+
+  /* 미납 · 채무 — 항목을 350ms 꾹 누르면 수정·삭제 시트 */
+  var debtPress = null;
+  var debtLongFired = 0;
+  function debtPressCancel() {
+    if (!debtPress) return;
+    window.clearTimeout(debtPress.timer);
+    if (debtPress.el) debtPress.el.classList.remove('pressing');
+    debtPress = null;
+  }
+  function debtPressRow(target) {
+    if (!target || !target.closest) return null;
+    return target.closest('[data-debt]');
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var row = debtPressRow(e.target);
+    if (!row) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    debtPressCancel();
+    debtPress = {
+      el: row, x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(function () {
+        var p = debtPress;
+        debtPress = null;
+        if (!p) return;
+        p.el.classList.remove('pressing');
+        debtLongFired = Date.now();
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
+        openDebtSheet(p.el.getAttribute('data-debt'));
+      }, 350)
+    };
+    row.classList.add('pressing');
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!debtPress) return;
+    if (Math.abs(e.clientX - debtPress.x) > 10 || Math.abs(e.clientY - debtPress.y) > 10) debtPressCancel();
+  }, { passive: true });
+  document.addEventListener('pointerup', debtPressCancel);
+  document.addEventListener('pointercancel', debtPressCancel);
+  document.addEventListener('contextmenu', function (e) {
+    if (debtPressRow(e.target)) e.preventDefault();
   });
 
   /* BEAUTY 오늘 식단 — 먹은 것을 350ms 꾹 누르면 수정 시트 */

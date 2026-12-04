@@ -2788,9 +2788,24 @@
     if (top && top.kind === 'ledger') { ovPopTop(); return; }
     hideLedger();
   }
+  /* 미납 완납을 '오늘 지출'로 바로 넣는 작은 창구 (holding.js 재무 서랍에서 불러요) */
+  function ledgerAddExpense(text, amount, date) {
+    var amt = Math.round(Number(amount) || 0);
+    if (!isFinite(amt) || amt <= 0) return null;
+    var d = /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) ? String(date) : todayKey();
+    var item = {
+      id: uid('lg-'), date: d, type: 'expense',
+      text: String(text || '지출').replace(/\s+/g, ' ').slice(0, 40),
+      amount: amt, createdAt: Date.now()
+    };
+    ledgerOf().items.push(item);
+    save();
+    ledgerMonth = d.slice(0, 7);
+    renderLedger();
+    return item;
+  }
   function ledgerAdd(form) {
-    var dateEl = form.querySelector('[name=date]');
-    var typeEl = form.querySelector('[name=type]');
+    var dateEl = form.querySelector('[name=date]');    var typeEl = form.querySelector('[name=type]');
     var textEl = form.querySelector('[name=text]');
     var amountEl = form.querySelector('[name=amount]');
     var date = dateEl ? String(dateEl.value || '') : '';
@@ -2810,8 +2825,7 @@
     renderLedger();
     toast('기록했어요');
   }
-  function ledgerDelete(id) {
-    var it = null;
+  function ledgerDelete(id) {    var it = null;
     ledgerOf().items.forEach(function (x) { if (x.id === id) it = x; });
     if (!it) return;
     askConfirm({
@@ -12727,6 +12741,7 @@
     ledgerOf: ledgerOf, ledgerSum: ledgerSum, ledgerItemsOf: ledgerItemsOf,
     ledgerTopExpenses: ledgerTopExpenses,
     ledgerBudgetOf: ledgerBudgetOf, ledgerFixedList: ledgerFixedList,
+    ledgerAddExpense: ledgerAddExpense,
     ledgerFixedActiveList: ledgerFixedActiveList,
     ledgerFixedTotal: ledgerFixedTotal, ledgerFixedBrief: ledgerFixedBrief, ledgerFixedDayText: fixedDayText,
     ledgerFixedPeriodText: fixedPeriodText, ledgerFixedPeriodNote: fixedPeriodNote,
