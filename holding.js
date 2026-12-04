@@ -2466,7 +2466,7 @@
     el.style.zIndex = '9500';
     el.style.pointerEvents = 'none';
     el.style.touchAction = 'none';
-    el.style.transition = 'transform .1s linear, box-shadow .2s ease';
+    el.style.transition = 'transform .07s linear, box-shadow .2s ease';
     /* 화면에 놓인 자리가 처음 잰 자리와 다르면 그만큼 더해서 손가락 위치에 맞춰요 */
     var nr = el.getBoundingClientRect();
     var fixX = r.left - nr.left, fixY = r.top - nr.top;
@@ -2882,7 +2882,7 @@
         + '<div class="kh-sleep-mood">자는 중 · 기상하면 오늘 기록으로 쌓여요</div>';
     } else if (sLast) {
       html += '<b class="kh-sleep-big">' + sleepDur(sLast) + '</b>'
-        + '<div class="kh-sleep-mood">어젯밤 수면 · ' + (sAvg ? sleepMood(sAvg) : '7일 기록이 더 쌓이면 평균을 보여 드려요') + '</div>';
+        + '<div class="kh-sleep-mood">어젯밤 수면' + (sToday ? ' · 오늘 ' + sleepDur(sToday) : '') + ' · ' + (sAvg ? sleepMood(sAvg) : '7일 기록이 더 쌓이면 평균을 보여 드려요') + '</div>';
     } else if (sToday) {
       html += '<b class="kh-sleep-big">' + sleepDur(sToday) + '</b>'
         + '<div class="kh-sleep-mood">오늘 수면 · 어젯밤 기록은 없어요</div>';

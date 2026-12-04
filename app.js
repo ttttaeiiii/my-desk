@@ -4401,7 +4401,7 @@
     el.style.zIndex = '9500';
     el.style.pointerEvents = 'none';
     el.style.touchAction = 'none';
-    el.style.transition = 'transform .1s linear, box-shadow .2s ease';
+    el.style.transition = 'transform .07s linear, box-shadow .2s ease';
     el.style.transform = 'translate3d(0,0,0)';
     /* 처음 잰 자리와 실제로 놓인 자리가 다르면 그만큼 더해서 손가락에 맞춰요 */
     var nr = el.getBoundingClientRect();

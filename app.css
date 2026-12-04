@@ -3403,7 +3403,7 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
   background:rgba(255,255,255,.42);box-sizing:border-box;
 }
 .kh-drag-ph.ch-goal-ph{border-radius:14px}
-body .dragging{box-sizing:border-box;transition:transform .1s linear,box-shadow .2s ease;will-change:transform}
+body .dragging{box-sizing:border-box;transition:transform .07s linear,box-shadow .2s ease;will-change:transform}
 /* 꾹 누르는 동안 글자가 잡혀 화면이 튀지 않게 */
 body .pressing,body.kk-dragging{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body.kk-dragging{touch-action:none;overscroll-behavior:contain}
