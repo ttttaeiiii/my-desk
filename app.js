@@ -4057,6 +4057,8 @@
 
   /* ---------- 순서 바꾸기 — ⋮⋮ 핸들 없이, 카드·줄을 약 350ms 꾹 누르면 시작 ---------- */
   var HOLD_MS = 350;
+  /* 자리를 바꿄 때 손가락이 더 움직여야 하는 거리(px) — 칸이 휙휙 넘어가지 않게 */
+  var DRAG_DEAD = 26;
   var dragHold = null;   /* 350ms 세는 중 */
   var dragMove = null;   /* 실제로 끌고 있는 중 */
   var dragQuiet = 0;     /* 끌고 난 뒤 따라오는 클릭은 막아요 */
@@ -4229,8 +4231,11 @@
       memoId: meta.memoId || '', section: meta.section || '',
       startX: x, startY: y, w: r.width, h: r.height,
       baseStyle: el.getAttribute('style') || '',
-      grid: (meta.kind === 'chgoal' || meta.kind === 'chcard' || meta.kind === 'dday')
+      grid: (meta.kind === 'chgoal' || meta.kind === 'chcard' || meta.kind === 'dday'),
+      /* 꾹 누르는 순간의 화면 위치를 기억해 두었다가, 손을 때도 그대로 두어요 */
+      scroll: dragScrollSave()
     };
+    document.body.classList.add('kk-dragging');
     /* 화면 위에 그대로 띄워 손가락을 따라오게 해요 — 자리는 빈 자국이 잡아 둡니다 */
     el.classList.add('dragging');
     el.style.position = 'fixed';
@@ -4241,9 +4246,26 @@
     el.style.margin = '0';
     el.style.zIndex = '9500';
     el.style.pointerEvents = 'none';
-    el.style.transition = 'box-shadow .18s ease';
+    el.style.touchAction = 'none';
+    el.style.transition = 'transform .1s linear, box-shadow .2s ease';
     el.style.transform = 'translate3d(0,0,0)';
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { /* 무시 */ }
+  }
+
+  /* 끌기·놓기 사이에 화면이 튀지 않게 지금 스크롤 위치를 잡아 두고 되돌려요 */
+  function dragScrollSave() {
+    return { x: window.pageXOffset || 0, y: window.pageYOffset || 0 };
+  }
+  function dragScrollRestore(pos) {
+    if (!pos) return;
+    function back() {
+      if (Math.abs((window.pageYOffset || 0) - pos.y) > 2 || Math.abs((window.pageXOffset || 0) - pos.x) > 2) {
+        try { window.scrollTo(pos.x, pos.y); } catch (e) { /* 무시 */ }
+      }
+    }
+    back();
+    if (window.requestAnimationFrame) window.requestAnimationFrame(back);
+    window.setTimeout(back, 60);
   }
 
   function dragPlaceholderTo(before) {
@@ -4253,6 +4275,8 @@
     if (!before && d.ph === d.list.lastElementChild) return;
     if (before && d.ph.nextElementSibling === before) return;
     d.list.insertBefore(d.ph, before || null);
+    /* 자리를 바꿄 지점을 기억해요 — 손가락이 그곳에서 조금 더 움직여야 다음 칸으로 넘어가요 */
+    d.lockX = d.lastX; d.lockY = d.lastY;
   }
 
   /* 챌린지 목표칸·카드·D-DAY 칸은 격자라서 가로·세로를 함께 봐요 */
@@ -4342,6 +4366,7 @@
     if (dragMove) {
       var d = dragMove;
       dragMove = null;
+      document.body.classList.remove('kk-dragging');
       /* 원래 자리(빈 자국)로 돌려놓고 원래 스타일을 되돌려요 */
       if (d.ph && d.ph.parentNode) d.ph.parentNode.replaceChild(d.el, d.ph);
       d.el.classList.remove('dragging');
@@ -4357,6 +4382,8 @@
       else if (d.kind === 'chgoal') { saveChGoalOrder(d.list); paintChallenge(); }
       else if (d.kind === 'chcard') { saveChCardOrder(d.list); paintChallenge(); }
       else if (d.kind === 'dday') { saveDdayOrder(d.list); renderRoom1(); }
+      /* 다시 그린 뒤에도 보던 자리에 그대로 있게 */
+      dragScrollRestore(d.scroll);
       return;
     }
     dragHoldCancel();
@@ -4366,10 +4393,13 @@
     if (!dragMove || !dragMove.list) return;
     var d = dragMove;
     if (clientX === undefined) clientX = d.startX;
+    d.lastX = clientX; d.lastY = clientY;
     /* 카드를 손가락 위치에 그대로 — 목록은 다시 그리지 않아 깜박이지 않아요 */
     var dx = clientX - d.startX;
     var dy = clientY - d.startY;
     d.el.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0)';
+    /* 방금 자리를 바꾼 곳에서 조금 더 움직이기 전에는 또 바꾸지 않아요 (칸이 휙휙 넘어가는 것 방지) */
+    if (d.lockX !== undefined && Math.abs(clientX - d.lockX) < DRAG_DEAD && Math.abs(clientY - d.lockY) < DRAG_DEAD) return;
     var items = dragListItems(d.kind, d.list).filter(function (c) { return c !== d.el; });
     if (!items.length) return;
     if (d.grid) {
@@ -4384,10 +4414,13 @@
       dragPlaceholderTo(bestAfter ? best.nextElementSibling : best);
       return;
     }
+    /* 끼는 자리 기준선도 손가락이 움직이는 방향으로 조금 더 넘어야 바뀌게 해요 */
+    var up = clientY < (d.lockY === undefined ? d.startY : d.lockY);
+    var dead = up ? DRAG_DEAD * 0.6 : -DRAG_DEAD * 0.6;
     var before = null;
     for (var i = 0; i < items.length; i++) {
       var r = items[i].getBoundingClientRect();
-      if (clientY < r.top + r.height * 0.55) { before = items[i]; break; }
+      if (clientY < r.top + r.height * 0.55 + dead) { before = items[i]; break; }
     }
     if (!before && (d.kind === 'worknote' || d.kind === 'workcard')) before = d.list.querySelector('.wn-addrow');
     dragPlaceholderTo(before);

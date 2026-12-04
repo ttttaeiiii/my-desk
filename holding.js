@@ -2005,7 +2005,12 @@
     ph.style.height = r.height + 'px';
     ph.style.marginBottom = '8px';
     el.parentNode.insertBefore(ph, el);
-    repDrag = { el: el, list: el.parentNode, ph: ph, startX: x, startY: y, baseStyle: el.getAttribute('style') || '' };
+    repDrag = {
+      el: el, list: el.parentNode, ph: ph, startX: x, startY: y,
+      baseStyle: el.getAttribute('style') || '',
+      scroll: { x: window.pageXOffset || 0, y: window.pageYOffset || 0 }
+    };
+    document.body.classList.add('kk-dragging');
     el.classList.add('dragging');
     el.style.position = 'fixed';
     el.style.left = r.left + 'px';
@@ -2015,33 +2020,54 @@
     el.style.margin = '0';
     el.style.zIndex = '9500';
     el.style.pointerEvents = 'none';
+    el.style.touchAction = 'none';
+    el.style.transition = 'transform .1s linear, box-shadow .2s ease';
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) { /* 무시 */ }
   }
   function repMove(x, y) {
     var d = repDrag;
     if (!d) return;
     d.el.style.transform = 'translate3d(' + (x - d.startX) + 'px,' + (y - d.startY) + 'px,0)';
+    d.lastX = x; d.lastY = y;
+    /* 방금 자리를 바꾼 곳에서 충분히 더 움직이기 전에는 또 바꾸지 않아요 */
+    if (d.lockY !== undefined && Math.abs(x - d.lockX) < 26 && Math.abs(y - d.lockY) < 26) return;
     var items = repCardsOf(d.list).filter(function (c) { return c !== d.el; });
+    var up = y < (d.lockY === undefined ? d.startY : d.lockY);
+    var dead = up ? 16 : -16;
     var before = null;
     for (var i = 0; i < items.length; i++) {
       var r = items[i].getBoundingClientRect();
-      if (y < r.top + r.height * 0.55) { before = items[i]; break; }
+      if (y < r.top + r.height * 0.55 + dead) { before = items[i]; break; }
     }
     if (before === d.ph) return;
     if (!before && d.ph === d.list.lastElementChild) return;
     if (before && d.ph.nextElementSibling === before) return;
     d.list.insertBefore(d.ph, before || null);
+    d.lockX = x; d.lockY = y;
   }
   function repFinish() {
     if (repDrag) {
       var d = repDrag;
       repDrag = null;
+      document.body.classList.remove('kk-dragging');
       if (d.ph && d.ph.parentNode) d.ph.parentNode.replaceChild(d.el, d.ph);
       d.el.classList.remove('dragging');
       if (d.baseStyle) d.el.setAttribute('style', d.baseStyle);
       else d.el.removeAttribute('style');
       repQuiet = Date.now() + 400;
       saveRepOrder(d.list);
+      /* 보던 자리에 그대로 있게 */
+      if (d.scroll) {
+        var s = d.scroll;
+        var back = function () {
+          if (Math.abs((window.pageYOffset || 0) - s.y) > 2 || Math.abs((window.pageXOffset || 0) - s.x) > 2) {
+            try { window.scrollTo(s.x, s.y); } catch (err) { /* 무시 */ }
+          }
+        };
+        back();
+        if (window.requestAnimationFrame) window.requestAnimationFrame(back);
+        window.setTimeout(back, 60);
+      }
       return;
     }
     repHoldCancel();
