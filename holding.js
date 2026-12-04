@@ -3043,27 +3043,28 @@
     return '가격 정렬 · 지금 ' + (shopSort === 'default' ? '기본순' : (shopSort === 'low' ? '최저가순' : '최고가순'))
       + ' · 누르면 ' + (shopSort === 'default' ? '최저가순' : (shopSort === 'low' ? '최고가순' : '기본순')) + '으로 바뀌어요';
   }
+  /* 상 = 0 · 중 = 1 · 하 = 2 (0을 || 로 처리하면 '상'이 '중'으로 밀리니 함수로) */
+  function prioRank(p) { return p === 'high' ? 0 : (p === 'low' ? 2 : 1); }
   function wantSorted() {
-    var rank = { high: 0, mid: 1, low: 2 };
     var list = H().shop.want.slice();
     if (shopSort === 'low' || shopSort === 'high') {
       var dir = shopSort === 'low' ? 1 : -1;
       return list.sort(function (a, b) {
         var pa = num(a.price), pb = num(b.price);
         if (!pa && !pb) {
-          var d0 = (rank[a.prio] || 1) - (rank[b.prio] || 1);
+          var d0 = prioRank(a.prio) - prioRank(b.prio);
           return d0 || (num(b.at) - num(a.at));
         }
         if (!pa) return 1;
         if (!pb) return -1;
         if (pa !== pb) return (pa - pb) * dir;
-        var d = (rank[a.prio] || 1) - (rank[b.prio] || 1);
+        var d = prioRank(a.prio) - prioRank(b.prio);
         if (d) return d;
         return num(b.at) - num(a.at);
       });
     }
     return list.sort(function (a, b) {
-      var d = (rank[a.prio] || 1) - (rank[b.prio] || 1);
+      var d = prioRank(a.prio) - prioRank(b.prio);
       if (d) return d;
       return num(b.at) - num(a.at);
     });
