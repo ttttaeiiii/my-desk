@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><title>임시 캡처</title>
+<style>
+  html,body{margin:0;background:#e9e4ef}
+  #wrap{width:420px;margin:0 auto}
+  iframe{width:420px;height:1400px;border:0;background:#fff;display:block}
+</style>
+<body>
+<div id="wrap"><iframe id="fr"></iframe></div>
+<script>
+var m = (new URLSearchParams(location.search)).get('m') || 'work';
+var fr = document.getElementById('fr');
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function idoc() { return fr.contentDocument; }
+function q(s) { return idoc().querySelector(s); }
+function qa(s) { return Array.prototype.slice.call(idoc().querySelectorAll(s)); }
+function pev(el, type, x, y, extra) {
+  var o = { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y };
+  if (extra) Object.keys(extra).forEach(function (k) { o[k] = extra[k]; });
+  el.dispatchEvent(new PointerEvent(type, o));
+}
+function ctr(el) { var b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }
+function open(hash) {
+  return new Promise(function (res) { fr.onload = function () { setTimeout(res, 800); }; fr.src = 'index.html?s=' + m + hash; });
+}
+function openDept(sel) {
+  var d = q(sel);
+  if (d && !d.open) d.querySelector('summary').click();
+}
+async function run() {
+  if (m === 'work') { await open('#/room/3'); openDept('[data-dept-panel="work"]'); await sleep(400); }
+  if (m === 'beauty') { await open('#/room/2'); openDept('[data-dept-panel="beauty"]'); await sleep(400); }
+  if (m === 'daily') { await open('#/room/1'); openDept('[data-dept-panel="daily"]'); await sleep(400); }
+  if (m === 'brief') {
+    await open('#/room/8');
+    q('#room-8 [data-act="room-brief"]').click();
+    await sleep(600);
+  }
+  if (m === 'shop') {
+    await open('#/room/8');
+    var t = q('#room-8 [data-kh="shop-tab"][data-tab="want"]');
+    if (t) { t.click(); await sleep(350); }
+    var row = q('[data-want="sw-t2"]') || q('[data-want]');
+    var c = ctr(row);
+    pev(row, 'pointerdown', c.x, c.y);
+    await sleep(430);
+    pev(row, 'pointerup', c.x, c.y);
+    await sleep(450);
+  }
+  if (m === 'diaryrow') {
+    await open('#/room/1');
+    openDept('[data-dept-panel="daily"]');
+    await sleep(400);
+    var first = q('.kh-diary-row');
+    if (first) { first.click(); await sleep(500); }
+  }
+}
+run();
+</script>
+</body></html>
