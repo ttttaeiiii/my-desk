@@ -3963,7 +3963,7 @@ body .dragging{box-shadow:0 18px 34px rgba(120,105,140,.26),0 4px 10px rgba(120,
   box-shadow:0 6px 16px rgba(180,155,170,.12)}
 .kh-mcal-head{display:flex;align-items:center;gap:6px;margin-bottom:8px}
 .kh-mcal-nav{flex:none;width:30px;height:30px;border-radius:10px;font-size:16px;font-weight:900;line-height:1;
-  background:#f6f1f8;color:#8d7a9a}
+  background:#f0e9f5;color:#7a6795;box-shadow:inset 0 0 0 1px rgba(180,160,200,.25)}
 .kh-mcal-nav:disabled{opacity:.32}
 .kh-mcal-nav:active:not(:disabled){background:#eee5f3}
 .kh-mcal-title{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;min-width:0}
@@ -3978,8 +3978,8 @@ body .dragging{box-shadow:0 18px 34px rgba(120,105,140,.26),0 4px 10px rgba(120,
 .kh-mcal-cell{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;
   gap:1px;min-height:38px;border-radius:10px;background:#fff;padding:3px 1px;
   box-shadow:inset 0 0 0 1px rgba(190,170,190,.14)}
-.kh-mcal-cell i{font-style:normal;font-size:9.4px;font-weight:900;color:#8d7a86;line-height:1.1}
-.kh-mcal-cell b{font-size:8.4px;font-weight:900;color:#b07a8e;line-height:1.1;letter-spacing:-.03em}
+.kh-mcal-cell i{font-style:normal;font-size:10px;font-weight:900;color:#8d7a86;line-height:1.1}
+.kh-mcal-cell b{font-size:9px;font-weight:900;color:#b07a8e;line-height:1.15;letter-spacing:-.03em}
 .kh-mcal-cell.has{background:linear-gradient(165deg,#fff4f8,#fff)}
 .kh-mcal-cell.has b{color:#c0607f}
 .kh-mcal-cell.today{box-shadow:inset 0 0 0 1.5px rgba(230,150,180,.65)}
