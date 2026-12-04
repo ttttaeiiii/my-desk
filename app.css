@@ -1989,7 +1989,7 @@ li.cb-hr .cb-divider{margin:9px 2px}
    ========================================================= */
 .phrase-acc{
   background:var(--card);border-radius:18px;box-shadow:var(--shadow);
-  border:1px solid rgba(255,255,255,.9);overflow:hidden;margin-top:4px;
+  border:1px solid rgba(255,255,255,.9);overflow:hidden;margin-top:8px;
 }
 .phrase-acc > summary{
   display:flex;align-items:center;gap:8px;padding:13px 15px;cursor:pointer;list-style:none;
@@ -2341,7 +2341,14 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .wn-additem .mb-newitem{flex:1;min-width:0;height:34px;border-radius:11px;border:1px solid rgba(150,190,170,.3);padding:0 11px;font-size:12px;font-family:inherit;color:#4a5d50;background:#fff}
 .wn-additem .mb-newitem:focus{outline:none;border-color:#96dcbe;box-shadow:0 0 0 3px rgba(150,220,190,.22)}
 .wn-additem .mb-addbtn{flex:none;width:34px;height:34px;border-radius:11px;font-size:15px;font-weight:900;color:#fff;background:linear-gradient(120deg,#9adcb9,#6fc3a0)}
-.wn-addrow{display:flex;justify-content:center;margin:10px 0 2px}
+.wn-addrow{display:flex;justify-content:center;gap:8px;margin:10px 0 2px}
+/* 3번 방 구분선 칸 — 4번 방과 같은 선만 있는 칸 */
+.wn-hr-card{
+  display:flex;align-items:center;gap:8px;padding:9px 10px 9px 6px;border-radius:13px;
+  background:rgba(255,255,255,.5);border:1px dashed rgba(120,160,190,.48);
+  cursor:pointer;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+}
+.wn-hr-card.pressing{background:rgba(255,228,235,.7);box-shadow:inset 0 0 0 1.5px rgba(214,140,165,.6)}
 
 /* D-DAY가 다섯 칸 이상 찼을 때만 나오는 작은 넘김 버튼 */
 .dday-more-row{display:flex;justify-content:flex-end;margin:-4px 2px 8px}

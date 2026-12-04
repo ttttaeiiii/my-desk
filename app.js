@@ -495,8 +495,9 @@
     var id = (n && n.id) || ('wn-' + i);
     return {
       id: id,
-      title: (n && typeof n.title === 'string' && n.title.trim()) ? n.title.trim() : '메모 칸',
+      title: (n && typeof n.title === 'string' && n.title.trim()) ? n.title.trim() : (n && n.hr ? '구분선' : '메모 칸'),
       type: (n && n.type === 'check') ? 'check' : 'note',
+      hr: !!(n && n.hr),
       text: (n && typeof n.text === 'string') ? n.text : '',
       items: (n && Array.isArray(n.items) ? n.items : []).filter(function (it) { return it && typeof it === 'object'; })
         .map(function (it, j) { return { id: it.id || (id + '-i' + j), text: typeof it.text === 'string' ? it.text : '' }; })
@@ -1743,6 +1744,12 @@
     document.body.style.overflow = (sheet && !sheet.hidden) ? 'hidden' : '';
   }
   function closeBriefing() {
+    /* 대화방 칸이 위에 쌓여 있으면 그것부터 걷어내요 */
+    while (ovStack.length && ovStack[ovStack.length - 1].kind === 'talk') {
+      ovStack.pop();
+      pendingPop++;
+      try { window.history.back(); } catch (e) { pendingPop--; }
+    }
     var top = ovStack[ovStack.length - 1];
     if (top && top.kind === 'briefing') { ovPopTop(); return; }
     hideBriefing();
@@ -4236,6 +4243,7 @@
       scroll: dragScrollSave()
     };
     document.body.classList.add('kk-dragging');
+    hrPressCancel();
     /* 화면 위에 그대로 띄워 손가락을 따라오게 해요 — 자리는 빈 자국이 잡아 둡니다 */
     el.classList.add('dragging');
     el.style.position = 'fixed';
@@ -4498,14 +4506,18 @@
     if (!el || !el.getAttribute) return null;
     var kind = el.getAttribute('data-hr');
     if (!kind) return null;
-    return { kind: kind, memoId: el.getAttribute('data-memo') || '', itemId: el.getAttribute('data-item') || '' };
+    return {
+      kind: kind,
+      memoId: el.getAttribute('data-memo') || '',
+      itemId: el.getAttribute('data-item') || el.getAttribute('data-wn-hr') || ''
+    };
   }
 
   /* 구분선 카드·구분선 줄을 눌렀는지 (⋮⋮ 핸들은 빼고) */
   function hrLineOf(target) {
     if (!target || !target.closest) return null;
     if (target.closest('.drag-dots')) return null;
-    var box = target.closest('.memo-hr-card') || target.closest('li.cb-hr');
+    var box = target.closest('.memo-hr-card') || target.closest('li.cb-hr') || target.closest('.wn-hr-card');
     if (!box) return null;
     return box.querySelector('[data-hr]');
   }
@@ -4519,6 +4531,16 @@
   function askDeleteDivider(info) {
     if (!info) return;
     if (!window.confirm('이 구분선을 삭제할까요?')) return;
+    if (info.kind === 'wn') {
+      var noteId = info.itemId;
+      var had = state.workNotes.length;
+      state.workNotes = state.workNotes.filter(function (n) { return n.id !== noteId; });
+      if (state.workNotes.length === had) return;
+      state.wnOrder = (state.wnOrder || []).filter(function (k) { return k !== noteId; });
+      save(); renderWork();
+      toast('구분선을 지웠어요');
+      return;
+    }
     if (info.kind === 'card') {
       var before = state.memos.length;
       state.memos = state.memos.filter(function (m) { return m.id !== info.memoId; });
@@ -4541,7 +4563,7 @@
     var line = hrLineOf(e.target);
     if (!line) return;
     if (e.button !== undefined && e.button > 0) return;
-    var box = line.closest('.memo-hr-card') || line.closest('li.cb-hr');
+    var box = line.closest('.memo-hr-card') || line.closest('li.cb-hr') || line.closest('.wn-hr-card');
     var info = hrInfoOf(line);
     if (!box || !info) return;
     hrPressCancel();
@@ -4554,6 +4576,8 @@
         var kept = hrPress.info;
         hrPress = null;
         if (target && target.classList) target.classList.remove('pressing');
+        /* 끌기로 넘어갔으면 지우기 대신 자리 옮기기를 따라가요 */
+        if (dragMove) return;
         askDeleteDivider(kept);
       }, 450)
     };
@@ -5113,6 +5137,13 @@
   }
 
   function workNoteCardHtml(note) {
+    /* 구분선 칸 — 4번 방처럼 선만 있는 칸 (꾹 누르면 지우기, 꾹 끌면 자리 옮기기) */
+    if (note.hr) {
+      return '<div class="wn-card wn-hr-card" data-wn="' + esc(note.id) + '">'
+        + '<hr class="mb-hr-line" data-hr="wn" data-wn-hr="' + esc(note.id) + '" tabindex="0" role="button"'
+        + ' aria-label="구분선 · 살짝 꾹 누르면 삭제" title="살짝 꾹 누르면 삭제할 수 있어요">'
+        + '</div>';
+    }
     var open = wnOpen(note.id);
     var items = note.items || [];
     var chars = String(note.text || '').trim().length;
@@ -5172,7 +5203,10 @@
     state.workNotes.forEach(function (note) { cards[note.id] = workNoteCardHtml(note); });
     var phrases = '';
     workCardOrder().forEach(function (k) { if (cards[k]) phrases += cards[k]; });
-    phrases += '<div class="wn-addrow"><button class="sec-add" data-act="wn-add">＋ 추가</button></div>';
+    phrases += '<div class="wn-addrow">'
+      + '<button class="sec-add" data-act="wn-add">＋ 추가</button>'
+      + '<button class="sec-add wn-hr-add" data-act="wn-hr-add">─ 구분선</button>'
+      + '</div>';
     parts.phrases = phrases;
 
     /* 블로그 글감 추천은 방 본문 대신 헤더 ⚙️ 옆 AI 버튼 팝업으로 열어요 */
@@ -7537,19 +7571,40 @@
     try { window.history.pushState({ pastelSheet: ovSeq }, ''); } catch (e) { /* file:// 등 */ }
   }
 
+  /* 베로톡 대화방을 열 때도 히스토리에 한 칸 — 뒤로가기가 방을 건드리지 않고 대화방부터 닫혀요 */
+  function ovPushTalk() {
+    var top = ovStack[ovStack.length - 1];
+    if (top && top.kind === 'talk') return;
+    ovPush('talk');
+  }
+  /* 화면에서 대화방을 닫았을 때는 그 칸도 같이 걷어내요 */
+  function ovDropTalk() {
+    var top = ovStack[ovStack.length - 1];
+    if (!top || top.kind !== 'talk') return false;
+    ovStack.pop();
+    pendingPop++;
+    try { window.history.back(); } catch (e) { pendingPop--; }
+    return true;
+  }
+
+  function ovCloseLayer(kind) {
+    if (kind === 'day') hideDayModal();
+    else if (kind === 'passport') hidePassport();
+    else if (kind === 'ledger') hideLedger();
+    else if (kind === 'briefing') hideBriefing();
+    else if (kind === 'diyedit') applyEditMode(false);
+    else if (kind === 'chpop') hideChPop();
+    else if (kind === 'trends') hideTrends();
+    else if (kind === 'gsearch') hideGsearch();
+    else if (kind === 'talk') { try { if (window.KH && KH.talkBackChat) KH.talkBackChat(); } catch (e) { /* 무시 */ } }
+    else hideSheet();
+  }
+
   function ovPopTop() {
     var top = ovStack[ovStack.length - 1];
     if (!top) return false;
     ovStack.pop();
-    if (top.kind === 'day') hideDayModal();
-    else if (top.kind === 'passport') hidePassport();
-    else if (top.kind === 'ledger') hideLedger();
-    else if (top.kind === 'briefing') hideBriefing();
-    else if (top.kind === 'diyedit') applyEditMode(false);
-    else if (top.kind === 'chpop') hideChPop();
-    else if (top.kind === 'trends') hideTrends();
-    else if (top.kind === 'gsearch') hideGsearch();
-    else hideSheet();
+    ovCloseLayer(top.kind);
     if (window.history.state && window.history.state.pastelSheet === top.id) {
       pendingPop++;
       try { window.history.back(); } catch (e) { pendingPop--; }
@@ -7560,25 +7615,38 @@
   function handlePopState() {
     if (pendingPop > 0) { pendingPop--; return; }
     var top = ovStack[ovStack.length - 1];
-    /* 베로톡 안(프로필·수정창·대화방)에서 뒤로가기를 누르면 그 창부터 하나만 닫고
-       히스토리 칸을 다시 채워, 다음 뒤로가기도 베로톡 목록에서 멈추게 해요. */
-    if (top && top.kind === 'briefing' && window.KH && KH.talkBackInner && KH.talkBackInner()) {
-      try { window.history.pushState({ pastelSheet: top.id }, ''); } catch (e) { /* file:// 등 */ }
-      return;
+    var brief = document.getElementById('briefing');
+    var briefOpen = !!(brief && !brief.hidden);
+    /* 베로톡이 열려 있으면, 밑에 깔린 방·해시 라우터보다 베로톡 안쪽 층을 먼저 닫아요
+       (창 → 대화방 → 목록 → 베로톡 순서) */
+    if (briefOpen && window.KH && KH.talkBackInner) {
+      var closed = '';
+      try { closed = KH.talkBackInner() || ''; } catch (e) { closed = ''; }
+      if (closed === 'sheet') {
+        /* 창만 닫았어요 — 방금 쓴 히스토리 칸은 다시 채워 둬요 */
+        try { window.history.pushState({ pastelSheet: top ? top.id : ovSeq }, ''); } catch (e) { /* 무시 */ }
+        return;
+      }
+      if (closed === 'chat') {
+        if (top && top.kind === 'talk') ovStack.pop();
+        return;
+      }
     }
     if (top && !(window.history.state && window.history.state.pastelSheet === top.id)) {
+      /* 우리가 쌓은 칸을 하나 되돌렸어요 — 그 층만 닫아요 */
       ovStack.pop();
-      if (top.kind === 'day') hideDayModal();
-      else if (top.kind === 'passport') hidePassport();
-      else if (top.kind === 'ledger') hideLedger();
-      else if (top.kind === 'briefing') hideBriefing();
-      else if (top.kind === 'diyedit') applyEditMode(false);
-      else if (top.kind === 'chpop') hideChPop();
-      else if (top.kind === 'trends') hideTrends();
-      else if (top.kind === 'gsearch') hideGsearch();
-      else hideSheet();
+      ovCloseLayer(top.kind);
       return;
     }
+    if (top) {
+      /* 더 아래 칸이 사라졌어요 — 맨 위 층만 닫고 히스토리 칸은 다시 채워요 */
+      ovStack.pop();
+      ovCloseLayer(top.kind);
+      try { window.history.pushState({ pastelSheet: top.id }, ''); } catch (e) { /* 무시 */ }
+      return;
+    }
+    /* 스택이 어긋난 채 베로톡이 남아 있으면 방을 건드리지 않고 베로톡부터 닫아요 */
+    if (briefOpen) { hideBriefing(); return; }
     routeFromHash();
   }
 
@@ -8341,6 +8409,14 @@
       }
 
       /* ---- 3번 방 접이식 메모 칸 ---- */
+      case 'wn-hr-add': {
+        var hrNote = defaultWorkNote('구분선');
+        hrNote.hr = true;
+        state.workNotes.push(hrNote);
+        save();
+        renderWork();
+        break;
+      }
       case 'wn-add': {
         openSheet({
           title: '메모 칸 추가',
@@ -11939,6 +12015,8 @@
     renderBeauty: renderBeauty,
     renderCustomRoom: renderCustomRoom,
     currentRoom: function () { return currentRoom; },
+    talkLayerPush: ovPushTalk,
+    talkLayerDrop: ovDropTalk,
     openBriefing: openBriefing,
     closeBriefing: closeBriefing,
     go: go

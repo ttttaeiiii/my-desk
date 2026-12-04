@@ -1351,6 +1351,7 @@
         var base = nowMs() - (msgs.length + 1) * 45000;
         msgs.forEach(function (m, i) {
           pushMsg(key, { who: 'bot', code: m[0], text: m[1], at: base + i * 45000 }, true);
+          bumpUnread(key);
         });
         made = true;
       }
@@ -2807,11 +2808,21 @@
   }
 
   function openChat(key) {
-    openKey = key;
+    setOpenKey(key);
     clearUnread(key);
     renderTalk();
-    var inp = document.querySelector('.kh-send textarea');
-    if (inp) { try { inp.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } }
+    /* 입력칸은 자동으로 잡지 않아요 — 화면을 열자마자 키패드가 올라오지 않게 */
+  }
+
+  /* 대화방을 열고 닫을 때 히스토리 칸을 같이 맞춰요 (뒤로가기가 방을 건드리지 않게) */
+  function setOpenKey(k, opts) {
+    var was = openKey;
+    openKey = k;
+    if (!was && k) {
+      if (K.talkLayerPush) K.talkLayerPush();
+    } else if (was && !k) {
+      if (!(opts && opts.noHistory) && K.talkLayerDrop) K.talkLayerDrop();
+    }
   }
 
   function groupReply(key, text) {
@@ -2947,7 +2958,7 @@
     }
     saveH();
     sheetClose();
-    if (openKey === key) openKey = '';
+    if (openKey === key) setOpenKey('', { noHistory: true });
     renderTalk();
     K.toast('대화 내용을 지웠어요');
   }
@@ -3072,20 +3083,21 @@
         if (tb === 'chats' && talkTab === 'chats' && !openKey) {
           chatFilter = chatFilter === 'dm' ? 'group' : 'dm';
         }
-        talkTab = tb; openKey = ''; renderTalk(); break;
+        talkTab = tb; setOpenKey(''); renderTalk(); break;
       }
       case 'filter': chatFilter = el.getAttribute('data-v') === 'group' ? 'group' : 'dm'; renderTalk(); break;
       case 'open-chat':
         if (Date.now() - chatLongFired < 800) break;
         openChat(el.getAttribute('data-key')); break;
-      case 'talk-back': openKey = ''; renderTalk(); break;
+      case 'talk-back': setOpenKey(''); renderTalk(); break;
       case 'profile':
         if (Date.now() - friendLongFired < 800) break;
         openBotProfile(el.getAttribute('data-bot')); break;
       case 'bot-chat': {
         var code = el.getAttribute('data-bot');
         sheetClose();
-        talkTab = 'chats'; chatFilter = 'dm'; openKey = 'b:' + code;
+        talkTab = 'chats'; chatFilter = 'dm';
+        setOpenKey('b:' + code);
         clearUnread(openKey);
         K.openBriefing();
         renderTalk();
@@ -3499,19 +3511,19 @@
       refreshPendingReports(REPORT_DEPTS);
     } catch (e) { /* 무시 */ }
   };
-  /* 휴대폰 뒤로가기 — 대화방이 열려 있으면 채팅 목록으로 먼저 */
+  /* 휴대폰 뒤로가기 — 대화방이 열려 있으면 채팅 목록으로 먼저 (히스토리는 popstate가 맞춰요) */
   K.talkBackChat = function () {
     if (!openKey) return false;
     openKey = '';
     renderTalk();
     return true;
   };
-  /* 베로톡 안에서 뒤로가기로 닫을 게 있으면 하나만 닫고 true
+  /* 베로톡 안에서 뒤로가기로 닫을 게 있으면 하나만 닫고 무엇을 닫았는지 알려 줘요
      (프로필·수정창 → 대화방 → 목록 → 메인 순서) */
   K.talkBackInner = function () {
-    if (document.querySelector('.kh-sheet-wrap')) { sheetClose(); return true; }
-    if (openKey) { openKey = ''; renderTalk(); return true; }
-    return false;
+    if (document.querySelector('.kh-sheet-wrap')) { sheetClose(); return 'sheet'; }
+    if (openKey) { openKey = ''; renderTalk(); return 'chat'; }
+    return '';
   };
   /* 베로톡을 닫을 때 안에 열려 있던 창·대화방도 같이 정리 */
   K.talkReset = function () {
