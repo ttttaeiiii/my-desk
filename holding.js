@@ -2858,11 +2858,18 @@
   }
 
   var tipBusy = false;
+  var tipWaitDay = '';
   function ensureDailyTip() {
     var h = H();
     var t = K.todayKey();
     /* 오늘 이미 보냈어도, 예전 형식(꿀팁 두 줄)이면 특별 브리핑으로 한 번 다시 보내요 */
     if (tipBusy) return;
+    /* 오늘 새 소식을 아직 못 받았으면 한 번만 기다렸다가 브리핑을 써요 */
+    var b0 = newRoomBrief();
+    if ((!b0.date || b0.date !== t) && tipWaitDay !== t && K.refreshNewLive) {
+      tipWaitDay = t;
+      try { K.refreshNewLive(false, function () { ensureDailyTip(); }); return; } catch (e) { /* 무시 */ }
+    }
     if (h.tipAt === t && /\[오늘의 특별 브리핑\]/.test(String(h.tipText || ''))) return;
     var finish = function (text) {
       tipBusy = false;
