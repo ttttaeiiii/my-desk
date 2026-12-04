@@ -246,7 +246,7 @@ fr.src = 'index.html?t=' + Date.now();
     /* 화면 캡처를 위해 잠깐 그대로 들고 있어요 */
     fire(doc, 'pointermove', x, y - 150);
     log('5) 잡고 대기…');
-    await sleep(9000);
+    await sleep(22000);
     fire(doc, 'pointerup', x, y - 150);
     await sleep(500);
     log('5) 놓은 뒤 순서: ' + order(doc) + ' · scrollY=' + win.pageYOffset + ' · dragging=' + !!doc.querySelector('.kh-rep.dragging'));

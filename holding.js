@@ -2893,8 +2893,8 @@
     html += '</div><span class="kh-sub">취침·기상은 2번 방 수면 타이머로도 남겨요</span></div>';
     html += '<div class="kh-sleep-bars" aria-label="최근 7일 수면 시간">';
     sRows.forEach(function (r) {
-      var pct = r.min ? Math.max(8, Math.min(100, (r.min / sMax) * 100)) : 0;
-      html += '<div class="kh-sleep-bar"><span class="' + (r.min ? 'on' : '') + '" style="height:' + (r.min ? pct.toFixed(0) + '%' : '6px') + '"></span>'
+      var barH = r.min ? Math.max(6, Math.round((r.min / sMax) * 44)) : 4;
+      html += '<div class="kh-sleep-bar"><span class="' + (r.min ? 'on' : '') + '" style="height:' + barH + 'px"></span>'
         + '<em>' + esc(r.day) + '</em></div>';
     });
     html += '</div>';
