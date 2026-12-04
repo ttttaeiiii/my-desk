@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><title>dragtest9</title>
+<style>body{font:12px/1.55 monospace;padding:10px;margin:0}pre{white-space:pre-wrap}#fr{width:430px;height:760px;border:1px solid #ccc}</style>
+<pre id="out">running…</pre>
+<iframe id="fr" src="index.html?fresh=1#/room/3"></iframe>
+<script>
+var out = [];
+function log(s) { out.push(s); document.getElementById('out').textContent = out.join('\n'); }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function fire(doc, type, x, y) {
+  var el = doc.elementFromPoint(x, y) || doc.body;
+  el.dispatchEvent(new (doc.defaultView.PointerEvent)(type, {
+    bubbles: true, cancelable: true, clientX: x, clientY: y,
+    pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 1, isPrimary: true
+  }));
+  return el;
+}
+function cards(doc) {
+  return Array.prototype.map.call(doc.querySelectorAll('.diy-block[data-block="phrases"] > details, .diy-block[data-block="phrases"] > .wn-hr-card'), function (c) {
+    return c.getAttribute('data-card') || c.getAttribute('data-wn');
+  }).join(',');
+}
+(async function () {
+  var fr = document.getElementById('fr');
+  var win, doc;
+  for (var i = 0; i < 60; i++) {
+    await sleep(300);
+    win = fr.contentWindow; doc = fr.contentDocument;
+    if (win && win.KH && doc && doc.querySelector('.phrase-acc[data-card="alerts"]')) break;
+  }
+  if (!win || !win.KH) { log('APP NOT READY'); return; }
+  await sleep(3000);
+  log('before: ' + cards(doc));
+  log('wnOrder: ' + JSON.stringify(win.KH.state().wnOrder));
+  var hr = doc.querySelector('.wn-hr-card');
+  log('divider: ' + (hr ? hr.getAttribute('data-wn') : 'none'));
+  if (hr) {
+    win.scrollBy(0, hr.getBoundingClientRect().top - 260);
+    await sleep(250);
+    hr = doc.querySelector('.wn-hr-card');
+    var r = hr.getBoundingClientRect();
+    var x = r.left + r.width / 2, y = r.top + r.height / 2;
+    var target = doc.querySelector('.phrase-acc[data-card="alerts"]').getBoundingClientRect();
+    var ty = target.top + 4;
+    fire(doc, 'pointerdown', x, y);
+    await sleep(430);
+    log('drag started=' + !!doc.querySelector('.dragging'));
+    for (var k = 1; k <= 10; k++) { fire(doc, 'pointermove', x, y + (ty - y) * k / 10); await sleep(30); }
+    fire(doc, 'pointerup', x, ty);
+    await sleep(300);
+    log('after drag: ' + cards(doc));
+    log('wnOrder: ' + JSON.stringify(win.KH.state().wnOrder));
+    /* 꾹 누르면 지우기 — 확인창은 테스트에서 '예'로 */
+    win.confirm = function () { return true; };
+    var hr2 = doc.querySelector('.wn-hr-card');
+    if (hr2) {
+      var q = hr2.getBoundingClientRect();
+      fire(doc, 'pointerdown', q.left + q.width / 2, q.top + q.height / 2);
+      await sleep(700);
+      fire(doc, 'pointerup', q.left + q.width / 2, q.top + q.height / 2);
+      await sleep(400);
+      log('after long-press: ' + cards(doc) + ' dividerLeft=' + !!doc.querySelector('.wn-hr-card'));
+      log('wnOrder: ' + JSON.stringify(win.KH.state().wnOrder));
+    }
+  }
+  log('DONE');
+})();
+</script>
+</html>
