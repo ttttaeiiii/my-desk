@@ -599,6 +599,8 @@
       ddays: makeDdays(),
       calendarNotes: [],
       phrases: DEFAULT_PHRASES.map(function (t, i) { return { id: 'ph' + (i + 1), text: t }; }),
+      alarms: [],
+      wnOrder: [],
       memos: DEFAULT_MEMOS.map(cloneMemo),
       workNotes: defaultWorkNotes(),
       petPassport: defaultPassport(),
@@ -651,7 +653,7 @@
     try { saved = JSON.parse(raw); } catch (e) { return base; }
     if (!saved || typeof saved !== 'object') return base;
 
-    ['tasks', 'routines', 'specials', 'products', 'days', 'weeks', 'aha', 'quads', 'ddays', 'ddayOrder', 'phrases', 'memos', 'calendarNotes', 'workList'].forEach(function (k) {
+    ['tasks', 'routines', 'specials', 'products', 'days', 'weeks', 'aha', 'quads', 'ddays', 'ddayOrder', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList'].forEach(function (k) {
       if (saved[k] !== undefined && saved[k] !== null) base[k] = saved[k];
     });
     if (saved.mbtiChat && typeof saved.mbtiChat === 'object') base.mbtiChat = saved.mbtiChat;
@@ -724,6 +726,14 @@
       }
       base.migratedWorkNotes = true;
     }
+
+    /* 3번 방 '알림' 칸 — '자주 쓰는 문구'와 같은 모양의 글 목록이에요. 지난 저장본에는 없으니 빈 채로 시작해요 */
+    base.alarms = (Array.isArray(saved.alarms) ? saved.alarms : [])
+      .filter(function (a) { return a && typeof a === 'object'; })
+      .map(function (a, i) {
+        return { id: (typeof a.id === 'string' && a.id) ? a.id : ('al-' + (i + 1)), text: typeof a.text === 'string' ? a.text : String(a.text || '') };
+      })
+      .filter(function (a) { return String(a.text || '').trim(); });
 
     /* 1번 방 케로베로 수첩 · 2번 방 다이어트 존 — 저장본을 안전하게 다듬어요 */
     base.petPassport = normalizePassport(saved.petPassport || base.petPassport);
@@ -4145,6 +4155,8 @@
       if (kind === 'chcard') return c.classList.contains('ch-card');
       if (kind === 'dday') return c.classList.contains('dday-chip');
       if (kind === 'worknote') return c.classList.contains('wn-card') && !!c.getAttribute('data-wn');
+      if (kind === 'workcard') return (c.classList.contains('wn-card') && !!c.getAttribute('data-wn'))
+        || (c.classList.contains('phrase-acc') && !!c.getAttribute('data-card'));
       return false;
     });
   }
@@ -4163,9 +4175,9 @@
     var ddChip = target.closest('.dday-chip[data-index]');
     if (ddChip) return { kind: 'dday', el: ddChip, list: ddChip.parentNode };
     if (target.closest('button, a, input, textarea, select, label, [data-hr], .mb-tools, .mb-additem, .mb-hrrow, .wn-additem, .mb-newitem, .mb-addbtn')) return null;
-    /* 3번 방 메모 칸(글감·내가 만든 메모)도 꾹 누르면 순서를 바꿔요 */
-    var wn = target.closest('.wn-card[data-wn]');
-    if (wn) return { kind: 'worknote', el: wn, list: wn.parentNode };
+    /* 3번 방 문구 칸('알림' · '자주 쓰는 문구' · 글감 메모)도 꾹 누르면 순서를 바꿔요 */
+    var wn = target.closest('.wn-card[data-wn], .phrase-acc[data-card]');
+    if (wn) return { kind: 'workcard', el: wn, list: wn.parentNode };
     var li = target.closest('li.cb-item');
     if (li && !li.classList.contains('cb-hr')) {
       var board = li.closest('details.memo-board');
@@ -4257,6 +4269,29 @@
     var changed = next.length !== state.workNotes.length || next.some(function (n, i) { return state.workNotes[i] !== n; });
     if (changed) { state.workNotes = next; save(); }
   }
+
+  /* '알림' · '자주 쓰는 문구' · 메모 칸이 섞인 차례를 그대로 저장해요 */
+  function saveWorkCardOrder(list) {
+    if (!list) return;
+    var out = [], notes = [], seen = {};
+    Array.prototype.forEach.call(list.children, function (el) {
+      if (!el || !el.getAttribute || !el.classList) return;
+      if (el.classList.contains('phrase-acc') && el.getAttribute('data-card')) {
+        var k = el.getAttribute('data-card');
+        if ((k === 'alerts' || k === 'phrases') && !seen[k]) { seen[k] = true; out.push(k); }
+        return;
+      }
+      var id = el.classList.contains('wn-card') ? el.getAttribute('data-wn') : '';
+      var note = id ? workNoteById(id) : null;
+      if (note && !seen[id]) { seen[id] = true; out.push(id); notes.push(note); }
+    });
+    if (out.indexOf('alerts') < 0) out.unshift('alerts');
+    if (out.indexOf('phrases') < 0) out.splice(out.indexOf('alerts') + 1, 0, 'phrases');
+    (state.workNotes || []).forEach(function (n) { if (!seen[n.id]) { out.push(n.id); notes.push(n); } });
+    state.wnOrder = out;
+    state.workNotes = notes;
+    save();
+  }
   function saveChGoalOrder(list) {
     if (!list) return;
     var c = challengeState();
@@ -4317,6 +4352,7 @@
       else if (d.kind === 'item') saveItemOrder(d.memoId, d.list);
       else if (d.kind === 'step') { if (saveStepOrder(d.section, d.list)) renderBeauty(); }
       else if (d.kind === 'task') saveTaskOrder(d.list);
+      else if (d.kind === 'workcard') saveWorkCardOrder(d.list);
       else if (d.kind === 'worknote') saveWorkNoteOrder(d.list);
       else if (d.kind === 'chgoal') { saveChGoalOrder(d.list); paintChallenge(); }
       else if (d.kind === 'chcard') { saveChCardOrder(d.list); paintChallenge(); }
@@ -4353,7 +4389,7 @@
       var r = items[i].getBoundingClientRect();
       if (clientY < r.top + r.height * 0.55) { before = items[i]; break; }
     }
-    if (!before && d.kind === 'worknote') before = d.list.querySelector('.wn-addrow');
+    if (!before && (d.kind === 'worknote' || d.kind === 'workcard')) before = d.list.querySelector('.wn-addrow');
     dragPlaceholderTo(before);
   }
 
@@ -4983,29 +5019,64 @@
     return null;
   }
 
-  function phraseCardHtml() {
+  /* '자주 쓰는 문구' · '알림' — 같은 모양의 접이식 글 목록 칸이에요 */
+  function textCardHtml(opt) {
+    var list = opt.list || [];
     var html = '';
-    html += '<details class="phrase-acc"' + (phrasesOpen() ? ' open' : '') + '>';
-    html += '<summary><span class="pa-title">자주 쓰는 문구</span>'
-      + '<span class="pa-count">' + state.phrases.length + '</span></summary>';
+    html += '<details class="phrase-acc" data-card="' + esc(opt.key) + '"' + (opt.open() ? ' open' : '') + '>';
+    html += '<summary><span class="pa-title">' + esc(opt.title) + '</span>'
+      + '<span class="pa-count">' + list.length + '</span></summary>';
     html += '<div class="pa-body">';
-    html += '<div class="pa-tools"><button class="sec-add" data-act="add-phrase">＋ 추가</button></div>';
+    html += '<div class="pa-tools"><button class="sec-add" data-act="' + esc(opt.addAct) + '">＋ 추가</button></div>';
     html += '<div class="phrase-list">';
-    if (!state.phrases.length) {
-      html += '<div class="card"><p class="card-sub">저장된 문구가 없어요. ＋ 추가로 만들어 보세요.</p></div>';
+    if (!list.length) {
+      html += '<div class="card"><p class="card-sub">' + esc(opt.empty) + '</p></div>';
     }
-    state.phrases.forEach(function (p) {
+    list.forEach(function (p) {
       html += '<div class="phrase">';
       html += '<p class="phrase-text">' + esc(p.text) + '</p>';
       html += '<div class="phrase-actions">';
-      html += '<button class="phrase-copy" data-act="copy-phrase" data-id="' + esc(p.id) + '">복사</button>';
-      html += '<button class="icon-btn" data-act="edit-phrase" data-id="' + esc(p.id) + '" aria-label="문구 수정">✎</button>';
-      html += mvBtns('phrase', p.id);
+      html += '<button class="phrase-copy" data-act="' + esc(opt.copyAct) + '" data-id="' + esc(p.id) + '">복사</button>';
+      html += '<button class="icon-btn" data-act="' + esc(opt.editAct) + '" data-id="' + esc(p.id) + '" aria-label="' + esc(opt.editLabel) + '">✎</button>';
+      html += mvBtns(opt.moveKind, p.id);
       html += '</div>';
       html += '</div>';
     });
     html += '</div></div></details>';
     return html;
+  }
+
+  function phraseCardHtml() {
+    return textCardHtml({
+      key: 'phrases', title: '자주 쓰는 문구', list: state.phrases, open: phrasesOpen,
+      addAct: 'add-phrase', copyAct: 'copy-phrase', editAct: 'edit-phrase', editLabel: '문구 수정', moveKind: 'phrase',
+      empty: '저장된 문구가 없어요. ＋ 추가로 만들어 보세요.'
+    });
+  }
+
+  function alarmCardHtml() {
+    return textCardHtml({
+      key: 'alerts', title: '알림', list: state.alarms, open: function () { return wnOpen('alerts'); },
+      addAct: 'add-alarm', copyAct: 'copy-alarm', editAct: 'edit-alarm', editLabel: '알림 수정', moveKind: 'alarm',
+      empty: '저장된 알림이 없어요. ＋ 추가로 만들어 보세요.'
+    });
+  }
+
+  /* 3번 방 문구 칸 차례 — '알림' · '자주 쓰는 문구' · 메모 칸을 한 줄로 기억해요
+     · 저장본에 차례가 없으면 지금까지 보이던 차례('알림'→'자주 쓰는 문구'→메모 칸)를 그대로 써요 */
+  function workCardOrder() {
+    var ids = (state.workNotes || []).map(function (n) { return n.id; });
+    var cur = Array.isArray(state.wnOrder) ? state.wnOrder : [];
+    var out = [];
+    cur.forEach(function (k) {
+      if (typeof k !== 'string' || out.indexOf(k) >= 0) return;
+      if (k === 'alerts' || k === 'phrases' || ids.indexOf(k) >= 0) out.push(k);
+    });
+    if (out.indexOf('alerts') < 0) out.unshift('alerts');
+    if (out.indexOf('phrases') < 0) out.splice(out.indexOf('alerts') + 1, 0, 'phrases');
+    ids.forEach(function (id) { if (out.indexOf(id) < 0) out.push(id); });
+    state.wnOrder = out;
+    return out;
   }
 
   function workNoteCardHtml(note) {
@@ -5062,9 +5133,12 @@
     parts.sns = sns;
 
     /* 문구 복사 — 접었다 펼 수 있어요 (접힘 상태도 기억)
-       · 그 아래로 '글감 소재'와 내가 만든 메모 칸이 같은 모양으로 이어져요 */
-    var phrases = phraseCardHtml();
-    state.workNotes.forEach(function (note) { phrases += workNoteCardHtml(note); });
+       · 그 아래로 '알림'과 '글감 소재'·내가 만든 메모 칸이 같은 모양으로 이어져요
+       · 꾹 눌러 끌면 이 칸들끼리 차례를 바꿔요 */
+    var cards = { alerts: alarmCardHtml(), phrases: phraseCardHtml() };
+    state.workNotes.forEach(function (note) { cards[note.id] = workNoteCardHtml(note); });
+    var phrases = '';
+    workCardOrder().forEach(function (k) { if (cards[k]) phrases += cards[k]; });
     phrases += '<div class="wn-addrow"><button class="sec-add" data-act="wn-add">＋ 추가</button></div>';
     parts.phrases = phrases;
 
@@ -7557,6 +7631,7 @@
     });
     /* 3번 WORK */
     (state.phrases || []).forEach(function (p) { add('3', '자주 쓰는 문구', p.text); });
+    (state.alarms || []).forEach(function (a) { add('3', '알림', a.text); });
     (state.workList || []).forEach(function (it) { add('3', '리스트', it.text, [it.due ? md(it.due) : '', it.done ? '완료' : ''].filter(Boolean).join(' · ')); });
     (state.workNotes || []).forEach(function (n) {
       add('3', n.title || '메모', n.text);
@@ -8498,6 +8573,46 @@
         if (ph) copyText(ph.text, '문구를 복사했어요 · 붙여 넣기만 하면 돼요');
         break;
       }
+      case 'add-alarm': {
+        openSheet({
+          title: '알림 추가',
+          fields: [
+            { name: 'text', label: '알림', type: 'textarea', value: '', placeholder: '알림 내용을 적어 두세요' }
+          ],
+          onSubmit: function (v) {
+            if (!v.text.trim()) return;
+            state.alarms.push({ id: uid('al-'), text: v.text.trim() });
+            setWnOpen('alerts', true);
+            save(); renderWork();
+          }
+        });
+        break;
+      }
+      case 'edit-alarm': {
+        var alarm = findById(state.alarms, id);
+        if (!alarm) break;
+        openSheet({
+          title: '알림 수정',
+          fields: [
+            { name: 'text', label: '알림', type: 'textarea', value: alarm.text }
+          ],
+          onSubmit: function (v) {
+            if (!v.text.trim()) return;
+            alarm.text = v.text.trim();
+            save(); renderWork();
+          },
+          onDelete: function () {
+            state.alarms = state.alarms.filter(function (x) { return x.id !== alarm.id; });
+            save(); renderWork();
+          }
+        });
+        break;
+      }
+      case 'copy-alarm': {
+        var al = findById(state.alarms, id);
+        if (al) copyText(al.text, '알림을 복사했어요 · 붙여 넣기만 하면 돼요');
+        break;
+      }
 
       /* ---- WORK: 리스트 (할 일 · 기한) ---- */
       case 'wl-search-clear': {
@@ -9304,7 +9419,9 @@
       var memoId = d.getAttribute('data-memo');
       if (memoId) memoOpen[memoId] = d.open;
     } else if (d.classList.contains('phrase-acc')) {
-      if (!d.classList.contains('wn-card')) setPhrasesOpen(d.open);
+      if (d.classList.contains('wn-card')) return;
+      if (d.getAttribute('data-card') === 'alerts') setWnOpen('alerts', d.open);
+      else setPhrasesOpen(d.open);
     }
   }, true);
 
@@ -9502,7 +9619,7 @@
   var GIST_TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=kerokingdom-sync';
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
   var SYNC_KEYS = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
-    'quads', 'ddays', 'phrases', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
+    'quads', 'ddays', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics', 'ledger', 'diy', 'challenge', 'holding'];
 
   var gist = {
@@ -9909,7 +10026,7 @@
       ? ((parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed)
       : null;
     var KNOWN = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
-      'quads', 'ddays', 'phrases', 'memos', 'calendarNotes', 'workList', 'mbtiChat', 'anchor',
+      'quads', 'ddays', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'mbtiChat', 'anchor',
       'quoteIndex', 'ideaBoard', 'workNotes', 'petPassport', 'diet', 'ledger', 'sleep', 'diy', 'ledgerBots'];
     var looksRight = !!data && KNOWN.some(function (k) { return data[k] !== undefined; });
     if (!looksRight) { toast('이 앱의 백업 파일이 아니에요'); return; }
@@ -11146,6 +11263,7 @@
     if (kind === 'task') arr = state.tasks;
     else if (kind === 'memo') arr = state.memos;
     else if (kind === 'phrase') arr = state.phrases;
+    else if (kind === 'alarm') arr = state.alarms;
     else if (kind === 'step') arr = state.cosmetics[sub];
     else if (kind === 'memo-item') { var memo = findById(state.memos, id); arr = memo ? memo.items : null; key = sub; }
     else if (kind === 'cb-item') { var cb = cbFind(id); arr = cb ? cb.items : null; key = sub; }

@@ -176,6 +176,7 @@
     if (!Array.isArray(h.trendSeen)) h.trendSeen = [];
     if (typeof h.trendCount !== 'number') h.trendCount = 0;
     if (!h.consPing || typeof h.consPing !== 'object') h.consPing = {};
+    if (!Array.isArray(h.repOrder)) h.repOrder = [];
     ['inbody', 'meals', 'diary', 'study'].forEach(function (k) {
       if (!Array.isArray(h[k])) h[k] = [];
     });
@@ -1924,7 +1925,7 @@
     var t = K.todayKey();
     var day = h.reports[t] || {};
     var html = '<div class="kh-sec-head"><b>일간 보고서</b><span>' + K.md(t) + ' ' + weekdayOf(t) + '</span></div>';
-    REPORT_DEPTS.forEach(function (dept) {
+    repOrder().forEach(function (dept) {
       var rep = day[dept];
       if (!rep) return;
       var status = rep.status || 'pending';
@@ -1945,10 +1946,169 @@
     return html;
   }
 
+  /* 보고서 카드 차례 — 바꾼 차례는 저장본에 남아 기기 사이에도 같이 따라가요 */
+  function repOrder() {
+    var h = H();
+    var cur = Array.isArray(h.repOrder) ? h.repOrder : [];
+    var out = [];
+    cur.forEach(function (k) { if (REPORT_DEPTS.indexOf(k) >= 0 && out.indexOf(k) < 0) out.push(k); });
+    REPORT_DEPTS.forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+    h.repOrder = out;
+    return out;
+  }
+
   function paintReports() {
     var el = document.getElementById('kh-reports');
     if (el) el.innerHTML = reportsHtml();
   }
+
+  /* 350ms 꾹 누르면 보고서 카드를 위아래로 옮겨요 */
+  var repHold = null, repDrag = null, repQuiet = 0;
+
+  function repCardsOf(list) {
+    if (!list) return [];
+    return Array.prototype.filter.call(list.children, function (c) {
+      return c && c.classList && c.classList.contains('kh-rep');
+    });
+  }
+  function repTarget(t) {
+    if (!t || !t.closest) return null;
+    if (t.closest('button, a, input, textarea, select')) return null;
+    return t.closest('.kh-rep[data-rep]');
+  }
+  function repHoldCancel() {
+    if (!repHold) return;
+    window.clearTimeout(repHold.timer);
+    if (repHold.el) repHold.el.classList.remove('pressing');
+    repHold = null;
+  }
+  function repHoldStart(el, x, y) {
+    repHoldCancel();
+    el.classList.add('pressing');
+    repHold = {
+      el: el, x: x, y: y,
+      timer: window.setTimeout(function () {
+        if (!repHold) return;
+        var hd = repHold;
+        repHold = null;
+        hd.el.classList.remove('pressing');
+        repBegin(hd.el, hd.x, hd.y);
+      }, 350)
+    };
+  }
+  function repBegin(el, x, y) {
+    if (!el || !el.parentNode) return;
+    var r = el.getBoundingClientRect();
+    var ph = document.createElement('div');
+    ph.className = 'kh-drag-ph';
+    ph.style.width = r.width + 'px';
+    ph.style.height = r.height + 'px';
+    ph.style.marginBottom = '8px';
+    el.parentNode.insertBefore(ph, el);
+    repDrag = { el: el, list: el.parentNode, ph: ph, startX: x, startY: y, baseStyle: el.getAttribute('style') || '' };
+    el.classList.add('dragging');
+    el.style.position = 'fixed';
+    el.style.left = r.left + 'px';
+    el.style.top = r.top + 'px';
+    el.style.width = r.width + 'px';
+    el.style.height = r.height + 'px';
+    el.style.margin = '0';
+    el.style.zIndex = '9500';
+    el.style.pointerEvents = 'none';
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) { /* 무시 */ }
+  }
+  function repMove(x, y) {
+    var d = repDrag;
+    if (!d) return;
+    d.el.style.transform = 'translate3d(' + (x - d.startX) + 'px,' + (y - d.startY) + 'px,0)';
+    var items = repCardsOf(d.list).filter(function (c) { return c !== d.el; });
+    var before = null;
+    for (var i = 0; i < items.length; i++) {
+      var r = items[i].getBoundingClientRect();
+      if (y < r.top + r.height * 0.55) { before = items[i]; break; }
+    }
+    if (before === d.ph) return;
+    if (!before && d.ph === d.list.lastElementChild) return;
+    if (before && d.ph.nextElementSibling === before) return;
+    d.list.insertBefore(d.ph, before || null);
+  }
+  function repFinish() {
+    if (repDrag) {
+      var d = repDrag;
+      repDrag = null;
+      if (d.ph && d.ph.parentNode) d.ph.parentNode.replaceChild(d.el, d.ph);
+      d.el.classList.remove('dragging');
+      if (d.baseStyle) d.el.setAttribute('style', d.baseStyle);
+      else d.el.removeAttribute('style');
+      repQuiet = Date.now() + 400;
+      saveRepOrder(d.list);
+      return;
+    }
+    repHoldCancel();
+  }
+  function saveRepOrder(list) {
+    var h = H();
+    var out = [];
+    Array.prototype.forEach.call(list.children, function (el) {
+      var k = el && el.getAttribute ? el.getAttribute('data-rep') : '';
+      if (k && REPORT_DEPTS.indexOf(k) >= 0 && out.indexOf(k) < 0) out.push(k);
+    });
+    REPORT_DEPTS.forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+    h.repOrder = out;
+    saveH();
+  }
+  document.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'touch') return;
+    if (e.button !== undefined && e.button > 0) return;
+    var el = repTarget(e.target);
+    if (!el) return;
+    repHoldStart(el, e.clientX, e.clientY);
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (e.pointerType === 'touch') return;
+    if (repDrag) {
+      if (e.cancelable) e.preventDefault();
+      repMove(e.clientX, e.clientY);
+      return;
+    }
+    if (repHold && (Math.abs(e.clientX - repHold.x) > 8 || Math.abs(e.clientY - repHold.y) > 8)) repHoldCancel();
+  }, { passive: false });
+  document.addEventListener('pointerup', function (e) {
+    if (e.pointerType === 'touch') return;
+    repFinish();
+  });
+  document.addEventListener('pointercancel', function (e) {
+    if (e.pointerType === 'touch') return;
+    repFinish();
+  });
+  document.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 1) { repHoldCancel(); return; }
+    var t = e.touches[0];
+    var el = repTarget(e.target);
+    if (!el) return;
+    repHoldStart(el, t.clientX, t.clientY);
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    var t = e.touches && e.touches[0];
+    if (repDrag) {
+      if (e.cancelable) e.preventDefault();
+      if (t) repMove(t.clientX, t.clientY);
+      return;
+    }
+    if (repHold && t && (Math.abs(t.clientX - repHold.x) > 10 || Math.abs(t.clientY - repHold.y) > 10)) repHoldCancel();
+  }, { passive: false });
+  document.addEventListener('touchend', repFinish);
+  document.addEventListener('touchcancel', repFinish);
+  /* 카드를 끌고 난 바로 뒤의 누름은 삼켜요 */
+  document.addEventListener('click', function (e) {
+    if (Date.now() < repQuiet) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+  document.addEventListener('contextmenu', function (e) {
+    if (repDrag || repHold || repTarget(e.target)) e.preventDefault();
+  });
 
   function repAction(dept, ok) {
     var h = H();
