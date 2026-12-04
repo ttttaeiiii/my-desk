@@ -3935,6 +3935,7 @@
       + '<b class="kh-num' + (d.done ? ' off' : '') + '">' + won(d.amount) + '</b>'
       + (d.done
         ? '<span class="kh-debt-tag">완납' + (d.paid ? ' · 지출' : '') + '</span>'
+          + '<button type="button" class="kh-x" data-kh="debt-del" data-id="' + esc(d.id) + '" aria-label="' + esc(d.name) + ' 완납 기록 지우기">✕</button>'
         : '<button type="button" class="kh-debt-pay" data-kh="debt-done" data-id="' + esc(d.id) + '" aria-label="' + esc(d.name) + ' 완납">완납</button>')
       + '</li>';
   }
@@ -4830,7 +4831,9 @@
       if (dept === 'finance') {
         var ym = t.slice(0, 7);
         var sum = K.ledgerSum(ym);
-        return '이번 달 ' + won(sum.expense) + ' · 살 것 ' + H().shop.want.length + '개';
+        var dbt0 = debtOpenList();
+        return '이번 달 ' + won(sum.expense) + ' · 살 것 ' + H().shop.want.length + '개'
+          + (dbt0.length ? ' · 미납 ' + dbt0.length + '건 ' + won(debtTotal(dbt0)) : '');
       }
       if (dept === 'beauty') {
         var last = sleepLastNightMin();
@@ -5535,6 +5538,16 @@
         openDebtPaySheet(el.getAttribute('data-id')); break;
       case 'debt-pay':
         debtPay(el.getAttribute('data-id'), el.getAttribute('data-expense') === '1'); break;
+      case 'debt-del': {
+        var delId = el.getAttribute('data-id');
+        var hh0 = H();
+        hh0.debts = debtStore().filter(function (d) { return d.id !== delId; });
+        saveH();
+        paintDrawer();
+        refreshPendingReports(['finance']);
+        K.toast('완납 기록을 지웠어요');
+        break;
+      }
       case 'tab': {
         var tb = el.getAttribute('data-tab') === 'friends' ? 'friends' : 'chats';
         if (tb === 'chats' && talkTab === 'chats' && !openKey) {
