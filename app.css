@@ -3493,6 +3493,70 @@ body .dragging{box-shadow:0 18px 34px rgba(120,105,140,.26),0 4px 10px rgba(120,
 .kh-rep.pressing{transform:scale(.985)}
 .kh-rep.dragging{opacity:.97;box-shadow:0 14px 30px rgba(170,140,160,.26)}
 
+/* ---- 부서 서랍: 각 담당 방 맨 위에 접었다 펴는 칸 ---- */
+.dept-panel-host{margin:0 0 12px}
+.dept-panel{background:linear-gradient(160deg,#fffdfb,#fff8fb);border-radius:18px;
+  box-shadow:0 6px 16px rgba(180,155,170,.12),inset 0 0 0 1px rgba(255,255,255,.9);overflow:hidden}
+.dept-panel>summary{list-style:none;display:flex;align-items:center;gap:7px;padding:12px 14px;cursor:pointer;min-height:44px}
+.dept-panel>summary::-webkit-details-marker{display:none}
+.dept-panel>summary::marker{content:''}
+.dp-dot{flex:none;width:8px;height:8px;border-radius:50%}
+.dp-name{flex:none;font-size:13px;font-weight:900;color:#5a4652;letter-spacing:-.02em}
+.dp-sub{flex:1;min-width:0;text-align:right;font-size:9.6px;font-weight:800;color:#a08d98;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-caret{flex:none;font-size:9px;color:#b6a4b0;transition:transform .2s}
+.dept-panel[open] .dp-caret{transform:rotate(180deg)}
+.dept-panel[open]>summary{border-bottom:1px solid rgba(126,96,110,.08);margin-bottom:9px}
+.dp-body{padding:0 12px 12px}
+.dp-body>.kh-card:first-child{margin-top:0}
+/* ---- 방 ≡ → 비서봇 업무 브리핑 팝업 ---- */
+.rb-dept{margin-bottom:13px}
+.rb-dept-h{font-size:11.6px;font-weight:900;margin:0 2px 7px;letter-spacing:-.01em}
+.rb-bot{display:flex;gap:9px;padding:10px 11px;border-radius:14px;background:#fff;
+  box-shadow:inset 0 0 0 1px rgba(210,200,225,.35);margin-bottom:7px}
+.rb-body{flex:1;min-width:0}
+.rb-who{display:flex;align-items:baseline;gap:6px;margin-bottom:3px}
+.rb-who b{font-size:12px;font-weight:900;color:#4a3d55}
+.rb-who em{font-style:normal;font-size:8.6px;font-weight:900;color:#a2919a}
+.rb-lines{margin:0;padding:0;list-style:none}
+.rb-lines li{position:relative;padding-left:8px;font-size:10.6px;line-height:1.55;color:#5c4b56;font-weight:600}
+.rb-lines li:before{content:'·';position:absolute;left:0;color:#c3aeb9;font-weight:900}
+.rb-more{margin-top:7px;font-size:9.6px;font-weight:900;padding:5px 11px;border-radius:999px;background:#fdf1e6;color:#a9622f}
+.rb-foot{margin-top:12px;display:flex;justify-content:center}
+.rb-foot button{font-size:10.4px;font-weight:900;padding:8px 14px;border-radius:999px;background:#f4f0fa;color:#7a6795}
+/* 댕댕이수첩 주치의 칸 */
+.pp-doctor{display:flex;gap:10px;padding:11px 12px;border-radius:16px;margin:0 0 12px;
+  background:linear-gradient(150deg,#fffaf1,#fff);box-shadow:inset 0 0 0 1px rgba(220,192,148,.4)}
+.pp-doctor .kh-av{flex:none}
+.pp-doc-body{flex:1;min-width:0}
+.pp-doc-who{display:flex;align-items:baseline;gap:6px;margin-bottom:3px}
+.pp-doc-who b{font-size:12.4px;font-weight:900;color:#6b563a}
+.pp-doc-who em{font-style:normal;font-size:8.6px;font-weight:900;color:#b09a78}
+.pp-doc-line{position:relative;padding-left:8px;font-size:10.6px;line-height:1.55;font-weight:600;color:#5c4b56}
+.pp-doc-line:before{content:'·';position:absolute;left:0;color:#d3bb95;font-weight:900}
+/* ---- 월간 · 년간 보고서 ---- */
+.period-acc>summary{list-style:none;cursor:pointer;display:block;padding:2px 0}
+.period-acc>summary::-webkit-details-marker{display:none}
+.period-acc>summary::marker{content:''}
+.period-acc .kh-sec-head{margin-bottom:8px}
+.period-acc .kh-sec-head b:after{content:'▾';font-size:9px;color:#b6a4b0;margin-left:5px;display:inline-block;transition:transform .2s}
+.period-acc[open] .kh-sec-head b:after{transform:rotate(0)}
+.period-acc:not([open]) .kh-sec-head b:after{transform:rotate(-90deg)}
+.kh-period{margin-top:14px}
+.kp-card{background:linear-gradient(160deg,#fffdfb,#fff8fb);border-radius:16px;padding:10px 12px;
+  box-shadow:0 6px 16px rgba(180,155,170,.12)}
+.kp-row{display:flex;align-items:flex-start;gap:8px;padding:7px 2px;border-bottom:1px dashed rgba(150,130,150,.14)}
+.kp-row:last-child{border-bottom:0}
+.kp-dept{flex:none;width:66px;font-size:10.2px;font-weight:900;letter-spacing:-.02em}
+.kp-vals{flex:1;min-width:0;font-size:10px;font-weight:700;line-height:1.55;color:#5c4b56}
+.kp-vals em{font-style:normal;color:#a2919a;font-weight:800}
+.kp-empty{font-size:10px;font-weight:700;color:#b0a4ae}
+/* 가계부 — 봇 카드 대신 재무 서랍 맨 위 고정지출 줄 */
+.fx-mini{display:flex;align-items:center;gap:8px;width:100%;margin:0 0 9px;padding:9px 12px;border-radius:14px;
+  background:linear-gradient(140deg,#fff6ee,#fff);box-shadow:inset 0 0 0 1px rgba(230,190,150,.4);text-align:left}
+.fx-mini b{font-size:10px;font-weight:900;color:#b08a63}
+.fx-mini span{flex:1;min-width:0;font-size:10.4px;font-weight:800;color:#8a5b2f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fx-mini em{flex:none;font-style:normal;font-size:9px;font-weight:900;color:#a9622f;background:#fbe6d2;padding:3px 9px;border-radius:999px}
+
 /* ---- 부서 서랍 ---- */
 .kh-drawer{margin-top:14px;background:rgba(255,255,255,.62);border-radius:20px;padding:9px 9px 12px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.9)}
 .kh-drawer-tabs{display:flex;gap:4px;overflow-x:auto;padding:1px 1px 7px;scrollbar-width:none}

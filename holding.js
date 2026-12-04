@@ -2402,7 +2402,344 @@
   function paintReports() {
     var el = document.getElementById('kh-reports');
     if (el) el.innerHTML = reportsHtml();
+    var per = document.getElementById('kh-period');
+    if (per) per.outerHTML = periodReportsHtml();
   }
+
+  /* ---------------------------------------------------------
+     13-1. 월간 · 년간 보고서 — 부서별 누적 핵심 수치만 짧게
+  --------------------------------------------------------- */
+  function inPeriod(key, prefix) {
+    return String(key || '').indexOf(String(prefix)) === 0;
+  }
+  function periodOpen(scope) {
+    var h = H();
+    if (!h.periodOpen || typeof h.periodOpen !== 'object') h.periodOpen = { m: true, y: false };
+    if (typeof h.periodOpen[scope] !== 'boolean') h.periodOpen[scope] = scope === 'm';
+    return h.periodOpen[scope];
+  }
+  function setPeriodOpen(scope, on) {
+    var h = H();
+    if (!h.periodOpen || typeof h.periodOpen !== 'object') h.periodOpen = { m: true, y: false };
+    h.periodOpen[scope] = !!on;
+    saveH();
+  }
+  function periodTitle(scope) {
+    var t = K.todayKey();
+    return scope === 'm' ? (Number(t.slice(5, 7)) + '월 누적') : (t.slice(0, 4) + '년 누적');
+  }
+  function ledgerPeriodSum(prefix) {
+    var out = { n: 0, income: 0, expense: 0, saving: 0 };
+    var items = (K.state().ledger && K.state().ledger.items) || [];
+    items.forEach(function (it) {
+      if (!it || !inPeriod(it.date, prefix)) return;
+      out.n++;
+      if (it.type === 'income') out.income += num(it.amount);
+      else if (it.type === 'saving') out.saving += num(it.amount);
+      else out.expense += num(it.amount);
+    });
+    return out;
+  }
+  function sleepAvgPeriod(prefix) {
+    var days = sleepStore().days;
+    var keys = Object.keys(days).filter(function (k) { return inPeriod(k, prefix) && num(days[k]) > 0; });
+    if (!keys.length) return 0;
+    return Math.round(keys.reduce(function (a, k) { return a + num(days[k]); }, 0) / keys.length);
+  }
+  function periodDeptLines(dept, prefix) {
+    var st = K.state(), h = H(), out = [];
+    try {
+      if (dept === 'finance') {
+        var s = ledgerPeriodSum(prefix);
+        if (!s.n) return [];
+        var t1 = '지출 ' + won(s.expense);
+        if (s.income) t1 += ' · 수입 ' + won(s.income);
+        if (s.saving) t1 += ' · 저금 ' + won(s.saving);
+        out.push(t1);
+        out.push('기록 ' + s.n + '건');
+      } else if (dept === 'beauty') {
+        var meals = h.meals.filter(function (m) { return inPeriod(m.date, prefix); });
+        if (meals.length) {
+          var kcal = meals.reduce(function (a, m) { return a + num(m.kcal); }, 0);
+          out.push('식단 ' + meals.length + '끼 · 한 끼 평균 ' + Math.round(kcal / meals.length) + 'kcal');
+        }
+        var sl = sleepAvgPeriod(prefix);
+        if (sl) out.push('수면 평균 ' + sleepDur(sl));
+        var wl = ((st.diet && st.diet.weigh) || []).filter(function (r) { return inPeriod(r.date, prefix); });
+        if (wl.length) out.push('체중 ' + f1(wl[wl.length - 1].kg) + 'kg (' + wl.length + '회 기록)');
+        var ib = h.inbody.filter(function (r) { return inPeriod(r.date, prefix); });
+        if (ib.length) out.push('인바디 ' + ib.length + '회');
+      } else if (dept === 'daily') {
+        var days = Object.keys(st.days || {}).filter(function (k) { return inPeriod(k, prefix); });
+        var tasks = st.tasks || [];
+        var done = 0, total = 0;
+        days.forEach(function (k) {
+          var d = st.days[k] || {};
+          tasks.forEach(function (x) { total++; if (d.tasks && d.tasks[x.id]) done++; });
+        });
+        if (days.length && total) out.push('할 일 ' + done + '/' + total + ' · 기록한 날 ' + days.length + '일');
+        var diary = h.diary.filter(function (e) { return inPeriod(e.date, prefix); }).length;
+        if (diary) out.push('일기 ' + diary + '일');
+      } else if (dept === 'dog') {
+        var chk = h.dog.checks.filter(function (c) { return inPeriod(c.date, prefix); });
+        if (chk.length) {
+          var good = chk.filter(function (c) { return c.state === '좋음'; }).length;
+          out.push('건강 체크 ' + chk.length + '일 · 좋음 ' + good + '일');
+        }
+        var dw = h.dog.weights.filter(function (w) { return inPeriod(w.date, prefix); });
+        if (dw.length) out.push('체중 ' + f1(dw[dw.length - 1].kg) + 'kg (' + dw.length + '회 기록)');
+      } else if (dept === 'work') {
+        var entries = ((h.work && h.work.entries) || []).filter(function (e) { return inPeriod(e.day, prefix); });
+        if (entries.length) {
+          var sum2 = entries.reduce(function (a, e) { return a + num(e.amount); }, 0);
+          out.push('금액 ' + won(sum2) + ' · 기록 ' + entries.length + '건');
+        }
+      } else if (dept === 'office') {
+        var repDays = Object.keys(h.reports || {}).filter(function (k) { return inPeriod(k, prefix); });
+        if (repDays.length) {
+          var ok = 0, all = 0;
+          repDays.forEach(function (k) {
+            var day = h.reports[k] || {};
+            Object.keys(day).forEach(function (dkey) {
+              all++;
+              if (day[dkey] && day[dkey].status === 'ok') ok++;
+            });
+          });
+          out.push('보고 ' + all + '건 · 승인 ' + ok + '건');
+        }
+      }
+    } catch (e) { /* 무시 */ }
+    return out;
+  }
+
+  function periodReportsHtml() {
+    var html = '<div class="kh-period" id="kh-period">';
+    [['m', K.todayKey().slice(0, 7)], ['y', K.todayKey().slice(0, 4)]].forEach(function (pair) {
+      var scope = pair[0], prefix = pair[1];
+      var open = periodOpen(scope);
+      var rows = '';
+      DEPT_ORDER.forEach(function (dept) {
+        var lines = periodDeptLines(dept, prefix);
+        rows += '<div class="kp-row"><b class="kp-dept" style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</b>'
+          + '<span class="kp-vals">' + (lines.length ? lines.join(' · ') : '<span class="kp-empty">기록 없음</span>') + '</span></div>';
+      });
+      html += '<details class="period-acc" data-period="' + scope + '"' + (open ? ' open' : '') + '>'
+        + '<summary><span class="kh-sec-head"><b>' + (scope === 'm' ? '월간 보고서' : '년간 보고서')
+        + '</b><span>' + periodTitle(scope) + '</span></span></summary>'
+        + '<div class="kp-card">' + rows + '</div></details>';
+    });
+    html += '</div>';
+    return html;
+  }
+  document.addEventListener('toggle', function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute) return;
+    var scope = el.getAttribute('data-period');
+    if (!scope) return;
+    setPeriodOpen(scope, !!el.open);
+  }, true);
+
+  /* ---------------------------------------------------------
+     13-3. 방 ≡ → 담당 비서봇 업무 브리핑
+  --------------------------------------------------------- */
+  var ROOM_DEPT = { '1': 'daily', '2': 'beauty', '3': 'work', '8': 'finance' };
+
+  function roomBriefDepts(rid) {
+    if (ROOM_DEPT[rid]) return [ROOM_DEPT[rid]];
+    if (rid && rid.indexOf('rc-') === 0) {
+      var room = null;
+      (K.diyState().customRooms || []).forEach(function (r) { if (r && r.id === rid) room = r; });
+      if (room && K.isHoldingName(room.name)) return ['finance', 'work', 'beauty', 'daily', 'dog', 'office'];
+    }
+    return [];
+  }
+
+  function finNumbers() {
+    var t = K.todayKey(), ym = t.slice(0, 7);
+    var sum = K.ledgerSum(ym);
+    var items = K.ledgerItemsOf(ym);
+    var todayExp = items.filter(function (it) { return it.type === 'expense' && it.date === t; });
+    var budget = K.ledgerBudgetOf() || sum.income || 0;
+    return {
+      ym: ym, sum: sum, items: items, todayExp: todayExp, budget: budget,
+      todaySum: todayExp.reduce(function (a, it) { return a + num(it.amount); }, 0),
+      pct: budget ? Math.round(sum.expense / budget * 100) : 0,
+      left: budget ? budget - sum.expense : null,
+      top: K.ledgerTopExpenses(ym, 1)[0]
+    };
+  }
+
+  /* 조각별로 짧게 — 각자 맡은 업무에 대해서만 말해요 */
+  function botBriefLines(dept, code) {
+    var t = K.todayKey(), h = H(), out = [];
+    try {
+      if (dept === 'finance') {
+        var n = finNumbers();
+        if (code === 'ISTJ') {
+          out.push(n.items.length ? ('이번 달 지출 ' + won(n.sum.expense) + (n.budget ? ' · 예산의 ' + n.pct + '%' : '')) : '이번 달 가계부 기록이 아직 없어요');
+          out.push(n.todayExp.length ? ('오늘 지출 ' + n.todayExp.length + '건 ' + won(n.todaySum)) : '오늘은 지출 기록이 없어요');
+          out.push(n.left !== null ? ('예산에서 ' + won(Math.max(0, n.left)) + ' 남았어요') : '예산을 정해 두면 남은 돈을 바로 알려 드려요');
+        } else if (code === 'ENTJ') {
+          if (n.top) out.push('이번 달 가장 큰 지출은 ' + workShort(n.top.text, 14) + ' ' + won(n.top.amount));
+          var byText = {};
+          n.items.forEach(function (it) {
+            if (it.type !== 'expense') return;
+            var k = String(it.text || '').trim() || '지출';
+            if (!byText[k]) byText[k] = { text: k, count: 0, amount: 0 };
+            byText[k].count++; byText[k].amount += num(it.amount);
+          });
+          var reps = Object.keys(byText).map(function (k) { return byText[k]; })
+            .filter(function (v) { return v.count >= 3; }).sort(function (a, b) { return b.count - a.count; });
+          out.push(reps.length ? ('자주 나가는 지출: ' + workShort(reps[0].text, 12) + ' ' + reps[0].count + '번 · ' + won(reps[0].amount)) : '이번 달 반복 지출은 아직 없어요');
+          var treat = n.items.filter(function (it) { return it.type === 'expense' && /배달|치킨|피자|카페|커피|편의점|간식|야식/.test(String(it.text || '')); });
+          out.push(treat.length ? ('배달·카페 ' + treat.length + '건 ' + won(treat.reduce(function (a, it) { return a + num(it.amount); }, 0)) + ' — 제일 먼저 줄일 곳이에요')
+            : '배달·카페 지출은 이번 달 없어요');
+        } else if (code === 'ISFJ') {
+          var fixed = K.ledgerFixedList();
+          if (!fixed.length) {
+            out.push('아직 적어 둔 고정지출이 없어요');
+            out.push('통신·구독·보험을 적어 두면 한 달 총액과 결제일을 정리해 드려요');
+          } else {
+            out.push('고정지출·구독 ' + fixed.length + '개 · 한 달 ' + won(K.ledgerFixedTotal()) + ' (매년 결제는 12로 나눠서)');
+            var yearly = fixed.filter(function (f) { return f.cycle === 'year'; }).length;
+            if (yearly) out.push('매년 결제 ' + yearly + '개는 1년에 한 번 나가요');
+            var brief = String(K.ledgerFixedBrief() || '');
+            var parts = brief.split('. ').filter(function (x) { return x.trim(); });
+            out.push(workShort(parts[parts.length - 1] || brief, 64));
+          }
+        } else if (code === 'ESTJ') {
+          var want = h.shop.want;
+          var high = want.filter(function (w) { return w.prio === 'high'; }).length;
+          out.push('살 것 ' + want.length + '개' + (high ? ' · 먼저 살 것 ' + high + '개' : ''));
+          var due = consDueList();
+          out.push(due.length ? ('소모품 교체 임박: ' + due.slice(0, 2).map(function (x) { return x.c.text + ' ' + consDdayText(x.c); }).join(' · '))
+            : '당장 바꿀 소모품은 없어요');
+          var mb = monthBudget();
+          out.push(mb.has ? ('남은 예산 ' + won(mb.left) + ' 안에서 고를 수 있어요') : '예산을 정하면 살 것을 예산과 같이 봐요');
+        } else if (code === 'ESFJ') {
+          var bought = h.shop.bought;
+          if (!bought.length) out.push('산 것 기록이 아직 없어요');
+          else {
+            var avg = bought.reduce(function (a, b) { return a + num(b.stars, 3); }, 0) / bought.length;
+            out.push('산 것 ' + bought.length + '개 · 평균 만족도 ' + f1(avg) + '점');
+            var noBuy = bought.filter(function (b) { return b.noRebuy; }).length;
+            out.push(noBuy ? ('다시는 안 살 것 ' + noBuy + '개로 적어 뒀어요') : '다시 안 살 것은 없어요');
+          }
+        }
+      } else if (dept === 'beauty') {
+        var ib2 = latestInbody();
+        if (code === 'ENFJ') {
+          if (ib2) {
+            out.push('최근 체중 ' + f1(ib2.weight) + 'kg · 체지방률 ' + f1(ib2.bodyFat) + '%');
+            out.push('BMI ' + f1(ib2.bmi) + (ib2.verdicts && ib2.verdicts.bmi ? ' (' + ib2.verdicts.bmi + ')' : ''));
+          } else {
+            var wl2 = (K.state().diet && K.state().diet.weigh) || [];
+            out.push(wl2.length ? ('최근 체중 ' + f1(wl2[wl2.length - 1].kg) + 'kg') : '인바디·체중 기록이 아직 없어요');
+          }
+          sleepBriefLines().forEach(function (l) { out.push(l); });
+        } else if (code === 'ESTP') {
+          var wk = todayWorkout();
+          out.push('오늘은 「' + wk.title + '」 (' + wk.note + ')');
+          out.push('2번 방 다이어트 존에서 단식 타이머와 물 컵도 같이 볼 수 있어요');
+        } else if (code === 'ISFP') {
+          var meals2 = h.meals.filter(function (m) { return m.date === t; });
+          var kcal2 = meals2.reduce(function (a, m) { return a + num(m.kcal); }, 0);
+          out.push(meals2.length ? ('오늘 식단 ' + meals2.length + '끼 · 약 ' + Math.round(kcal2) + 'kcal') : '오늘 식단 기록이 아직 없어요');
+          out.push('먹은 것만 적어 주시면 칼로리까지 계산해 둘게요');
+        }
+      } else if (dept === 'daily') {
+        var d0 = (K.state().days || {})[t] || {};
+        var tasks0 = K.state().tasks || [];
+        var done0 = tasks0.filter(function (x) { return d0.tasks && d0.tasks[x.id]; }).length;
+        if (code === 'ENFP') {
+          out.push('오늘 할 일 ' + done0 + ' / ' + tasks0.length);
+          var rout = (K.state().routines || []).filter(function (r) { return Number(r.weekday) === new Date().getDay(); });
+          if (rout.length) {
+            var rdone = rout.filter(function (r) { return d0.routines && d0.routines[r.id]; }).length;
+            out.push('오늘 루틴 ' + rdone + '/' + rout.length + ' (' + rout.map(function (r) { return r.title; }).join(', ') + ')');
+          }
+        } else if (code === 'INFP') {
+          var dy = h.diary.filter(function (e) { return e.date === t; })[0];
+          out.push(dy ? ('오늘 일기 ' + workShort(dy.text.replace(/\s+/g, ' '), 34)) : '오늘 일기는 아직 안 적었어요');
+          var recent = h.diary.filter(function (e) { return e.date !== t; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); })[0];
+          if (recent) out.push('최근 일기는 ' + K.shortDate(recent.date) + '에 적었어요');
+        } else if (code === 'INTP') {
+          var notes = (K.state().workNotes || []).filter(function (n2) { return !n2.hr; });
+          var items0 = 0;
+          notes.forEach(function (n2) { items0 += (n2.items || []).length; });
+          out.push('글감 칸 ' + notes.length + '개 · 적어 둔 글감 ' + items0 + '개');
+          out.push('3번 방 글감 소재에 한 줄씩 쌓아 두면 글로 쓰기 쉬워요');
+        } else if (code === 'INTJ') {
+          var st0 = h.study.slice().filter(function (x) { return x.date; }).sort(function (a, b) { return a.date.localeCompare(b.date); })[0];
+          out.push(st0 ? ('스터디 ' + st0.name + ' ' + ddayText(st0.date) + ' (' + K.md(st0.date) + ')') : '등록된 스터디·시험 일정이 없어요');
+        }
+      } else if (dept === 'dog') {
+        var dw2 = K.dewormNextKey(), hw2 = K.heartNextKey();
+        out.push('구축제 ' + ddayText(dw2) + (dw2 ? ' · ' + K.shortDate(dw2) : ' · 일정을 적어 두면 챙길게요'));
+        out.push('심장사상충 ' + ddayText(hw2) + (hw2 ? ' · ' + K.shortDate(hw2) : ''));
+        var ws2 = h.dog.weights.slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+        if (ws2.length) {
+          var lw = ws2[ws2.length - 1], pw = ws2.length > 1 ? ws2[ws2.length - 2] : null;
+          out.push('이번 주 체중 ' + f1(lw.kg) + 'kg' + (pw ? ' (' + (lw.kg - pw.kg > 0 ? '+' : '') + f1(lw.kg - pw.kg) + 'kg)' : ''));
+        } else out.push('체중 기록이 아직 없어요');
+        var ck = h.dog.checks.filter(function (c) { return c.date === t; })[0];
+        out.push(ck ? ('오늘 건강 체크: ' + ck.state) : '오늘 건강 체크는 아직 안 했어요');
+      } else if (dept === 'work') {
+        var dl = workDayList();
+        if (code === 'ESFP') {
+          out.push(dl.today.length ? ('오늘 리스트 ' + dl.todayDone.length + '/' + dl.today.length + (dl.todayOpen.length ? ' · 남은 ' + dl.todayOpen.length + '개' : ' · 다 끝냈어요')) : '오늘 기한 리스트는 없어요');
+          if (dl.todayOpen.length) out.push('남은 항목: ' + dl.todayOpen.slice(0, 3).map(function (it) { return workShort(workItemName(it), 16); }).join(' · '));
+          if (dl.late.length) out.push('지난 리스트 ' + dl.late.length + '개가 남아 있어요');
+        } else if (code === 'ENTP') {
+          var tm = workTotals();
+          out.push('금액 — 오늘 ' + won(tm.day) + ' · 이번 달 ' + won(tm.month) + ' · 올해 ' + won(tm.year));
+          var withAmt = dl.today.filter(function (it) { return workItemWon(it) !== null; });
+          out.push(withAmt.length ? ('오늘 금액 붙은 항목 ' + withAmt.length + '개') : '오늘 금액이 붙은 항목은 아직 없어요');
+        }
+      } else if (dept === 'office') {
+        auditLines().forEach(function (l) { out.push(l); });
+      }
+    } catch (e) { /* 무시 */ }
+    if (!out.length) out.push('아직 정리할 기록이 없어요');
+    return out;
+  }
+
+  function roomBriefHtml(rid, depts) {
+    var html = '';
+    depts.forEach(function (dept) {
+      html += '<div class="rb-dept"><div class="rb-dept-h" style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</div>';
+      DEPT_MEMBERS[dept].forEach(function (code) {
+        var lines = botBriefLines(dept, code);
+        html += '<div class="rb-bot">' + avatar(code, 38)
+          + '<div class="rb-body"><div class="rb-who"><b>' + esc(botName(code)) + '</b><em>' + esc(botRole(code)) + '</em></div>'
+          + '<ul class="rb-lines">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>'
+          + (dept === 'finance' && code === 'ISFJ' ? '<button type="button" class="rb-more" data-act="ledger-fixed-open">고정지출 · 구독 관리</button>' : '')
+          + '</div></div>';
+      });
+      html += '</div>';
+    });
+    html += '<div class="rb-foot"><button type="button" data-act="room-brief-edit" data-room="' + esc(rid) + '">방 편집 (기능 추가 · 이름 · 숨기기)</button></div>';
+    return html;
+  }
+
+  function openRoomBrief(rid) {
+    var depts = roomBriefDepts(rid);
+    if (!depts.length) return;
+    var title = depts.length > 1 ? '업무 브리핑' : (deptName(depts[0]) + ' 업무 브리핑');
+    K.openSheet({ title: title, body: roomBriefHtml(rid, depts), hideActions: true });
+  }
+  K.openRoomBrief = openRoomBrief;
+  K.roomBriefDepts = roomBriefDepts;
+
+  /* 댕댕이수첩 맨 위 주치의 칸 */
+  K.passportDoctorHtml = function () {
+    var code = DEPT_MEMBERS.dog[0];
+    var lines = botBriefLines('dog', code);
+    return '<div class="pp-doctor">' + avatar(code, 42)
+      + '<div class="pp-doc-body"><div class="pp-doc-who"><b>' + esc(botName(code)) + '</b><em>주치의 · ' + esc(botRole(code)) + '</em></div>'
+      + lines.map(function (l) { return '<div class="pp-doc-line">' + esc(l) + '</div>'; }).join('')
+      + '</div></div>';
+  };
 
   /* 350ms 꾹 누르면 보고서 카드를 위아래로 옮겨요 */
   var repHold = null, repDrag = null, repQuiet = 0;
@@ -2611,7 +2948,6 @@
   /* ---------------------------------------------------------
      14. 부서별 자료 서랍
   --------------------------------------------------------- */
-  var drawerTab = 'finance';
 
   var PRIO = { high: '상', mid: '중', low: '하' };
 
@@ -2848,7 +3184,16 @@
   function financeDrawer() {
     var h = H();
     var tab = shopTabNow();
-    var html = '<div class="kh-seg kh-seg3">'
+    var html = '';
+    /* 고정지출·구독 — 재무 서랍에서 바로 열어요 (≡ 브리핑 알뜰이 카드에도 있어요) */
+    try {
+      var fxList = K.ledgerFixedList ? K.ledgerFixedList() : [];
+      html += '<button type="button" class="fx-mini" data-act="ledger-fixed-open" aria-label="고정지출·구독 관리 열기">'
+        + '<b>고정지출·구독</b>'
+        + '<span>' + (fxList.length ? (fxList.length + '개 · 한 달 ' + won(K.ledgerFixedTotal())) : '아직 없어요') + '</span>'
+        + '<em>관리</em></button>';
+    } catch (e) { /* 무시 */ }
+    html += '<div class="kh-seg kh-seg3">'
       + '<button type="button" data-kh="shop-tab" data-tab="want" class="' + (tab === 'want' ? 'on' : '') + '">살 것 <b>' + h.shop.want.length + '</b></button>'
       + '<button type="button" data-kh="shop-tab" data-tab="bought" class="' + (tab === 'bought' ? 'on' : '') + '">산 것 <b>' + h.shop.bought.length + '</b></button>'
       + '<button type="button" data-kh="shop-tab" data-tab="cons" class="' + (tab === 'cons' ? 'on' : '') + '">소모품 <b>' + h.shop.consumables.length + '</b></button>'
@@ -3087,47 +3432,102 @@
     return html;
   }
 
-  function drawerHtml() {
-    if (drawerTab === 'beauty') return beautyDrawer();
-    if (drawerTab === 'daily') return dailyDrawer();
-    if (drawerTab === 'dog') return dogDrawer();
-    if (drawerTab === 'work') return workDrawer();
-    return financeDrawer();
+  /* ---------------------------------------------------------
+     14-1. 부서 서랍 — 이제 각 담당 방 맨 위에 접었다 펴는 칸으로 있어요
+       · 재무=가계부 · 뷰티=2번 방 · 데일리=1번 방 · 워크=3번 방 · 펫케어=댕댕이수첩
+  --------------------------------------------------------- */
+  var DEPT_ROOM = { daily: '1', beauty: '2', work: '3', finance: '8', dog: 'passport' };
+  var DEPT_HOST = {
+    daily: 'dept-panel-1', beauty: 'dept-panel-2', work: 'dept-panel-3',
+    finance: 'dept-panel-8', dog: 'dept-panel-passport'
+  };
+
+  function panelOpen(dept) {
+    var h = H();
+    if (!h.panelOpen || typeof h.panelOpen !== 'object') h.panelOpen = {};
+    return !!h.panelOpen[dept];
+  }
+  function setPanelOpen(dept, on) {
+    var h = H();
+    if (!h.panelOpen || typeof h.panelOpen !== 'object') h.panelOpen = {};
+    h.panelOpen[dept] = !!on;
+    saveH();
   }
 
-  var DRAWER_DEPTS = ['finance', 'beauty', 'daily', 'dog', 'work'];
+  function deptBodyHtml(dept) {
+    if (dept === 'finance') return financeDrawer();
+    if (dept === 'beauty') return beautyDrawer();
+    if (dept === 'daily') return dailyDrawer();
+    if (dept === 'dog') return dogDrawer();
+    if (dept === 'work') return workDrawer();
+    return '';
+  }
 
-  function drawerHtmlAll() {
-    var html = '<div class="kh-drawer">';
-    html += '<div class="kh-drawer-tabs">';
-    DRAWER_DEPTS.forEach(function (k) {
-      html += '<button type="button" data-kh="dtab" data-tab="' + k + '" class="' + (drawerTab === k ? 'on' : '') + '">' + esc(deptName(k)) + '</button>';
-    });
-    html += '</div><div class="kh-drawer-body" id="kh-drawer-body">' + drawerHtml() + '</div></div>';
+  /* 접힌 채로도 보이는 한 줄 요약 */
+  function deptSummary(dept) {
+    try {
+      var t = K.todayKey();
+      if (dept === 'finance') {
+        var ym = t.slice(0, 7);
+        var sum = K.ledgerSum(ym);
+        return '이번 달 ' + won(sum.expense) + ' · 살 것 ' + H().shop.want.length + '개';
+      }
+      if (dept === 'beauty') {
+        var last = sleepLastNightMin();
+        return last ? '어젯밤 수면 ' + sleepDur(last) : '수면 기록 없음';
+      }
+      if (dept === 'daily') {
+        var d = (K.state().days || {})[t] || {};
+        var tasks = K.state().tasks || [];
+        var done = tasks.filter(function (x) { return d.tasks && d.tasks[x.id]; }).length;
+        return '오늘 할 일 ' + done + '/' + tasks.length;
+      }
+      if (dept === 'dog') {
+        var dw = K.dewormNextKey();
+        return '구축제 ' + ddayText(dw);
+      }
+      if (dept === 'work') {
+        var m = workTotals();
+        return '오늘 ' + won(m.day) + ' · 리스트 ' + workDayList().today.length + '개';
+      }
+    } catch (e) { /* 무시 */ }
+    return '';
+  }
+
+  function deptPanelHtml(dept) {
+    var open = panelOpen(dept);
+    var col = (DEPTS[dept] && DEPTS[dept].deep) || '#a2919a';
+    var html = '<details class="dept-panel" data-dept-panel="' + dept + '"' + (open ? ' open' : '') + '>';
+    html += '<summary aria-label="' + esc(deptName(dept)) + ' 서랍 ' + (open ? '접기' : '펴기') + '">'
+      + '<span class="dp-dot" style="background:' + col + '"></span>'
+      + '<b class="dp-name">' + esc(deptName(dept)) + '</b>'
+      + '<span class="dp-sub">' + esc(deptSummary(dept)) + '</span>'
+      + '<span class="dp-caret" aria-hidden="true">▾</span></summary>';
+    html += '<div class="dp-body">' + deptBodyHtml(dept) + '</div></details>';
     return html;
   }
 
-  /* 검색·필터·더 보기는 목록 영역만 다시 그려요 — 입력칸 포커스가 끊기지 않게 */
-  function paintShopList() {
-    var tab = shopTabNow();
-    var host = document.getElementById('kh-shop-list');
-    if (host) host.innerHTML = shopListHtml(tab);
-    var clear = document.getElementById('kh-shop-clear');
-    if (clear) clear.classList.toggle('on', !!shopQueryNorm());
-    var chips = document.querySelectorAll('.kh-shop-chips [data-kh="shop-filter"]');
-    Array.prototype.forEach.call(chips, function (b) {
-      b.classList.toggle('on', b.getAttribute('data-v') === shopFilter);
+  /* 다섭 방의 서랍 칸을 다시 그려요 (안 보이는 방도 같이 — 값이 바뀌면 모두 최신으로) */
+  function paintDeptPanels() {
+    Object.keys(DEPT_HOST).forEach(function (dept) {
+      var host = document.getElementById(DEPT_HOST[dept]);
+      if (!host) return;
+      host.innerHTML = deptPanelHtml(dept);
     });
   }
+  /* 예전 이름(칸이 바뀔 때마다 부르던 것) — 그대로 이어 써요 */
+  function paintDrawer() { paintDeptPanels(); }
 
-  function paintDrawer() {
-    var body = document.getElementById('kh-drawer-body');
-    if (body) body.innerHTML = drawerHtml();
-    var tabs = document.querySelectorAll('.kh-drawer-tabs [data-kh="dtab"]');
-    Array.prototype.forEach.call(tabs, function (b) {
-      b.classList.toggle('on', b.getAttribute('data-tab') === drawerTab);
-    });
-  }
+  /* 접힘/펴짐을 저장해요 (다음에 방에 들어와도 그대로) */
+  document.addEventListener('toggle', function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute) return;
+    var dept = el.getAttribute('data-dept-panel');
+    if (!dept) return;
+    setPanelOpen(dept, !!el.open);
+    var sub = el.querySelector('.dp-sub');
+    if (sub) sub.textContent = deptSummary(dept);
+  }, true);
 
   /* ---------------------------------------------------------
      15. 케로홀딩스 화면 그리기
@@ -3144,7 +3544,7 @@
       + deptLabelsHtml()
 + '</div>';
     html += '<div id="kh-reports" class="kh-reports">' + reportsHtml() + '</div>';
-    html += drawerHtmlAll();
+    html += periodReportsHtml();
     html += '</div>';
     return html;
   }
@@ -3654,7 +4054,6 @@
       case 'bot-rename': openFriendRename(el.getAttribute('data-bot')); break;
       case 'chat-clear': clearChat(el.getAttribute('data-key')); break;
 
-      case 'dtab': drawerTab = el.getAttribute('data-tab'); paintDrawer(); break;
       case 'shop-tab': {
         var tabv = el.getAttribute('data-tab');
         H().shopTab = (tabv === 'bought' || tabv === 'cons') ? tabv : 'want';
@@ -4058,16 +4457,26 @@
   K.renderTalk = renderTalk;
   K.renderHoldingRoom = renderHoldingRoom;
   /* 통합 검색에서 케로홀딩스 기록을 누르면 그 서랍·칸을 바로 펼쳐요 */
+  /* x게시판 등에서 '재무 부서 서랍을 펼쳐 줘' 하고 부를 때 — 그 방으로 가서 서랍을 편다 */
   K.openHoldingDrawer = function (dept, tab) {
-    if (dept) drawerTab = dept;
+    if (!DEPT_HOST[dept]) return;
     if (tab) {
       H().shopTab = (tab === 'bought' || tab === 'cons') ? tab : 'want';
       shopQuery = ''; shopFilter = 'all'; shopResetPage();
       saveH();
     }
-    rerenderHolding();
-    paintDrawer();
+    setPanelOpen(dept, true);
+    if (dept === 'dog') { try { if (K.openPassport) K.openPassport(); } catch (e) { /* 무시 */ } }
+    else if (DEPT_ROOM[dept]) { try { K.go(DEPT_ROOM[dept]); } catch (e) { /* 무시 */ } }
+    window.setTimeout(function () {
+      paintDeptPanels();
+      var host = document.getElementById(DEPT_HOST[dept]);
+      if (host) {
+        try { host.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* 무시 */ }
+      }
+    }, 320);
   };
+  K.paintDeptPanels = paintDeptPanels;
   K.isHoldingName = function (name) {
     var t = String(name || '').replace(/\s+/g, '').toLowerCase();
     return t.indexOf('홀딩스') >= 0 || t.indexOf('holding') >= 0;
@@ -4115,6 +4524,7 @@
       ensureConsPing();
       kickTrendPing(4);
       paintVeroBadge();
+      try { paintDeptPanels(); } catch (e) { /* 무시 */ }
       var id = K.currentRoom();
       if (id && id.indexOf('rc-') === 0) rerenderHolding();
       if (document.getElementById('briefing') && !document.getElementById('briefing').hidden) renderTalk();

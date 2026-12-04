@@ -2568,9 +2568,9 @@
     var items = ledgerItemsOf(ym);
 
     var html = '';
-    html += ledgerBotsHtml(ym);
+    /* 비서봇(꼼꼼이·추진이·알뜰이…) 인사는 오른쪽 위 ≡ 업무 브리핑으로 옮겼어요 */
 
-    /* 비서봇 바로 아래 — 이번 달 지출 달력 (월별 합계 카드 위) */
+    /* 이번 달 지출 달력 (월별 합계 카드 위) */
     html += ledgerCalHtml(ym);
 
     /* 달력 바로 아래 — 장바구니 (4번 방 메모장에서 이사해 왔어요. 내용은 그대로) */
@@ -3094,9 +3094,17 @@
 
   function renderPassport() {
     var body = $('#passport-body');
-    if (body) {
-      body.innerHTML = passportCardHtml('kero') + passportCardHtml('vero') + peanutCardHtml();
-    }
+    if (!body) return;
+    var doctor = '';
+    var panel = '';
+    try {
+      if (window.KH) {
+        if (KH.passportDoctorHtml) doctor = KH.passportDoctorHtml();
+        panel = '<div id="dept-panel-passport" class="dept-panel-host"></div>';
+      }
+    } catch (e) { /* 무시 */ }
+    body.innerHTML = panel + doctor + passportCardHtml('kero') + passportCardHtml('vero') + peanutCardHtml();
+    try { if (window.KH && KH.paintDeptPanels) KH.paintDeptPanels(); } catch (e) { /* 무시 */ }
   }
 
   /* ---------- 땅콩 — 옅은 크림베지 단모 치와와, 무지개다리를 건넌 아이 ---------- */
@@ -8741,6 +8749,19 @@
       case 'ledger-fixed-open':
         openLedgerFixed();
         break;
+      /* 방 ≡ — 담당 비서봇 업무 브리핑 팝업 */
+      case 'room-brief': {
+        var rbRoom = el.getAttribute('data-room') || currentRoom;
+        if (window.KH && KH.openRoomBrief) KH.openRoomBrief(rbRoom);
+        break;
+      }
+      /* 브리핑 팝업에서 바로 방 편집으로 */
+      case 'room-brief-edit': {
+        var reRoom = el.getAttribute('data-room') || currentRoom;
+        closeSheet();
+        window.setTimeout(function () { setEditMode(true); }, 80);
+        break;
+      }
       case 'ledger-fixed-new':
         ledgerFixedItemSheet('');
         break;
@@ -11235,6 +11256,8 @@
     if (roomId === '2') { fastLoopEnsure(); sleepLoopEnsure(); }
     cbTimerEnsure();
     paintRoomTools();
+    /* 방 맨 위 부서 서랍(접기·펴기)도 같이 최신으로 */
+    try { if (window.KH && KH.paintDeptPanels) KH.paintDeptPanels(); } catch (e) { /* 무시 */ }
   }
 
   function applyBlockTitles(host, roomId) {
@@ -11968,29 +11991,41 @@
     var top = ovStack[ovStack.length - 1];
     return !!(top && top.kind === 'diyedit');
   }
+  /* 방마다 담당 부서 — 이 방들만 오른쪽 위 ≡(업무 브리핑)이 있어요 */
+  var ROOM_TOOL_DEPT = { '1': 'daily', '2': 'beauty', '3': 'work', '8': 'finance' };
+  function roomToolDept(rid) {
+    if (ROOM_TOOL_DEPT[rid]) return ROOM_TOOL_DEPT[rid];
+    if (rid && rid.indexOf('rc-') === 0) {
+      var room = null;
+      (diyState().customRooms || []).forEach(function (r) { if (r && r.id === rid) room = r; });
+      if (room && window.KH && KH.isHoldingName && KH.isHoldingName(room.name)) return 'office';
+    }
+    return '';
+  }
   function paintRoomTools() {
     $all('[data-room-tools]').forEach(function (el) {
       var rid = el.getAttribute('data-room-tools');
       var target = rid === 'custom' ? currentRoom : rid;
       if (!target || target === 'home') { el.innerHTML = ''; return; }
-      /* ≡ 하나로 그 방 편집 모드를 바로 켜고 꺼요 */
-      var menu = '<button type="button" class="rh-edit rh-menu' + (diyMode.on ? ' on' : '') + '"'
-        + ' data-act="room-edit-toggle" data-room="' + esc(target) + '"'
-        + ' aria-pressed="' + (diyMode.on ? 'true' : 'false') + '"'
-        + ' aria-label="방 편집 모드 ' + (diyMode.on ? '끄기' : '켜기') + '"' + (diyMode.on ? ' title="편집 끝내기"' : '') + '>≡</button>';
-      /* 3번 방만 — N(실시간 인기 검색어) · AI(블로그 글감 추천)는 ≡ 왼쪽에, ≡는 맨 오른쪽 끝 */
+      var dept = roomToolDept(target);
+      /* 3번 방만 — N(실시간 인기 검색어) · AI(블로그 글감 추천)는 ≡ 왼쪽에 */
       var ai = String(target) === '3'
         ? '<button type="button" class="rh-edit rh-n" data-act="open-trends" aria-label="N · 실시간 인기 검색어"><span aria-hidden="true">N</span></button>'
           + '<button type="button" class="rh-edit rh-ai" data-act="open-topics" aria-label="AI · 블로그 글감 추천">AI</button>'
         : '';
-      var html = '';
       if (diyMode.on) {
-        html += '<button type="button" class="rh-edit" data-act="diy-add-block" data-room="' + esc(target) + '" aria-label="기능 추가">＋</button>'
+        /* 방을 고치는 동안 — 기능 추가 · 이름 · 숨긴 칸 · 편집 끝내기 */
+        el.innerHTML = '<button type="button" class="rh-edit" data-act="diy-add-block" data-room="' + esc(target) + '" aria-label="기능 추가">＋</button>'
           + '<button type="button" class="rh-edit" data-act="diy-room-meta" data-room="' + esc(target) + '" aria-label="방 이름·색">✎</button>'
-          + '<button type="button" class="rh-edit" data-act="diy-hidden-blocks" data-room="' + esc(target) + '" aria-label="숨긴 블록">👁</button>';
+          + '<button type="button" class="rh-edit" data-act="diy-hidden-blocks" data-room="' + esc(target) + '" aria-label="숨긴 블록">👁</button>'
+          + ai
+          + '<button type="button" class="rh-edit rh-menu on" data-act="room-edit-toggle" data-room="' + esc(target) + '" aria-pressed="true" aria-label="편집 끝내기">✓</button>';
+        return;
       }
-      /* [＋][✎][👁][AI][≡] — 줄 세 개(≡)가 언제나 맨 오른쪽 끝이에요 */
-      el.innerHTML = html + ai + menu;
+      /* 담당 비서봇이 없는 방(메모·챌린지·새로 만든 방)은 ≡ 없이 깔끔하게 */
+      if (!dept) { el.innerHTML = ai; return; }
+      el.innerHTML = ai + '<button type="button" class="rh-edit rh-menu" data-act="room-brief" data-room="' + esc(target) + '"'
+        + ' aria-label="업무 브리핑 보기" title="' + esc((((window.KH && KH.roomBriefDepts ? KH.roomBriefDepts(target).length : 1) > 1) ? '회사' : '담당 비서봇') + ' 업무 브리핑') + '">≡</button>';
     });
   }
 
@@ -12424,6 +12459,8 @@
     ledgerOf: ledgerOf, ledgerSum: ledgerSum, ledgerItemsOf: ledgerItemsOf,
     ledgerTopExpenses: ledgerTopExpenses,
     ledgerBudgetOf: ledgerBudgetOf, ledgerFixedList: ledgerFixedList,
+    ledgerFixedTotal: ledgerFixedTotal, ledgerFixedBrief: ledgerFixedBrief, ledgerFixedDayText: fixedDayText,
+    openLedgerFixed: openLedgerFixed, closeSheet: closeSheet, setEditMode: setEditMode, openPassport: openPassport,
     dewormNextKey: dewormNextKey, heartNextKey: heartNextKey,
     specialNextKey: specialNextKey, specialByKeyword: specialByKeyword,
     challenge: function () { return challengeState(); },
