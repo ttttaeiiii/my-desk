@@ -11866,6 +11866,8 @@
   --------------------------------------------------------- */
   var KK_AUTO_KEY = 'kk-auto-backups';
   var KK_AUTO_MAX = 5;
+  /* 백업이 저장 공간을 다 먹어 원래 기록 저장을 막지 않도록 전체 크기에도 선을 둓요 */
+  var KK_AUTO_BUDGET = 700000;
   var autoBkTimer = null;
 
   function autoBkList() {
@@ -11894,6 +11896,11 @@
       list.unshift(entry);
     }
     list = list.slice(0, KK_AUTO_MAX);
+    var total = list.reduce(function (a, x) { return a + String(x.json || '').length; }, 0);
+    while (list.length > 1 && total > KK_AUTO_BUDGET) {
+      var gone = list.pop();
+      total -= String((gone && gone.json) || '').length;
+    }
     while (list.length) {
       try { window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(list)); return true; }
       catch (e) { list.pop(); }
