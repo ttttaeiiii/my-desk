@@ -4056,6 +4056,7 @@
     try {
       ensureProactive();
       ensureDailyTip();
+      try { ensureWorkBrief(); } catch (e) { /* 무시 */ }
       ensureConsPing();
       kickTrendPing(4);
       paintVeroBadge();
