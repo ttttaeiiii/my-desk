@@ -9312,6 +9312,9 @@
       case 'gist-push':
         gistPush(false);
         break;
+      case 'gist-pull':
+        if (window.confirm('이 기기의 내용을 Gist에 저장된 내용으로 덮어쓸까요? 이 기기에서 아직 올리지 않은 수정은 사라져요.')) gistPull();
+        break;
       case 'open-backup':
         openBackupSheet();
         break;
@@ -10134,15 +10137,19 @@
   var GIST_LOGIN_KEY = 'kk-gist-login-v1';
   var GIST_STAMP_KEY = 'kk-gist-local-stamp-v1';
   var GIST_AT_KEY = 'kk-gist-synced-at-v1';
+  /* Gist 서버가 매긴 revision(updated_at) — 이 기기가 마지막으로 맞춘 원격 상태.
+     기기 시계끼리 비교하지 않고 서버 시각으로만 비교해요. */
+  var GIST_BASE_KEY = 'kk-gist-base-v1';
   var GIST_API = 'https://api.github.com';
   var GIST_TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=kerokingdom-sync';
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
   var SYNC_KEYS = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
     'quads', 'ddays', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
-    'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics', 'ledger', 'diy', 'challenge', 'holding'];
+    'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
+    'migratedV2', 'migratedXmas2026', 'migratedChecklists'];
 
   var gist = {
-    token: '', id: '', login: '', stamp: '', at: '',
+    token: '', id: '', login: '', stamp: '', at: '', base: '', checkedAt: 0,
     panelOpen: false, busy: false, applying: false, pushing: false, pushAgain: false,
     state: '', text: '', timer: null
   };
@@ -10154,6 +10161,7 @@
       gist.login = window.localStorage.getItem(GIST_LOGIN_KEY) || '';
       gist.stamp = window.localStorage.getItem(GIST_STAMP_KEY) || '';
       gist.at = window.localStorage.getItem(GIST_AT_KEY) || '';
+      gist.base = window.localStorage.getItem(GIST_BASE_KEY) || '';
     } catch (e) { /* 무시 */ }
   }
   function gistSaveCfg() {
@@ -10164,6 +10172,7 @@
       if (gist.login) LS.setItem(GIST_LOGIN_KEY, gist.login); else LS.removeItem(GIST_LOGIN_KEY);
       if (gist.stamp) LS.setItem(GIST_STAMP_KEY, gist.stamp); else LS.removeItem(GIST_STAMP_KEY);
       if (gist.at) LS.setItem(GIST_AT_KEY, gist.at); else LS.removeItem(GIST_AT_KEY);
+      if (gist.base) LS.setItem(GIST_BASE_KEY, gist.base); else LS.removeItem(GIST_BASE_KEY);
     } catch (e) { /* 무시 */ }
   }
   function gistOn() { return !!(gist.token && gist.id); }
@@ -10208,15 +10217,18 @@
 
   function gistPayload(stamp) {
     var data = {};
-    SYNC_KEYS.forEach(function (k) { if (state[k] !== undefined) data[k] = state[k]; });
+    /* null은 "아직 안 만든 칸"이지 "지운 칸"이 아니에요 — 다른 기기의 내용을 지우지 않게 빼요 */
+    SYNC_KEYS.forEach(function (k) { if (state[k] !== undefined && state[k] !== null) data[k] = state[k]; });
     return { app: 'kerokingdom', version: 1, updatedAt: stamp || new Date().toISOString(), data: data };
   }
+  function gistStampOf(g) { return String((g && (g.updated_at || g.updatedAt)) || ''); }
 
   /* 원격 내용을 이 기기에 앉히고 다시 그려요 (로컬 저장 → 다시 읽어 정리) */
-  function gistApplyRemote(payload) {
+  function gistApplyRemote(payload, rev) {
     var data = (payload && payload.data) || {};
     var remoteMigrated = !!data.migratedBeautyV4;
-    SYNC_KEYS.forEach(function (k) { if (data[k] !== undefined) state[k] = data[k]; });
+    /* 받은 칸만 갈아 끼워요 — null·빠진 칸은 이 기기 것을 그대로 둡니다 */
+    SYNC_KEYS.forEach(function (k) { if (data[k] !== undefined && data[k] !== null) state[k] = data[k]; });
     /* 예전 형식으로 올라간 동기화본도 한 번은 새 14종·루틴으로 맞춰요
        · 올라와 있는 사본에 migratedBeautyV4 표시가 없거나 이 기기가 아직이면
          내용 비교 없이 무조건 갈아 끼워요. (한 번 맞추면 표시가 동기화돼요) */
@@ -10233,22 +10245,45 @@
     currentDay = todayKey();
     day();
     rerender();
+    /* 가계부·CALCULATE 서랍처럼 방 안에서 따로 그리는 화면도 바로 새 값으로 */
+    try { if (window.KH && KH.paintDeptPanels) KH.paintDeptPanels(); } catch (e) { /* 무시 */ }
+    if (rev) gist.base = String(rev);
+    var rs = String((payload && payload.updatedAt) || '');
+    if (rs) { gist.at = rs; gist.stamp = rs; }
+    gistSaveCfg();
   }
 
-  function gistFetchPayload() {
-    return gistApi('/gists/' + gist.id).then(function (g) {
+  /* 이 기기가 마지막으로 맞춘 상태와 다른 원격 상태면 "새 내용"이에요
+     · base가 있으면 Gist 서버 revision으로만 비교 (기기 시계 차이 무관)
+     · 이 업데이트 전에 맞춰 둔 기기는 마지막으로 본 updatedAt과 비교 */
+  function gistRemoteIsNew(out) {
+    var rev = String((out && out.rev) || '');
+    if (gist.base && rev) return rev !== gist.base;
+    var remote = String((out && out.payload && out.payload.updatedAt) || '');
+    if (!gist.at) return true;
+    return remote !== gist.at;
+  }
+
+  /* Gist 한 번 읽기 — 내용과 서버 revision을 같이 돌려줘요 (캐시는 무조건 건너뜀) */
+  function gistFetchMeta() {
+    return gistApi('/gists/' + gist.id + '?_=' + Date.now()).then(function (g) {
       var file = g && g.files ? g.files[GIST_FILE] : null;
       if (!file) throw new Error('동기화 파일(' + GIST_FILE + ')이 없어요');
-      if (file.content && !file.truncated) return JSON.parse(file.content);
+      var rev = gistStampOf(g);
+      if (file.content && !file.truncated) return { payload: JSON.parse(file.content), rev: rev };
       if (!file.raw_url) throw new Error('Gist 내용을 읽지 못했어요');
-      return fetch(file.raw_url, { cache: 'no-store' }).then(function (res) {
+      var raw = file.raw_url + (file.raw_url.indexOf('?') < 0 ? '?' : '&') + '_=' + Date.now();
+      return fetch(raw, { cache: 'no-store' }).then(function (res) {
         if (!res.ok) throw new Error('Gist 내용을 읽지 못했어요 (' + res.status + ')');
         return res.text();
-      }).then(function (txt) { return JSON.parse(txt); });
-    }).then(function (payload) {
-      if (!payload || typeof payload !== 'object' || !payload.data) throw new Error('동기화 파일 형식이 달라요');
-      return payload;
+      }).then(function (txt) { return { payload: JSON.parse(txt), rev: rev }; });
+    }).then(function (out) {
+      if (!out.payload || typeof out.payload !== 'object' || !out.payload.data) throw new Error('동기화 파일 형식이 달라요');
+      return out;
     });
+  }
+  function gistFetchPayload() {
+    return gistFetchMeta().then(function (out) { return out.payload; });
   }
 
   function gistPush(silent) {
@@ -10265,10 +10300,13 @@
       gist.text = '비공개 Gist에 저장하는 중…';
       renderGistPanel();
     }
-    return gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function () {
+    return gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function (g) {
       gist.pushing = false;
       gist.stamp = stamp;
       gist.at = stamp;
+      /* 방금 올린 revision을 이 기기의 기준으로 — 다음에 제 것을 다시 내려받지 않게 */
+      var rev = gistStampOf(g);
+      if (rev) gist.base = rev;
       gistSaveCfg();
       gist.busy = false;
       gist.state = 'ok';
@@ -10289,11 +10327,28 @@
     });
   }
 
+  /* 자동 저장 — 올리기 전에 Gist부터 확인해요.
+     · 다른 기기에서 더 새 내용을 올렸으면 내 것을 덮어쓰지 않고 그 내용을 받아요. */
+  function gistAutoPush() {
+    if (!gistOn() || gist.pushing || gist.applying) return;
+    gistFetchMeta().then(function (out) {
+      if (gistRemoteIsNew(out)) {
+        gistApplyRemote(out.payload, out.rev);
+        gist.state = 'ok';
+        gist.text = '다른 기기의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
+        renderGistPanel();
+        toast('☁️ 다른 기기에서 바뀐 내용을 불러왔어요');
+        return;
+      }
+      gistPush(true);
+    }).catch(function () { /* 확인 못 하면 올리지 않아요 — 다음 저장·동기화에서 다시 */ });
+  }
+
   function gistQueuePush() {
     if (gist.timer) window.clearTimeout(gist.timer);
     gist.timer = window.setTimeout(function () {
       gist.timer = null;
-      gistPush(true);
+      gistAutoPush();
     }, 60000);
   }
 
@@ -10312,23 +10367,43 @@
     gist.state = 'wait';
     gist.text = 'Gist와 맞추는 중…';
     renderGistPanel();
-    gistFetchPayload().then(function (payload) {
-      var remote = String(payload.updatedAt || '');
-      var local = gist.stamp || '';
-      if (remote && (!local || remote > local)) {
-        gist.stamp = remote;
-        gist.at = remote;
-        gistSaveCfg();
-        gistApplyRemote(payload);
+    gistFetchMeta().then(function (out) {
+      if (gistRemoteIsNew(out)) {
+        gistApplyRemote(out.payload, out.rev);
         gist.busy = false;
         gist.state = 'ok';
-        gist.text = 'Gist의 최신 내용을 이 기기로 불러왔어요 · ' + gistClock(remote);
+        gist.text = 'Gist의 최신 내용을 이 기기로 불러왔어요 · ' + gistClock(gist.at);
         renderGistPanel();
+        if (veroOpen()) renderVero();
         toast('☁️ Gist에서 최신 내용을 불러왔어요');
       } else {
         gist.busy = false;
         gistPush(false);
       }
+    }).catch(function (err) {
+      gist.busy = false;
+      gist.state = 'fail';
+      gist.text = err.message || 'Gist를 읽지 못했어요';
+      renderGistPanel();
+      toast(gist.text);
+    });
+  }
+
+  /* GIST에서 내려받기 — 원격 내용을 무조건 이 기기에 덮어써요 (사용자가 직접 누를 때) */
+  function gistPull() {
+    if (!gistOn()) return;
+    gist.busy = true;
+    gist.state = 'wait';
+    gist.text = 'Gist 내용을 내려받는 중…';
+    renderGistPanel();
+    gistFetchMeta().then(function (out) {
+      gistApplyRemote(out.payload, out.rev);
+      gist.busy = false;
+      gist.state = 'ok';
+      gist.text = 'Gist 내용으로 이 기기를 맞춰어요 · ' + gistClock(gist.at);
+      renderGistPanel();
+      if (veroOpen()) renderVero();
+      toast('☁️ Gist 내용을 내려받았어요');
     }).catch(function (err) {
       gist.busy = false;
       gist.state = 'fail';
@@ -10359,19 +10434,18 @@
       if (found) {
         gist.id = found.id;
         gistSaveCfg();
-        return gistFetchPayload().then(function (payload) {
-          var remote = String(payload.updatedAt || '');
-          /* Gist가 이 기기보다 최신이면 불러오고, 이 기기가 더 최신이면 이 기기 것을 올려요 */
-          if (!remote || !gist.stamp || remote > gist.stamp) {
-            gist.stamp = remote;
-            gist.at = remote;
-            gistSaveCfg();
-            gistApplyRemote(payload);
+        return gistFetchMeta().then(function (out) {
+          /* Gist에 이 기기가 모르는 내용이 있으면 그 내용을 먼저 받아요
+             · 새 태블릿처럼 이 기기가 비어 있으면 Gist 내용이 그대로 들어와요 */
+          if (gistRemoteIsNew(out)) {
+            gistApplyRemote(out.payload, out.rev);
             gist.state = 'ok';
             gist.text = '연결됐어요 · Gist에 저장된 내용을 이 기기로 불러왔어요';
             toast('☁️ 연결됐어요 · Gist 내용을 불러왔어요');
             return null;
           }
+          gist.base = String(out.rev || gist.base || '');
+          gistSaveCfg();
           gist.state = 'ok';
           gist.text = '연결됐어요 · 이 기기의 최신 내용을 Gist에 올리는 중이에요';
           return gistPush(false);
@@ -10385,6 +10459,8 @@
         gist.id = made.id;
         gist.stamp = stamp;
         gist.at = stamp;
+        var rev = gistStampOf(made);
+        if (rev) gist.base = rev;
         gistSaveCfg();
         gist.state = 'ok';
         gist.text = '새 비공개 Gist를 만들고 이 기기의 내용을 올렸어요 · ' + gistClock(stamp);
@@ -10411,6 +10487,7 @@
     gist.id = '';
     gist.login = '';
     gist.at = '';
+    gist.base = '';
     gist.state = '';
     gist.text = '';
     if (gist.timer) { window.clearTimeout(gist.timer); gist.timer = null; }
@@ -10420,24 +10497,23 @@
     toast('이 기기에서 동기화 연결만 해제했어요 · Gist는 그대로 있어요');
   }
 
-  /* 앱을 열 때 — Gist가 이 기기보다 최신이면 가만히 불러와요 */
+  /* 앱을 열 때 — Gist에 이 기기가 모르는 새 내용이 있으면 가만히 불러와요 */
   function gistBoot() {
     gistLoadCfg();
     if (!gistOn()) return;
-    gistFetchPayload().then(function (payload) {
-      var remote = String(payload.updatedAt || '');
-      if (remote && (!gist.stamp || remote > gist.stamp)) {
-        gist.stamp = remote;
-        gist.at = remote;
-        gistSaveCfg();
-        gistApplyRemote(payload);
+    gistFetchMeta().then(function (out) {
+      if (gistRemoteIsNew(out)) {
+        gistApplyRemote(out.payload, out.rev);
         gist.state = 'ok';
-        gist.text = 'Gist의 최신 내용을 불러왔어요 · ' + gistClock(remote);
+        gist.text = 'Gist의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
       } else {
+        gist.base = String(out.rev || gist.base || '');
+        gistSaveCfg();
         gist.state = 'ok';
         gist.text = '최신 상태예요' + (gist.at ? ' · ' + gistClock(gist.at) : '');
       }
       renderGistPanel();
+      if (veroOpen()) renderVero();
     }).catch(function (err) {
       gist.state = 'fail';
       gist.text = (err && err.status === 401)
@@ -10446,6 +10522,24 @@
       renderGistPanel();
     });
   }
+
+  /* 앱이 화면에 다시 돌아올 때도 한 번씩 확인 — 다른 기기에서 올린 가계부·쇼핑 수정을 바로 받아요 */
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible') return;
+    if (!gistOn() || gist.busy || gist.pushing || gist.applying) return;
+    var now = Date.now();
+    if (now - (gist.checkedAt || 0) < 15000) return;
+    gist.checkedAt = now;
+    gistFetchMeta().then(function (out) {
+      if (!gistRemoteIsNew(out)) { gist.base = String(out.rev || gist.base || ''); gistSaveCfg(); return; }
+      gistApplyRemote(out.payload, out.rev);
+      gist.state = 'ok';
+      gist.text = 'Gist의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
+      renderGistPanel();
+      if (veroOpen()) renderVero();
+      toast('☁️ Gist의 최신 내용을 불러왔어요');
+    }).catch(function () { /* 다음에 다시 */ });
+  });
 
   function gistClock(stamp) {
     var d = new Date(stamp);
@@ -10474,10 +10568,11 @@
       html += '<div class="ai-actions">';
       html += '<button class="ai-btn ghost" data-act="gist-sync-now"' + (gist.busy ? ' disabled' : '') + '>지금 동기화</button>';
       html += '<button class="ai-btn ghost" data-act="gist-push"' + (gist.busy ? ' disabled' : '') + '>이 기기 내용 올리기</button>';
+      html += '<button class="ai-btn ghost" data-act="gist-pull"' + (gist.busy ? ' disabled' : '') + '>Gist에서 내려받기</button>';
       html += '<button class="ai-btn danger" data-act="gist-disconnect">연결 해제</button>';
       html += '</div>';
       html += '<div class="ai-actions"><button class="ai-btn backup" data-act="open-backup">📋 백업하기</button></div>';
-      html += '<p class="ai-note">체크·메모·달력·D-DAY·화장품·리스트를 바꾸면 1분 뒤 비공개 Gist에 자동으로 저장하고, 앱을 열면 Gist가 더 최신일 때 가만히 불러와요. 단톡방 대화는 이 기기에만 남겨요. 토큰은 이 기기(브라우저 localStorage)에만 있어요.</p>';
+      html += '<p class="ai-note">체크·메모·달력·가계부·가계부 서랍(살 것·산 것·소모품)·화장품·리스트를 바꾸면 1분 뒤 비공개 Gist에 자동으로 저장하고, 앱을 열거나 다시 화면에 돌아올 때 Gist에 다른 기기가 올린 새 내용이 있으면 가만히 불러와요. 서랍·기기 사이 비교는 기기 시계가 아니라 Gist 서버 시각으로만 해요. 단톡방 대화는 이 기기에만 남겨요. 토큰은 이 기기(브라우저 localStorage)에만 있어요.</p>';
     } else {
       html += '<form class="ai-form" id="gist-form">'
         + '<input id="gist-token-input" type="password" placeholder="ghp_… · gist 권한만 있는 토큰" autocomplete="off" spellcheck="false" aria-label="GitHub 개인 토큰">'
