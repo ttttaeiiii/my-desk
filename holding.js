@@ -1376,8 +1376,8 @@
     };
   }
 
-  function mealReply(est, text) {
-    return '식단에 기록했어요 · 약 ' + est.kcal + 'kcal'
+  function mealReply(est, text, meal) {
+    return '[' + (meal || '끼니') + '] 식단에 기록했어요 · 약 ' + est.kcal + 'kcal'
       + '\n탄수화물 ' + est.carb + 'g · 단백질 ' + est.protein + 'g · 지방 ' + est.fat + 'g'
       + (est.note ? '\n' + est.note : '');
   }
@@ -1387,7 +1387,8 @@
     + '{"kcal":520,"carb":60,"protein":25,"fat":15,"items":["김치찌개 1인분","밥 1공기"]}\n'
     + '실제 양이 적혀 있으면 반영하고, 모르면 1인분 기준으로 현실적으로 어림한다.';
 
-  function askGeminiMeal(text, fallback, msgId, key) {
+  function askGeminiMeal(text, fallback, msgId, key, meal) {
+    var kind = mealKindValid(meal) || mealKindNow();
     K.callGemini(MEAL_SYSTEM, [], '먹은 것: ' + text, { maxTokens: 400, temperature: 0.2 })
       .then(function (raw) {
         var m = String(raw || '').match(/\{[\s\S]*\}/);
@@ -1397,28 +1398,30 @@
           kcal: Math.round(Number(o.kcal)), carb: Math.round(num(o.carb)), protein: Math.round(num(o.protein)),
           fat: Math.round(num(o.fat)), items: Array.isArray(o.items) ? o.items.slice(0, 6) : fallback.items, note: ''
         };
-        saveMeal(text, est);
+        saveMeal(text, est, kind);
         var chat = chatOf(key, true);
         for (var i = 0; i < chat.length; i++) {
-          if (chat[i].id === msgId) { chat[i].text = mealReply(est, text); break; }
+          if (chat[i].id === msgId) { chat[i].text = mealReply(est, text, kind); break; }
         }
         saveH(); renderTalk();
       })
       .catch(function () {
-        saveMeal(text, fallback);
+        saveMeal(text, fallback, kind);
         var chat = chatOf(key, true);
         for (var i = 0; i < chat.length; i++) {
-          if (chat[i].id === msgId) { chat[i].text = mealReply(fallback, text); break; }
+          if (chat[i].id === msgId) { chat[i].text = mealReply(fallback, text, kind); break; }
         }
         saveH(); renderTalk();
       });
   }
 
-  function saveMeal(text, est) {
+  function saveMeal(text, est, meal) {
     var h = H();
+    var at = nowMs();
+    var kind = mealKindValid(meal) || mealKindNow(at);
     h.meals.push({
-      id: K.uid('ml-'), date: K.todayKey(), at: nowMs(), text: String(text).slice(0, 80),
-      kcal: est.kcal, carb: est.carb, protein: est.protein, fat: est.fat
+      id: K.uid('ml-'), date: K.todayKey(), at: at, text: String(text).slice(0, 80),
+      kcal: est.kcal, carb: est.carb, protein: est.protein, fat: est.fat, meal: kind
     });
     purgeMeals(h);
     if (h.meals.length > 500) h.meals = h.meals.slice(-500);
@@ -1690,8 +1693,9 @@
     /* 식단 관리 사원 */
     if (code === 'ISFP') {
       var est = estimateMeal(text);
-      saveMeal(text, est);
-      return mealReply(est, text);
+      var kind0 = mealKindNow();
+      saveMeal(text, est, kind0);
+      return mealReply(est, text, kind0);
     }
 
     /* 맨몸 운동 PT 사원 */
@@ -1815,7 +1819,7 @@
       return items.length ? '이번 달 가장 큰 지출은 ' + items[0].text + ' ' + won(items[0].amount) + '이에요. 이 항목부터 줄여 보죠.' : '지출 기록이 쌓이면 줄일 곳을 짚어 드릴게요.';
     }
     if (code === 'ISFJ') {
-      var fixed = K.ledgerFixedList();
+      var fixed = K.ledgerFixedActiveList ? K.ledgerFixedActiveList() : K.ledgerFixedList();
       var next = fixed.filter(function (f) { return Number(f.day) >= new Date().getDate(); })[0] || fixed[0];
       return next ? '다음 고정지출은 ' + next.name + ' ' + won(next.amount) + ' · ' + next.day + '일이에요.' : '등록된 고정지출이 없어요.';
     }
@@ -1997,7 +2001,7 @@
       tasksLeft: left.length, tasksAll: tasks.length,
       want: (H().shop.want || []),
       bought: (H().shop.bought || []),
-      fixed: K.ledgerFixedList(),
+      fixed: (K.ledgerFixedActiveList ? K.ledgerFixedActiveList() : K.ledgerFixedList()),
       top: K.ledgerTopExpenses(ym, 2),
       ib: latestInbody(),
       dw: K.dewormNextKey(), hw: K.heartNextKey(),
@@ -3164,12 +3168,12 @@
           out.push(treat.length ? ('배달·카페 ' + treat.length + '건 ' + won(treat.reduce(function (a, it) { return a + num(it.amount); }, 0)) + ' — 제일 먼저 줄일 곳이에요')
             : '배달·카페 지출은 이번 달 없어요');
         } else if (code === 'ISFJ') {
-          var fixed = K.ledgerFixedList();
+          var fixed = K.ledgerFixedActiveList ? K.ledgerFixedActiveList() : K.ledgerFixedList();
           if (!fixed.length) {
             out.push('아직 적어 둔 고정지출이 없어요');
             out.push('통신·구독·보험을 적어 두면 한 달 총액과 결제일을 정리해 드려요');
           } else {
-            out.push('고정지출·구독 ' + fixed.length + '개 · 한 달 ' + won(K.ledgerFixedTotal()) + ' (매년 결제는 12로 나눠서)');
+            out.push('고정지출·구독 ' + fixed.length + '개 · 한 달 ' + won(K.ledgerFixedTotal()) + ' (매년 결제는 12로 나눠서 · 기간 끝난 건 빼고)');
             var yearly = fixed.filter(function (f) { return f.cycle === 'year'; }).length;
             if (yearly) out.push('매년 결제 ' + yearly + '개는 1년에 한 번 나가요');
             var brief = String(K.ledgerFixedBrief() || '');
@@ -3875,7 +3879,7 @@
     var html = '';
     /* 고정지출·구독 — 재무 서랍에서 바로 열어요 (≡ 브리핑 알뜰이 카드에도 있어요) */
     try {
-      var fxList = K.ledgerFixedList ? K.ledgerFixedList() : [];
+      var fxList = (K.ledgerFixedActiveList ? K.ledgerFixedActiveList() : (K.ledgerFixedList ? K.ledgerFixedList() : []));
       html += '<button type="button" class="fx-mini" data-act="ledger-fixed-open" aria-label="고정지출·구독 관리 열기">'
         + '<b>고정지출·구독</b>'
         + '<span>' + (fxList.length ? (fxList.length + '개 · 한 달 ' + won(K.ledgerFixedTotal())) : '아직 없어요') + '</span>'
@@ -3913,16 +3917,62 @@
     m = ((m % 12) + 12) % 12;
     return y + '-' + K.pad2(m + 1);
   }
+  /* 끼니 구분 — 아침·점심·저녁·간식·야식 */
+  var MEAL_KINDS = ['아침', '점심', '저녁', '간식', '야식'];
+  function mealKindValid(v) { return MEAL_KINDS.indexOf(String(v == null ? '' : v)) >= 0 ? String(v) : ''; }
+  /* 지금 시각에 자연스러운 끼니 — 칩으로 사용자가 바로 바꿀 수 있어요 */
+  function mealKindNow(ts) {
+    var h = new Date(Number(ts) || nowMs()).getHours();
+    if (h >= 5 && h < 11) return '아침';
+    if (h >= 11 && h < 16) return '점심';
+    if (h >= 16 && h < 21) return '저녁';
+    return '야식';
+  }
+  function mealKindOf(m) { return mealKindValid(m && m.meal); }
+  function mealRank(m) { var k = mealKindOf(m); return k ? MEAL_KINDS.indexOf(k) : MEAL_KINDS.length; }
+  /* 목록 차례 — 끼니 순서대로, 같은 끼니 안에서는 보낸 시각 순 */
+  function mealSortList(list) {
+    return list.slice().sort(function (a, b) {
+      var ra = mealRank(a), rb = mealRank(b);
+      if (ra !== rb) return ra - rb;
+      return num(a.at) - num(b.at);
+    });
+  }
+  /* 실제 끼니 수 — 같은 끼니 태그는 하나로 묶고, 태그 없는 옛 기록은 하나씩 셈 */
+  function mealKindsOf(list) {
+    var seen = {}, tags = [], n = 0;
+    list.forEach(function (m) {
+      var k = mealKindOf(m);
+      if (!k) { n++; return; }
+      if (seen[k]) return;
+      seen[k] = 1; tags.push(k); n++;
+    });
+    return { count: n, tags: tags };
+  }
+  function mealCount(list) { return mealKindsOf(list).count; }
+  /* 끼니 칩 고르기 — 입력 폼·고치기 시트에서 같이 써요 */
+  function mealPickHtml(sel, idp) {
+    var html = '<div class="kh-meal-pick" role="group" aria-label="끼니 고르기">';
+    MEAL_KINDS.forEach(function (k) {
+      var on = k === sel;
+      html += '<button type="button" class="kh-meal-chip' + (on ? ' on' : '') + '" data-kh="meal-pick" data-meal="' + k + '"'
+        + (idp ? ' data-meal-for="' + esc(idp) + '"' : '') + ' aria-pressed="' + (on ? 'true' : 'false') + '">' + k + '</button>';
+    });
+    html += '</div>';
+    return html;
+  }
+
   /* 날짜별 총 칼로리·끼니 수 */
   function mealDayMap() {
     var out = {};
     H().meals.forEach(function (m) {
       var k = String((m && m.date) || '');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
-      if (!out[k]) out[k] = { kcal: 0, n: 0 };
+      if (!out[k]) out[k] = { kcal: 0, n: 0, items: [] };
       out[k].kcal += num(m.kcal);
-      out[k].n++;
+      out[k].items.push(m);
     });
+    Object.keys(out).forEach(function (k) { out[k].n = mealCount(out[k].items); });
     return out;
   }
   /* 한 달 누적 — 기록한 날 수·총칼로리·기록한 날 하루 평균 */
@@ -4003,18 +4053,17 @@
     return '하루 ' + kcalText(t.lo) + '~' + kcalText(t.hi) + 'kcal';
   }
 
-  /* 오늘 먹은 기록을 한 번에 정리 */
+  /* 오늘 먹은 기록을 한 번에 정리 — 끼니 수는 선택한 끼니 태그로 묶어서 셈해요 */
   function dietToday() {
     var t = K.todayKey();
-    var list = H().meals.filter(function (m) { return String(m.date) === t; })
-      .sort(function (a, b) { return num(a.at) - num(b.at); });
+    var list = mealSortList(H().meals.filter(function (m) { return String(m.date) === t; }));
     var kcal = 0, carb = 0, protein = 0, fat = 0, late = 0;
     list.forEach(function (m) {
       kcal += num(m.kcal); carb += num(m.carb); protein += num(m.protein); fat += num(m.fat);
       var hh = new Date(num(m.at) || nowMs()).getHours();
-      if (hh >= 21) late++;
+      if (hh >= 21 || mealKindOf(m) === '야식') late++;
     });
-    var n = list.length;
+    var n = mealCount(list);
     var tgt = dietTarget();
     var verdict = '기록 없음', level = 0;
     if (n) {
@@ -4025,7 +4074,7 @@
       else { verdict = '과다'; level = 2; }
       if (n >= 4) { verdict += ' · 잦은 끼니'; }
     }
-    return { list: list, n: n, kcal: kcal, carb: carb, protein: protein, fat: fat, late: late, tgt: tgt, verdict: verdict, level: level };
+    return { list: list, n: n, records: list.length, kcal: kcal, carb: carb, protein: protein, fat: fat, late: late, tgt: tgt, verdict: verdict, level: level };
   }
 
   /* 현실적인 잔소리 — 날짜·판정에 따라 같은 말이 반복되지 않게 골라요 */
@@ -4075,8 +4124,9 @@
       : (d.level < 0 ? ('기준보다 ' + kcalText(Math.round(d.tgt.lo - d.kcal)) + 'kcal 적어요') : '기준 안에 들어와요');
     out.push('오늘 ' + d.n + '끼 · 약 ' + kcalText(d.kcal) + 'kcal — ' + d.verdict + ' (기준 ' + kcalText(d.tgt.lo) + '~' + kcalText(d.tgt.hi) + 'kcal · ' + diffTxt + ')');
     out.push(d.list.slice(0, 3).map(function (m) {
-      return hm(m.at) + ' ' + workShort(String(m.text || '').replace(/\s+/g, ' '), 14) + ' ' + (num(m.kcal) ? kcalText(m.kcal) : '—');
-    }).join(' / ') + (d.list.length > 3 ? ' 외 ' + (d.list.length - 3) + '끼' : ''));
+      var k = mealKindOf(m);
+      return (k ? '[' + k + '] ' : '') + workShort(String(m.text || '').replace(/\s+/g, ' '), 14) + ' ' + (num(m.kcal) ? kcalText(m.kcal) : '—');
+    }).join(' / ') + (d.list.length > 3 ? ' 외 ' + (d.list.length - 3) + '개' : ''));
     out.push(dietComment(d));
     return out.slice(0, lim);
   }
@@ -4214,15 +4264,17 @@
   function mealDayPanelHtml() {
     if (!mealMonthDay) return '<p class="kh-mcal-empty">날짜를 누르면 그날 먹은 목록이 여기 보여요</p>';
     var k = mealMonthDay;
-    var all = H().meals.filter(function (m) { return String(m.date) === k; })
-      .sort(function (a, b) { return num(a.at) - num(b.at); });
+    var all = mealSortList(H().meals.filter(function (m) { return String(m.date) === k; }));
     var total = all.reduce(function (a, m) { return a + num(m.kcal); }, 0);
+    var kinds = mealKindsOf(all);
     var html = '<div class="kh-mday-h"><b>' + Number(k.slice(5, 7)) + '월 ' + Number(k.slice(8, 10)) + '일 ' + weekdayOf(k) + '</b>'
-      + '<span>' + (all.length ? kcalText(total) + 'kcal · ' + all.length + '끼' : '기록 없음') + '</span></div>';
+      + '<span>' + (all.length ? kcalText(total) + 'kcal · ' + kinds.count + '끼' + (all.length > kinds.count ? ' (' + all.length + '개 기록)' : '') : '기록 없음') + '</span></div>';
     if (!all.length) return html + '<p class="kh-mcal-empty">이 날은 기록이 없어요</p>';
     html += '<ul class="kh-rows kh-mday-list">';
     all.forEach(function (m) {
-      html += '<li class="kh-row"><span class="kh-sub">' + hm(m.at) + '</span><span class="kh-row-t">' + esc(m.text) + '</span>'
+      var kind = mealKindOf(m);
+      html += '<li class="kh-row"><span class="kh-sub">' + hm(m.at) + '</span>'
+        + '<span class="kh-row-t">' + (kind ? '<em class="kh-meal-tag mk-' + esc(kind) + '">' + esc(kind) + '</em>' : '') + esc(m.text) + '</span>'
         + '<b class="kh-num">' + (num(m.kcal) ? kcalText(m.kcal) + 'kcal' : '—') + '</b></li>';
     });
     html += '</ul>';
@@ -4380,18 +4432,28 @@
       html += '</ul></div>';
     }
 
-    var meals = h.meals.filter(function (m) { return m.date === t; }).sort(function (a, b) { return num(a.at) - num(b.at); });
+    var meals = mealSortList(h.meals.filter(function (m) { return m.date === t; }));
     var kcal = meals.reduce(function (a, m) { return a + num(m.kcal); }, 0);
-    html += '<div class="kh-card"><div class="kh-card-h"><b>오늘 식단</b><span class="kh-card-side"><em>' + (meals.length ? Math.round(kcal) + 'kcal' : '기록 없음') + '</em>'
+    var mKinds = mealKindsOf(meals);
+    html += '<div class="kh-card"><div class="kh-card-h"><b>오늘 식단</b><span class="kh-card-side"><em>' + (meals.length ? (mKinds.count + '끼 · ' + Math.round(kcal) + 'kcal') : '기록 없음') + '</em>'
       + '<button type="button" class="kh-mcal-btn" data-kh="meal-month" aria-label="한 달 식단 달력 보기">한 달 식단</button></span></div><ul class="kh-rows">';
     meals.forEach(function (m) {
-      html += '<li class="kh-row kh-meal-row" data-meal="' + esc(m.id) + '"><span class="kh-sub">' + hm(m.at) + '</span><span class="kh-row-t">' + esc(m.text) + '</span>'
+      var kind = mealKindOf(m);
+      html += '<li class="kh-row kh-meal-row" data-meal="' + esc(m.id) + '">'
+        + '<span class="kh-meal-w">'
+        + (kind ? '<em class="kh-meal-tag mk-' + esc(kind) + '">' + esc(kind) + '</em>' : '')
+        + '<em class="kh-meal-hm">' + hm(m.at) + '</em></span>'
+        + '<span class="kh-row-t">' + esc(m.text) + '</span>'
         + '<b class="kh-num">' + Math.round(m.kcal) + '</b><button type="button" class="kh-x" data-kh="meal-del" data-id="' + esc(m.id) + '" aria-label="지우기">✕</button></li>';
     });
     if (!meals.length) html += '<li class="kh-empty-row">아직 기록이 없어요</li>';
     html += '</ul>';
-    html += '<form class="kh-add" data-kh-form="meal"><input type="text" name="text" maxlength="60" placeholder="먹은 것 (예: 김치찌개 1인분)" aria-label="먹은 것"><button type="submit">＋</button></form>';
-    html += '<p class="kh-work-note">먹은 기록을 0.35초 꾹 누르면 그 자리에서 고치거나 지울 수 있어요.</p>';
+    html += '<form class="kh-add kh-meal-form" data-kh-form="meal">'
+      + mealPickHtml(mealKindNow(), 'new')
+      + '<div class="kh-meal-input"><input type="text" name="text" maxlength="60" placeholder="먹은 것 (예: 김치찌개 1인분)" aria-label="먹은 것">'
+      + '<button type="submit">＋</button></div>'
+      + '<input type="hidden" name="meal" value="' + esc(mealKindNow()) + '"></form>';
+    html += '<p class="kh-work-note">끼니(아침·점심·저녁·간식·야식)를 골라 더하면 같은 끼니는 한 끼로 묶어서 셈해요. 기록을 0.35초 꾹 누르면 고치거나 지울 수 있어요.</p>';
     html += '</div>';
 
     var w = todayWorkout();
@@ -4836,7 +4898,13 @@
     if (isGroup && key === GROUP_KEYS.vote) html += '<div id="kh-vote" class="kh-vote">' + voteHtml() + '</div>';
     var chat = chatOf(key, false);
     if (!chat.length) html += '<div class="kh-msgs-empty">' + (isGroup && key === GROUP_KEYS.vote ? '' : (code === 'BUG' ? '아직 보고된 오류가 없어요 · 이상 없음' : '아직 대화가 없어요')) + '</div>';
-    chat.forEach(function (m) { html += msgHtml(m, key); });
+    /* 카톡처럼 날짜가 바뀔 때마다 가운데에 날짜 구분선을 넣어요 */
+    var prevDayKey = '';
+    chat.forEach(function (m) {
+      var dk = msgDayKey(m);
+      if (dk && dk !== prevDayKey) { html += dateBarHtml(dk); prevDayKey = dk; }
+      html += msgHtml(m, key);
+    });
     html += '</div>';
     html += '<form class="kh-send" data-kh-form="talk" data-key="' + esc(key) + '">'
       + '<textarea name="text" rows="1" maxlength="1200" data-kh-draft="' + esc(key) + '" placeholder="' + (key === GROUP_KEYS.vote ? '안건' : '메시지') + '" aria-label="메시지">' + esc(drafts[key] || '') + '</textarea>'
@@ -4845,10 +4913,43 @@
     return html;
   }
 
+  /* 메시지가 언제 왔는지 — at(ms) 말고 예전에 적힌 ts·date도 같이 읽어요 */
+  function msgAtMs(m) {
+    if (!m) return 0;
+    var v = num(m.at) || num(m.ts);
+    if (v > 0) return v;
+    var raw = String(m.date || m.at || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      var p = raw.split('-');
+      var d = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+      if (!isNaN(d.getTime())) return d.getTime();
+    }
+    return 0;
+  }
+  function msgDayKey(m) {
+    var v = msgAtMs(m);
+    return v ? K.dayKey(new Date(v)) : '';
+  }
+  /* '오후 9:56' — 카톡처럼 오전/오후로 보여 줘요 */
+  function clockText(ms) {
+    var d = new Date(Number(ms) || nowMs());
+    var h = d.getHours();
+    var hh = h % 12;
+    if (hh === 0) hh = 12;
+    return (h < 12 ? '오전' : '오후') + ' ' + hh + ':' + K.pad2(d.getMinutes());
+  }
+  /* 가운데 날짜 구분선 — '2026년 12월 4일 금요일' */
+  function dateBarHtml(key) {
+    var label = Number(key.slice(0, 4)) + '년 ' + Number(key.slice(5, 7)) + '월 ' + Number(key.slice(8, 10)) + '일 ' + weekdayOf(key) + '요일';
+    return '<div class="kh-datebar"><span>' + esc(label) + '</span></div>';
+  }
+
   function msgHtml(m, key) {
     if (!m) return '';
+    var tm = msgAtMs(m);
+    var timeTag = tm ? '<em class="kh-m-time">' + esc(clockText(tm)) + '</em>' : '';
     if (m.who === 'me') {
-      return '<div class="kh-m me"><div class="kh-mb me">' + linkify(m.text) + '</div></div>';
+      return '<div class="kh-m me">' + timeTag + '<div class="kh-mb me">' + linkify(m.text) + '</div></div>';
     }
     if (m.who === 'sys') {
       return '<div class="kh-m sys"><span>' + esc(m.text) + '</span></div>';
@@ -4856,7 +4957,7 @@
     var isGroup = key.indexOf('g:') === 0;
     return '<div class="kh-m bot">' + avatar(m.code, 28)
       + '<div class="kh-m-side">' + (isGroup ? '<em class="kh-m-name">' + esc(botName(m.code)) + '</em>' : '')
-      + '<div class="kh-mb bot">' + linkify(m.text) + '</div></div></div>';
+      + '<div class="kh-mb bot">' + linkify(m.text) + '</div></div>' + timeTag + '</div>';
   }
 
   function talkHtml() {
@@ -5112,8 +5213,10 @@
     if (!m) return;
     var html = '<form data-kh-form="meal-edit" data-id="' + esc(id) + '">'
       + '<div class="kh-pop-head"><b>식단 고치기</b><em>' + esc(K.md(m.date)) + ' ' + esc(hm(m.at)) + '</em></div>'
+      + '<div class="kh-field"><span>끼니</span>' + mealPickHtml(mealKindOf(m) || mealKindNow(m.at), 'edit') + '</div>'
       + '<label class="kh-field"><span>먹은 것</span><input type="text" name="text" maxlength="60" value="' + esc(m.text) + '" placeholder="예: 김치찌개 1인분"></label>'
       + '<label class="kh-field"><span>칼로리 (kcal · 비워도 돼요)</span><input type="text" name="kcal" inputmode="numeric" maxlength="5" value="' + Math.round(num(m.kcal)) + '"></label>'
+      + '<input type="hidden" name="meal" value="' + esc(mealKindOf(m) || mealKindNow(m.at)) + '">'
       + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div>'
       + '<button type="button" class="kh-meal-del-btn" data-kh="meal-edit-del" data-id="' + esc(id) + '">이 기록 지우기</button></form>';
@@ -5238,6 +5341,22 @@
 
     switch (act) {
       case 'sheet-close': sheetClose(); break;
+      /* 식단 끼니 칩 — 누르면 같은 폼의 hidden meal 값을 바꿔요 */
+      case 'meal-pick': {
+        var pickVal = mealKindValid(el.getAttribute('data-meal'));
+        if (!pickVal) break;
+        var form0 = el.closest('form');
+        if (form0) {
+          var hid = form0.querySelector('input[name="meal"]');
+          if (hid) hid.value = pickVal;
+          Array.prototype.forEach.call(form0.querySelectorAll('.kh-meal-chip'), function (b) {
+            var on = b.getAttribute('data-meal') === pickVal;
+            b.classList.toggle('on', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+          });
+        }
+        break;
+      }
       case 'tab': {
         var tb = el.getAttribute('data-tab') === 'friends' ? 'friends' : 'chats';
         if (tb === 'chats' && talkTab === 'chats' && !openKey) {
@@ -5512,7 +5631,8 @@
     if (kind === 'meal') {
       var text = String(fd.get('text') || '').replace(/\s+/g, ' ').trim();
       if (!text) return;
-      saveMeal(text, estimateMeal(text));
+      var mKind = mealKindValid(fd.get('meal')) || mealKindNow();
+      saveMeal(text, estimateMeal(text), mKind);
       paintDrawer(); return;
     }
     if (kind === 'meal-edit') {
@@ -5524,6 +5644,8 @@
       var meText = String(fd.get('text') || '').replace(/\s+/g, ' ').trim().slice(0, 80);
       if (!meText) { K.toast('먹은 것을 적어 주세요'); return; }
       me.text = meText;
+      var meKind = mealKindValid(fd.get('meal'));
+      if (meKind) me.meal = meKind;
       var meKcalRaw = String(fd.get('kcal') || '').replace(/[^0-9]/g, '');
       if (meKcalRaw) {
         var meKcal = Math.round(Number(meKcalRaw));

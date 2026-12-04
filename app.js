@@ -840,6 +840,26 @@
       if (s.showOnCalendar === undefined) s.showOnCalendar = true;
     });
 
+    /* 특별한 일정·이번 주 루틴도 이제 꾹 눌러 차례를 바꿔요.
+       예전에는 화면에서만 날짜·요일 순으로 정렬해서 보여 줬으니, 처음 한 번만 그 차례로
+       저장해 두고 그 뒤로는 사용자가 정한 차례를 그대로 씁니다 (직접 바꾼 순서를 지켜요). */
+    if (!saved.migratedManualOrder) {
+      if (Array.isArray(base.specials)) {
+        base.specials = base.specials.slice().sort(function (a, b) {
+          return String((a && a.start) || '').localeCompare(String((b && b.start) || ''));
+        });
+      }
+      if (Array.isArray(base.routines)) {
+        base.routines = base.routines.slice().sort(function (a, b) {
+          var wa = Number(a && a.weekday), wb = Number(b && b.weekday);
+          if (!isFinite(wa)) wa = 0;
+          if (!isFinite(wb)) wb = 0;
+          return ((wa + 6) % 7) - ((wb + 6) % 7);
+        });
+      }
+      base.migratedManualOrder = true;
+    }
+
     /* 달력 기록(고른 칸칸이 색 · 시작일~종료일 · 반복주기)은 이 폰의 localStorage에만 저장해요 */
     if (!Array.isArray(base.calendarNotes)) base.calendarNotes = [];
     base.calendarNotes = base.calendarNotes.filter(function (n) {
@@ -2083,10 +2103,56 @@
     if (!isFinite(gap)) return '';
     return gap <= 0 ? '오늘' : ('D-' + gap);
   }
-  /* 목록 차례 — 다가오는 결제가 가까운 순 */
+
+  /* ---- 이용 기간 (시작일 ~ 종료일) — 비우면 계속 / 무기한 ---- */
+  function fixedPeriodOf(f) {
+    var s = String((f && f.start) || ''), e = String((f && f.end) || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) s = '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) e = '';
+    if (s && e && e < s) e = s;
+    return { start: s, end: e };
+  }
+  function fixedEnded(f) {
+    var p = fixedPeriodOf(f);
+    return !!(p.end && p.end < todayKey());
+  }
+  /* 이번 달에 결제가 살아 있는 항목인지 — 기간이 이번 달과 겹치면 셈해요 */
+  function fixedActiveThisMonth(f) {
+    var p = fixedPeriodOf(f);
+    var ms = todayKey().slice(0, 7) + '-01';
+    var last = new Date(parseKey(ms).getFullYear(), parseKey(ms).getMonth() + 1, 0).getDate();
+    var me = todayKey().slice(0, 7) + '-' + pad2(last);
+    if (p.start && p.start > me) return false;
+    if (p.end && p.end < ms) return false;
+    return true;
+  }
+  /* 기간 글자 — '2026.12 ~ 2027.11' · '~2027.11.30' · '2026.12 ~' */
+  function fixedPeriodText(f) {
+    var p = fixedPeriodOf(f);
+    if (!p.start && !p.end) return '';
+    function ym(k) { return k.slice(0, 4) + '.' + k.slice(5, 7); }
+    function ymd(k) { return k.slice(0, 4) + '.' + k.slice(5, 7) + '.' + k.slice(8, 10); }
+    if (p.start && p.end) return ym(p.start) + ' ~ ' + ymd(p.end);
+    if (p.end) return '~' + ymd(p.end);
+    return ym(p.start) + ' ~';
+  }
+  /* 기간이 얼마나 남았는지 — '3개월 남음' · 'D-12' · '기간 종료' */
+  function fixedPeriodNote(f) {
+    var p = fixedPeriodOf(f);
+    if (!p.end) return { cls: '', text: '' };
+    var t = todayKey();
+    if (p.end < t) return { cls: 'off', text: '기간 종료' };
+    var days = diffDays(t, p.end);
+    if (!isFinite(days) || days <= 0) return { cls: 'off', text: '기간 종료' };
+    if (days <= 31) return { cls: 'soon', text: 'D-' + days };
+    return { cls: '', text: Math.max(1, Math.round(days / 30.4)) + '개월 남음' };
+  }
+  /* 목록 차례 — 이번 달 살아 있는 결제가 가까운 순, 끝난 항목은 맨 뒤로 */
   function ledgerFixedSorted() {
     var list = ledgerFixedList();
     return list.slice().sort(function (a, b) {
+      var ea = fixedEnded(a) ? 1 : 0, eb = fixedEnded(b) ? 1 : 0;
+      if (ea !== eb) return ea - eb;
       var da = fixedNextOf(a), db = fixedNextOf(b);
       var ga = da ? diffDays(todayKey(), dayKey(da)) : 9999;
       var gb = db ? diffDays(todayKey(), dayKey(db)) : 9999;
@@ -2103,15 +2169,19 @@
       return ca.day - cb.day;
     });
   }
-  /* 한 달로 환산한 합계 — 매년 결제는 ÷12 */
+  /* 이번 달에 살아 있는(끝나지 않은·아직 시작 안 한 것 제외) 고정지출만 */
+  function ledgerFixedActiveList() {
+    return ledgerFixedList().filter(function (f) { return fixedActiveThisMonth(f); });
+  }
+  /* 한 달로 환산한 합계 — 매년 결제는 ÷12 · 기간이 끝난 항목은 빼고 셈해요 */
   function ledgerFixedTotal() {
-    return ledgerFixedList().reduce(function (a, f) { return a + fixedMonthlyOf(f); }, 0);
+    return ledgerFixedActiveList().reduce(function (a, f) { return a + fixedMonthlyOf(f); }, 0);
   }
   function ledgerFixedMonthlySum() {
-    return ledgerFixedList().reduce(function (a, f) { return a + (fixedCycleOf(f).cycle === 'month' ? Math.round(Number(f.amount) || 0) : 0); }, 0);
+    return ledgerFixedActiveList().reduce(function (a, f) { return a + (fixedCycleOf(f).cycle === 'month' ? Math.round(Number(f.amount) || 0) : 0); }, 0);
   }
   function ledgerFixedYearlySum() {
-    return ledgerFixedList().reduce(function (a, f) { return a + (fixedCycleOf(f).cycle === 'year' ? Math.round(Number(f.amount) || 0) : 0); }, 0);
+    return ledgerFixedActiveList().reduce(function (a, f) { return a + (fixedCycleOf(f).cycle === 'year' ? Math.round(Number(f.amount) || 0) : 0); }, 0);
   }
   function ledgerBudgetOf() {
     var L = ledgerOf();
@@ -2286,18 +2356,29 @@
     if (!list.length) {
       return '아직 적어 둔 고정지출이 없어요. 저를 눌러 통신·구독·보험을 적어 두면 한 달 총액과 결제일을 정리해 드려요.';
     }
+    var active = ledgerFixedActiveList();
+    var ended = list.filter(function (f) { return fixedEnded(f); });
+    if (!active.length) {
+      return '이번 달에 살아 있는 고정지출이 없어요. 기간이 끝난 항목 ' + ended.length + '개는 합계에서 빼 두었어요. 새로 시작하는 구독이 있으면 저를 눌러 적어 주세요.';
+    }
     var total = ledgerFixedTotal();
     var monthlySum = ledgerFixedMonthlySum();
     var yearlySum = ledgerFixedYearlySum();
-    var head = '이번 달 고정지출·구독은 ' + list.length + '개, 한 달 ' + wonText(total) + '이에요. ';
-    var items = list.slice(0, 4).map(function (f) {
+    var head = '이번 달 고정지출·구독은 ' + active.length + '개, 한 달 ' + wonText(total) + '이에요. ';
+    var items = active.slice(0, 4).map(function (f) {
       return f.name + ' ' + wonText(f.amount) + ' (' + fixedDayText(f) + ')';
     }).join(', ');
-    var more = list.length > 4 ? ' 외 ' + (list.length - 4) + '개' : '';
-    var soon = ledgerFixedSorted()[0];
+    var more = active.length > 4 ? ' 외 ' + (active.length - 4) + '개' : '';
+    var soon = ledgerFixedSorted().filter(function (f) { return !fixedEnded(f); })[0];
     var tail = soon ? ('다음 결제는 ' + soon.name + ' · ' + fixedDayText(soon) + (fixedDdayText(soon) ? ' (' + fixedDdayText(soon) + ')' : '') + '이에요.') : '다음 결제는 없어요.';
     if (yearlySum) tail += ' 이 중 매년 한 번 내는 결제는 1년 ' + wonText(yearlySum) + '(월 환산 ' + wonText(Math.round(yearlySum / 12)) + ')이에요.';
+    var soonEnd = active.filter(function (f) { return fixedPeriodNote(f).text && fixedPeriodNote(f).cls !== 'off'; });
     if (monthlySum && yearlySum) tail += ' 매월 결제만 보면 ' + wonText(monthlySum) + '이에요.';
+    if (ended.length) tail += ' 기간이 끝난 항목 ' + ended.length + '개는 합계에서 빼 두었어요.';
+    else if (soonEnd.length) {
+      var pn = fixedPeriodNote(soonEnd[0]);
+      tail += ' ' + soonEnd[0].name + '은 ' + pn.text + '이라 끝나면 합계에서 빠져요.';
+    }
     return head + items + more + '. ' + tail;
   }
 
@@ -2337,10 +2418,12 @@
     } else {
       var monthlySum = ledgerFixedMonthlySum();
       var yearlySum = ledgerFixedYearlySum();
-      var yearlyN = list.filter(function (f) { return fixedCycleOf(f).cycle === 'year'; }).length;
-      var monthlyN = list.length - yearlyN;
+      var activeList = ledgerFixedActiveList();
+      var yearlyN = activeList.filter(function (f) { return fixedCycleOf(f).cycle === 'year'; }).length;
+      var monthlyN = activeList.length - yearlyN;
+      var endedN = list.length - activeList.length;
       html += '<div class="fx-total"><span>한 달 합계</span><b>' + wonText(ledgerFixedTotal()) + '</b>'
-        + '<i>' + list.length + '개</i></div>';
+        + '<i>' + activeList.length + '개' + (endedN ? ' · 기간 끝남 ' + endedN + '개 빼고' : '') + '</i></div>';
       html += '<p class="fx-divide">매월 결제 ' + monthlyN + '개 ' + wonText(monthlySum)
         + (yearlyN ? ' · 매년 결제 ' + yearlyN + '개 1년 ' + wonText(yearlySum) + '(월 환산 ' + wonText(Math.round(yearlySum / 12)) + ')' : '')
         + '</p>';
@@ -2348,14 +2431,20 @@
       ledgerFixedSorted().forEach(function (f) {
         var c = fixedCycleOf(f);
         var amt = Math.round(Number(f.amount) || 0);
-        var dday = fixedDdayText(f);
-        html += '<li class="fx-row" data-fx="' + esc(f.id) + '">'
+        var ended = fixedEnded(f);
+        var dday = ended ? '' : fixedDdayText(f);
+        var pTxt = fixedPeriodText(f);
+        var pNote = fixedPeriodNote(f);
+        html += '<li class="fx-row' + (ended ? ' ended' : '') + '" data-fx="' + esc(f.id) + '">'
           + '<button type="button" class="fx-main" data-act="ledger-fixed-edit" data-id="' + esc(f.id) + '" aria-label="' + esc(f.name) + ' 고치기">'
+          + '<span class="fx-line">'
           + '<span class="fx-day' + (c.cycle === 'year' ? ' year' : '') + '">' + esc(fixedDayText(f)) + '</span>'
           + '<span class="fx-name">' + esc(f.name) + '</span>'
           + '<span class="fx-money"><b class="fx-amt">' + wonText(amt) + '</b>'
           + (c.cycle === 'year' ? '<em class="fx-amt-sub">월 ' + wonText(Math.round(amt / 12)) + '</em>' : '') + '</span>'
           + (dday ? '<em class="fx-dday' + (dday === '오늘' ? ' now' : '') + '">' + esc(dday) + '</em>' : '')
+          + (ended ? '<em class="fx-endtag">기간 종료</em></span>' : '</span>')
+          + (pTxt ? '<span class="fx-period' + (pNote.cls ? ' ' + pNote.cls : '') + '">' + esc(pTxt) + (pNote.text ? ' · ' + esc(pNote.text) : '') + '</span>' : '')
           + '</button>'
           + '<button type="button" class="fx-del" data-act="ledger-fixed-del" data-id="' + esc(f.id) + '" aria-label="' + esc(f.name) + ' 삭제">✕</button></li>';
       });
@@ -2409,6 +2498,7 @@
     ledgerFixedList().forEach(function (f) { if (f.id === id) item = f; });
     var isNew = !item;
     var c0 = fixedCycleOf(item || { day: 1, cycle: 'month', month: 1 });
+    var p0 = fixedPeriodOf(item || {});
     var monthOpts = [];
     for (var mi = 1; mi <= 12; mi++) monthOpts.push({ value: String(mi), label: mi + '월' });
     openSheet({
@@ -2421,7 +2511,9 @@
         ], hint: '연간 구독·보험처럼 1년에 한 번 내는 돈은 매년을 골라 주세요.' },
         { name: 'month', label: '결제 월 (매년)', type: 'select', value: String(c0.month), options: monthOpts },
         { name: 'day', label: '결제일', type: 'text', value: String(c0.day), placeholder: '1~31', hint: '매달 몇 일에 결제되는지 적어 주세요 (1~31).' },
-        { name: 'amount', label: '월 금액 (원)', type: 'text', value: item ? String(item.amount) : '', placeholder: '예) 17000', hint: '한 달에 나가는 금액이에요.' }
+        { name: 'amount', label: '월 금액 (원)', type: 'text', value: item ? String(item.amount) : '', placeholder: '예) 17000', hint: '한 달에 나가는 금액이에요.' },
+        { name: 'start', label: '이용 시작일 (비워도 돼요)', type: 'date', value: p0.start, hint: '구독·약정이 시작되는 날이에요. 비우면 처음부터 계속으로 봐요.' },
+        { name: 'end', label: '이용 종료일 (비워도 돼요)', type: 'date', value: p0.end, hint: '약정·구독이 끝나는 날이에요. 비우면 계속(무기한)이고, 지난 항목은 한 달 합계에서 빼요.' }
       ],
       onSubmit: function (v) {
         var name = String(v.name || '').replace(/\s+/g, ' ').trim().slice(0, 30);
@@ -2434,6 +2526,11 @@
         if (!isFinite(amount) || amount <= 0) { toast(cycle === 'year' ? '1년 결제 금액을 숫자로 적어 주세요' : '월 금액을 숫자로 적어 주세요'); return; }
         var maxDay = cycle === 'year' ? fixedMonthDays(month) : 31;
         if (!isFinite(day) || day < 1 || day > maxDay) day = Math.min(maxDay, Math.max(1, isFinite(day) ? day : 1));
+        var stRaw = String(v.start || '').trim();
+        var enRaw = String(v.end || '').trim();
+        var st = /^\d{4}-\d{2}-\d{2}$/.test(stRaw) ? stRaw : '';
+        var en = /^\d{4}-\d{2}-\d{2}$/.test(enRaw) ? enRaw : '';
+        if (st && en && en < st) { toast('종료일은 시작일보다 뒤로 적어 주세요'); return; }
         var L = ledgerOf();
         if (!Array.isArray(L.fixed)) L.fixed = [];
         var rec = isNew ? { id: 'fx-' + nowMs().toString(36) } : item;
@@ -2443,11 +2540,16 @@
         rec.cycle = cycle;
         if (cycle === 'year') rec.month = month;
         else delete rec.month;
+        if (st) rec.start = st; else delete rec.start;
+        if (en) rec.end = en; else delete rec.end;
         if (isNew) L.fixed.push(rec);
         save();
         renderLedger();
         try { if (window.KH && KH.refreshHoldingReports) KH.refreshHoldingReports(); } catch (e) { /* 무시 */ }
-        toast(name + ' · ' + fixedDayText(rec) + (isNew ? ' 고정지출을 담았어요' : ' 고정지출을 고쳤어요'));
+        var pTxt = fixedPeriodText(rec);
+        toast(name + ' · ' + fixedDayText(rec)
+          + (pTxt ? ' · ' + pTxt : '')
+          + (isNew ? ' 고정지출을 담았어요' : ' 고정지출을 고쳤어요'));
         openLedgerFixed();
       },
       onDelete: isNew ? null : function () {
@@ -2806,9 +2908,8 @@
     /* 이번 주 루틴 */
     var routines = '<div class="sec-title">이번 주 루틴<button class="sec-add" data-act="add-routine">＋ 추가</button></div>';
     routines += '<ul class="list">';
-    var week = state.routines.slice().sort(function (a, b) {
-      return ((a.weekday + 6) % 7) - ((b.weekday + 6) % 7);
-    });
+    /* 이번 주 루틴 — 사용자가 꾹 눌러 정한 차례대로 보여 줘요 */
+    var week = state.routines.slice();
     if (!week.length) {
       routines += '<li class="row"><div class="row-main"><span class="row-note">요일 루틴이 없어요.</span></div></li>';
     }
@@ -2821,7 +2922,7 @@
       if (on) cls += ' done';
       if (!isToday && !on) cls += ' dim';
 
-      routines += '<li class="' + cls + '">';
+      routines += '<li class="' + cls + '" data-routine="' + esc(r.id) + '">';
       routines += '<button class="tick" data-act="toggle-routine" data-id="' + r.id + '" aria-pressed="' + on + '" aria-label="' + esc(r.title) + ' 체크">✓</button>';
       routines += '<div class="row-main"><span class="row-text">' + esc(r.title) + '</span>';
       var note = DAY_WORDS[Number(r.weekday) % 7] + '요일';
@@ -2831,6 +2932,7 @@
       routines += '</div>';
       if (isToday) routines += '<span class="badge ' + (off ? 'off' : 'hot') + '">' + (off && r.everyOtherWeek ? '쉬는 주' : '오늘') + '</span>';
       routines += '<button class="icon-btn" data-act="edit-routine" data-id="' + r.id + '" aria-label="' + esc(r.title) + ' 수정">✎</button>';
+      routines += mvBtns('routine', r.id);
       routines += '</li>';
     });
     routines += '</ul>';
@@ -2842,15 +2944,13 @@
     if (!state.specials.length) {
       specials += '<li class="row"><div class="row-main"><span class="row-note">특별한 일정이 없어요.</span></div></li>';
     }
-    var sp = state.specials.slice().sort(function (a, b) {
-      return String(a.start || '').localeCompare(String(b.start || ''));
-    });
+    var sp = state.specials.slice();
     sp.forEach(function (s) {
       var on = !!s.done;
       var dd = dday(s);
       var badgeCls = (dd.indexOf('D-') === 0) ? 'hot' : (dd === '지난 일정' ? 'off' : 'cool');
       var next = s.repeatMonths ? nextOccurrence(s) : null;
-      specials += '<li class="row special-row' + (on ? ' done' : '') + '">';
+      specials += '<li class="row special-row' + (on ? ' done' : '') + '" data-special="' + esc(s.id) + '">';
       if (s.repeatMonths) {
         specials += '<span class="sched-dot" aria-hidden="true">↻</span>';
       } else {
@@ -2880,6 +2980,7 @@
       specials += '</div>';
       specials += '<span class="badge ' + badgeCls + '">' + dd + '</span>';
       specials += '<button class="icon-btn" data-act="edit-special" data-id="' + s.id + '" aria-label="' + esc(s.title) + ' 수정">✎</button>';
+      specials += mvBtns('special', s.id);
       specials += '</li>';
     });
     specials += '</ul>';
@@ -4304,6 +4405,40 @@
     if (changed) { state.tasks = next; save(); }
   }
 
+  /* 목록을 끌어 놓은 차례를 그대로 저장하는 공통 도움 — id 속성으로 원래 항목을 찾아요 */
+  function reorderById(arr, list, attr) {
+    if (!Array.isArray(arr) || !list) return null;
+    var byId = {}, next = [], seen = {};
+    arr.forEach(function (o) { if (o && o.id) byId[o.id] = o; });
+    Array.prototype.forEach.call(list.children, function (el) {
+      var id = el && el.getAttribute ? el.getAttribute(attr) : '';
+      if (id && byId[id] && !seen[id]) { seen[id] = true; next.push(byId[id]); }
+    });
+    arr.forEach(function (o) { if (o && !seen[o.id]) next.push(o); });
+    var changed = next.length !== arr.length || next.some(function (o, i) { return arr[i] !== o; });
+    return changed ? next : null;
+  }
+  function saveSpecialOrder(list) {
+    var next = reorderById(state.specials, list, 'data-special');
+    if (next) { state.specials = next; save(); }
+  }
+  function saveRoutineOrder(list) {
+    var next = reorderById(state.routines, list, 'data-routine');
+    if (next) { state.routines = next; save(); }
+  }
+  function saveProductOrder(list) {
+    var next = reorderById(state.products, list, 'data-product');
+    if (next) { state.products = next; save(); }
+  }
+  function savePhraseOrder(kind, list) {
+    var arr = kind === 'alarm' ? state.alarms : state.phrases;
+    var next = reorderById(arr, list, 'data-phrase');
+    if (!next) return;
+    if (kind === 'alarm') state.alarms = next;
+    else state.phrases = next;
+    save();
+  }
+
   function dragListItems(kind, list) {
     if (!list) return [];
     return Array.prototype.filter.call(list.children, function (c) {
@@ -4315,6 +4450,10 @@
       if (kind === 'chgoal') return c.classList.contains('ch-goal');
       if (kind === 'chcard') return c.classList.contains('ch-card');
       if (kind === 'dday') return c.classList.contains('dday-chip');
+      if (kind === 'special') return !!c.getAttribute('data-special');
+      if (kind === 'routine') return !!c.getAttribute('data-routine');
+      if (kind === 'product') return c.classList.contains('prod-row');
+      if (kind === 'phrase' || kind === 'alarm') return c.classList.contains('phrase');
       if (kind === 'worknote') return c.classList.contains('wn-card') && !!c.getAttribute('data-wn');
       if (kind === 'workcard') return (c.classList.contains('wn-card') && !!c.getAttribute('data-wn'))
         || (c.classList.contains('phrase-acc') && !!c.getAttribute('data-card'));
@@ -4348,6 +4487,20 @@
     if (step) return { kind: 'step', el: step, list: step.closest('ul.list'), section: step.getAttribute('data-section') || '' };
     var task = target.closest('li.row[data-task]');
     if (task) return { kind: 'task', el: task, list: task.closest('ul.list') };
+    /* 1번 방 특별한 일정·이번 주 루틴, 2번 방 보유 화장품도 꾹 눌러 순서를 바꿔요 */
+    var spec = target.closest('li.row[data-special]');
+    if (spec) return { kind: 'special', el: spec, list: spec.closest('ul.list') };
+    var rout = target.closest('li.row[data-routine]');
+    if (rout) return { kind: 'routine', el: rout, list: rout.closest('ul.list') };
+    var prod = target.closest('.prod-row[data-product]');
+    if (prod) return { kind: 'product', el: prod, list: prod.closest('.prod-list') };
+    /* 3번 방 '자주 쓰는 문구'·'알림' 안의 글도 꾹 눌러 차례를 바꿔요 */
+    var ph = target.closest('.phrase[data-phrase]');
+    if (ph) {
+      var pl = ph.closest('.phrase-list');
+      var lk = pl && pl.getAttribute ? pl.getAttribute('data-list-kind') : '';
+      return { kind: lk === 'alarm' ? 'alarm' : 'phrase', el: ph, list: pl };
+    }
     var memo = target.closest('.memo-board[data-memo]');
     if (memo) return { kind: 'memo', el: memo, list: memo.parentNode };
     return null;
@@ -4551,6 +4704,10 @@
       else if (d.kind === 'chgoal') { saveChGoalOrder(d.list); paintChallenge(); }
       else if (d.kind === 'chcard') { saveChCardOrder(d.list); paintChallenge(); }
       else if (d.kind === 'dday') { saveDdayOrder(d.list); renderRoom1(); }
+      else if (d.kind === 'special') { saveSpecialOrder(d.list); renderRoom1(); }
+      else if (d.kind === 'routine') { saveRoutineOrder(d.list); renderRoom1(); }
+      else if (d.kind === 'product') { saveProductOrder(d.list); renderBeauty(); }
+      else if (d.kind === 'phrase' || d.kind === 'alarm') { savePhraseOrder(d.kind, d.list); renderWork(); }
       /* 다시 그린 뒤에도 보던 자리에 그대로 있게 */
       dragScrollRestore(d.scroll);
       return;
@@ -5462,12 +5619,12 @@
       + '<span class="pa-count">' + list.length + '</span></summary>';
     html += '<div class="pa-body">';
     html += '<div class="pa-tools"><button class="sec-add" data-act="' + esc(opt.addAct) + '">＋ 추가</button></div>';
-    html += '<div class="phrase-list">';
+    html += '<div class="phrase-list" data-list-kind="' + esc(opt.moveKind || '') + '">';
     if (!list.length) {
       html += '<div class="card"><p class="card-sub">' + esc(opt.empty) + '</p></div>';
     }
     list.forEach(function (p) {
-      html += '<div class="phrase">';
+      html += '<div class="phrase" data-phrase="' + esc(p.id) + '">';
       html += '<p class="phrase-text">' + esc(p.text) + '</p>';
       html += '<div class="phrase-actions">';
       html += '<button class="phrase-copy" data-act="' + esc(opt.copyAct) + '" data-id="' + esc(p.id) + '">복사</button>';
@@ -6232,9 +6389,10 @@
     var products = '<details class="products"><summary>보유 화장품 ' + state.products.length + '종</summary>';
     products += '<div class="prod-list">';
     state.products.forEach(function (p) {
-      products += '<div class="prod-row"><span class="prod-name">' + esc(p.name) + '</span>';
+      products += '<div class="prod-row" data-product="' + esc(p.id) + '"><span class="prod-name">' + esc(p.name) + '</span>';
       if (p.role) products += '<span class="prod-role">' + esc(p.role) + '</span>';
       products += '<button class="icon-btn" data-act="edit-product" data-id="' + p.id + '" aria-label="' + esc(p.name) + ' 수정">✎</button>';
+      products += mvBtns('product', p.id);
       products += '</div>';
     });
     products += '</div>';
@@ -11890,6 +12048,9 @@
   function moveItem(kind, id, sub, dir) {
     var arr = null, key = id;
     if (kind === 'task') arr = state.tasks;
+    else if (kind === 'special') arr = state.specials;
+    else if (kind === 'routine') arr = state.routines;
+    else if (kind === 'product') arr = state.products;
     else if (kind === 'memo') arr = state.memos;
     else if (kind === 'phrase') arr = state.phrases;
     else if (kind === 'alarm') arr = state.alarms;
@@ -12566,7 +12727,9 @@
     ledgerOf: ledgerOf, ledgerSum: ledgerSum, ledgerItemsOf: ledgerItemsOf,
     ledgerTopExpenses: ledgerTopExpenses,
     ledgerBudgetOf: ledgerBudgetOf, ledgerFixedList: ledgerFixedList,
+    ledgerFixedActiveList: ledgerFixedActiveList,
     ledgerFixedTotal: ledgerFixedTotal, ledgerFixedBrief: ledgerFixedBrief, ledgerFixedDayText: fixedDayText,
+    ledgerFixedPeriodText: fixedPeriodText, ledgerFixedPeriodNote: fixedPeriodNote,
     openLedgerFixed: openLedgerFixed, closeSheet: closeSheet, setEditMode: setEditMode, openPassport: openPassport,
     paintRoomTools: paintRoomTools,
     dewormNextKey: dewormNextKey, heartNextKey: heartNextKey,
