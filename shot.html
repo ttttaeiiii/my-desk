@@ -8,7 +8,10 @@ html,body{margin:0;background:#e9e4ee}
 <script>
 var q = new URLSearchParams(location.search);
 var r = q.get('r') || '3';
+var y = Number(q.get('y') || 0);
 var fr = document.getElementById('fr');
 fr.src = 'index.html?shot=' + Date.now() + '#/room/' + r;
+function push() { try { fr.contentWindow.scrollTo(0, y); } catch (e) { } }
+fr.addEventListener('load', function () { push(); setTimeout(push, 700); setTimeout(push, 1500); });
 </script>
 </html>
