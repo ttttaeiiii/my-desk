@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><meta charset="utf-8"><title>dragtest</title>
+<html lang="ko"><meta charset="utf-8"><title>dragtest2</title>
 <style>body{font:12px/1.55 monospace;padding:10px;margin:0}pre{white-space:pre-wrap}#fr{width:430px;height:760px;border:1px solid #ccc}</style>
 <pre id="out">running…</pre>
 <iframe id="fr" src="index.html?fresh=1#/room/3"></iframe>
@@ -13,15 +13,18 @@ function fire(doc, type, x, y) {
     bubbles: true, cancelable: true, clientX: x, clientY: y,
     pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 1, isPrimary: true
   }));
+  return el;
 }
 async function dragTo(doc, win, el, targetEl, below) {
   var r0 = el.getBoundingClientRect();
-  win.scrollBy(0, r0.top - 60);
-  await sleep(80);
+  win.scrollBy(0, r0.top - win.innerHeight * 0.35);
+  await sleep(120);
   var r = el.getBoundingClientRect();
-  var x = r.left + r.width / 2, y = r.top + Math.min(16, r.height / 2);
+  var x = r.left + r.width / 2, y = r.top + r.height / 2;
   var t = targetEl.getBoundingClientRect();
-  var ty = below ? t.bottom - 4 : t.top + 4;
+  var ty = below ? t.bottom - 6 : t.top + 6;
+  var hit = doc.elementFromPoint(x, y);
+  log('press point element: ' + (hit ? hit.tagName + '.' + (hit.className || '') : 'none'));
   var dragging = false;
   fire(doc, 'pointerdown', x, y);
   await sleep(430);
@@ -29,7 +32,7 @@ async function dragTo(doc, win, el, targetEl, below) {
   for (var i = 1; i <= 10; i++) { fire(doc, 'pointermove', x, y + (ty - y) * i / 10); await sleep(35); }
   await sleep(90);
   fire(doc, 'pointerup', x, ty);
-  await sleep(220);
+  await sleep(250);
   return dragging;
 }
 function keys(doc) {
@@ -46,60 +49,22 @@ function keys(doc) {
     if (win && win.KH && doc && doc.querySelector('.phrase-acc[data-card="alerts"]')) break;
   }
   if (!win || !win.KH) { log('APP NOT READY'); return; }
-  log('alerts exists: ' + !!doc.querySelector('.phrase-acc[data-card="alerts"]'));
   log('order before: ' + keys(doc));
-  log('state.wnOrder before: ' + JSON.stringify(win.KH.state().wnOrder));
-
   var al = doc.querySelector('.phrase-acc[data-card="alerts"]');
   var ph = doc.querySelector('.phrase-acc[data-card="phrases"]');
-  var wn = doc.querySelector('.wn-card[data-wn]');
-  if (al && ph && wn) {
-    var d1 = await dragTo(doc, win, al, ph, true);
-    log('drag1(alerts below phrases) started=' + d1 + ' → ' + keys(doc));
-  }
-  var wn2 = doc.querySelector('.wn-card[data-wn]');
-  var ph2 = doc.querySelector('.phrase-acc[data-card="phrases"]');
-  if (wn2 && ph2) {
-    var d2 = await dragTo(doc, win, wn2, ph2, false);
-    log('drag2(note above phrases) started=' + d2 + ' → ' + keys(doc));
-  }
-  log('state.wnOrder after: ' + JSON.stringify(win.KH.state().wnOrder));
-  log('notes order after: ' + JSON.stringify((win.KH.state().workNotes || []).map(function (n) { return n.id; })));
-
-  /* 다시 그려도 저장된 차례가 유지되는지 */
+  var d1 = await dragTo(doc, win, al, ph, true);
+  log('drag alerts below phrases started=' + d1 + ' → ' + keys(doc));
+  ph = doc.querySelector('.phrase-acc[data-card="phrases"]');
+  var note = doc.querySelector('.wn-card[data-wn]');
+  var d2 = await dragTo(doc, win, ph, note, true);
+  log('drag phrases below note started=' + d2 + ' → ' + keys(doc));
+  al = doc.querySelector('.phrase-acc[data-card="alerts"]');
+  var d3 = await dragTo(doc, win, al, note, false);
+  log('drag alerts to top started=' + d3 + ' → ' + keys(doc));
+  log('state.wnOrder: ' + JSON.stringify(win.KH.state().wnOrder));
   win.KH.go('3');
-  await sleep(600);
+  await sleep(700);
   log('order after re-render: ' + keys(doc));
-
-  /* 케로홀딩스 일간 보고서 */
-  var st = win.KH.state();
-  var hid = null;
-  var d = st.diy || {};
-  var rooms = d.customRooms || [];
-  rooms.forEach(function (r) { if (!hid && win.KH.isHoldingName(r.name)) hid = r.id; });
-  log('holding room: ' + (hid || 'none'));
-  if (hid) {
-    win.location.hash = '#/room/' + hid;
-    await sleep(1500);
-    var reps = doc.querySelectorAll('.kh-rep[data-rep]');
-    log('reports rendered: ' + reps.length + ' → ' + Array.prototype.map.call(reps, function (x) { return x.getAttribute('data-rep'); }).join(','));
-    if (reps.length > 1) {
-      var last = reps[reps.length - 1];
-      var first = reps[0];
-      var dd = await dragTo(doc, win, last, first, false);
-      var reps2 = doc.querySelectorAll('.kh-rep[data-rep]');
-      log('report drag started=' + dd + ' → ' + Array.prototype.map.call(reps2, function (x) { return x.getAttribute('data-rep'); }).join(','));
-      log('holding.repOrder: ' + JSON.stringify(win.KH.state().holding.repOrder));
-      win.location.hash = '#/room/3';
-      await sleep(900);
-      win.location.hash = '#/room/' + hid;
-      await sleep(1500);
-      var reps3 = doc.querySelectorAll('.kh-rep[data-rep]');
-      log('report order after re-render: ' + Array.prototype.map.call(reps3, function (x) { return x.getAttribute('data-rep'); }).join(','));
-    } else {
-      log('reports not enough to drag');
-    }
-  }
   log('DONE');
 })();
 </script>
