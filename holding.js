@@ -3559,6 +3559,8 @@
     ensureReports();
     body.innerHTML = holdingHtml();
     ensureFloorTimer();
+    /* 홀딩스 방은 블록 그리기(paintRoom)를 거치지 않아요 — 오른쪽 위 도구도 여기서 다시 그려요 */
+    try { if (K.paintRoomTools) K.paintRoomTools(); } catch (e) { /* 무시 */ }
   }
 
   function rerenderHolding() {

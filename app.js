@@ -8750,12 +8750,14 @@
       /* 방 ≡ — 담당 비서봇 업무 브리핑 팝업 */
       case 'room-brief': {
         var rbRoom = el.getAttribute('data-room') || currentRoom;
+        if (rbRoom === 'custom') rbRoom = currentRoom;
         if (window.KH && KH.openRoomBrief) KH.openRoomBrief(rbRoom);
         break;
       }
       /* 브리핑 팝업에서 바로 방 편집으로 */
       case 'room-brief-edit': {
         var reRoom = el.getAttribute('data-room') || currentRoom;
+        if (reRoom === 'custom') reRoom = currentRoom;
         closeSheet();
         window.setTimeout(function () { setEditMode(true); }, 80);
         break;
@@ -12459,6 +12461,7 @@
     ledgerBudgetOf: ledgerBudgetOf, ledgerFixedList: ledgerFixedList,
     ledgerFixedTotal: ledgerFixedTotal, ledgerFixedBrief: ledgerFixedBrief, ledgerFixedDayText: fixedDayText,
     openLedgerFixed: openLedgerFixed, closeSheet: closeSheet, setEditMode: setEditMode, openPassport: openPassport,
+    paintRoomTools: paintRoomTools,
     dewormNextKey: dewormNextKey, heartNextKey: heartNextKey,
     specialNextKey: specialNextKey, specialByKeyword: specialByKeyword,
     challenge: function () { return challengeState(); },
