@@ -2527,7 +2527,7 @@
             out.push(['COCO', '새로 산 화장품은 보유 화장품에 종류·성분을 적어 두면 다음 추천부터 같이 봐요.']);
           }
         } else {
-          out.push(['COCO', '2번 방 맨 위 [오늘 피부 체크]를 5개 다 채우면 보유 화장품 종류·성분으로 모닝·나이트를 골라 드려요.']);
+          out.push(['COCO', '2번 방 [오늘 피부 체크]를 5개 다 채우면 보유 화장품 종류·성분으로 모닝·나이트를 골라 드려요.']);
         }
         out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
       } else if (/운동|홈트|스트레칭/.test(low)) {
@@ -2546,7 +2546,7 @@
         out.push(['ISFP', dietTodayLines(2)[0]]);
         out.push(['ESTP', dietPairLine()]);
         var cntB = skinCheckedCount();
-        out.push(['COCO', cntB >= 5 ? '오늘 피부 추천 루틴 준비됐어요 · 2번 방에서 볼 수 있어요.' : ('오늘 피부 체크 ' + cntB + '/5 · 2번 방 맨 위에서 채울 수 있어요.')]);
+        out.push(['COCO', cntB >= 5 ? '오늘 피부 추천 루틴 준비됐어요 · 2번 방에서 볼 수 있어요.' : ('오늘 피부 체크 ' + cntB + '/5 · 2번 방에서 채울 수 있어요.')]);
         out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
       }
     } else if (dept === 'work') {

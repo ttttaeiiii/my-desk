@@ -6837,7 +6837,7 @@
     var list = weighList();
     var goal = Number(dietOf().goal) || 0;
     if (!list.length) {
-      return '<p class="dz-empty">오늘 체중을 적으면 점들이 부드러운 선으로 이어져요.</p>';
+      return '';
     }
     var rows = list.slice(-12);
     var W = 340, H = 176, L = 36, R = 18, T = 22, B = 30;
@@ -7030,7 +7030,7 @@
     html += '</div>';
     html += '<div class="fast-graph-foot">' + (fastWeek().some(function (r) { return r.min > 0; })
       ? '최근 7일 중 ' + fastWeek().filter(function (r) { return r.min > 0; }).length + '일 단식했어요'
-      : '단식을 마치면 여기에 7일 기록이 쌓여요') + '</div>';
+      : '') + '</div>';
     return html;
   }
 
