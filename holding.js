@@ -497,7 +497,7 @@
     try {
       var r = buildReport(dept, 1);
       var lines = (r.lines || []).filter(function (l) { return l.indexOf('팀장 결론') < 0; });
-      return lines.slice(0, 3).join(' · ');
+      return lines.slice(0, 2).join(' · ');
     } catch (e) { return '오늘 기록을 정리하고 있어요'; }
   }
 
@@ -516,7 +516,7 @@
     }
     if (dept === 'beauty') {
       var tail = d.n
-        ? ('오늘 ' + kcalText(d.kcal) + 'kcal라 ' + (d.level > 0 ? '유산소 15분 추가' : (d.level < 0 ? '단백질 보충' : '계획한 운동 20분')) + '로 맞췄습니다')
+        ? ('오늘 ' + kcalText(d.kcal) + 'kcal라 ' + (d.level > 0 ? '유산소 15분 추가하기로' : (d.level < 0 ? '단백질 보충하고 근력 위주로' : '계획한 운동 20분 그대로 가기로')) + ' 맞췄습니다')
         : '식단 기록부터 채우고 운동 강도를 맞추겠습니다';
       return '팀장 결론: 이번 주는 하루 ' + kcalText(tgt.lo) + '~' + kcalText(tgt.hi) + 'kcal · 저녁 8시 전 마무리, ' + tail
         + (chn.has ? (' · 챌린지 ' + (chn.weekPct || 0) + '% 유지') : '');
@@ -530,8 +530,10 @@
     if (dept === 'dog') {
       var wK = dogWeightOf('kero'), wB = dogWeightOf('bero');
       var gw = K.dewormNextKey();
-      return '팀장 결론: 케로 ' + (wK.kg !== null ? f1(wK.kg) + 'kg' : '체중 기록') + ' · 베로 ' + (wB.kg !== null ? f1(wB.kg) + 'kg' : '체중 기록')
-        + '를 계속 재고, ' + (gw ? '구충 ' + ddayText(gw) + '에 맞춰 챙기겠습니다' : '구충 일정을 적어 두겠습니다');
+      var dogTxt = (wK.kg !== null || wB.kg !== null)
+        ? ('케로 ' + (wK.kg !== null ? f1(wK.kg) + 'kg' : '체중 기록 없음') + ' · 베로 ' + (wB.kg !== null ? f1(wB.kg) + 'kg' : '체중 기록 없음') + '를 계속 재고, ')
+        : '케로·베로 체중을 계속 재고, ';
+      return '팀장 결론: ' + dogTxt + (gw ? '구충 ' + ddayText(gw) + '에 맞춰 챙기겠습니다' : '구충 일정을 적어 두겠습니다');
     }
     if (dept === 'work') {
       var wd2 = workDayList();
@@ -1793,6 +1795,7 @@
         hDog.dog.weights.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
         saveH();
         refreshPendingReports(['dog']);
+        refreshPassportDoctor();
         return said.join(' · ') + ' 기록했어요.\n' + dogWeightLine('kero') + '\n' + dogWeightLine('bero');
       }
       var stt = /좋음|좋아|괜찮/.test(text) ? '좋음' : (/나쁨|안좋|별로/.test(text) ? '나쁨' : (/보통/.test(text) ? '보통' : ''));
@@ -3346,6 +3349,17 @@
       + lines.map(function (l) { return '<div class="pp-doc-line">' + esc(l) + '</div>'; }).join('')
       + '</div></div>';
   };
+  /* 체중·건강 체크를 저장하면 주치의 칸도 바로 새 값으로 */
+  function refreshPassportDoctor() {
+    try {
+      var el = document.querySelector('.pp-doctor');
+      if (!el || !K.passportDoctorHtml) return;
+      var tmp = document.createElement('div');
+      tmp.innerHTML = K.passportDoctorHtml();
+      var next = tmp.firstElementChild;
+      if (next) el.parentNode.replaceChild(next, el);
+    } catch (e) { /* 무시 */ }
+  }
 
   /* 350ms 꾹 누르면 보고서 카드를 위아래로 옮겨요 */
   var repHold = null, repDrag = null, repQuiet = 0;
@@ -4063,7 +4077,7 @@
     var diff = Math.round(d.kcal - d.tgt.hi);
     var diffTxt = d.level > 0 ? ('기준보다 ' + kcalText(diff) + 'kcal 많아요')
       : (d.level < 0 ? ('기준보다 ' + kcalText(Math.round(d.tgt.lo - d.kcal)) + 'kcal 적어요') : '기준 안에 들어와요');
-    out.push('오늘 ' + d.n + '끼 · 약 ' + kcalText(d.kcal) + 'kcal — ' + d.verdict + ' (' + diffTxt + ')');
+    out.push('오늘 ' + d.n + '끼 · 약 ' + kcalText(d.kcal) + 'kcal — ' + d.verdict + ' (기준 ' + kcalText(d.tgt.lo) + '~' + kcalText(d.tgt.hi) + 'kcal · ' + diffTxt + ')');
     out.push(d.list.slice(0, 3).map(function (m) {
       return hm(m.at) + ' ' + workShort(String(m.text || '').replace(/\s+/g, ' '), 14) + ' ' + (num(m.kcal) ? kcalText(m.kcal) : '—');
     }).join(' / ') + (d.list.length > 3 ? ' 외 ' + (d.list.length - 3) + '끼' : ''));
@@ -5383,7 +5397,7 @@
       }
       case 'dog-check': {
         setDogCheck(el.getAttribute('data-v'), '');
-        paintDrawer(); break;
+        paintDrawer(); refreshPassportDoctor(); break;
       }
       case 'inbody-add': openInbodySheet(); break;
 
@@ -5557,7 +5571,7 @@
       if (bOk) rec.bero = Math.round(bero * 100) / 100;
       h.dog.weights.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
       if (h.dog.weights.length > 400) h.dog.weights = h.dog.weights.slice(-400);
-      saveH(); refreshPendingReports(['dog']); paintDrawer();
+      saveH(); refreshPendingReports(['dog']); paintDrawer(); refreshPassportDoctor();
       var said = [];
       if (kOk) said.push('케로 ' + f1(rec.kero) + 'kg');
       if (bOk) said.push('베로 ' + f1(rec.bero) + 'kg');
