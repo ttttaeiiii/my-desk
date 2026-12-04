@@ -1932,7 +1932,7 @@
       var badge = status === 'ok' ? '승인 완료' : (rep.v > 1 ? '재보고 v' + rep.v : '결재 대기');
       html += '<article class="kh-rep ' + status + '" data-rep="' + dept + '">';
       html += '<header><b style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</b>'
-        + '<span class="kh-rep-who">' + esc(botName(teamLead(dept))) + (dept === 'office' ? ' 비서실장' : ' 팀장') + '</span>'
+        + '<span class="kh-rep-who">' + esc(botName(teamLead(dept))) + '</span>'
         + '<em class="kh-rep-badge">' + esc(badge) + '</em></header>';
       html += '<ul>' + rep.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
       if (status !== 'ok') {

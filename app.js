@@ -2209,7 +2209,7 @@
     var name = botName(spec.code);
     var inner = '<span class="ld-bot-av">' + dropletSvg({ id: 'ledger-' + spec.code, base: bot.base || '#a9bdd8', light: tone.light }, suffix) + '</span>'
       + '<div class="ld-bot-body">'
-      + '<span class="ld-bot-who"><b>' + esc(spec.code + ' ' + name) + '</b><i>' + esc(spec.role) + '</i></span>'
+      + '<span class="ld-bot-who"><b>' + esc(name) + '</b><i>' + esc(spec.role) + '</i></span>'
       + '<p class="ld-bot-text">' + esc(text) + '</p>'
       + '</div>';
     if (act) {
