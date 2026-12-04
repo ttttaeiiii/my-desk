@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><title>임시 캡처 일기</title>
+<style>
+  html,body{margin:0;background:#e9e4ef}
+  #wrap{width:420px;margin:0}
+  iframe{width:420px;height:900px;border:0;background:#fff;display:block}
+</style>
+<body>
+<div id="wrap"><iframe id="fr"></iframe></div>
+<script>
+var fr = document.getElementById('fr');
+function dk(off) { var d = new Date(); d.setDate(d.getDate() + off); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+(function seed() {
+  var raw = localStorage.getItem('pastel-desk-v1');
+  var st = raw ? JSON.parse(raw) : {};
+  st.holding = st.holding || {};
+  var h = st.holding;
+  var now = Date.now();
+  var texts = ['오늘은 케로 산책을 길게 했다. 바람이 좋아서 한 바퀴 더 돌았다.', '블로그 글 두 편 쓰고 클립 편집까지 마쳤다. 손목이 조금 아프다.', '샤워하고 바디로션 바르고 일찍 잤다. 베개가 아직 누렇다.', '장보러 갔다. 살 것 목록에서 두 개만 샀다.', '엄마랑 잠깐 다퉜는데 금방 풀렸다.'];
+  h.diary = [];
+  for (var i = 0; i < 5; i++) h.diary.push({ id: 'dy-s' + i, date: dk(-(i + 1)), at: now, text: texts[i] });
+  h.diary.push({ id: 'dy-s45', date: dk(-45), at: now, text: '마흔다섯 날 전 일기 · 30일이 지나도 남아 있는지 보는 기록' });
+  localStorage.setItem('pastel-desk-v1', JSON.stringify(st));
+})();
+fr.src = 'index.html?d=1#/room/1';
+fr.onload = function () {
+  setTimeout(function () {
+    var d = fr.contentDocument.querySelector('[data-dept-panel="daily"]');
+    if (d && !d.open) d.querySelector('summary').click();
+  }, 900);
+};
+</script>
+</body></html>
