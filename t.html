@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><meta charset="utf-8"><title>임시 확인 3</title>
+<html lang="ko"><meta charset="utf-8"><title>임시 확인 4</title>
 <style>
   body{margin:0;font:11px/1.5 -apple-system,Malgun Gothic,sans-serif;display:flex;gap:8px;background:#222;color:#dfe}
   #log{flex:1;margin:0;padding:10px;white-space:pre-wrap;color:#cfe}
@@ -16,77 +16,82 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 function idoc() { return fr.contentDocument; }
 function q(sel) { return idoc().querySelector(sel); }
 function qa(sel) { return Array.prototype.slice.call(idoc().querySelectorAll(sel)); }
-function pev(el, type, x, y, extra) {
-  var o = { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: y };
-  if (extra) Object.keys(extra).forEach(function (k) { o[k] = extra[k]; });
-  el.dispatchEvent(new PointerEvent(type, o));
-}
-function ctr(el) { var b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }
+function txt(el) { return el ? el.textContent.replace(/\s+/g, ' ').trim().slice(0, 80) : '-'; }
 function open(hash) {
   return new Promise(function (res) {
     fr.onload = function () { setTimeout(res, 800); };
-    fr.src = 'index.html?x=4' + hash;
+    fr.src = 'index.html?x=5' + hash;
   });
 }
-
 async function run() {
   await open('#/room/8');
-  fr.contentWindow.addEventListener('error', function (e) {
-    log('!! iframe error: ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno);
-  });
-  log('방8 제목: ' + q('#room-8 .rh-text h1').textContent);
+  fr.contentWindow.addEventListener('error', function (e) { log('!! ' + e.message + ' @' + e.lineno); });
+  var tab = q('#room-8 [data-kh="shop-tab"][data-tab="want"]');
+  if (tab) { tab.click(); await sleep(350); }
 
-  /* 자동 키패드 확인 — 가격 시트 */
-  var priceBtn = q('#room-8 [data-want="sw-t1"] .kh-wish-p');
-  if (priceBtn) {
-    priceBtn.click();
-    await sleep(400);
-    var ks = q('.kh-sheet-wrap');
-    var ae = idoc().activeElement;
-    log('가격 시트: ' + !!ks + ' · activeElement=' + (ae ? ae.tagName : '-'));
-    ks.querySelector('[data-kh="sheet-close"]').click();
-    await sleep(400);
-  } else log('가격 버튼 없음');
-
-  /* ≡ 브리핑 */
-  var brief = q('#room-8 [data-act="room-brief"]');
-  brief.click();
-  await sleep(600);
-  log('팝업: ' + !q('#sheet').hidden + ' · 제목: ' + q('#sheet-title').textContent);
-  log('연필: ' + !!q('#sheet-top .sheet-top-btn') + ' · rb-foot: ' + !!q('.rb-foot') + ' · 힌트: ' + (q('.rb-hint') ? '예' : '없음'));
-  log('카드(전): ' + qa('#sheet .rb-bot').map(function (x) { return x.getAttribute('data-bot'); }).join(','));
-  log('그룹: ' + qa('#sheet .rb-dept').map(function (x) { return x.getAttribute('data-botdept'); }).join(','));
-
-  var cards = qa('#sheet .rb-bot');
-  if (cards.length > 2) {
-    var src = cards[0], dst = cards[2];
-    var s0 = ctr(src), d0 = ctr(dst);
-    pev(src, 'pointerdown', s0.x, s0.y);
-    await sleep(430);
-    log('홀드: dragging=' + !!q('.rb-bot.dragging') + ' · 빈자국=' + !!q('.kh-drag-ph'));
-    for (var k = 1; k <= 4; k++) {
-      pev(src, 'pointermove', s0.x, s0.y + (d0.y + 14 - s0.y) * k / 4);
-      await sleep(70);
-    }
-    function order() { return qa('#sheet .rb-bot').filter(function (x) { return !x.classList.contains('dragging'); }).map(function (x) { return x.getAttribute('data-bot'); }).join(','); }
-    log('끄는 중 순서: ' + order());
-    pev(src, 'pointerup', d0.x, d0.y + 14);
-    await sleep(500);
-    log('놓은 뒤: ' + qa('#sheet .rb-bot').map(function (x) { return x.getAttribute('data-bot'); }).join(','));
-    var hs = JSON.parse(localStorage.getItem('pastel-desk-v1')).holding;
-    log('botOrder 저장: ' + JSON.stringify((hs && hs.botOrder) || null));
-  }
-  q('#sheet [data-act="close-sheet"]').click();
+  /* 1) 가격 시트 — 자동 키패드 없어야 */
+  var pb = q('#room-8 [data-want="sw-t1"] .kh-wish-p');
+  log('가격 버튼: ' + !!pb);
+  pb.click();
+  await sleep(450);
+  var ae = idoc().activeElement;
+  log('kh시트 열림=' + !!q('.kh-sheet-wrap') + ' · activeElement=' + (ae ? ae.tagName + '/' + (ae.getAttribute('type') || '') : '-'));
+  q('.kh-sheet-wrap [data-kh="sheet-close"]').click();
   await sleep(400);
-  q('#room-8 [data-act="room-brief"]').click();
-  await sleep(600);
-  log('다시 연 순서: ' + qa('#sheet .rb-bot').map(function (x) { return x.getAttribute('data-bot'); }).join(','));
-  var top = q('#sheet-top .sheet-top-btn');
-  if (top) {
-    top.click();
-    await sleep(500);
-    log('연필 → diy-on=' + idoc().body.classList.contains('diy-on') + ' · 팝업 닫힘=' + q('#sheet').hidden);
-  }
+
+  /* 2) 앱 시트(방 이름·색) — 자동 키패드 없어야 */
+  q('#room-8 [data-act="room-edit-toggle"]').click();
+  await sleep(350);
+  var meta = q('#room-8 [data-act="diy-room-meta"]');
+  log('방 이름·색 버튼: ' + !!meta);
+  meta.click();
+  await sleep(450);
+  var ae2 = idoc().activeElement;
+  log('앱시트 열림=' + !q('#sheet').hidden + ' · 제목=' + q('#sheet-title').textContent + ' · activeElement=' + (ae2 ? ae2.tagName + '/' + (ae2.getAttribute('type') || '') : '-'));
+  q('#sheet [data-act="close-sheet"]').click();
+  await sleep(300);
+  q('#room-8 [data-act="room-edit-toggle"]').click(); /* 편집 끝내기 */
+  await sleep(300);
+
+  /* 3) 산 것 필터 */
+  q('#room-8 [data-kh="shop-tab"][data-tab="bought"]').click();
+  await sleep(350);
+  log('산 것 칩: ' + qa('#room-8 [data-kh="shop-filter"]').map(function (c) { return c.textContent; }).join('/'));
+  q('#room-8 [data-kh="shop-filter"][data-v="star4"]').click();
+  await sleep(250);
+  log('별4+ → ' + txt(q('#kh-shop-list')));
+  q('#room-8 [data-kh="shop-filter"][data-v="nore"]').click();
+  await sleep(250);
+  log('재구매금지 → ' + txt(q('#kh-shop-list')));
+  q('#room-8 [data-kh="shop-filter"][data-v="all"]').click();
+  await sleep(250);
+  log('전체 → ' + txt(q('#kh-shop-list')));
+
+  /* 4) 소모품 필터 */
+  q('#room-8 [data-kh="shop-tab"][data-tab="cons"]').click();
+  await sleep(350);
+  log('소모품 칩: ' + qa('#room-8 [data-kh="shop-filter"]').map(function (c) { return c.textContent; }).join('/'));
+  q('#room-8 [data-kh="shop-filter"][data-v="soon"]').click();
+  await sleep(250);
+  log('D-3 → ' + txt(q('#kh-shop-list')));
+  q('#room-8 [data-kh="shop-filter"][data-v="over"]').click();
+  await sleep(250);
+  log('교체지남 → ' + txt(q('#kh-shop-list')));
+  q('#room-8 [data-kh="shop-filter"][data-v="ok"]').click();
+  await sleep(250);
+  log('여유 → ' + txt(q('#kh-shop-list')));
+
+  /* 5) 검색 + 지우기 */
+  var si = q('#kh-shop-search');
+  si.value = '치약';
+  si.dispatchEvent(new Event('input', { bubbles: true }));
+  await sleep(250);
+  log('검색 치약 → ' + txt(q('#kh-shop-list')) + ' · 지우기버튼=' + q('.kh-shop-clear').className);
+  q('.kh-shop-clear').click();
+  await sleep(250);
+  log('지우기 후 → ' + txt(q('#kh-shop-list')) + ' · 입력값=' + q('#kh-shop-search').value);
+
+  /* 6) 더 보기 (살 것 늘려서) */
   log('=== 끝 ===');
 }
 run().catch(function (e) { log('ERR ' + (e && e.message)); });
