@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><title>dragshot</title>
+<style>
+html,body{margin:0;background:#e9e4ee}
+#fr{display:block;width:412px;height:860px;border:0;background:#fff;margin:0 auto}
+</style>
+<iframe id="fr"></iframe>
+<script>
+try { localStorage.setItem('kk-lock-v1', '392758b8949d1677f5dbc8381a8493e2d895d8590d6c9c2c3d8a646c44d2c46e'); } catch (e) { }
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+function fire(doc, type, x, y) {
+  var el = doc.elementFromPoint(x, y) || doc.body;
+  el.dispatchEvent(new (doc.defaultView.PointerEvent)(type, {
+    bubbles: true, cancelable: true, clientX: x, clientY: y,
+    pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 1, isPrimary: true
+  }));
+  return el;
+}
+var fr = document.getElementById('fr');
+var q = new URLSearchParams(location.search);
+fr.src = 'index.html?shot=' + Date.now() + '#/room/' + (q.get('r') || 'rc-testhold');
+(async function () {
+  var win, doc;
+  for (var i = 0; i < 80; i++) {
+    await sleep(250);
+    win = fr.contentWindow; doc = fr.contentDocument;
+    if (win && win.KH && doc && doc.querySelector('.kh-rep[data-rep]')) break;
+  }
+  if (!win || !win.KH) return;
+  await sleep(2500);
+  var el = doc.querySelector('.kh-rep[data-rep="' + (q.get('rep') || 'beauty') + '"]') || doc.querySelector('.kh-rep[data-rep]');
+  if (!el) return;
+  win.scrollBy(0, el.getBoundingClientRect().top - 300);
+  await sleep(400);
+  el = doc.querySelector('.kh-rep[data-rep="' + (q.get('rep') || 'beauty') + '"]');
+  var hr = el.querySelector('header').getBoundingClientRect();
+  var x = hr.left + 40, y = hr.top + 9;
+  fire(doc, 'pointerdown', x, y);
+  await sleep(430);
+  for (var k = 1; k <= 6; k++) { fire(doc, 'pointermove', x, y - 26 * k); await sleep(70); }
+  /* 손을 떼지 않고 그대로 잡고 있어요 — 캡처용 */
+  await sleep(120000);
+  fire(doc, 'pointerup', x, y - 156);
+})();
+</script>
+</html>
