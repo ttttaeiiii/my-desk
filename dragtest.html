@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><meta charset="utf-8"><title>dragtest2</title>
+<html lang="ko"><meta charset="utf-8"><title>dragtest3</title>
 <style>body{font:12px/1.55 monospace;padding:10px;margin:0}pre{white-space:pre-wrap}#fr{width:430px;height:760px;border:1px solid #ccc}</style>
 <pre id="out">running…</pre>
 <iframe id="fr" src="index.html?fresh=1#/room/3"></iframe>
@@ -15,26 +15,6 @@ function fire(doc, type, x, y) {
   }));
   return el;
 }
-async function dragTo(doc, win, el, targetEl, below) {
-  var r0 = el.getBoundingClientRect();
-  win.scrollBy(0, r0.top - win.innerHeight * 0.35);
-  await sleep(120);
-  var r = el.getBoundingClientRect();
-  var x = r.left + r.width / 2, y = r.top + r.height / 2;
-  var t = targetEl.getBoundingClientRect();
-  var ty = below ? t.bottom - 6 : t.top + 6;
-  var hit = doc.elementFromPoint(x, y);
-  log('press point element: ' + (hit ? hit.tagName + '.' + (hit.className || '') : 'none'));
-  var dragging = false;
-  fire(doc, 'pointerdown', x, y);
-  await sleep(430);
-  dragging = !!doc.querySelector('.dragging');
-  for (var i = 1; i <= 10; i++) { fire(doc, 'pointermove', x, y + (ty - y) * i / 10); await sleep(35); }
-  await sleep(90);
-  fire(doc, 'pointerup', x, ty);
-  await sleep(250);
-  return dragging;
-}
 function keys(doc) {
   return Array.prototype.map.call(doc.querySelectorAll('.diy-block[data-block="phrases"] > details'), function (c) {
     return c.getAttribute('data-card') || c.getAttribute('data-wn');
@@ -49,22 +29,29 @@ function keys(doc) {
     if (win && win.KH && doc && doc.querySelector('.phrase-acc[data-card="alerts"]')) break;
   }
   if (!win || !win.KH) { log('APP NOT READY'); return; }
-  log('order before: ' + keys(doc));
+  log('order: ' + keys(doc));
   var al = doc.querySelector('.phrase-acc[data-card="alerts"]');
-  var ph = doc.querySelector('.phrase-acc[data-card="phrases"]');
-  var d1 = await dragTo(doc, win, al, ph, true);
-  log('drag alerts below phrases started=' + d1 + ' → ' + keys(doc));
-  ph = doc.querySelector('.phrase-acc[data-card="phrases"]');
-  var note = doc.querySelector('.wn-card[data-wn]');
-  var d2 = await dragTo(doc, win, ph, note, true);
-  log('drag phrases below note started=' + d2 + ' → ' + keys(doc));
-  al = doc.querySelector('.phrase-acc[data-card="alerts"]');
-  var d3 = await dragTo(doc, win, al, note, false);
-  log('drag alerts to top started=' + d3 + ' → ' + keys(doc));
-  log('state.wnOrder: ' + JSON.stringify(win.KH.state().wnOrder));
-  win.KH.go('3');
-  await sleep(700);
-  log('order after re-render: ' + keys(doc));
+  win.scrollBy(0, al.getBoundingClientRect().top - 200);
+  await sleep(150);
+  var sum = al.querySelector('summary').getBoundingClientRect();
+  var x = sum.left + sum.width / 2, y = sum.top + sum.height / 2;
+  log('summary rect ' + JSON.stringify({ t: Math.round(sum.top), h: Math.round(sum.height) }) + ' hit=' + (doc.elementFromPoint(x, y) || {}).className);
+  fire(doc, 'pointerdown', x, y);
+  await sleep(120);
+  log('pressing=' + !!doc.querySelector('.phrase-acc.pressing') + ' dragging=' + !!doc.querySelector('.dragging'));
+  await sleep(300);
+  log('after hold: dragging=' + !!doc.querySelector('.dragging') + ' ph=' + !!doc.querySelector('.kh-drag-ph'));
+  var target = doc.querySelector('.wn-card[data-wn]');
+  var tr = target.getBoundingClientRect();
+  var ty = tr.top + 4;
+  log('target y ' + Math.round(ty) + ' start y ' + Math.round(y));
+  for (var i = 1; i <= 10; i++) { fire(doc, 'pointermove', x, y + (ty - y) * i / 10); await sleep(35); }
+  await sleep(100);
+  log('mid-dom: ' + keys(doc));
+  fire(doc, 'pointerup', x, ty);
+  await sleep(300);
+  log('after drop: ' + keys(doc));
+  log('wnOrder: ' + JSON.stringify(win.KH.state().wnOrder));
   log('DONE');
 })();
 </script>
