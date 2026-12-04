@@ -2716,6 +2716,31 @@
     return out;
   }
 
+  /* 비서봇 카드 순서 — 사용자가 끌어서 바꿔 둔 순서(botOrder)를 먼저 써요 */
+  function botOrderOf(dept) {
+    var h = H();
+    var saved = (h.botOrder && h.botOrder[dept]) || [];
+    var members = (DEPT_MEMBERS[dept] || []).slice();
+    var out = [];
+    saved.forEach(function (code) { if (members.indexOf(code) >= 0 && out.indexOf(code) < 0) out.push(code); });
+    members.forEach(function (code) { if (out.indexOf(code) < 0) out.push(code); });
+    return out;
+  }
+  function saveBotOrder(list) {
+    var dept = list && list.getAttribute ? String(list.getAttribute('data-botdept') || '') : '';
+    if (!dept || !DEPT_MEMBERS[dept]) return;
+    var out = [];
+    Array.prototype.forEach.call(list.children, function (el) {
+      var k = el && el.getAttribute ? el.getAttribute('data-bot') : '';
+      if (k && out.indexOf(k) < 0) out.push(k);
+    });
+    DEPT_MEMBERS[dept].forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+    var h = H();
+    if (!h.botOrder || typeof h.botOrder !== 'object') h.botOrder = {};
+    h.botOrder[dept] = out;
+    saveH();
+  }
+
   function roomBriefHtml(rid, depts) {
     var html = '<p class="rb-hint">비서봇 카드를 꾹 누른 채로 위아래로 끌면 순서를 바꿀 수 있어요</p>';
     depts.forEach(function (dept) {
