@@ -291,6 +291,43 @@
   }
   function saveH() { K.save(); }
 
+  /* ---- 케로·베로 체중이 직전 기록보다 크게 변하면 주치의(INFJ)가 먼저 말을 걸어요 ---- */
+  function dogWeightSnap() {
+    var ws = H().dog.weights.slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
+    var out = {};
+    ws.forEach(function (w) {
+      if (w.kero !== undefined && w.kero !== null && isFinite(Number(w.kero)) && Number(w.kero) > 0) out.kero = { kg: Number(w.kero), date: String(w.date || '') };
+      if (w.bero !== undefined && w.bero !== null && isFinite(Number(w.bero)) && Number(w.bero) > 0) out.bero = { kg: Number(w.bero), date: String(w.date || '') };
+    });
+    return out;
+  }
+  function dogWeightAlert(before) {
+    var after = dogWeightSnap();
+    var h = H();
+    if (!h.dog.wPing || typeof h.dog.wPing !== 'object') h.dog.wPing = {};
+    var lines = [];
+    ['kero', 'bero'].forEach(function (pet) {
+      var cur = after[pet], prev = before ? before[pet] : null;
+      if (!cur || !prev || !(prev.kg > 0)) return;
+      if (cur.date === prev.date) return; /* 같은 기록을 고친 건 알리지 않아요 */
+      var diff = Math.round((cur.kg - prev.kg) * 100) / 100;
+      var pct = Math.abs(diff) / prev.kg * 100;
+      if (!(Math.abs(diff) >= 0.3 || pct >= 5)) return;
+      var key = pet + ':' + cur.date;
+      if (h.dog.wPing[key]) return;
+      h.dog.wPing[key] = true;
+      var old = Object.keys(h.dog.wPing);
+      var keep = K.dayKey(K.addDays(new Date(), -45));
+      old.forEach(function (k2) { if (String(k2).split(':')[1] < keep) delete h.dog.wPing[k2]; });
+      lines.push((pet === 'kero' ? '케로' : '베로') + ' ' + f1(prev.kg) + 'kg → ' + f1(cur.kg) + 'kg · '
+        + (diff > 0 ? '+' : '-') + f1(Math.abs(diff)) + 'kg (' + Math.round(pct) + '%)');
+    });
+    if (!lines.length) return false;
+    saveH();
+    return sendBotPing('INFJ', '체중이 확 변했어요\n' + lines.join('\n')
+      + '\n\n밥·물·배변·활동량을 오늘 한 번 봐 주세요. 계속 이대로면 병원에 물어보는 게 좋아요.');
+  }
+
   /* ---------------------------------------------------------
      2. 아바타 · 공통 조각
   --------------------------------------------------------- */
@@ -1919,6 +1956,7 @@
       if (nums.length) {
         var hDog = H();
         var tDog = K.todayKey();
+        var wBeforeChat = dogWeightSnap();
         var recDog = null;
         hDog.dog.weights.forEach(function (w) { if (w.date === tDog) recDog = w; });
         if (!recDog) { recDog = { date: tDog }; hDog.dog.weights.push(recDog); }
@@ -1936,6 +1974,7 @@
         saveH();
         refreshPendingReports(['dog']);
         refreshPassportDoctor();
+        try { dogWeightAlert(wBeforeChat); } catch (e) { /* 무시 */ }
         return said.join(' · ') + ' 기록했어요.\n' + dogWeightLine('kero') + '\n' + dogWeightLine('bero');
       }
       var stt = /좋음|좋아|괜찮/.test(text) ? '좋음' : (/나쁨|안좋|별로/.test(text) ? '나쁨' : (/보통/.test(text) ? '보통' : ''));
@@ -5620,6 +5659,136 @@
     return [{ code: 'ENFP', text: '오늘 일간 보고는 위에 정리해 두었어요. ' + nightBrief() }];
   }
 
+  /* ---------------------------------------------------------
+     14-1. 반짝이(워크부팀장) 개인톡 — 체험단·협찬 글을 보내면 워크 리스트로 등록
+     · "올리브영 수분크림 / 리뉴엣 / 35000 / 12-10 / 인스타 / 가이드라인: ..." 같은 글을 읽어요
+  --------------------------------------------------------- */
+  /* 글 안에서 이름이 통째로 들어 있는 자리 — 앞뒤가 띄어쓰기·구분자일 때만 */
+  function platHit(work, name) {
+    var t = String(work), n = String(name);
+    var i = t.indexOf(n);
+    while (i >= 0) {
+      var before = i === 0 ? ' ' : t.charAt(i - 1);
+      var after = t.charAt(i + n.length) || ' ';
+      if (/[\s\[\/,·|]/.test(before) && /[\s\]\/,·|]/.test(after)) return i;
+      i = t.indexOf(n, i + 1);
+    }
+    return -1;
+  }
+
+  /* 12-10 · 2026-12-10 · 12월 10일 → 2026-12-10 (반년 넘게 지난 날짜면 내년) */
+  function pasteDateKey(s) {
+    var t = String(s || '').trim();
+    var m = t.match(/^(20\d{2})\s*[-.\/년]\s*(\d{1,2})\s*[-.\/월]\s*(\d{1,2})\s*일?$/);
+    if (!m) m = t.match(/^(\d{1,2})\s*[-.\/]\s*(\d{1,2})$/);
+    if (!m) m = t.match(/^(\d{1,2})\s*월\s*(\d{1,2})\s*일?$/);
+    if (!m) return '';
+    var y, mo, da;
+    if (m.length === 4) { y = Number(m[1]); mo = Number(m[2]); da = Number(m[3]); }
+    else { y = Number(K.todayKey().slice(0, 4)); mo = Number(m[1]); da = Number(m[2]); }
+    if (!(mo >= 1 && mo <= 12 && da >= 1 && da <= 31)) return '';
+    var key = K.dayKey(new Date(y, mo - 1, da));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return '';
+    if (m.length === 3 && K.diffDays(K.todayKey(), key) < -180) {
+      key = K.dayKey(new Date(y + 1, mo - 1, da));
+    }
+    return key;
+  }
+
+  /* 붙여넣은 글 → 리스트 항목 (읽을 게 없으면 null) */
+  function parseWorkPaste(raw) {
+    var text = String(raw || '').replace(/\r/g, '').trim();
+    if (!text || text.length < 4) return null;
+    if (/[?？]/.test(text)) return null;
+
+    /* 가이드라인 — 뒤에 오는 글은 통째로 메모 */
+    var guide = '';
+    var gm = text.match(/(?:가이드라인|가이드|유의사항|주의사항|조건)\s*[:：]\s*([\s\S]*)$/);
+    if (gm) {
+      guide = String(gm[1] || '').replace(/^[\s\/,·|]+/, '').trim();
+      text = text.slice(0, gm.index);
+    }
+
+    var work = ' ' + text + ' ';
+    var platform = '';
+    var pm = work.match(/플랫폼\s*[:：]\s*([^\n\/,·|]+)/);
+    if (pm) { platform = String(pm[1]).replace(/\s+/g, ' ').trim().slice(0, 14); work = work.replace(pm[0], ' '); }
+    if (!platform) {
+      var presets = (K.platformPresets ? K.platformPresets() : []) || [];
+      for (var i = 0; i < presets.length; i++) {
+        var at = platHit(work, presets[i]);
+        if (at >= 0) { platform = presets[i]; work = work.slice(0, at) + ' ' + work.slice(at + presets[i].length); break; }
+      }
+    }
+
+    var insta = false;
+    if (/인스타|인스타그램|instagram|릴스/i.test(work)) {
+      insta = true;
+      work = work.replace(/\s*(?:인스타그램|인스타|instagram|릴스)\s*/ig, ' ');
+    }
+
+    var due = '';
+    var dm = work.match(/(20\d{2}\s*[-.\/년]\s*\d{1,2}\s*[-.\/월]\s*\d{1,2}\s*일?|\d{1,2}\s*월\s*\d{1,2}\s*일?|\d{1,2}\s*[-.\/]\s*\d{1,2}(?!\d))/);
+    if (dm) {
+        var dk = pasteDateKey(dm[0]);
+      if (dk) { due = dk; work = work.replace(dm[0], ' '); }
+    }
+    if (!due) {
+      var dm2 = text.match(/(?:날짜|기한|마감일|마감|게시일)\s*[:：]\s*([^\n\/,·|]+)/);
+      if (dm2) { var dk2 = pasteDateKey(dm2[1]); if (dk2) { due = dk2; work = work.replace(dm2[0], ' '); } }
+    }
+
+    var amount = 0;
+    var am = work.match(/(?:금액|단가|원고료|비용)\s*[:：]\s*([^\n\/,·|]+)/);
+    if (am) { amount = K.workAmountValue ? K.workAmountValue(am[1]) : 0; work = work.replace(am[0], ' '); }
+    if (!amount) {
+      var am2 = work.match(/(^|[\s\[(])(\d{1,3}(?:,\d{3})+|\d{3,7})\s*(만\s*원|만원|원)?(?=$|[\s\])])/);
+      if (am2 && (am2[3] || Number(String(am2[2]).replace(/,/g, '')) >= 1000)) {
+        amount = K.workAmountValue ? K.workAmountValue(am2[2] + (am2[3] || '')) : 0;
+        if (amount) work = work.replace(am2[0], ' ' + am2[1] + ' ');
+      }
+    }
+
+    var title = work.replace(/[\n\/,|·]+/g, ' ').replace(/\s+/g, ' ').trim();
+    title = title.replace(/^(?:브랜드|제품|물품|상품)\s*[:：]\s*/i, '');
+    if (title.length > 60) title = title.slice(0, 60);
+    if (!title || title.length < 2) return null;
+    if (!amount && !due) return null;
+    return { title: title, platform: platform, amount: amount, due: due, insta: insta, guideline: guide.slice(0, 2000) };
+  }
+
+  function addWorkFromPaste(p) {
+    var st = K.state();
+    if (!Array.isArray(st.workList)) st.workList = [];
+    var item = {
+      id: K.uid('wl-'),
+      platform: p.platform,
+      title: p.title,
+      amount: p.amount,
+      insta: !!p.insta,
+      guideline: p.guideline || '',
+      text: K.workTextOf ? K.workTextOf({ platform: p.platform, title: p.title, amount: p.amount }) : p.title,
+      due: p.due || '',
+      done: false, checkedAt: '', created: Date.now()
+    };
+    st.workList.push(item);
+    K.save();
+    try { if (K.refreshHoldingReports) K.refreshHoldingReports(); } catch (e) { /* 무시 */ }
+    return item;
+  }
+
+  function workPasteReply(item) {
+    var lines = ['워크 리스트에 등록했어요'];
+    lines.push('· ' + (item.platform ? '[' + item.platform + '] ' : '') + item.title
+      + (item.amount ? ' · ' + won(item.amount) : ''));
+    var sub = [];
+    if (item.due) sub.push(K.md(item.due) + ' ' + ddayText(item.due));
+    if (item.insta) sub.push('인스타');
+    if (item.guideline) sub.push('가이드라인 저장');
+    if (sub.length) lines.push('· ' + sub.join(' · '));
+    return lines.join('\n');
+  }
+
   function sendTalk(key, raw) {
     var text = String(raw || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
     if (!text) return;
@@ -5632,6 +5801,18 @@
 
     if (key.indexOf('b:') === 0) {
       var code = key.slice(2);
+      /* 반짝이 — 보낸 글에서 브랜드·물품·플랫폼·금액·날짜·인스타·가이드라인을 뽑아 리스트에 올려요 */
+      if (code === 'ESFP') {
+        var paste = null;
+        try { paste = parseWorkPaste(text); } catch (e) { paste = null; }
+        if (paste) {
+          var made = addWorkFromPaste(paste);
+          pushMsg(key, { who: 'bot', code: code, text: workPasteReply(made) });
+          saveH();
+          renderTalk();
+          return;
+        }
+      }
       if (code === 'COCO') {
         var cr = cosmoChatReply(text);
         pushMsg(key, { who: 'bot', code: code, text: cr.text, actions: cr.actions });
@@ -6321,6 +6502,7 @@
       if (!kOk && !bOk) { K.toast('케로·베로 체중을 숫자로 적어 주세요'); return; }
       var h = H();
       var today = K.todayKey();
+      var wBefore = dogWeightSnap();
       var rec = null;
       h.dog.weights.forEach(function (w) { if (w.date === today) rec = w; });
       if (!rec) { rec = { date: today }; h.dog.weights.push(rec); }
@@ -6329,6 +6511,7 @@
       h.dog.weights.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
       if (h.dog.weights.length > 400) h.dog.weights = h.dog.weights.slice(-400);
       saveH(); refreshPendingReports(['dog']); paintDrawer(); refreshPassportDoctor();
+      try { dogWeightAlert(wBefore); } catch (e) { /* 무시 */ }
       var said = [];
       if (kOk) said.push('케로 ' + f1(rec.kero) + 'kg');
       if (bOk) said.push('베로 ' + f1(rec.bero) + 'kg');

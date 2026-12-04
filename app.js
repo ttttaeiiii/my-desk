@@ -1498,6 +1498,7 @@
       try { if (window.KH && KH.reportBug) KH.reportBug({ source: '저장 실패', message: '기기에 기록을 저장하지 못했어요 · 저장 공간을 확인해 주세요', where: 'localStorage' }); } catch (e2) { /* 무시 */ }
     }
     gistLocalChanged();
+    autoBkSoon();
   }
 
   function day(k) {
@@ -3431,6 +3432,40 @@
     });
   }
 
+  /* 소모품 교체일이 오늘 이하(D-0·지남)인 항목 — 데일리 '매일 할 일'에 저절로 올라와요 */
+  function dailyConsDue() {
+    var h = (state && state.holding) || {};
+    var shop = (h.shop && typeof h.shop === 'object') ? h.shop : {};
+    var list = Array.isArray(shop.consumables) ? shop.consumables : [];
+    var t = todayKey();
+    var taskTexts = (state.tasks || []).map(function (x) {
+      return String(x.text || '').replace(/\s+/g, '');
+    }).filter(Boolean);
+    var seen = {};
+    var out = [];
+    list.forEach(function (c) {
+      if (!c || !c.text) return;
+      var name = String(c.text).replace(/\s+/g, ' ').trim();
+      if (!name) return;
+      var cyc = Math.round(Number(c.cycle));
+      if (!isFinite(cyc) || cyc <= 0) cyc = 30;
+      var last = /^\d{4}-\d{2}-\d{2}$/.test(String(c.last || '')) ? String(c.last) : t;
+      var next = dayKey(addDays(parseKey(last), cyc));
+      if (next > t) return;
+      var key = String(c.id || name);
+      if (seen[key]) return;
+      /* 같은 이름의 할 일이 이미 있으면 두 번 올리지 않아요 */
+      var flat = name.replace(/\s+/g, '');
+      for (var i = 0; i < taskTexts.length; i++) {
+        if (taskTexts[i] === flat || taskTexts[i].indexOf(flat) >= 0 || flat.indexOf(taskTexts[i]) >= 0) return;
+      }
+      seen[key] = true;
+      out.push({ c: c, next: next, gap: diffDays(t, next), cycle: cyc });
+    });
+    out.sort(function (a, b) { return a.gap - b.gap; });
+    return out;
+  }
+
   function renderRoom1() {
     var d = day();
     var now = new Date();
@@ -3458,7 +3493,17 @@
     /* 매일 할 일 */
     var tasks = '<div class="sec-title">매일 할 일<button class="sec-add" data-act="add-task">＋ 추가</button></div>';
     tasks += '<ul class="list" id="daily-task-list">';
-    if (!state.tasks.length) {
+    var consDue = dailyConsDue();
+    consDue.forEach(function (x) {
+      var note = x.cycle + '일 주기 · ' + (x.gap === 0 ? '오늘 교체' : 'D+' + (-x.gap) + ' 지남');
+      tasks += '<li class="row cons-row" data-cons="' + esc(String(x.c.id || '')) + '">';
+      tasks += '<span class="cons-ico" aria-hidden="true">🧴</span>';
+      tasks += '<div class="row-main"><span class="row-text">' + esc(x.c.text) + '</span>';
+      tasks += '<span class="row-note">' + esc(note) + '</span></div>';
+      tasks += '<button class="cons-done" data-act="cons-done" data-id="' + esc(String(x.c.id || '')) + '">교체완료</button>';
+      tasks += '</li>';
+    });
+    if (!state.tasks.length && !consDue.length) {
       tasks += '<li class="row"><div class="row-main"><span class="row-note">아직 할 일이 없어요. 추가해 보세요.</span></div></li>';
     }
     state.tasks.forEach(function (t) {
@@ -3520,8 +3565,12 @@
       var dd = dday(s);
       var badgeCls = (dd.indexOf('D-') === 0) ? 'hot' : (dd === '지난 일정' ? 'off' : 'cool');
       var next = s.repeatMonths ? nextOccurrence(s) : null;
+      /* 구충제·심장사상충처럼 주기가 있는 펫케어 일정 — ✓를 누르면 다음 예정이 주기만큼 밀려요 */
+      var petCareRepeat = !!s.repeatMonths && /구충|사상충|심장|예방접종|접종|백신|케로|베로|펫케어/.test(String(s.title || ''));
       specials += '<li class="row special-row' + (on ? ' done' : '') + '" data-special="' + esc(s.id) + '">';
-      if (s.repeatMonths) {
+      if (petCareRepeat) {
+        specials += '<button class="tick" data-act="toggle-special" data-id="' + s.id + '" aria-pressed="false" aria-label="' + esc(s.title) + ' 완료">✓</button>';
+      } else if (s.repeatMonths) {
         specials += '<span class="sched-dot" aria-hidden="true">↻</span>';
       } else {
         specials += '<button class="tick" data-act="toggle-special" data-id="' + s.id + '" aria-pressed="' + on + '" aria-label="' + esc(s.title) + ' 완료">✓</button>';
@@ -6039,7 +6088,7 @@
   /* ---------------------------------------------------------
      9-2. 3번 방 — 리스트 (할 일 · 기한 · 체크하면 내려갔다가 다음 날 자동 삭제)
   --------------------------------------------------------- */
-  var workDraft = { platform: '', amount: '', title: '', due: '', dueAt: 0, insta: false };
+  var workDraft = { platform: '', amount: '', title: '', due: '', dueAt: 0, insta: false, guideline: '', guideOpen: false };
 
   /* 리스트 한 줄의 금액 — amount 칸을 먼저 쓰고, 예전 글의 [50,000원]도 읽어요 */
   function workItemAmount(it) {
@@ -6183,11 +6232,16 @@
     html += '<button class="wl-due" data-act="wl-due" data-id="' + esc(it.id) + '" aria-label="' + esc(label) + ' 기한 바꾸기" title="기한 바꾸기">';
     html += it.due ? workDueBadge(it.due) : '<span class="wl-date add">＋ 날짜</span>';
     html += '</button>';
-    html += '</div></div></li>';
+    html += '</div>';
+    if (it.guideline) {
+      html += '<button class="wl-guide" data-act="wl-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(label) + ' 가이드라인 보기">'
+        + esc(String(it.guideline)) + '</button>';
+    }
+    html += '</div></li>';
     return html;
   }
 
-  /* 리스트 한 줄 고치기 — 플랫폼 · 인스타 · 금액 · 브랜드명+물품명을 각 칸에서 고쳐요 */
+  /* 리스트 한 줄 고치기 — 브랜드명+물품명 · 플랫폼·금액(가로) · 날짜 · 가이드라인, 인스타는 오른쪽 위 */
   function openWorkEdit(id, prefill) {
     var it = findById(state.workList || [], id);
     if (!it) return;
@@ -6197,17 +6251,24 @@
       platform: parts.platform,
       amount: parts.amount ? String(parts.amount) : '',
       due: it.due || '',
-      insta: !!it.insta
+      insta: !!it.insta,
+      guideline: String(it.guideline || '')
     };
     openSheet({
       title: '리스트 고치기',
-      fields: [
-        { name: 'title', label: '브랜드명 + 물품명', type: 'text', value: v.title, placeholder: '예) 테스트 제품' },
-        { name: 'platform', label: '플랫폼', type: 'suggest', value: v.platform, placeholder: '예) 네이버', hint: '칸을 누르면 자주 쓰는 플랫폼을 한 번에 골라요. 직접 적어도 돼요.' },
-        { name: 'insta', label: '인스타', type: 'check', value: !!v.insta },
-        { name: 'amount', label: '금액 (원)', type: 'text', value: v.amount, placeholder: '예) 50000' },
-        { name: 'due', label: '날짜', type: 'date', value: v.due || '' }
-      ],
+      topAction: '<label class="wl-insta-pick sheet-insta"><input type="checkbox" name="insta"' + (v.insta ? ' checked' : '')
+        + '><span>인스타</span></label>',
+      body: '<div class="field"><label>브랜드명 + 물품명</label>'
+        + '<input type="text" name="title" maxlength="60" value="' + esc(v.title) + '" placeholder="예) 테스트 제품"></div>'
+        + '<div class="wl-duo">'
+        + '<div class="field"><label>플랫폼</label><input type="text" name="platform" maxlength="14" value="' + esc(v.platform)
+        + '" placeholder="예) 네이버" data-plat-pick="1" autocomplete="off" spellcheck="false"></div>'
+        + '<div class="field"><label>금액</label><input type="text" name="amount" inputmode="numeric" maxlength="12" value="'
+        + esc(v.amount) + '" placeholder="예) 50000"></div>'
+        + '</div>'
+        + '<div class="field"><label>날짜</label><input type="date" name="due" value="' + esc(v.due) + '"></div>'
+        + '<div class="field"><label>가이드라인</label><textarea name="guideline" rows="5" placeholder="가이드라인">'
+        + esc(v.guideline) + '</textarea></div>',
       onSubmit: function (val) {
         var plat = String(val.platform || '').replace(/\s+/g, ' ').trim().slice(0, 14);
         var title = String(val.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -6215,7 +6276,7 @@
         var dueV = String(val.due || '');
         if (!title) {
           toast('브랜드명 + 물품명을 적어 주세요');
-          openWorkEdit(id, { title: title, platform: plat, amount: String(val.amount || ''), due: dueV, insta: !!val.insta });
+          openWorkEdit(id, { title: title, platform: plat, amount: String(val.amount || ''), due: dueV, insta: !!val.insta, guideline: String(val.guideline || '') });
           return;
         }
         var target = findById(state.workList || [], id);
@@ -6224,6 +6285,7 @@
         target.title = title;
         target.amount = amount;
         target.insta = !!val.insta;
+        target.guideline = String(val.guideline || '').replace(/\r/g, '').trim().slice(0, 2000);
         target.due = /^\d{4}-\d{2}-\d{2}$/.test(dueV) ? dueV : '';
         target.text = workTextOf(target);
         save(); renderWork();
@@ -6441,6 +6503,10 @@
       + '<input class="wl-datepick" type="date" name="due" value="' + esc(workDraft.due) + '" aria-label="기한 날짜">'
       + '<button class="wl-add" type="submit">등록</button>'
       + '</div>';
+    html += '<div class="wl-guide-wrap' + (workDraft.guideOpen || workDraft.guideline ? ' open' : '') + '">';
+    html += '<button type="button" class="wl-guide-toggle" data-act="wl-guide-toggle">가이드라인</button>';
+    html += '<textarea class="wl-guide-area" name="guideline" rows="3" placeholder="가이드라인" aria-label="가이드라인">' + esc(workDraft.guideline) + '</textarea>';
+    html += '</div>';
     html += '</form>';
     /* 검색창 — 버튼 없이 글자만 치면 바로 걸러요 */
     html += '<div class="wl-search">';
@@ -10218,6 +10284,14 @@
         openWorkEdit(id);
         break;
       }
+      /* 리스트 등록 폼의 가이드라인 메모장 접기·펴기 */
+      case 'wl-guide-toggle': {
+        workDraft.guideOpen = !workDraft.guideOpen;
+        renderWork();
+        var gEl = $('#work-list-form [name=guideline]');
+        if (workDraft.guideOpen && gEl) { try { gEl.focus(); } catch (e) { /* 무시 */ } }
+        break;
+      }
       case 'wl-due-set': {
         var wlPick = findById(state.workList || [], id);
         if (!wlPick) break;
@@ -10372,6 +10446,15 @@
       case 'backup-restore': {
         var ta = $('#backup-json');
         restoreBackup(ta ? ta.value : '');
+        break;
+      }
+      case 'auto-bk-restore': {
+        var autoAt = Number(el.getAttribute('data-at')) || 0;
+        askConfirm({
+          text: '이 자동 백업으로 되돌릴까요? 지금 데이터는 덮어써요.',
+          ok: '복구', cancel: '취소', ico: '☁️',
+          onOk: function () { autoBkRestore(autoAt); }
+        });
         break;
       }
       case 'gist-disconnect':
@@ -10529,8 +10612,41 @@
       case 'toggle-special': {
         var sp = findById(state.specials, id);
         if (!sp) break;
+        /* 주기가 있는 펫케어 일정 — 다음 예정을 주기만큼 밀고 펫케어센터와 같이 맞춰요 */
+        if (sp.repeatMonths) {
+          var gapM = Math.round(Number(sp.repeatMonths)) || 0;
+          if (!gapM) break;
+          var anchorDay = parseKey(sp.start || todayKey()).getDate();
+          var nextKey = addMonthsKey(todayKey(), gapM, anchorDay);
+          sp.start = nextKey;
+          sp.end = nextKey;
+          sp.done = false;
+          save(); rerender();
+          if (passportEl && !passportEl.hidden) renderPassport();
+          try { if (window.KH && KH.paintDeptPanels) KH.paintDeptPanels(); } catch (e) { /* 무시 */ }
+          try { if (window.KH && KH.refreshHoldingReports) KH.refreshHoldingReports(); } catch (e) { /* 무시 */ }
+          toast(sp.title + ' 완료 · 다음 ' + md(nextKey));
+          break;
+        }
         sp.done = !sp.done;
         save(); rerender();
+        break;
+      }
+      /* 데일리 소모품 줄의 교체완료 — 마지막 교체일이 오늘로 바뀌고 다음 주기로 다시 세요 */
+      case 'cons-done': {
+        var cid = el.getAttribute('data-id');
+        var hsC = state.holding;
+        if (!hsC || !hsC.shop || !Array.isArray(hsC.shop.consumables)) break;
+        var hitC = null;
+        hsC.shop.consumables.forEach(function (c) { if (c && String(c.id) === String(cid)) hitC = c; });
+        if (!hitC) break;
+        hitC.last = todayKey();
+        if (hsC.consPing && typeof hsC.consPing === 'object' && hsC.consPing[hitC.id]) delete hsC.consPing[hitC.id];
+        save(); rerender();
+        try { if (window.KH && KH.paintDeptPanels) KH.paintDeptPanels(); } catch (e) { /* 무시 */ }
+        try { if (window.KH && KH.refreshHoldingReports) KH.refreshHoldingReports(); } catch (e) { /* 무시 */ }
+        var cycC = Math.round(Number(hitC.cycle)) || 30;
+        toast(hitC.text + ' 교체 완료 · 다음 ' + md(dayKey(addDays(parseKey(hitC.last), cycC))));
         break;
       }
       case 'toggle-special-cal': {
@@ -10808,11 +10924,13 @@
       var wlTitleEl = form.querySelector('[name=title]');
       var wlDueEl = form.querySelector('[name=due]');
       var wlInstaEl = form.querySelector('[name=insta]');
+      var wlGuideEl = form.querySelector('[name=guideline]');
       var wlInsta = !!(wlInstaEl && wlInstaEl.checked);
       var wlPlat = wlPlatEl ? String(wlPlatEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 14) : '';
       var wlTitle = wlTitleEl ? String(wlTitleEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
       var wlAmount = workAmountValue(wlAmountEl ? wlAmountEl.value : '');
       var wlDue = wlDueEl ? String(wlDueEl.value || '') : '';
+      var wlGuide = wlGuideEl ? String(wlGuideEl.value || '').replace(/\r/g, '').trim().slice(0, 2000) : '';
       if (!wlTitle) {
         toast('브랜드명 + 물품명을 먼저 적어 주세요');
         return;
@@ -10825,6 +10943,7 @@
         title: wlTitle,
         amount: wlAmount,
         insta: wlInsta,
+        guideline: wlGuide,
         text: workTextOf({ platform: wlPlat, title: wlTitle, amount: wlAmount }),
         due: wlDue, done: false, checkedAt: '', created: Date.now()
       });
@@ -10832,6 +10951,7 @@
       workDraft.amount = '';
       workDraft.title = '';
       workDraft.insta = false;
+      workDraft.guideline = '';
       /* 고른 기한은 그대로 남겨 연달아 등록할 수 있게 해요 (1시간 뒤 자동으로 비워짐) */
       if (workDraft.due) workDraft.dueAt = Date.now();
       save(); renderWork();
@@ -10969,6 +11089,7 @@
     else if (el.name === 'amount') workDraft.amount = el.value;
     else if (el.name === 'title') workDraft.title = el.value;
     else if (el.name === 'insta') workDraft.insta = !!el.checked;
+    else if (el.name === 'guideline') workDraft.guideline = el.value;
     else if (el.name === 'due') { workDraft.due = el.value; workDraft.dueAt = Date.now(); }
   });
   document.addEventListener('change', function (e) {
@@ -11740,6 +11861,92 @@
     }).catch(function () { /* 다음에 다시 */ });
   });
 
+  /* ---------------------------------------------------------
+     18-0. ☁️ 최근 자동 백업 — 앱을 열거나 바뀐 뒤 하루 한 번, 최근 5장을 이 기기에 남겨요
+  --------------------------------------------------------- */
+  var KK_AUTO_KEY = 'kk-auto-backups';
+  var KK_AUTO_MAX = 5;
+  var autoBkTimer = null;
+
+  function autoBkList() {
+    try {
+      var arr = JSON.parse(window.localStorage.getItem(KK_AUTO_KEY) || '[]');
+      if (!Array.isArray(arr)) return [];
+      return arr.filter(function (x) { return x && x.json && typeof x.json === 'string'; });
+    } catch (e) { return []; }
+  }
+  function autoBkBytes(s) {
+    try { return new TextEncoder().encode(s).length; } catch (e) { return String(s || '').length; }
+  }
+  function autoBkRun(force) {
+    var list = autoBkList();
+    var t = todayKey();
+    if (!force && list.length && String(list[0].day) === t) return false;
+    var json;
+    try { json = JSON.stringify(state); } catch (e) { return false; }
+    if (!json) return false;
+    var entry = { at: Date.now(), day: t, size: autoBkBytes(json), json: json };
+    if (list.length && list[0].json === json) {
+      list[0].at = entry.at;
+      list[0].day = t;
+      list[0].size = entry.size;
+    } else {
+      list.unshift(entry);
+    }
+    list = list.slice(0, KK_AUTO_MAX);
+    while (list.length) {
+      try { window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(list)); return true; }
+      catch (e) { list.pop(); }
+    }
+    return false;
+  }
+  function autoBkSoon() {
+    if (autoBkTimer) return;
+    var list = autoBkList();
+    if (list.length && String(list[0].day) === todayKey()) return;
+    autoBkTimer = window.setTimeout(function () { autoBkTimer = null; autoBkRun(false); }, 90000);
+  }
+  function autoBkSizeText(n) {
+    var kb = Math.max(1, Math.round(Number(n) / 1024));
+    return kb + 'KB';
+  }
+  function autoBkPanelHtml() {
+    var list = autoBkList();
+    var html = '<div class="auto-bk">';
+    html += '<div class="auto-bk-h"><b>자동 백업</b><span>' + list.length + '</span></div>';
+    if (!list.length) {
+      html += '<p class="auto-bk-empty">없어요</p>';
+    } else {
+      list.forEach(function (x) {
+        html += '<div class="auto-bk-row">'
+          + '<span class="auto-bk-when">' + esc(gistClock(new Date(Number(x.at) || Date.now()).toISOString())) + '</span>'
+          + '<span class="auto-bk-size">' + autoBkSizeText(x.size) + '</span>'
+          + '<button type="button" class="auto-bk-btn" data-act="auto-bk-restore" data-at="' + esc(String(x.at)) + '">복구</button>'
+          + '</div>';
+      });
+    }
+    html += '</div>';
+    return html;
+  }
+  function autoBkRestore(at) {
+    var hit = null;
+    autoBkList().forEach(function (x) { if (String(x.at) === String(at)) hit = x; });
+    if (!hit) { toast('백업을 찾지 못했어요'); return; }
+    autoBkRun(true); /* 되돌리기 전 지금 상태도 한 장 남겨 둬요 */
+    var data = null;
+    try { data = JSON.parse(hit.json); } catch (e) { data = null; }
+    if (!data || typeof data !== 'object') { toast('백업을 읽지 못했어요'); return; }
+    try { window.localStorage.setItem(KEY, JSON.stringify(data)); }
+    catch (e) { toast('저장 공간이 부족해 복구하지 못했어요'); return; }
+    state = loadState();
+    currentDay = todayKey();
+    day();
+    save();
+    rerender();
+    try { if (window.KH && KH.rerender) KH.rerender(); } catch (e) { /* 무시 */ }
+    toast('자동 백업으로 되돌렸어요');
+  }
+
   function gistClock(stamp) {
     var d = new Date(stamp);
     if (!stamp || isNaN(d.getTime())) return '';
@@ -11782,6 +11989,7 @@
       html += '<p class="ai-note">백업은 연결 없이도 쓸 수 있어요. ‘📋 백업하기’에서 데이터를 복사해 두거나 붙여넣어 되살릴 수 있어요.</p>';
       html += '<p class="ai-note">연결하면 내 계정에서 ‘' + GIST_FILE + '’ 파일이 들어 있는 비공개 Gist를 찾아 쓰고, 없으면 새 비공개 Gist를 만들어요. Gist 내용이 이 기기보다 최신이면 불러오고, 이 기기 내용이 더 최신이면 이 기기 것을 올려요(직접 고르려면 연결 뒤 ‘지금 동기화’·‘이 기기 내용 올리기’).</p>';
     }
+    html += autoBkPanelHtml();
     html += '</div>';
     return html;
   }
@@ -13788,6 +13996,10 @@
     talkLayerDrop: ovDropTalk,
     openBriefing: openBriefing,
     closeBriefing: closeBriefing,
+    workTextOf: workTextOf,
+    workItemParts: workItemParts,
+    workAmountValue: workAmountValue,
+    platformPresets: function () { return PLATFORM_PRESETS.slice(); },
     go: go
   };
 
@@ -13807,6 +14019,7 @@
     kkLockBoot();
     gistLoadCfg();
     day();
+    autoBkRun(false);
     renderHome();
     worldInit();
     paintHiddenRoomsButton();
