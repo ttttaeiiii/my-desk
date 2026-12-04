@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><meta charset="utf-8"><title>dragtest7</title>
+<html lang="ko"><meta charset="utf-8"><title>dragtest8</title>
 <style>body{font:12px/1.55 monospace;padding:10px;margin:0}pre{white-space:pre-wrap}#fr{width:430px;height:760px;border:1px solid #ccc}</style>
 <pre id="out">running…</pre>
 <iframe id="fr" src="index.html?fresh=1#/"></iframe>
@@ -21,24 +21,34 @@ function fire(doc, type, x, y) {
   for (var i = 0; i < 60; i++) {
     await sleep(300);
     win = fr.contentWindow; doc = fr.contentDocument;
-    if (win && win.KH && doc && doc.querySelector('[aria-label*="케로홀딩스"]')) break;
+    if (win && win.KH && doc && doc.getElementById('diy-home-bar')) break;
   }
   if (!win || !win.KH) { log('APP NOT READY'); return; }
-  await sleep(2500);
-  var btn = doc.querySelector('[aria-label*="케로홀딩스"]');
-  log('holding button: ' + (btn ? btn.getAttribute('aria-label') : 'none'));
-  if (!btn) { log('DONE'); return; }
-  btn.click();
+  await sleep(2000);
+  doc.getElementById('diy-home-bar').hidden = false;
+  doc.querySelector('[data-act="diy-add-room"]').click();
+  await sleep(500);
+  var inp = doc.querySelector('.sheet-wrap input[name="name"]') || doc.querySelector('input[name="name"]');
+  log('add sheet input: ' + !!inp);
+  if (!inp) { log('DONE'); return; }
+  inp.value = '케로홀딩스';
+  inp.dispatchEvent(new (win.Event)('input', { bubbles: true }));
+  var save = doc.querySelector('.sheet-wrap button[type="submit"]') || doc.querySelector('button[type="submit"]');
+  save.click();
+  await sleep(1200);
+  var roomBtn = doc.querySelector('[aria-label*="케로홀딩스"]');
+  log('room star: ' + (roomBtn ? roomBtn.getAttribute('aria-label') : 'none'));
+  if (!roomBtn) { log('DONE'); return; }
+  roomBtn.click();
   await sleep(2500);
   var reps = doc.querySelectorAll('.kh-rep[data-rep]');
   log('reports: ' + Array.prototype.map.call(reps, function (x) { return x.getAttribute('data-rep'); }).join(','));
   log('headers: ' + Array.prototype.map.call(doc.querySelectorAll('.kh-rep header'), function (h) { return h.innerText.replace(/\n/g, '|'); }).join(' // '));
   if (reps.length > 1) {
-    var last = reps[reps.length - 1];
-    win.scrollBy(0, last.getBoundingClientRect().top - 520);
+    win.scrollBy(0, doc.querySelectorAll('.kh-rep[data-rep]')[reps.length - 1].getBoundingClientRect().top - 520);
     await sleep(250);
     var all = doc.querySelectorAll('.kh-rep[data-rep]');
-    last = all[all.length - 1];
+    var last = all[all.length - 1];
     var hr = last.querySelector('header').getBoundingClientRect();
     var x = hr.left + 70, y = hr.top + hr.height / 2;
     var s0 = win.pageYOffset;
@@ -56,10 +66,12 @@ function fire(doc, type, x, y) {
     log('repOrder: ' + JSON.stringify(win.KH.state().holding.repOrder));
     win.location.hash = '#/room/3';
     await sleep(900);
-    win.location.hash = '#/room/' + (win.KH.state().diy.order.filter(function (id) { return win.KH.isHoldingName((win.KH.diyState ? '' : '')); })[0] || '') ;
-    await sleep(300);
+    var hid = null;
+    win.KH.state().diy.order.forEach(function (id) { if (!hid && win.KH.isHoldingName(id === 'rc-x' ? '' : (function () { return ''; })())) hid = null; });
+    var st = win.KH.state();
+    log('diy.order: ' + JSON.stringify(st.diy.order));
+    log('DONE');
   }
-  log('DONE');
 })();
 </script>
 </html>
