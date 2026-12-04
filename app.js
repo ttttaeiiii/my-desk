@@ -11167,8 +11167,8 @@
         gist.state = 'wait';
         gist.text = '연결을 기다리는 중 · 다음에 다시 올려요';
         renderGistPanel();
-        gist.waiting = true;
         if (silent && !gist.retryTimer) {
+          gist.waiting = true;
           gist.retryTimer = window.setTimeout(function () {
             gist.retryTimer = null;
             gistAutoPush(1);
@@ -11245,11 +11245,13 @@
           gist.waiting = true;
           return;
         }
-        gist.waiting = true;
+        /* 한 번 알렸으면 화면이 돌아올 때마다 또 찌르지는 않아요 — 다음 저장에서 다시 */
+        gist.waiting = false;
         khBug('동기화', gistTroubleText(err), '자동 저장');
         return;
       }
       /* 확인하지 못하면 올리지 않아요 — 다음 저장·동기화에서 다시 */
+      gist.waiting = false;
       khBug('동기화', gistTroubleText(err), '자동 저장');
     });
   }
