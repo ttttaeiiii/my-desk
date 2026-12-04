@@ -4095,3 +4095,59 @@ body.kk-dragging .kp-row{background:#fff9fd;border-radius:10px}
 
 /* 2026-12-04 — 홀딩스에서 창(모달)이 뜨면 움직이는 직원은 잠시 숨겨요 (합성 레이어가 창 위로 보이는 것 방지) */
 body:has(.sheet-wrap) .kh-bot{visibility:hidden}
+
+/* ---------- 오늘 피부 체크 · 보유 화장품 종류·성분 ---------- */
+.skin-card{background:linear-gradient(150deg,#fff,#fffaf4 70%);border-radius:var(--radius);padding:14px 15px;box-shadow:var(--shadow);border:1px solid rgba(255,255,255,.95);margin-bottom:12px}
+.skin-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.skin-head b{font-size:13px;font-weight:800;color:#7a6428}
+.skin-head span{font-size:11px;font-weight:700;color:#b3a184}
+.skin-row{display:flex;align-items:center;gap:8px;padding:3px 0}
+.skin-label{width:52px;flex:none;font-size:11.5px;font-weight:700;color:#8d7c60}
+.skin-chips{display:flex;gap:5px}
+.skin-chip{width:28px;height:28px;border-radius:9px;font-size:11.5px;font-weight:800;color:#a89a86;background:rgba(190,170,140,.14);transition:transform .15s,background .15s}
+.skin-chip.past{background:rgba(240,190,140,.22);color:#a2836a}
+.skin-chip.on{background:linear-gradient(135deg,#ffc9a8,#f6a9bd);color:#fff;box-shadow:0 3px 8px rgba(210,140,150,.28)}
+.skin-chip:active{transform:scale(.92)}
+.skin-plan{margin-top:11px;padding-top:10px;border-top:1px dashed rgba(190,163,74,.28)}
+.skin-plan-row{display:flex;gap:8px;padding:4px 0}
+.skin-plan-row>b{width:44px;flex:none;font-size:11px;font-weight:800;color:#8a6c17;padding-top:2px}
+.skin-plan-row ol{flex:1;min-width:0;margin:0;padding:0;list-style:none;counter-reset:sk}
+.skin-plan-row li{position:relative;font-size:12px;font-weight:700;color:#5f5137;line-height:1.5;padding-left:15px;margin-bottom:2px}
+.skin-plan-row li::before{counter-increment:sk;content:counter(sk);position:absolute;left:0;top:1px;font-size:10px;font-weight:900;color:#c9a98c}
+.skin-plan-row li i{margin-left:5px;font-style:normal;font-size:10.5px;font-weight:600;color:#a3916f}
+.skin-note{margin-top:7px;font-size:11px;line-height:1.45;color:#8b7ba8;background:rgba(192,166,242,.12);border-radius:10px;padding:8px 10px}
+.kh-card .skin-card{box-shadow:none;border:0;padding:0;margin:0;background:transparent}
+.prod-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.prod-meta{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+.prod-kind{font-size:10px;font-weight:800;color:#8a6c17;background:rgba(190,163,74,.16);padding:1px 6px;border-radius:6px;white-space:nowrap}
+.prod-act{font-size:10.5px;font-weight:700;color:#a08b52}
+.prod-memo{font-size:10px;font-weight:600;color:#b6a68c}
+
+/* ---------- 시트: 보유 화장품에서 고르기 ---------- */
+.prod-pick{margin-top:7px;max-height:186px;overflow:auto;border-radius:12px;background:#fffaf0;border:1px solid rgba(190,163,74,.22);padding:5px}
+.pp-item{display:block;width:100%;text-align:left;padding:7px 8px;border-radius:9px;background:transparent}
+.pp-item b{display:block;font-size:12px;font-weight:700;color:#5f5137}
+.pp-item em{display:block;font-style:normal;font-size:10.5px;color:#a08b52;margin-top:1px}
+.pp-item:active{background:rgba(240,220,180,.5)}
+.prod-pick-btn{margin-top:7px;font-size:11.5px;font-weight:800;color:#8a6c17;background:rgba(255,255,255,.92);border-radius:999px;padding:6px 11px;box-shadow:0 2px 8px rgba(170,140,155,.12)}
+.prod-pick-btn:active{transform:scale(.97)}
+
+/* ---------- 시트: 종류·성분·언제 칩 ---------- */
+.pf-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.pf-chip{font-size:11px;font-weight:700;color:#8d7c60;background:rgba(190,170,140,.14);padding:6px 10px;border-radius:999px}
+.pf-chip.on{background:linear-gradient(135deg,#ffd0b0,#f7b6c8);color:#fff;box-shadow:0 2px 6px rgba(210,150,160,.24)}
+.pf-chip:active{transform:scale(.96)}
+.pf-chips-sm .pf-chip{font-size:10.5px;padding:5px 9px;color:#9c8a6e}
+
+/* ---------- 시트: 오늘 밤 크림 후보 ---------- */
+.cream-setup{display:flex;flex-direction:column;gap:6px}
+.cream-opt{display:flex;align-items:flex-start;gap:9px;padding:9px 10px;border-radius:12px;background:#fffaf0}
+.cream-opt input{margin-top:3px;width:17px;height:17px;accent-color:#e9a08c}
+.co-body{display:flex;flex-direction:column;min-width:0}
+.co-body b{font-size:12.5px;font-weight:700;color:#5f5137}
+.co-body em{font-style:normal;font-size:10.5px;color:#a08b52;margin-top:1px}
+
+/* ---------- 베로톡: 봇이 같이 보여 주는 버튼 ---------- */
+.kh-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.kh-acts button{font-size:11.5px;font-weight:800;color:#8a5f78;background:#fff;border:1px solid rgba(214,166,192,.55);border-radius:999px;padding:7px 11px}
+.kh-acts button:active{transform:scale(.96)}

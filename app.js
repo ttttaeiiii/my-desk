@@ -217,6 +217,9 @@
     if (!v) return '';
     if (CREAM_ALIASES[v]) v = CREAM_ALIASES[v];
     for (var i = 0; i < CREAMS.length; i++) if (CREAMS[i][0] === v) return v;
+    /* [등록]에서 직접 고른 크림 후보도 오늘 밤 크림으로 보여 줘요 */
+    if (Array.isArray(state.nightCreams) && state.nightCreams.indexOf(v) >= 0) return v;
+    if (/크림/.test(v) && findProductByName(v)) return v;
     return '';
   }
 
@@ -235,7 +238,9 @@
     ['록키스 스네일크림', '크림 · 진정·영양 (목까지)'],
     ['더마컴비안트 펩타이드 크림', '크림 · 탄력·장벽 (목까지)'],
     ['리뉴엣 리클레어 페이스 크림 포 브라이트닝 앤 글로우', '크림 · 수분·화사한 톤업'],
-    ['타이드온스킨 펩타이드 배리어 크림', '크림 · 장벽 회복·보습']
+    ['타이드온스킨 펩타이드 배리어 크림', '크림 · 장벽 회복·보습'],
+    /* 2026-12-05 새로 산 세럼 — 이미 목록에 있으면 한 번만 더해요(migratedNesipic) */
+    ['네시픽 라이스 펩타 콜라겐 글로우 밀키 세럼', '세럼 · 속건조·결광·탄력 (모닝·나이트)']
   ];
 
   /* ---------------------------------------------------------
@@ -326,7 +331,7 @@
   }
 
   function beautyProductList() {
-    return PRODUCTS.map(function (p, i) { return { id: 'p' + (i + 1), name: p[0], role: p[1] }; });
+    return seedProductInfo(PRODUCTS.map(function (p, i) { return { id: 'p' + (i + 1), name: p[0], role: p[1] }; }));
   }
 
   function beautyCosmetics() {
@@ -353,6 +358,494 @@
     st.cosmetics.caution = fresh.caution;
     st.migratedBeautyV4 = true;
     return st;
+  }
+
+  /* ---------------------------------------------------------
+     2번 방 — 보유 화장품(종류·성분) · 오늘 밤 크림 후보 ·
+     스페셜 케어 · 오늘 피부 체크 → 모닝·나이트 루틴 추천
+     (값은 모두 state 에 저장되고 Gist 동기화·백업에 같이 실립니다)
+  --------------------------------------------------------- */
+  var PROD_KINDS = ['토너', '미스트', '에센스', '세럼', '앰플', '크림', '각질·스페셜', '선크림', '기타'];
+  var PROD_WHENS = [
+    { v: 'both', label: '모닝·나이트' },
+    { v: 'am', label: '모닝만' },
+    { v: 'pm', label: '나이트만' }
+  ];
+  /* 성분·효능 프리셋 — 누르면 입력칸에 붙어요 */
+  var PROD_ACTIVE_PRESETS = [
+    '어성초·진정', '수분·보습', '히알루론산', '세라마이드·장벽', '펩타이드·탄력', '콜라겐',
+    '쌀발효·결광', '글루타치온·미백', '나이아신아마이드', '비타민C', 'PDRN·회복', '스네일뮤신',
+    '스쿠알란', 'AHA·BHA·PHA·각질', '레티놀', '병풀·시카'
+  ];
+  var NESIPIC_NAME = '네시픽 라이스 펩타 콜라겐 글로우 밀키 세럼';
+  var NESIPIC_ACTIVES = '쌀발효·결광·펩타이드·콜라겐';
+  /* 보유 15종의 실제 종류·핵심 성분 — 비어 있는 칸만 채워요 */
+  var PROD_SEED = [
+    { re: /어성초/, kind: '토너', actives: '어성초·진정·수분', when: 'both', memo: '오일프리' },
+    { re: /오로라 ?프라임|뷰\(?VU\)?/, kind: '에센스', actives: '수분·결광·톤 정돈', when: 'both', memo: '' },
+    { re: /베이비셀|스킨핏/, kind: '앰플', actives: '탄력·영양·재생', when: 'both', memo: '1개만' },
+    { re: /디렉소|글루타치온/, kind: '앰플', actives: '글루타치온·미백·톤업', when: 'both', memo: '모닝엔 선크림' },
+    { re: /아바파하/, kind: '각질·스페셜', actives: 'AHA·BHA·PHA·각질·모공', when: 'pm', memo: '주 2~3회 밤에만 · 다음 날 선크림' },
+    { re: /고져스킨|아쿠아듀/, kind: '크림', actives: 'PDRN·수분·산뜻', when: 'both', memo: '낮에 가볍게' },
+    { re: /제라늄/, kind: '미스트', actives: '제라늄·수분·진정', when: 'both', memo: '' },
+    { re: /리쥬베닐 ?리페어|피디알엔티엑스/, kind: '크림', actives: 'PDRN·미백·재생', when: 'pm', memo: '목까지' },
+    { re: /멜라락티스/, kind: '크림', actives: '미백·잡티', when: 'pm', memo: '' },
+    { re: /아오엘|리커버리 ?크림/, kind: '크림', actives: 'PDRN·진정·회복', when: 'pm', memo: '' },
+    { re: /록키스|스네일/, kind: '크림', actives: '스네일뮤신·진정·영양', when: 'pm', memo: '목까지' },
+    { re: /더마컴비안트|펩타이드 ?크림/, kind: '크림', actives: '펩타이드·탄력·장벽', when: 'pm', memo: '목까지' },
+    { re: /리뉴엣|리클레어/, kind: '크림', actives: '나이아신아마이드·브라이트닝·톤업', when: 'both', memo: '' },
+    { re: /타이드온스킨|배리어 ?크림/, kind: '크림', actives: '펩타이드·세라마이드·장벽', when: 'both', memo: '' },
+    { re: /네시픽|밀키 ?세럼/, kind: '세럼', actives: NESIPIC_ACTIVES, when: 'both', memo: '앰플과 겹치지 않게 1개만 · T존은 얇게' }
+  ];
+
+  function prodKindFromName(name) {
+    var s = String(name || '');
+    if (/선\s?크림|선스크린/.test(s)) return '선크림';
+    if (/아바파하|필링|각질|패드|레티놀/.test(s)) return '각질·스페셜';
+    if (/앰플/.test(s)) return '앰플';
+    if (/세럼/.test(s)) return '세럼';
+    if (/에센스/.test(s)) return '에센스';
+    if (/토너|스킨/.test(s)) return '토너';
+    if (/미스트/.test(s)) return '미스트';
+    if (/크림/.test(s)) return '크림';
+    return '기타';
+  }
+  /* 저장된 종류 → 없으면 이름·역할에서 추론 */
+  function prodKind(p) {
+    if (!p) return '기타';
+    var k = String(p.kind || '');
+    if (PROD_KINDS.indexOf(k) >= 0) return k;
+    var r = String(p.role || '');
+    for (var i = 0; i < PROD_KINDS.length; i++) {
+      if (r.indexOf(PROD_KINDS[i]) === 0) return PROD_KINDS[i];
+    }
+    return prodKindFromName(p.name);
+  }
+  function prodActives(p) {
+    if (!p) return '';
+    var a = String(p.actives || '');
+    if (a) return a;
+    /* 옛 '종류 · 성분' 한 줄에서 성분만 떼어 보여 줘요 */
+    var r = String(p.role || '');
+    var i = r.indexOf('·');
+    return i >= 0 ? r.slice(i + 1).trim() : '';
+  }
+  function prodActivesText(p) {
+    return prodKind(p) + ' ' + prodActives(p) + ' ' + String((p && p.name) || '');
+  }
+  function prodWhenText(p) {
+    var w = (p && p.when) || 'both';
+    for (var i = 0; i < PROD_WHENS.length; i++) if (PROD_WHENS[i].v === w) return PROD_WHENS[i].label;
+    return '모닝·나이트';
+  }
+
+  /* 네시픽 세럼은 목록에 없을 때 한 번만 더해요 (사용자가 지우면 다시 넣지 않음) */
+  function ensureNesipic(st) {
+    if (!Array.isArray(st.products)) st.products = [];
+    var hit = st.products.some(function (p) { return p && normTitle(p.name).indexOf('네시픽') >= 0; });
+    if (!hit) {
+      st.products.push({
+        id: 'p-nesipic', name: NESIPIC_NAME, kind: '세럼', actives: NESIPIC_ACTIVES,
+        when: 'both', memo: '앰플과 겹치지 않게 1개만 · T존은 얇게',
+        role: '세럼 · 속건조·결광·탄력 (모닝·나이트)'
+      });
+    }
+    st.migratedNesipic = true;
+    return st;
+  }
+
+  /* 종류·성분이 비어 있는 제품만 채워요 — 제품명·목록·순서는 그대로 */
+  function seedProductInfo(list) {
+    var out = [];
+    (Array.isArray(list) ? list : []).forEach(function (p) {
+      if (!p || typeof p !== 'object') return;
+      var name = String(p.name || '');
+      var seed = null;
+      for (var i = 0; i < PROD_SEED.length; i++) {
+        if (PROD_SEED[i].re.test(name)) { seed = PROD_SEED[i]; break; }
+      }
+      var q = { id: p.id, name: p.name, role: p.role || '' };
+      q.kind = p.kind && PROD_KINDS.indexOf(String(p.kind)) >= 0 ? p.kind : (seed ? seed.kind : prodKindFromName(name));
+      q.actives = (p.actives !== undefined && String(p.actives).trim()) ? p.actives : (seed ? seed.actives : '');
+      q.when = (p.when === 'am' || p.when === 'pm' || p.when === 'both') ? p.when : (seed ? seed.when : 'both');
+      q.memo = p.memo !== undefined ? String(p.memo) : (seed ? seed.memo : '');
+      if (p.cream) q.cream = true;
+      out.push(q);
+    });
+    return out;
+  }
+
+  function defaultNightCreams() {
+    return CREAMS.map(function (c) { return c[0]; });
+  }
+
+  /* 사용자가 [등록]에서 직접 고른 후보 — 저장값이 없으면 기본 8종 */
+  function nightCreamList() {
+    if (!Array.isArray(state.nightCreams)) return defaultNightCreams();
+    return state.nightCreams.filter(function (n) { return typeof n === 'string' && n.trim(); });
+  }
+
+  function findProductByName(name) {
+    var v = normTitle(name);
+    var list = state.products || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && normTitle(list[i].name) === v) return list[i];
+    }
+    return null;
+  }
+
+  function creamRoleOf(name) {
+    for (var i = 0; i < CREAMS.length; i++) if (CREAMS[i][0] === name) return CREAMS[i][1];
+    var p = findProductByName(name);
+    return p ? prodActives(p).slice(0, 22) : '';
+  }
+
+  function defaultNightExtras() {
+    return NIGHT_EXTRA_DEFAULT.map(function (x) {
+      return { id: x.id, product: x.product, note: x.note, track: x.track || 'extra' };
+    });
+  }
+  function normalizeNightExtras(list) {
+    if (!Array.isArray(list)) return defaultNightExtras();
+    return list.filter(function (x) { return x && typeof x === 'object'; }).map(function (x, i) {
+      return {
+        id: (typeof x.id === 'string' && x.id) ? x.id : ('nx-' + i),
+        product: String(x.product || '').slice(0, 60),
+        note: String(x.note || '').slice(0, 60),
+        track: x.track === 'aha' ? 'aha' : 'extra'
+      };
+    }).filter(function (x) { return !!x.product; });
+  }
+  function nightExtras() {
+    if (!Array.isArray(state.nightExtras)) state.nightExtras = defaultNightExtras();
+    return state.nightExtras;
+  }
+
+  function extraUseList(id) {
+    if (!state.extraUse || typeof state.extraUse !== 'object') state.extraUse = {};
+    if (!Array.isArray(state.extraUse[id])) state.extraUse[id] = [];
+    return state.extraUse[id];
+  }
+  function extraOn(item) {
+    if (!item) return false;
+    if (item.track === 'aha') return ahaOn();
+    return extraUseList(item.id).indexOf(currentDay) >= 0;
+  }
+  function extraWeekCount(item) {
+    if (!item) return 0;
+    var start = weekStartKey();
+    var t = currentDay;
+    var list = item.track === 'aha' ? (state.aha || []) : extraUseList(item.id);
+    return list.filter(function (k) { return k >= start && k <= t; }).length;
+  }
+  function extraToggle(item) {
+    if (!item) return;
+    var list = item.track === 'aha' ? (state.aha || (state.aha = [])) : extraUseList(item.id);
+    var idx = list.indexOf(currentDay);
+    if (idx >= 0) list.splice(idx, 1);
+    else list.push(currentDay);
+    save();
+    renderBeauty();
+  }
+
+  /* ---- 오늘 피부 체크 (1~5단계 · 날짜가 바뀌면 새로) ---- */
+  function skinToday() {
+    var s = state.skinCheck;
+    if (!s || typeof s !== 'object' || s.date !== todayKey()) return null;
+    if (!s.v || typeof s.v !== 'object') s.v = {};
+    return s;
+  }
+  function skinValues() {
+    var s = skinToday();
+    if (!s) return null;
+    var out = {};
+    for (var i = 0; i < SKIN_ITEMS.length; i++) {
+      var n = Number(s.v[SKIN_ITEMS[i].key]);
+      if (!(n >= 1 && n <= 5)) return null;
+      out[SKIN_ITEMS[i].key] = n;
+    }
+    return out;
+  }
+  function skinSet(key, val) {
+    var t = todayKey();
+    var s = skinToday();
+    if (!s) s = state.skinCheck = { date: t, v: {} };
+    s.v[key] = Math.max(1, Math.min(5, Number(val) || 0));
+    var vals = skinValues();
+    if (vals) {
+      var first = !s.plan;
+      s.plan = skinPlan(vals);
+      if (!Array.isArray(state.skinLog)) state.skinLog = [];
+      state.skinLog = state.skinLog.filter(function (r) { return r && r.date !== t; });
+      state.skinLog.push({ date: t, v: vals });
+      if (state.skinLog.length > 60) state.skinLog = state.skinLog.slice(-60);
+      save();
+      renderBeauty();
+      refreshSkinSheet();
+      if (first && window.KH && KH.skinPlanShare) {
+        try { KH.skinPlanShare(vals, s.plan); } catch (e) { /* 무시 */ }
+      }
+      return;
+    }
+    save();
+    renderBeauty();
+    refreshSkinSheet();
+  }
+  /* 팝업으로 띄운 피부 체크도 같이 새로 그려요 */
+  function refreshSkinSheet() {
+    if (!activeSheet || !activeSheet.skinCard || !sheetBodyEl) return;
+    activeSheet.body = skinCardHtml();
+    sheetBodyEl.innerHTML = activeSheet.body;
+  }
+  function skinLabelOf(vals) {
+    if (!vals) return '';
+    return SKIN_ITEMS.map(function (it) { return it.label + ' ' + vals[it.key]; }).join(' · ');
+  }
+  /* 저장된 체크·추천 (오늘 것) */
+  function skinSummary() {
+    var vals = skinValues();
+    if (!vals) return null;
+    var s = skinToday();
+    var plan = (s && s.plan) || skinPlan(vals);
+    return { vals: vals, plan: plan, label: skinLabelOf(vals), date: s.date };
+  }
+
+  /* ---- 보유 화장품의 종류·성분으로 고르기 ---- */
+  function prodPool(kinds) {
+    return (state.products || []).filter(function (p) {
+      return p && kinds.indexOf(prodKind(p)) >= 0;
+    });
+  }
+  /* prefer 에 맞는 성분을 먼저, avoid 에 걸리는 제품은 빼고 한 개 */
+  function pickProd(kinds, prefer, avoid) {
+    var list = prodPool(kinds);
+    var best = null, bestScore = -99;
+    list.forEach(function (p) {
+      var t = prodActivesText(p);
+      if (avoid && avoid.test(t)) return;
+      var score = 0;
+      if (prefer && prefer.test(t)) score += 2;
+      if (score > bestScore) { bestScore = score; best = p; }
+    });
+    return best ? best.name : '';
+  }
+
+  /* 5개 수치 + 보유 화장품의 종류·성분 → 오늘 쓸 것만 골라 모닝·나이트 루틴 */
+  function skinPlan(v) {
+    v = v || {};
+    var g = function (k) { var n = Number(v[k]); return isFinite(n) ? n : 0; };
+    var trouble = g('trouble'), dry = g('dry'), oil = g('oil'), dull = g('dull'), sens = g('sens');
+    var sensHigh = sens >= 4 || trouble >= 4;
+    var dryHigh = dry >= 4;
+    var oilHigh = oil >= 4;
+    var dullHigh = dull >= 4;
+
+    var AM = ['세럼', '앰플', '에센스'];
+    var PM = ['세럼', '앰플', '에센스'];
+    var morning = [];
+    var night = [];
+    var note = '';
+
+    /* 모닝 */
+    var mToner = pickProd(['토너', '미스트'], sensHigh ? /어성초|진정|시카|병풀/ : /수분|진정|결광/, /각질|레티놀/);
+    if (mToner) morning.push({ t: mToner, n: sensHigh ? '진정부터' : '수분 결 정돈' });
+    var mSerum = '';
+    var mNote = '';
+    if (dullHigh) { mSerum = pickProd(AM, /미백|글루타치온|나이아신|비타민C|톤업|브라이트닝/, /레티놀/); mNote = '칙칙함 · 톤업'; }
+    else if (dryHigh) { mSerum = pickProd(AM, /콜라겐|쌀발효|결광|수분|보습|히알루론/, /레티놀/); mNote = '속건조 · 결광'; }
+    else if (oilHigh) { mSerum = pickProd(['에센스', '세럼'], /수분|결광|산뜻|가벼/, /각질|레티놀/); mNote = 'T존 가벼운 수분'; }
+    else { mSerum = pickProd(AM, /수분|결광|진정/, /레티놀/); mNote = '수분 결 정돈'; }
+    if (mSerum && mSerum !== mToner) morning.push({ t: mSerum, n: mNote + ' · 1개만' });
+    var mCream = pickProd(['크림'], (oilHigh || sensHigh) ? /수분|산뜻|진정|회복|PDRN/ : /수분|보습|결광|톤업/, /각질|레티놀/);
+    if (mCream) morning.push({ t: mCream, n: oilHigh ? '소량 · T존은 스치듯, 볼만' : '소량 1종만' });
+    morning.push({ t: '선크림', n: '마지막 단계 · 자외선 차단' });
+
+    /* 나이트 */
+    var nToner = pickProd(['토너', '미스트'], sensHigh ? /어성초|진정|시카/ : /수분|진정/, /각질|레티놀/);
+    if (nToner) night.push({ t: nToner, n: sensHigh ? '아바파하 대신 진정 토너' : '첫 단계 정돈' });
+    var nSerum = '';
+    var nNote = '';
+    if (sensHigh) { nSerum = pickProd(PM, /회복|진정|PDRN|재생|탄력/, /레티놀|각질/); nNote = '재생·진정'; }
+    else if (dullHigh) { nSerum = pickProd(PM, /미백|글루타치온|나이아신|톤업|브라이트닝/, /레티놀/); nNote = '톤·결 정돈'; }
+    else if (dryHigh) { nSerum = pickProd(PM, /콜라겐|쌀발효|보습|수분|히알루론/, /레티놀/); nNote = '속건조 보습'; }
+    else if (oilHigh) { nSerum = pickProd(['에센스', '세럼'], /수분|결광|산뜻/, /각질|레티놀/); nNote = '가벼운 수분'; }
+    else { nSerum = pickProd(PM, /수분|탄력|결광/, /레티놀/); nNote = '1개만'; }
+    if (nSerum && nSerum !== nToner) night.push({ t: nSerum, n: nNote + ' · 1개만' });
+    var nCream = pickProd(['크림'],
+      sensHigh ? /진정|회복|PDRN|병풀|시카/
+        : (dullHigh ? /미백|브라이트닝|톤업|나이아신/
+          : (dryHigh ? /장벽|세라마이드|보습|펩타이드|스쿠알란/
+            : (oilHigh ? /수분|산뜻|톤업/ : /수분|보습|결광/))),
+      /각질|레티놀/);
+    if (nCream) night.push({ t: nCream, n: '오늘 밤 크림 1종' });
+
+    /* 밤 스페셜(각질) — 민감·트러블이 높으면 오늘은 쉬어요 */
+    var specials = (state.nightExtras || []).filter(function (x) { return x && x.product; });
+    if (specials.length) {
+      var sp = specials[0].product;
+      if (sensHigh) note = '민감도·트러블이 높아 오늘은 ' + sp + ' 같은 각질·고기능은 쉬어요.';
+      else if (dullHigh) note = '칙칙함엔 미백을 밤에 1개만, 다음 날 아침 선크림 필수예요.';
+      else if (dryHigh) note = '속건조엔 세럼 다음에 크림으로 꼭 덮어 주세요.';
+      else if (oilHigh) note = '유분이 높아 T존은 얇게, 수분 위주로 가볍게 발라 주세요.';
+    } else if (sensHigh) note = '민감도·트러블이 높아 오늘은 고기능 앰플을 쉬어요.';
+    else if (dullHigh) note = '칙칙함엔 미백을 밤에 1개만, 다음 날 아침 선크림 필수예요.';
+    else if (dryHigh) note = '속건조엔 세럼 다음에 크림으로 꼭 덮어 주세요.';
+
+    return { morning: morning, night: night, note: note };
+  }
+
+  /* ---- 새 화장품 등록 (수동) ---- */
+  function productSheetBody(p) {
+    var kind = p ? prodKind(p) : '토너';
+    var act = p ? prodActives(p) : '';
+    var when = (p && p.when) || 'both';
+    var html = '<div class="field"><label>제품명</label>'
+      + '<input type="text" name="name" value="' + esc(p ? p.name : '') + '" placeholder="예) 네시픽 라이스 펩타 콜라겐 글로우 밀키 세럼" autocomplete="off"></div>';
+    html += '<div class="field"><label>종류</label><div class="pf-chips" data-pf-group="kind">';
+    PROD_KINDS.forEach(function (k) {
+      html += '<button type="button" class="pf-chip' + (k === kind ? ' on' : '') + '" data-act="pf-kind" data-v="' + esc(k) + '">' + esc(k) + '</button>';
+    });
+    html += '</div><input type="hidden" name="kind" value="' + esc(kind) + '"></div>';
+    html += '<div class="field pf-field"><label>핵심 성분 · 효능</label>'
+      + '<input type="text" name="actives" value="' + esc(act) + '" placeholder="예) 어성초 · 진정 · 수분" autocomplete="off">'
+      + '<div class="pf-chips pf-chips-sm">';
+    PROD_ACTIVE_PRESETS.forEach(function (a) {
+      html += '<button type="button" class="pf-chip" data-act="pf-active" data-v="' + esc(a) + '">' + esc(a) + '</button>';
+    });
+    html += '</div></div>';
+    html += '<div class="field"><label>언제</label><div class="pf-chips" data-pf-group="when">';
+    PROD_WHENS.forEach(function (w) {
+      html += '<button type="button" class="pf-chip' + (w.v === when ? ' on' : '') + '" data-act="pf-when" data-v="' + w.v + '">' + esc(w.label) + '</button>';
+    });
+    html += '</div><input type="hidden" name="when" value="' + esc(when) + '"></div>';
+    html += '<div class="field"><label>메모 (선택)</label>'
+      + '<input type="text" name="memo" value="' + esc(p && p.memo ? p.memo : '') + '" placeholder="예) 주 2~3회 밤에만 · 앰플과 겹치지 않게" autocomplete="off"></div>';
+    return html;
+  }
+
+  function openProductSheet(target) {
+    openSheet({
+      title: target ? '화장품 수정' : '화장품 추가',
+      body: productSheetBody(target),
+      onSubmit: function (v) {
+        var name = String(v.name || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (!name) { toast('제품 이름을 적어 주세요'); return; }
+        var data = {
+          name: name,
+          kind: PROD_KINDS.indexOf(String(v.kind)) >= 0 ? v.kind : prodKindFromName(name),
+          actives: String(v.actives || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+          when: (v.when === 'am' || v.when === 'pm') ? v.when : 'both',
+          memo: String(v.memo || '').replace(/\s+/g, ' ').trim().slice(0, 60)
+        };
+        if (target) {
+          target.name = data.name; target.kind = data.kind; target.actives = data.actives;
+          target.when = data.when; target.memo = data.memo;
+        } else {
+          state.products.push({
+            id: uid('p-'), name: data.name, kind: data.kind, actives: data.actives,
+            when: data.when, memo: data.memo, role: ''
+          });
+        }
+        /* 새로 넣은 크림은 오늘 밤 크림 후보에도 올려 둬요 */
+        if (data.kind === '크림' && nightCreamList().indexOf(data.name) < 0) {
+          state.nightCreams = nightCreamList().concat([data.name]);
+        }
+        save();
+        renderBeauty();
+        toast(target ? '화장품을 고쳤어요' : '보유 화장품에 넣었어요 · ' + data.kind);
+      },
+      onDelete: target ? function () {
+        state.products = state.products.filter(function (x) { return x.id !== target.id; });
+        save();
+        renderBeauty();
+      } : null
+    });
+  }
+
+  /* ---- 화면 조각 ---- */
+  function skinCardHtml() {
+    var s = skinToday();
+    var v = (s && s.v) || {};
+    var sum = skinSummary();
+    var html = '<div class="skin-card">';
+    html += '<div class="skin-head"><b>오늘 피부 체크</b><span>' + shortDate(todayKey()) + '</span></div>';
+    SKIN_ITEMS.forEach(function (it) {
+      var cur = Number(v[it.key]) || 0;
+      html += '<div class="skin-row"><span class="skin-label">' + it.label + '</span><span class="skin-chips">';
+      for (var i = 1; i <= 5; i++) {
+        html += '<button type="button" class="skin-chip' + (cur === i ? ' on' : (i <= cur ? ' past' : '')) + '"'
+          + ' data-act="skin-set" data-k="' + it.key + '" data-v="' + i + '"'
+          + ' aria-label="' + it.label + ' ' + i + '단계" aria-pressed="' + (cur === i ? 'true' : 'false') + '">' + i + '</button>';
+      }
+      html += '</span></div>';
+    });
+    if (sum) {
+      html += '<div class="skin-plan">';
+      html += '<div class="skin-plan-row"><b>모닝</b><ol>' + sum.plan.morning.map(function (x) {
+        return '<li>' + esc(x.t) + '<i>' + esc(x.n) + '</i></li>';
+      }).join('') + '</ol></div>';
+      html += '<div class="skin-plan-row"><b>나이트</b><ol>' + sum.plan.night.map(function (x) {
+        return '<li>' + esc(x.t) + '<i>' + esc(x.n) + '</i></li>';
+      }).join('') + '</ol></div>';
+      if (sum.plan.note) html += '<p class="skin-note">' + esc(sum.plan.note) + '</p>';
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function openCreamSetup() {
+    var list = state.products || [];
+    var cur = nightCreamList();
+    var body = '<div class="cream-setup">';
+    list.forEach(function (p, i) {
+      var on = cur.indexOf(p.name) >= 0;
+      body += '<label class="cream-opt"><input type="checkbox" name="c' + i + '"' + (on ? ' checked' : '') + '>'
+        + '<span class="co-body"><b>' + esc(p.name) + '</b>'
+        + '<em>' + esc(prodKind(p)) + (prodActives(p) ? ' · ' + esc(prodActives(p)) : '') + '</em></span></label>';
+    });
+    body += '</div>';
+    openSheet({
+      title: '오늘 밤 크림 후보',
+      body: body,
+      onSubmit: function (v) {
+        var picked = [];
+        list.forEach(function (p, i) { if (v['c' + i]) picked.push(p.name); });
+        if (!picked.length) { toast('크림 후보를 1개 이상 골라 주세요'); return; }
+        state.nightCreams = picked;
+        save();
+        renderBeauty();
+        toast('오늘 밤 크림 후보 ' + picked.length + '종');
+      }
+    });
+  }
+
+  function openExtraSheet(target) {
+    openSheet({
+      title: target ? '스페셜 케어 수정' : '스페셜 케어 추가',
+      body: '<div class="field"><label>제품명</label>'
+        + '<input type="text" name="product" value="' + esc(target ? target.product : '') + '" placeholder="예) 아바파하 샴페인 미스트" autocomplete="off"></div>'
+        + '<div class="field"><label>안내 · 주기 (선택)</label>'
+        + '<input type="text" name="note" value="' + esc(target ? (target.note || '') : '') + '" placeholder="예) 주 2~3회 밤에만" autocomplete="off"></div>',
+      onSubmit: function (v) {
+        var nm = String(v.product || '').replace(/\s+/g, ' ').trim();
+        if (!nm) return;
+        if (target) {
+          target.product = nm;
+          target.note = String(v.note || '').replace(/\s+/g, ' ').trim();
+        } else {
+          state.nightExtras.push({ id: uid('nx-'), product: nm, note: String(v.note || '').replace(/\s+/g, ' ').trim(), track: 'extra' });
+        }
+        save();
+        renderBeauty();
+      },
+      onDelete: target ? function () {
+        state.nightExtras = nightExtras().filter(function (x) { return x.id !== target.id; });
+        if (state.extraUse) delete state.extraUse[target.id];
+        save();
+        renderBeauty();
+      } : null
+    });
   }
 
   function normalizePetRecord(r, i, pet, kind) {
@@ -595,6 +1088,11 @@
       specials: DEFAULT_SPECIALS.map(function (s) { return cloneSpecial(s); }),
       products: beautyProductList(),
       cosmetics: beautyCosmetics(),
+      nightCreams: defaultNightCreams(),
+      nightExtras: defaultNightExtras(),
+      extraUse: {},
+      skinCheck: null,
+      skinLog: [],
       days: {},
       weeks: {},
       aha: [],
@@ -624,7 +1122,9 @@
       migratedXmas2026: true,
       migratedChecklists: true,
       migratedWorkNotes: true,
-      migratedBeautyV4: true
+      migratedBeautyV4: true,
+      migratedNesipic: true,
+      migratedProdInfo: true
     };
   }
 
@@ -675,6 +1175,19 @@
         }
       });
     }
+    /* 나이트 크림 후보 · 스페셜 케어 · 오늘 피부 체크 */
+    if (Array.isArray(saved.nightCreams)) {
+      base.nightCreams = saved.nightCreams.filter(function (x) { return typeof x === 'string' && x.trim(); });
+    }
+    if (Array.isArray(saved.nightExtras)) base.nightExtras = normalizeNightExtras(saved.nightExtras);
+    if (saved.extraUse && typeof saved.extraUse === 'object') base.extraUse = saved.extraUse;
+    if (saved.skinCheck && typeof saved.skinCheck === 'object' && typeof saved.skinCheck.date === 'string') {
+      base.skinCheck = saved.skinCheck;
+    }
+    base.skinLog = (Array.isArray(saved.skinLog) ? saved.skinLog : [])
+      .filter(function (r) { return r && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || '')) && r.v && typeof r.v === 'object'; })
+      .slice(-60);
+
     if (!base.weeks || typeof base.weeks !== 'object') base.weeks = {};
     if (!Array.isArray(base.aha)) base.aha = [];
 
@@ -682,6 +1195,13 @@
        · 내용 비교 없이 무조건 갈아 끼우고 migratedBeautyV4를 남겨요.
          그 뒤에 사용자가 직접 고친 내용은 다음부터 그대로 유지돼요. */
     if (!saved.migratedBeautyV4) applyBeautyV4(base);
+    /* 네시픽 세럼은 딱 한 번만 — 그 뒤 사용자가 지우면 다시 넣지 않아요 */
+    if (!saved.migratedNesipic) ensureNesipic(base);
+    /* 종류·핵심 성분은 비어 있는 칸만 한 번 채워요 (제품명·목록·순서는 그대로) */
+    if (!saved.migratedProdInfo) {
+      base.products = seedProductInfo(base.products);
+      base.migratedProdInfo = true;
+    }
 
     /* 4번 방 메모장 — 일반 메모장과 체크리스트 두 가지예요 */
     if (!Array.isArray(base.memos)) {
@@ -6343,6 +6863,8 @@
     parts.diet = '<div id="diet-zone">' + dietZoneHtml() + '</div>';
 
     var html = '';
+    /* 맨 위 오늘 피부 체크 — 5개를 고르면 보유 화장품 종류·성분으로 오늘 루틴이 나와요 */
+    html += skinCardHtml();
     html += '<div class="seg">';
     html += '<button data-act="tab" data-tab="morning" class="' + (beautyTab === 'morning' ? 'on' : '') + '">모닝</button>';
     html += '<button data-act="tab" data-tab="night" class="' + (beautyTab === 'night' ? 'on' : '') + '">나이트</button>';
@@ -6374,40 +6896,59 @@
     html += '</ul>';
 
     if (beautyTab === 'night') {
-      html += '<h2 class="sec-title">오늘 밤 크림 1종</h2>';
+      var creams = nightCreamList();
+      if (creamNow && creams.indexOf(creamNow) < 0) creams = creams.concat([creamNow]);
+      html += '<div class="sec-title">오늘 밤 크림 1종<button class="sec-add" data-act="cream-setup">등록</button></div>';
       html += '<div class="card">';
       html += '<div class="card-head"><div><div class="card-title">' + (creamNow ? esc(creamNow) : '아직 고르지 않았어요') + '</div>';
-      html += '<div class="card-sub">8종 중 하루에 하나만</div></div></div>';
+      html += '<div class="card-sub">' + creams.length + '종 후보 중 하루에 하나만</div></div></div>';
       html += '<select class="cream-select" data-change="cream" aria-label="오늘 밤 크림 선택">';
       html += '<option value="">— 크림 선택 —</option>';
-      CREAMS.forEach(function (c) {
-        html += '<option value="' + esc(c[0]) + '"' + (creamNow === c[0] ? ' selected' : '') + '>' + esc(c[0]) + ' · ' + esc(c[1]) + '</option>';
+      creams.forEach(function (nm) {
+        var role = creamRoleOf(nm);
+        html += '<option value="' + esc(nm) + '"' + (creamNow === nm ? ' selected' : '') + '>' + esc(nm) + (role ? ' · ' + esc(role) : '') + '</option>';
       });
       html += '</select>';
-      html += '<p class="cream-pick-note">8종 중 하루에 하나만 골라 주세요. 미백은 리쥬베닐·크오르네, 진정은 아오엘·록키스, 장벽은 타이드온스킨·더마컴비안트. 펩타이드·스네일 크림은 목까지 같이 발라 주세요.</p>';
       html += '</div>';
 
-      var on = ahaOn();
-      var cnt = ahaThisWeek();
-      html += '<div class="card aha-card' + (on ? ' aha-on' : '') + '">';
-      html += '<div class="card-main"><div class="card-title">아바파하 샴페인 미스트</div>';
-      html += '<div class="card-sub">이번 주 ' + cnt + '/3회 · 밤에만</div></div>';
-      html += '<button class="switch' + (on ? ' on' : '') + '" data-act="toggle-aha" role="switch" aria-checked="' + on + '" aria-label="오늘 밤 아바파하 미스트 사용"><span></span></button>';
-      html += '</div>';
-      html += '<p class="aha-warn">' + (on
-        ? '오늘 밤은 어성초 토너를 건너뛰고 미스트를 첫 단계로 발라 주세요. 장벽·진정 크림으로 덮고, 내일 아침엔 선크림 필수!'
-        : 'AHA·BHA·PHA 각질 케어예요. 주 2~3회만, 켜면 어성초 토너 대신 첫 단계로 써요.') + '</p>';
+      /* 스페셜 케어 — 아바파하처럼 밤에만 하는 케어도 고치고 더할 수 있어요 */
+      html += '<div class="sec-title">스페셜 케어<button class="sec-add" data-act="add-extra">＋ 추가</button></div>';
+      var extras = nightExtras();
+      if (!extras.length) html += '<p class="cream-pick-note">스페셜 케어가 비어 있어요.</p>';
+      extras.forEach(function (it) {
+        var on = extraOn(it);
+        var cnt = extraWeekCount(it);
+        var sub = it.track === 'aha' ? ('이번 주 ' + cnt + '/3회 · 밤에만')
+          : ('이번 주 ' + cnt + '회' + (it.note ? ' · ' + it.note : ''));
+        html += '<div class="card aha-card' + (on ? ' aha-on' : '') + '">';
+        html += '<div class="card-main"><div class="card-title">' + esc(it.product) + '</div>';
+        html += '<div class="card-sub">' + esc(sub) + '</div></div>';
+        html += '<button class="icon-btn" data-act="edit-extra" data-id="' + esc(it.id) + '" aria-label="' + esc(it.product) + ' 수정">✎</button>';
+        html += mvBtns('extra', it.id);
+        html += '<button class="switch' + (on ? ' on' : '') + '" data-act="toggle-extra" data-id="' + esc(it.id) + '" role="switch" aria-checked="' + on + '" aria-label="오늘 밤 ' + esc(it.product) + ' 사용"><span></span></button>';
+        html += '</div>';
+        if (it.track === 'aha') {
+          html += '<p class="aha-warn">' + (on
+            ? '오늘 밤은 어성초 토너를 건너뛰고 이걸 첫 단계로 발라 주세요. 장벽·진정 크림으로 덮고, 내일 아침엔 선크림 필수!'
+            : 'AHA·BHA·PHA 각질 케어예요. 주 2~3회만, 켜면 어성초 토너 대신 첫 단계로 써요.') + '</p>';
+        }
+      });
     }
     parts.routine = html;
 
     var products = '<details class="products"><summary>보유 화장품 ' + state.products.length + '종</summary>';
     products += '<div class="prod-list">';
     state.products.forEach(function (p) {
-      products += '<div class="prod-row" data-product="' + esc(p.id) + '"><span class="prod-name">' + esc(p.name) + '</span>';
-      if (p.role) products += '<span class="prod-role">' + esc(p.role) + '</span>';
-      products += '<button class="icon-btn" data-act="edit-product" data-id="' + p.id + '" aria-label="' + esc(p.name) + ' 수정">✎</button>';
-      products += mvBtns('product', p.id);
-      products += '</div>';
+      var act = prodActives(p);
+      products += '<div class="prod-row" data-product="' + esc(p.id) + '">'
+        + '<div class="prod-body"><span class="prod-name">' + esc(p.name) + '</span>'
+        + '<span class="prod-meta"><em class="prod-kind">' + esc(prodKind(p)) + '</em>'
+        + (act ? '<span class="prod-act">' + esc(act) + '</span>' : '')
+        + (p.memo ? '<span class="prod-memo">' + esc(p.memo) + '</span>' : '')
+        + '</span></div>'
+        + '<button class="icon-btn" data-act="edit-product" data-id="' + p.id + '" aria-label="' + esc(p.name) + ' 수정">✎</button>'
+        + mvBtns('product', p.id)
+        + '</div>';
     });
     products += '</div>';
     products += '<div style="padding:0 12px 12px"><button class="sec-add" data-act="add-product">＋ 화장품 추가</button></div>';
@@ -6933,8 +7474,8 @@
 
   function mbtiBot(code) {
     var c = String(code || '').toUpperCase();
-    /* MBTI 16마리 밖의 직원 — 시스템 오류 감시 인턴 */
-    if (c === 'BUG') return EXTRA_BOTS.BUG;
+    /* MBTI 16마리 밖의 직원 — 시스템 오류 감시 인턴 · 화장품 담당 신입 */
+    if (EXTRA_BOTS[c]) return EXTRA_BOTS[c];
     return (Mbti && Mbti.byMbti(c)) || { mbti: String(code || ''), name: '', base: '#cccccc', trait: '' };
   }
 
@@ -6942,12 +7483,17 @@
     BUG: {
       mbti: 'BUG', name: '버그봇', base: '#c7c2e8',
       trait: '앱에서 나는 오류를 지켜보는 인턴입니다. 화면·저장·동기화에서 문제가 생기면 바로 개인톡으로 보고합니다.'
+    },
+    /* 뷰티 부서 화장품 담당 신입 — 보유 화장품의 종류·성분을 보고 오늘 루틴을 골라 줘요 */
+    COCO: {
+      mbti: 'COCO', name: '코코', base: '#f2b9c8',
+      trait: '뷰티 부서에 새로 온 화장품 담당 신입입니다. 보유 화장품의 종류와 성분을 하나하나 살펴 매일 피부 상태에 맞는 모닝·나이트 루틴을 골라 드립니다. 화장품을 새로 사 오시면 종류·성분까지 같이 적어 두는 걸 좋아합니다.'
     }
   };
 
   /* 비서봇 이름 — 사용자가 꾹 눌러 바꾼 이름(diy.botNames)을 먼저 써요.
      ISFJ는 고정지출·구독 담당이라 기본 이름을 '알뜰이'로 불러요. */
-  var BOT_NAME_DEFAULT = { ISFJ: '알뜰이', ENTP: '리스트머니', BUG: '버그봇' };
+  var BOT_NAME_DEFAULT = { ISFJ: '알뜰이', ENTP: '리스트머니', BUG: '버그봇', COCO: '코코' };
   function botDefaultName(code) {
     return BOT_NAME_DEFAULT[code] || mbtiBot(code).name || String(code || '');
   }
@@ -6966,7 +7512,8 @@
     ISFJ: '고정지출·구독 관리',
     ENTJ: '절약·소비 분석',
     ESFP: 'WORK 팀장',
-    ENTP: '금액 집계'
+    ENTP: '금액 집계',
+    COCO: '화장품 담당 (신입)'
   };
   function ideaBotRoles() {
     var store = ideaStore();
@@ -8469,6 +9016,18 @@
       }).join('') + '</select>';
     } else if (f.type === 'suggest') {
       inner = '<input type="text" name="' + f.name + '" value="' + esc(f.value) + '" placeholder="' + esc(f.placeholder || '') + '" data-plat-pick="1" autocomplete="off" spellcheck="false">';
+    } else if (f.type === 'product') {
+      var picks = '<div class="prod-pick" hidden>';
+      (state.products || []).forEach(function (p) {
+        var act = prodActives(p);
+        picks += '<button type="button" class="pp-item" data-act="pp-take" data-v="' + esc(p.name) + '">'
+          + '<b>' + esc(p.name) + '</b>'
+          + '<em>' + esc(prodKind(p)) + (act ? ' · ' + esc(act) : '') + '</em></button>';
+      });
+      picks += '</div>';
+      inner = '<input type="text" name="' + f.name + '" value="' + esc(f.value) + '" placeholder="' + esc(f.placeholder || '') + '" data-prod-input="1" autocomplete="off" spellcheck="false">'
+        + picks
+        + '<button type="button" class="prod-pick-btn" data-act="pp-open">보유 화장품에서 고르기</button>';
     } else {
       inner = '<input type="text" name="' + f.name + '" value="' + esc(f.value) + '" placeholder="' + esc(f.placeholder || '') + '">';
     }
@@ -9701,7 +10260,7 @@
         openSheet({
           title: '단계 추가',
           fields: [
-            { name: 'product', label: label, type: 'text', value: '' },
+            { name: 'product', label: label, type: sec === 'caution' ? 'text' : 'product', value: '' },
             { name: 'note', label: '메모 (선택)', type: 'text', value: '' }
           ],
           onSubmit: function (v) {
@@ -9718,7 +10277,7 @@
         if (!step) break;        openSheet({
           title: '단계 수정',
           fields: [
-            { name: 'product', label: sec2 === 'caution' ? '조심할 점' : '제품', type: 'text', value: step.product },
+            { name: 'product', label: sec2 === 'caution' ? '조심할 점' : '제품', type: sec2 === 'caution' ? 'text' : 'product', value: step.product },
             { name: 'note', label: '메모 (선택)', type: 'text', value: step.note || '' }
           ],
           onSubmit: function (v) {
@@ -9735,41 +10294,78 @@
         break;
       }
 
-      case 'add-product': {
-        openSheet({
-          title: '화장품 추가',
-          fields: [
-            { name: 'name', label: '제품 이름', type: 'text', value: '' },
-            { name: 'role', label: '종류 (선택)', type: 'text', value: '', placeholder: '예) 크림·수분' }
-          ],
-          onSubmit: function (v) {
-            if (!v.name.trim()) return;
-            state.products.push({ id: uid('p-'), name: v.name.trim(), role: v.role.trim() });
-            save(); renderBeauty();
-          }
-        });
+      case 'add-product':
+        openProductSheet(null);
+        break;
+      case 'edit-product': {
+        var prodEdit = findById(state.products, id);
+        if (!prodEdit) break;
+        openProductSheet(prodEdit);
         break;
       }
-      case 'edit-product': {
-        var p = findById(state.products, id);
-        if (!p) break;
-        openSheet({
-          title: '화장품 수정',
-          fields: [
-            { name: 'name', label: '제품 이름', type: 'text', value: p.name },
-            { name: 'role', label: '종류 (선택)', type: 'text', value: p.role || '' }
-          ],
-          onSubmit: function (v) {
-            if (!v.name.trim()) return;
-            p.name = v.name.trim();
-            p.role = v.role.trim();
-            save(); renderBeauty();
-          },
-          onDelete: function () {
-            state.products = state.products.filter(function (x) { return x.id !== p.id; });
-            save(); renderBeauty();
-          }
-        });
+
+      /* ---- 오늘 밤 크림 후보 [등록] · 스페셜 케어 ---- */
+      case 'cream-setup':
+        openCreamSetup();
+        break;
+      case 'add-extra':
+        openExtraSheet(null);
+        break;
+      case 'edit-extra': {
+        var exEdit = null;
+        nightExtras().forEach(function (x) { if (x.id === id) exEdit = x; });
+        if (exEdit) openExtraSheet(exEdit);
+        break;
+      }
+      case 'toggle-extra': {
+        var exOne = null;
+        nightExtras().forEach(function (x) { if (x.id === id) exOne = x; });
+        if (exOne) extraToggle(exOne);
+        break;
+      }
+
+      /* ---- 오늘 피부 체크 ---- */
+      case 'skin-set':
+        skinSet(el.getAttribute('data-k'), el.getAttribute('data-v'));
+        break;
+
+      /* ---- 화장품 고르기 (시트 안 제품명 입력칸) ---- */
+      case 'pp-open': {
+        var ppField = el.closest('.field');
+        var ppList = ppField ? ppField.querySelector('.prod-pick') : null;
+        if (ppList) ppList.hidden = !ppList.hidden;
+        break;
+      }
+      case 'pp-take': {
+        var ppF = el.closest('.field');
+        var ppInput = ppF ? ppF.querySelector('[data-prod-input]') : null;
+        var ppDrop = ppF ? ppF.querySelector('.prod-pick') : null;
+        if (ppInput) ppInput.value = el.getAttribute('data-v') || '';
+        if (ppDrop) ppDrop.hidden = true;
+        break;
+      }
+
+      /* ---- 화장품 등록 시트의 종류·성분·언제 칩 ---- */
+      case 'pf-kind':
+      case 'pf-when': {
+        var pfGroup = el.parentNode;
+        Array.prototype.forEach.call(pfGroup.querySelectorAll('.pf-chip'), function (b) { b.classList.remove('on'); });
+        el.classList.add('on');
+        var hidden = pfGroup.parentNode ? pfGroup.parentNode.querySelector('input[type="hidden"]') : null;
+        if (hidden) hidden.value = el.getAttribute('data-v') || '';
+        break;
+      }
+      case 'pf-active': {
+        var actField = el.closest('.field');
+        var actInput = actField ? actField.querySelector('input[name="actives"]') : null;
+        if (!actInput) break;
+        var add = el.getAttribute('data-v') || '';
+        var cur = String(actInput.value || '');
+        var parts = cur.split('·').map(function (x) { return x.trim(); }).filter(Boolean);
+        if (parts.indexOf(add) >= 0) parts = parts.filter(function (x) { return x !== add; });
+        else parts.push(add);
+        actInput.value = parts.join(' · ');
+        el.classList.toggle('on', parts.indexOf(add) >= 0);
         break;
       }
 
@@ -10160,6 +10756,32 @@
     });
   }
 
+  /* 시트의 제품명 입력칸 — 누르면 보유 화장품 목록이 열리고, 치면 걸러져요 */
+  function prodDropOf(node) {
+    var field = node && node.closest ? node.closest('.field') : null;
+    return field ? field.querySelector('.prod-pick') : null;
+  }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.getAttribute || !t.getAttribute('data-prod-input')) return;
+    var drop = prodDropOf(t);
+    if (!drop || !drop.hidden) return;
+    Array.prototype.forEach.call(drop.querySelectorAll('.pp-item'), function (b) { b.hidden = false; });
+    drop.hidden = false;
+  });
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (!t || !t.getAttribute || !t.getAttribute('data-prod-input')) return;
+    var drop = prodDropOf(t);
+    if (!drop) return;
+    drop.hidden = false;
+    var q = String(t.value || '').replace(/\s+/g, '').toLowerCase();
+    Array.prototype.forEach.call(drop.querySelectorAll('.pp-item'), function (b) {
+      var hay = String(b.textContent || '').replace(/\s+/g, '').toLowerCase();
+      b.hidden = !!q && hay.indexOf(q) < 0;
+    });
+  });
+
   /* 창모드에서 키패드가 올라와도 입력칸이 가리지 않게 가운데로 */
   document.addEventListener('focusin', function (e) {
     var t = e.target;
@@ -10322,6 +10944,7 @@
   var SYNC_KEYS = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
     'quads', 'ddays', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
+    'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo',
     'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder'];
 
   var gist = {
@@ -10827,7 +11450,8 @@
       : null;
     var KNOWN = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
       'quads', 'ddays', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'mbtiChat', 'anchor',
-      'quoteIndex', 'ideaBoard', 'workNotes', 'petPassport', 'diet', 'ledger', 'sleep', 'diy', 'ledgerBots'];
+      'quoteIndex', 'ideaBoard', 'workNotes', 'petPassport', 'diet', 'ledger', 'sleep', 'diy', 'ledgerBots',
+      'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog'];
     var looksRight = !!data && KNOWN.some(function (k) { return data[k] !== undefined; });
     if (!looksRight) { toast('이 앱의 백업 파일이 아니에요'); return; }
     if (!window.confirm('이 기기의 데이터를 백업 내용으로 바꿀까요? 지금 데이터는 덮어써요.')) return;
@@ -12069,6 +12693,7 @@
     else if (kind === 'phrase') arr = state.phrases;
     else if (kind === 'alarm') arr = state.alarms;
     else if (kind === 'step') arr = state.cosmetics[sub];
+    else if (kind === 'extra') arr = nightExtras();
     else if (kind === 'memo-item') { var memo = findById(state.memos, id); arr = memo ? memo.items : null; key = sub; }
     else if (kind === 'cb-item') { var cb = cbFind(id); arr = cb ? cb.items : null; key = sub; }
     if (!Array.isArray(arr)) return;
@@ -12752,6 +13377,18 @@
     challenge: function () { return challengeState(); },
     renderRoom8: renderRoom8,
     renderBeauty: renderBeauty,
+    /* 화장품 담당 신입(코코) · 2번 방이 같이 쓰는 값 */
+    skinCardHtml: skinCardHtml,
+    skinSummary: skinSummary,
+    skinSet: skinSet,
+    skinLabelOf: skinLabelOf,
+    skinPlan: skinPlan,
+    prodKind: prodKind,
+    prodActives: prodActives,
+    prodWhenText: prodWhenText,
+    openProductSheet: openProductSheet,
+    nightCreamList: nightCreamList,
+    nightExtras: nightExtras,
     renderCustomRoom: renderCustomRoom,
     currentRoom: function () { return currentRoom; },
     talkLayerPush: ovPushTalk,

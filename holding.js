@@ -55,12 +55,14 @@
     /* 2026-12-04 — 시스템 오류를 감시해 개인톡으로 보고하는 전담 인턴 */
     BUG: { dept: 'office', role: '시스템 오류 감시 인턴' },
     ESFP: { dept: 'work', role: '워크부팀장' },
-    ENTP: { dept: 'work', role: '금액 집계 사원' }
+    ENTP: { dept: 'work', role: '금액 집계 사원' },
+    /* 2026-12-05 — 뷰티 부서 화장품 담당 신입 (18번째 직원) */
+    COCO: { dept: 'beauty', role: '화장품 담당 신입' }
   };
 
   var DEPT_MEMBERS = {
     finance: ['ISTJ', 'ENTJ', 'ISFJ', 'ESTJ', 'ESFJ'],
-    beauty: ['ENFJ', 'ESTP', 'ISFP'],
+    beauty: ['ENFJ', 'ESTP', 'ISFP', 'COCO'],
     daily: ['ENFP', 'INFP', 'INTP', 'INTJ'],
     dog: ['INFJ'],
     office: ['ISTP', 'BUG'],
@@ -1670,6 +1672,11 @@
       return bugStatusLines().join('\n');
     }
 
+    /* 화장품 담당 신입 — 피부 체크 기반 모닝·나이트 추천 */
+    if (code === 'COCO') {
+      return cosmoChatReply(text).text;
+    }
+
     /* 뷰티실 건강체크 팀장 — 인바디 표를 붙이면 바로 기록 */
     if (code === 'ENFJ') {
       var ib = parseInbody(text);
@@ -1883,6 +1890,147 @@
 
     return '맡은 일은 ' + botRole(code) + '이에요. 필요한 걸 적어 주시면 그대로 처리할게요.';
   }
+
+  /* ---------------------------------------------------------
+     9-1. 화장품 담당 신입(코코)
+     · 매일 피부 상태 1~5단계 → 보유 화장품 '종류·핵심 성분'으로 모닝·나이트 추천
+     · 새 화장품은 직접 등록 폼으로 (자동으로 넣지 않아요)
+  --------------------------------------------------------- */
+  var SKIN_KEYS = ['trouble', 'dry', 'oil', 'dull', 'sens'];
+
+  function skinCheckedCount() {
+    var s = K.state().skinCheck;
+    if (!s || s.date !== K.todayKey() || !s.v) return 0;
+    var n = 0;
+    SKIN_KEYS.forEach(function (k) { if (Number(s.v[k]) >= 1) n++; });
+    return n;
+  }
+  function skinPlanShort() {
+    var sm = K.skinSummary ? K.skinSummary() : null;
+    if (!sm) return null;
+    return {
+      label: sm.label,
+      morning: sm.plan.morning,
+      night: sm.plan.night,
+      note: sm.plan.note
+    };
+  }
+  function skinPlanLines(detail) {
+    var sm = skinPlanShort();
+    if (!sm) return [];
+    var out = ['[오늘 피부] ' + sm.label];
+    if (detail) {
+      out.push('모닝');
+      sm.morning.forEach(function (x, i) { out.push(' ' + (i + 1) + '. ' + x.t + ' — ' + x.n); });
+      out.push('나이트');
+      sm.night.forEach(function (x, i) { out.push(' ' + (i + 1) + '. ' + x.t + ' — ' + x.n); });
+      if (sm.note) out.push('', sm.note);
+      return out;
+    }
+    out.push('모닝: ' + sm.morning.map(function (x) { return workShort(x.t, 16); }).join(' → '));
+    out.push('나이트: ' + sm.night.map(function (x) { return workShort(x.t, 16); }).join(' → '));
+    if (sm.note) out.push(sm.note);
+    return out;
+  }
+  function skinPlanDetailText() {
+    var lines = skinPlanLines(true);
+    return lines.length ? lines.join('\n') : '';
+  }
+
+  /* 이름에서 종류·성분 키워드만 읽어 '이름으로 보면 …' 수준으로 알려 줘요 */
+  var COSMO_ACTS = [
+    { re: /네시픽|라이스|쌀/, label: '쌀발효' },
+    { re: /펩타/, label: '펩타이드' },
+    { re: /콜라겐/, label: '콜라겐' },
+    { re: /밀키|글로우/, label: '결광' },
+    { re: /어성초/, label: '어성초' },
+    { re: /글루타치온/, label: '글루타치온' },
+    { re: /나이아신/, label: '나이아신아마이드' },
+    { re: /PDRN|피디알엔/, label: 'PDRN' },
+    { re: /아바파하|필링|각질|AHA|BHA|PHA/, label: 'AHA·BHA·PHA' },
+    { re: /레티놀/, label: '레티놀' },
+    { re: /세라마이드/, label: '세라마이드' },
+    { re: /스쿠알란/, label: '스쿠알란' },
+    { re: /스네일|달팽이/, label: '스네일뮤신' },
+    { re: /히알루론/, label: '히알루론산' },
+    { re: /병풀|시카|센텔라/, label: '병풀' },
+    { re: /진정/, label: '진정' },
+    { re: /수분|보습|하이드라|아쿠아/, label: '수분' },
+    { re: /미백|톤업|브라이트닝|멜라/, label: '미백' },
+    { re: /탄력|리프팅/, label: '탄력' },
+    { re: /장벽|배리어/, label: '장벽' }
+  ];
+  function cosmoKindLine(t) {
+    var s = String(t || '');
+    var kind = /선\s?크림|선스크린/.test(s) ? '선크림'
+      : (/아바파하|필링|각질|패드/.test(s) ? '각질·스페셜'
+        : (/앰플/.test(s) ? '앰플'
+          : (/세럼/.test(s) ? '세럼'
+            : (/에센스/.test(s) ? '에센스'
+              : (/토너/.test(s) ? '토너'
+                : (/미스트/.test(s) ? '미스트'
+                  : (/크림/.test(s) ? '크림' : '')))))));
+    var acts = [];
+    COSMO_ACTS.forEach(function (a) { if (a.re.test(s) && acts.indexOf(a.label) < 0) acts.push(a.label); });
+    if (!kind && !acts.length) return '';
+    return '이름으로 보면 ' + (kind ? '종류는 ' + kind : '종류는 아직 모르겠어요')
+      + (acts.length ? ' · 성분은 ' + acts.join('·') : '') + ' 같아요.';
+  }
+
+  function cosmoChatReply(text) {
+    var t = String(text || '');
+    var sm = K.skinSummary ? K.skinSummary() : null;
+    var lines = [];
+    var actions = [];
+    if (/등록|추가|새로|샀/.test(t)) {
+      var hit0 = cosmoKindLine(t.replace(/등록|추가|새로|샀어|샀|해줘|해 줘|넣어/g, ' '));
+      lines.push(hit0 || '이름·종류·핵심 성분을 적어 두면 보유 화장품에 넣어 둘게요.');
+      lines.push('아래 [화장품 등록]에서 종류와 성분을 골라 저장해 주세요.');
+      actions.push({ id: 'add', label: '화장품 등록' });
+      return { text: lines.join('\n'), actions: actions };
+    }
+    if (/피부|루틴|체크|추천|오늘|상태|어때/.test(t) || !t.trim()) {
+      if (sm) {
+        lines.push(skinPlanDetailText());
+        actions.push({ id: 'add', label: '화장품 등록' });
+      } else {
+        lines.push('오늘 피부 상태를 먼저 알려 주세요. 트러블·건조함·유분기·칙칙함·민감도를 1~5로 누르면, 보유 화장품의 종류·성분을 보고 오늘 모닝·나이트를 골라 드릴게요.');
+        actions.push({ id: 'skin', label: '피부 체크하기' });
+      }
+      return { text: lines.join('\n'), actions: actions };
+    }
+    var hit = cosmoKindLine(t);
+    if (hit) {
+      lines.push('「' + workShort(t, 40) + '」');
+      lines.push(hit);
+      lines.push('보유 화장품에 넣으려면 [화장품 등록]에서 종류·핵심 성분을 같이 저장해 주세요.');
+      actions.push({ id: 'add', label: '화장품 등록' });
+      if (sm) actions.push({ id: 'plan', label: '오늘 루틴 보기' });
+      else actions.push({ id: 'skin', label: '피부 체크하기' });
+    } else {
+      lines.push('새 화장품은 [화장품 등록]으로 이름·종류·핵심 성분을 적어 두면 보유 화장품에 들어가요.');
+      actions.push({ id: 'add', label: '화장품 등록' });
+      if (sm) actions.push({ id: 'plan', label: '오늘 루틴 보기' });
+      else actions.push({ id: 'skin', label: '피부 체크하기' });
+    }
+    return { text: lines.join('\n'), actions: actions };
+  }
+
+  /* 오늘 피부 체크가 끝나면 뷰티 단톡방에 코코가 리포트를 올려요 */
+  function skinPlanShare(vals, plan) {
+    var key = GROUP_KEYS.beauty;
+    var label = K.skinLabelOf ? K.skinLabelOf(vals) : '';
+    var lines = ['[오늘 피부 체크] ' + label, '보유 화장품 종류·성분으로 골라 봤어요.'];
+    lines.push('모닝: ' + (plan.morning || []).map(function (x) { return x.t; }).join(' → '));
+    lines.push('나이트: ' + (plan.night || []).map(function (x) { return x.t; }).join(' → '));
+    if (plan.note) lines.push(plan.note);
+    pushMsg(key, { who: 'bot', code: 'COCO', text: lines.join('\n') }, true);
+    bumpUnread(key);
+    saveH();
+    if (openKey === key && document.getElementById('briefing-body')) renderTalk();
+    refreshPendingReports(['beauty']);
+  }
+  K.skinPlanShare = skinPlanShare;
 
   /* '에어프라이어 89,000원 위시'에서 이름과 가격을 나눠 읽어요 */
   function parseWantInput(raw) {
@@ -2262,7 +2410,18 @@
         out.push(['INFP', '밤에 정리해서 올릴게요.']);
       }
     } else if (dept === 'beauty') {
-      if (/운동|홈트|스트레칭/.test(low)) {
+      if (/피부|루틴|체크|화장품|크림|세럼|토너|앰플|미스트|에센스|선크림|트러블|건조|유분|칙칙|민감|각질/.test(low)) {
+        var smB = K.skinSummary ? K.skinSummary() : null;
+        if (smB) {
+          skinPlanLines(false).forEach(function (l) { out.push(['COCO', l]); });
+          if (/화장품|크림|세럼|토너|앰플|미스트|에센스|선크림/.test(low)) {
+            out.push(['COCO', '새로 산 화장품은 보유 화장품에 종류·성분을 적어 두면 다음 추천부터 같이 봐요.']);
+          }
+        } else {
+          out.push(['COCO', '2번 방 맨 위 [오늘 피부 체크]를 5개 다 채우면 보유 화장품 종류·성분으로 모닝·나이트를 골라 드려요.']);
+        }
+        out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
+      } else if (/운동|홈트|스트레칭/.test(low)) {
         out.push(['ESTP', '「' + todayWorkout().title + '」 20분으로 잡아 둘게요.']);
         out.push(['ISFP', dietPairLine()]);
         out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
@@ -2277,6 +2436,8 @@
         out.push([teamLead('beauty'), '[부서 보고] ' + deptReportSummary('beauty')]);
         out.push(['ISFP', dietTodayLines(2)[0]]);
         out.push(['ESTP', dietPairLine()]);
+        var cntB = skinCheckedCount();
+        out.push(['COCO', cntB >= 5 ? '오늘 피부 추천 루틴 준비됐어요 · 2번 방에서 볼 수 있어요.' : ('오늘 피부 체크 ' + cntB + '/5 · 2번 방 맨 위에서 채울 수 있어요.')]);
         out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
       }
     } else if (dept === 'work') {
@@ -3231,6 +3392,16 @@
           dietTodayLines(3).forEach(function (l) { out.push(l); });
           /* 이번 달 총평 */
           dietMonthLines(2).forEach(function (l) { out.push(l); });
+        } else if (code === 'COCO') {
+          /* 화장품 담당 신입 — 오늘 피부 체크 → 보유 화장품 종류·성분 추천 */
+          var cnt = skinCheckedCount();
+          if (cnt >= 5) {
+            var pl = skinPlanLines(false);
+            pl.forEach(function (l) { out.push(l); });
+          } else {
+            out.push(cnt ? ('피부 체크 ' + cnt + '/5 · 다 고르면 오늘 루틴을 골라 드려요') : '오늘 피부 체크를 아직 안 했어요');
+          }
+          out.push('보유 화장품 ' + (K.state().products || []).length + '종 · 오늘 밤 크림 후보 ' + K.nightCreamList().length + '종');
         }
       } else if (dept === 'daily') {
         var d0 = (K.state().days || {})[t] || {};
@@ -3326,6 +3497,7 @@
           + '<ul class="rb-lines">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>'
           + (dept === 'finance' && code === 'ISFJ' ? '<button type="button" class="rb-more" data-act="ledger-fixed-open">고정지출 · 구독 관리</button>' : '')
           + (dept === 'beauty' && code === 'ISFP' ? '<button type="button" class="rb-more" data-kh="meal-month">한 달 식단 보기</button>' : '')
+          + (dept === 'beauty' && code === 'COCO' ? '<button type="button" class="rb-more" data-kh="skin-open">피부 체크하기</button>' : '')
           + '</div></div>';
       });
       html += '</div>';
@@ -4539,6 +4711,9 @@
     var vd = (ib && ib.verdicts) || {};
     var html = '';
 
+    /* ⓪ 오늘 피부 체크 — 5개를 고르면 보유 화장품 종류·성분으로 오늘 루틴이 나와요 */
+    if (K.skinCardHtml) html += '<div class="kh-card kh-skin">' + K.skinCardHtml() + '</div>';
+
     /* ① 수면 — 2번 방 수면 타이머·기록과 같은 곳을 읽고 같이 고쳐요 */
     var sSleep = sleepStore();
     var sLast = sleepLastNightMin();
@@ -4837,7 +5012,9 @@
       }
       if (dept === 'beauty') {
         var last = sleepLastNightMin();
-        return last ? '어젯밤 수면 ' + sleepDur(last) : '수면 기록 없음';
+        var sk = skinCheckedCount();
+        return (last ? '어젯밤 수면 ' + sleepDur(last) : '수면 기록 없음')
+          + (sk ? ' · 피부 ' + sk + '/5' : '');
       }
       if (dept === 'daily') {
         var d = (K.state().days || {})[t] || {};
@@ -5129,9 +5306,14 @@
       return '<div class="kh-m sys"><span>' + esc(m.text) + '</span></div>';
     }
     var isGroup = key.indexOf('g:') === 0;
+    var acts = (Array.isArray(m.actions) && m.actions.length)
+      ? '<div class="kh-acts">' + m.actions.map(function (a) {
+        return '<button type="button" data-kh="cosmo-act" data-key="' + esc(key) + '" data-msg="' + esc(m.id) + '" data-mode="' + esc(a.id) + '">' + esc(a.label) + '</button>';
+      }).join('') + '</div>'
+      : '';
     return '<div class="kh-m bot">' + avatar(m.code, 28)
       + '<div class="kh-m-side">' + (isGroup ? '<em class="kh-m-name">' + esc(botName(m.code)) + '</em>' : '')
-      + '<div class="kh-mb bot">' + linkify(m.text) + '</div></div>' + timeTag + '</div>';
+      + '<div class="kh-mb bot">' + linkify(m.text) + '</div>' + acts + '</div>' + timeTag + '</div>';
   }
 
   function talkHtml() {
@@ -5218,6 +5400,13 @@
 
     if (key.indexOf('b:') === 0) {
       var code = key.slice(2);
+      if (code === 'COCO') {
+        var cr = cosmoChatReply(text);
+        pushMsg(key, { who: 'bot', code: code, text: cr.text, actions: cr.actions });
+        saveH();
+        renderTalk();
+        return;
+      }
       if (code === 'ISFP' && K.aiOn()) {
         var est = estimateMeal(text);
         var botMsg = pushMsg(key, { who: 'bot', code: code, text: '기록하고 있어요…' });
@@ -5586,6 +5775,34 @@
         break;
       }
       case 'bot-rename': openFriendRename(el.getAttribute('data-bot')); break;
+      /* 화장품 담당 신입 — 채팅 아래 버튼 */
+      case 'cosmo-act': {
+        var cMode = el.getAttribute('data-mode');
+        var cKey = el.getAttribute('data-key') || openKey;
+        if (cMode === 'add') { K.openProductSheet(null); break; }
+        if (cMode === 'skin') {
+          K.openSheet({ title: '오늘 피부 체크', body: K.skinCardHtml(), hideActions: true, skinCard: true });
+          break;
+        }
+        if (cMode === 'plan') {
+          pushMsg(cKey, { who: 'bot', code: 'COCO', text: skinPlanDetailText() || '오늘 피부 체크를 먼저 해 주세요.' });
+          saveH();
+          if (openKey === cKey) renderTalk();
+          break;
+        }
+        break;
+      }
+      /* 방 ≡ 브리핑의 [피부 체크하기] — 2번 방 BEAUTY 서랍을 펼쳐요 */
+      case 'skin-open': {
+        sheetClose();
+        setPanelOpen('beauty', true);
+        paintDrawer();
+        var dHost = document.getElementById('dept-panel-2');
+        if (dHost && dHost.scrollIntoView) {
+          try { dHost.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* 무시 */ }
+        }
+        break;
+      }
       case 'chat-clear': clearChat(el.getAttribute('data-key')); break;
 
       case 'shop-tab': {
