@@ -5832,7 +5832,7 @@
     var out = [], seen = [];
     list.forEach(function (x) {
       var k = String(x.title || '').replace(/^\s*\[[^\]]*\]\s*/, '')
-        .replace(/[\s\"'“”‘’…·\-–—\[\]()<>.,!?]/g, '').slice(0, 18);
+        .replace(/[\s\"'“”‘’…·\-–—\[\]()<>.,!?]/g, '').slice(0, 8);
       if (!k) return;
       for (var i = 0; i < seen.length; i++) if (seen[i] === k) return;
       seen.push(k);
