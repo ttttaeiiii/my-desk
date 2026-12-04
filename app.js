@@ -880,6 +880,7 @@
       if (typeof it.platform === 'string') out.platform = it.platform.slice(0, 14);
       if (typeof it.title === 'string') out.title = it.title.slice(0, 60);
       if (typeof it.amount === 'number' && isFinite(it.amount) && it.amount >= 0) out.amount = Math.round(it.amount);
+      if (it.insta) out.insta = true;
       if (!out.text && (out.title || out.platform || out.amount)) out.text = workTextOf(out);
       return out;
     });
