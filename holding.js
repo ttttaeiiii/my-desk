@@ -4640,7 +4640,7 @@
   });
   /* 꾹 누른 바로 뒤에 따라오는 누름은 삼켜요 (샀어요·별점 버튼이 같이 눌리지 않게) */
   document.addEventListener('click', function (e) {
-    if (Date.now() - shopLongFired < 600) {
+    if (Date.now() - shopLongFired < 400) {
       e.preventDefault();
       e.stopPropagation();
     }

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko"><meta charset="utf-8"><title>임시 확인</title>
+<html lang="ko"><meta charset="utf-8"><title>임시 확인 2</title>
 <style>
   body{margin:0;font:11px/1.5 -apple-system,Malgun Gothic,sans-serif;display:flex;gap:8px;background:#222;color:#dfe}
   #log{flex:1;margin:0;padding:10px;white-space:pre-wrap;color:#cfe}
@@ -13,7 +13,6 @@ var logEl = document.getElementById('log');
 var fr = document.getElementById('fr');
 function log(s) { logEl.textContent += '\n' + s; }
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
-function dk(off) { var d = new Date(); d.setDate(d.getDate() + off); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function idoc() { return fr.contentDocument; }
 function q(sel) { return idoc().querySelector(sel); }
 function qa(sel) { return Array.prototype.slice.call(idoc().querySelectorAll(sel)); }
@@ -23,202 +22,56 @@ function pev(el, type, x, y, extra) {
   el.dispatchEvent(new PointerEvent(type, o));
 }
 function ctr(el) { var b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }
-
-function seed() {
-  var raw = localStorage.getItem('pastel-desk-v1');
-  if (!raw) { log('!! no state'); return; }
-  var st = JSON.parse(raw);
-  st.holding = st.holding || {};
-  var h = st.holding;
-  var now = Date.now();
-  h.shop = h.shop || {};
-  h.shop.want = [
-    { id: 'sw-t1', text: '에어프라이어', prio: 'mid', price: 89000, at: now - 1000 },
-    { id: 'sw-t2', text: '샴푸', prio: 'high', price: 0, at: now - 2000 },
-    { id: 'sw-t3', text: '칫솔', prio: 'low', price: 3000, at: now - 3000 }
-  ];
-  h.shop.bought = [
-    { id: 'sb-t1', text: '수건', stars: 4, noRebuy: false, price: 5000, at: now - 100 },
-    { id: 'sb-t2', text: '양말', stars: 2, noRebuy: true, price: 0, at: now - 200 }
-  ];
-  h.shop.consumables = [
-    { id: 'sc-t1', text: '치약', cycle: 30, last: dk(-27), at: 1 },
-    { id: 'sc-t2', text: '화장솜', cycle: 60, last: dk(-5), at: 2 }
-  ];
-  h.shopTab = 'want';
-  h.diary = [];
-  for (var i = 0; i < 40; i++) h.diary.push({ id: 'dy-t' + i, date: dk(-i), at: now, text: '테스트 일기 ' + i + '번째 · ' + '오늘 있었던 일을 길게 적어 둔 문장입니다. '.repeat(2) });
-  h.diary.push({ id: 'dy-old45', date: dk(-45), at: now, text: '마흔다섯 날 전 일기 (30일 지남)' });
-  h.diary.push({ id: 'dy-old70', date: dk(-70), at: now, text: '일흔 날 전 일기 (60일 지남 · 지워져야 함)' });
-  localStorage.setItem('pastel-desk-v1', JSON.stringify(st));
-  log('seeded: want ' + h.shop.want.length + ' · diary ' + h.diary.length);
-}
-
 function open(hash) {
   return new Promise(function (res) {
     fr.onload = function () { setTimeout(res, 700); };
-    fr.src = 'index.html?v=121' + hash;
+    fr.src = 'index.html?x=2' + hash;
   });
-}
-async function goRoom(id) {
-  fr.contentWindow.location.hash = '#/room/' + id;
-  await sleep(650);
-}
-function openDrawer(dept) {
-  var d = q('[data-dept-panel="' + dept + '"]');
-  if (!d) return false;
-  if (!d.open) d.querySelector('summary').click();
-  return true;
 }
 
 async function run() {
-  seed();
   await open('#/room/8');
-  log('--- 방8 ---');
-  var p = q('[data-dept-panel="finance"]');
-  log('서랍 이름: ' + (p ? p.querySelector('.dp-name').textContent : '없음'));
-
-  /* 1) 자동 키패드: 시트를 열고 activeElement 확인 */
-  openDrawer('finance');
-  await sleep(200);
-  var priceBtn = q('[data-want="sw-t1"] .kh-wish-p') || q('[data-want="sw-t1"] button');
-  priceBtn.click();
-  await sleep(350);
-  var ae = idoc().activeElement;
-  log('가격 시트 열림: ' + !!q('.sheet-wrap:not([hidden]) .sheet') + ' · activeElement=' + (ae ? (ae.tagName + (ae.name ? '[' + ae.name + ']' : '')) : 'none'));
-  q('.sheet [data-act="close-sheet"]').click();
-  await sleep(250);
-
-  /* 2) 필터 */
-  var chips = qa('[data-kh="shop-filter"]');
-  log('칩: ' + chips.map(function (c) { return c.textContent; }).join('/'));
-  chips.filter(function (c) { return c.getAttribute('data-v') === 'high'; })[0].click();
-  await sleep(200);
-  log('우선순위 상 → ' + (q('#kh-shop-list').textContent.replace(/\s+/g, ' ').trim().slice(0, 60)));
-  log('활성 칩: ' + qa('[data-kh="shop-filter"].on').map(function (c) { return c.textContent; }).join(','));
-  q('[data-kh="shop-filter"][data-v="all"]').click();
-  await sleep(200);
-  var si = q('#kh-shop-search');
-  si.value = '에어';
-  si.dispatchEvent(new Event('input', { bubbles: true }));
-  await sleep(250);
-  log('검색 "에어" → ' + q('#kh-shop-list').textContent.replace(/\s+/g, ' ').trim().slice(0, 60));
-  si.value = '';
-  si.dispatchEvent(new Event('input', { bubbles: true }));
-  await sleep(200);
-
-  /* 3) 꾹 눌러 수정 — 살 것 */
-  var row = q('[data-want="sw-t2"]');
-  var c = ctr(row);
-  pev(row, 'pointerdown', c.x, c.y);
-  await sleep(430);
-  pev(row, 'pointerup', c.x, c.y);
-  await sleep(300);
-  var sheet = q('.kh-sheet-wrap');
-  log('꾹(살 것): 시트=' + !!sheet + ' · ' + (sheet ? sheet.textContent.replace(/\s+/g, ' ').trim().slice(0, 70) : '-'));
-  if (sheet) {
-    var f = sheet.querySelector('form');
-    f.querySelector('[name=text]').value = '샴푸 (고침)';
-    f.querySelector('[name=price]').value = '12000';
-    f.querySelector('[name=prio]').value = 'low';
-    f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-    await sleep(350);
-    var t = document.body; /* noop */
-    log('저장 후 살 것: ' + qa('[data-want]').map(function (r) { return r.textContent.replace(/\s+/g, ' ').trim().slice(0, 30); }).join(' | '));
-  }
-
-  /* 4) 산 것 · 소모품 꾹 */
-  q('[data-kh="shop-tab"][data-tab="bought"]').click();
-  await sleep(250);
-  var brow = q('[data-buy="sb-t1"]');
-  c = ctr(brow);
-  pev(brow, 'pointerdown', c.x, c.y);
-  await sleep(430);
-  pev(brow, 'pointerup', c.x, c.y);
-  await sleep(300);
-  var bs = q('.kh-sheet-wrap');
-  log('꾹(산 것): 시트=' + !!bs + ' · ' + (bs ? bs.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) : '-'));
-  if (bs) {
-    var bf = bs.querySelector('form');
-    bf.querySelector('[name=text]').value = '수건 (고침)';
-    bf.querySelector('[name=stars]').value = '5';
-    bf.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-    await sleep(350);
-    log('저장 후 산 것: ' + qa('[data-buy]').map(function (r) { return r.textContent.replace(/\s+/g, ' ').trim().slice(0, 26); }).join(' | '));
-  }
-  q('[data-kh="shop-tab"][data-tab="cons"]').click();
-  await sleep(250);
-  var crow = q('[data-cons="sc-t1"]');
-  c = ctr(crow);
-  pev(crow, 'pointerdown', c.x, c.y);
-  await sleep(430);
-  pev(crow, 'pointerup', c.x, c.y);
-  await sleep(300);
-  var cs = q('.kh-sheet-wrap');
-  log('꾹(소모품): 시트=' + !!cs + ' · ' + (cs ? cs.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) : '-'));
-  if (cs) q('.kh-sheet [data-kh="sheet-close"]') && q('.kh-sheet [data-kh="sheet-close"]').click();
-  await sleep(200);
-  q('[data-kh="shop-tab"][data-tab="want"]').click();
-  await sleep(200);
-
-  /* 5) ≡ 브리핑 · 연필 · 순서 드래그 */
-  q('[data-act="room-brief"]').click();
-  await sleep(450);
-  var top = q('#sheet-top .sheet-top-btn');
-  log('연필 버튼: ' + !!top + ' · aria=' + (top ? top.getAttribute('aria-label') : '-') + ' · rb-foot=' + !!q('.rb-foot'));
-  log('팝업 제목: ' + q('#sheet-title').textContent);
+  fr.contentWindow.addEventListener('error', function (e) {
+    log('!! iframe error: ' + e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno);
+  });
+  log('방8: ' + q('.rh-text h1').textContent);
+  log('sheet-top 있음: ' + !!q('#sheet-top'));
+  var brief = q('[data-act="room-brief"]');
+  log('≡ 있음: ' + !!brief + ' / data-room=' + (brief ? brief.getAttribute('data-room') : '-'));
+  brief.click();
+  await sleep(600);
+  log('팝업 열림: ' + !q('#sheet').hidden);
+  log('제목: ' + q('#sheet-title').textContent);
+  log('연필: ' + !!q('#sheet-top .sheet-top-btn') + ' · rb-foot: ' + !!q('.rb-foot'));
   log('힌트: ' + (q('.rb-hint') ? q('.rb-hint').textContent : '없음'));
+  log('카드: ' + qa('.rb-bot').map(function (x) { return x.getAttribute('data-bot'); }).join(','));
+  log('그룹: ' + qa('.rb-dept').map(function (x) { return x.getAttribute('data-botdept'); }).join(','));
+
   var cards = qa('.rb-bot');
-  log('카드 순서(전): ' + cards.map(function (x) { return x.getAttribute('data-bot'); }).join(','));
   if (cards.length > 2) {
     var src = cards[0], dst = cards[2];
     var s0 = ctr(src), d0 = ctr(dst);
     pev(src, 'pointerdown', s0.x, s0.y);
     await sleep(420);
-    log('드래그 시작: dragging=' + !!q('.rb-bot.dragging') + ' · ph=' + !!q('.kh-drag-ph'));
+    log('홀드 후 dragging: ' + !!q('.rb-bot.dragging') + ' · 빈자국: ' + !!q('.kh-drag-ph'));
     for (var k = 1; k <= 4; k++) {
-      pev(src, 'pointermove', s0.x, s0.y + (d0.y + 12 - s0.y) * k / 4);
-      await sleep(60);
+      pev(src, 'pointermove', s0.x, s0.y + (d0.y + 14 - s0.y) * k / 4);
+      await sleep(70);
     }
-    pev(src, 'pointerup', d0.x, d0.y + 12);
-    await sleep(400);
-    log('카드 순서(후): ' + qa('.rb-bot').map(function (x) { return x.getAttribute('data-bot'); }).join(','));
+    log('이동 중 자리: ' + qa('.rb-dept .rb-bot').map(function (x) { return x.getAttribute('data-bot'); }).join(',') + ' / ph위치=' + (function () { var ph = q('.kh-drag-ph'); if (!ph) return '-'; var idx = 0, n = ph.parentNode.firstElementChild; while (n && n !== ph) { if (n.classList.contains('rb-bot')) idx++; n = n.nextElementSibling; } return idx; })());
+    pev(src, 'pointerup', d0.x, d0.y + 14);
+    await sleep(500);
+    log('놓은 뒤: ' + qa('.rb-bot').map(function (x) { return x.getAttribute('data-bot'); }).join(','));
     var hs = JSON.parse(localStorage.getItem('pastel-desk-v1')).holding;
-    log('저장된 botOrder: ' + JSON.stringify((hs && hs.botOrder) || null));
+    log('botOrder: ' + JSON.stringify((hs && hs.botOrder) || null));
   }
-  q('.sheet [data-act="close-sheet"]').click();
-  await sleep(250);
-  q('[data-act="room-brief"]').click();
-  await sleep(450);
-  log('다시 연 순서: ' + qa('.rb-bot').map(function (x) { return x.getAttribute('data-bot'); }).join(','));
-  q('.sheet [data-act="close-sheet"]').click();
-  await sleep(200);
-
-  /* 6) 다른 방 이름·색 */
-  for (var rid of ['1', '2', '3']) {
-    await goRoom(rid);
-    var dkey = rid === '1' ? 'daily' : (rid === '2' ? 'beauty' : 'work');
-    var pan = q('[data-dept-panel="' + dkey + '"]');
-    log('방' + rid + ' 서랍: ' + (pan ? pan.querySelector('.dp-name').textContent : '없음') + ' · bg=' + (pan ? fr.contentWindow.getComputedStyle(pan).backgroundImage.slice(0, 70) : '-'));
-    if (pan && !pan.open) pan.querySelector('summary').click();
-    await sleep(200);
-  }
-
-  /* 7) 일기 */
-  await goRoom('1');
-  openDrawer('daily');
+  q('#sheet [data-act="close-sheet"]').click();
   await sleep(300);
-  var head = q('.kh-diary-head');
-  var rows = qa('.kh-diary-row');
-  log('일기: ' + (head ? head.textContent.replace(/\s+/g, ' ').trim() : '머리글 없음') + ' · 목록 ' + rows.length + '개');
-  log('첫 줄: ' + (rows[0] ? rows[0].textContent.replace(/\s+/g, ' ').trim().slice(0, 50) : '-'));
-  if (rows.length) {
-    rows[0].click();
-    await sleep(350);
-    var ds = q('.kh-sheet-wrap');
-    log('일기 열기: ' + !!ds + ' · ' + (ds ? ds.textContent.replace(/\s+/g, ' ').trim().slice(0, 60) : '-'));
-    log('일기 입력칸 포커스: ' + (idoc().activeElement ? idoc().activeElement.tagName : 'none'));
-  }
+  q('[data-act="room-brief"]').click();
+  await sleep(600);
+  log('다시 연 순서: ' + qa('.rb-bot').map(function (x) { return x.getAttribute('data-bot'); }).join(','));
+  var top = q('#sheet-top .sheet-top-btn');
+  if (top) { top.click(); await sleep(500); log('연필 누름 → 편집모드: ' + idoc().body.classList.contains('diy-on') + ' · 팝업닫힘: ' + q('#sheet').hidden); }
   log('=== 끝 ===');
 }
 run().catch(function (e) { log('ERR ' + (e && e.message)); });
