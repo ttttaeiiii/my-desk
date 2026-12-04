@@ -5393,7 +5393,8 @@
     } else {
       dmKeys().forEach(function (key) {
         var code = key.slice(2);
-        rows.push({ key: key, name: botName(code), code: code, last: lastMsgOf(key), role: deptName(botDept(code)) + ' · ' + botRoleText(code) });
+        var dname = deptName(botDept(code));
+        rows.push({ key: key, name: botName(code), code: code, last: lastMsgOf(key), role: (dname === botRank(code) ? '' : dname + ' · ') + botRoleText(code) });
       });
       rows.sort(function (a, b) {
         var ta = a.last ? num(a.last.at) : 0;
