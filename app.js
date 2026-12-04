@@ -864,16 +864,22 @@
     /* 3번 방 리스트 — 적은 할 일과 기한, 체크한 날 */
     if (!Array.isArray(base.workList)) base.workList = [];
     base.workList = base.workList.filter(function (it) {
-      return it && typeof it === 'object' && typeof it.text === 'string';
+      return it && typeof it === 'object' && (typeof it.text === 'string' || typeof it.title === 'string');
     }).map(function (it, i) {
-      return {
+      var out = {
         id: it.id || ('wl-' + i),
-        text: it.text,
+        text: typeof it.text === 'string' ? it.text : '',
         due: (typeof it.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(it.due)) ? it.due : '',
         done: !!it.done,
         checkedAt: (typeof it.checkedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(it.checkedAt)) ? it.checkedAt : '',
         created: Number(it.created) || 0
       };
+      /* 플랫폼 · 브랜드명+물품명 · 금액 칸 — 있는 항목만 남기고, 예전 한 줄 글은 그대로 둬요 */
+      if (typeof it.platform === 'string') out.platform = it.platform.slice(0, 14);
+      if (typeof it.title === 'string') out.title = it.title.slice(0, 60);
+      if (typeof it.amount === 'number' && isFinite(it.amount) && it.amount >= 0) out.amount = Math.round(it.amount);
+      if (!out.text && (out.title || out.platform || out.amount)) out.text = workTextOf(out);
+      return out;
     });
 
     return base;
@@ -4838,7 +4844,71 @@
   /* ---------------------------------------------------------
      9-2. 3번 방 — 리스트 (할 일 · 기한 · 체크하면 내려갔다가 다음 날 자동 삭제)
   --------------------------------------------------------- */
-  var workDraft = { text: '', due: '', dueAt: 0 };
+  var workDraft = { platform: '', amount: '', title: '', due: '', dueAt: 0 };
+
+  /* 리스트 한 줄의 금액 — amount 칸을 먼저 쓰고, 예전 글의 [50,000원]도 읽어요 */
+  function workItemAmount(it) {
+    if (it && typeof it.amount === 'number' && isFinite(it.amount) && it.amount >= 0) return Math.round(it.amount);
+    var raw = String((it && it.text) || '');
+    var re = /\[\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(만)?\s*원\s*\]/g;
+    var m, sum = 0, any = false;
+    while ((m = re.exec(raw))) {
+      var n = parseFloat(String(m[1]).replace(/,/g, ''));
+      if (!isFinite(n) || n < 0) continue;
+      sum += Math.round(m[2] ? n * 10000 : n);
+      any = true;
+    }
+    return any ? sum : 0;
+  }
+
+  /* 플랫폼 · 브랜드명+물품명 · 금액으로 나눠 읽기 — 예전 한 줄 글도 그대로 읽어요 */
+  function workItemParts(it) {
+    var platform = typeof it.platform === 'string' ? it.platform.trim() : '';
+    var title = typeof it.title === 'string' ? it.title.trim() : '';
+    var hasAmount = typeof it.amount === 'number' && isFinite(it.amount) && it.amount >= 0;
+    if (title || platform || hasAmount) {
+      return { structured: true, platform: platform, title: title, amount: hasAmount ? Math.round(it.amount) : 0 };
+    }
+    var raw = String(it.text || '');
+    var rest = raw;
+    var lead = raw.match(/^\s*\[([^\]\n]{1,14})\]\s*/);
+    var leadPlat = '';
+    if (lead && !/원\s*$/.test(lead[1])) {
+      leadPlat = lead[1].trim();
+      rest = raw.slice(lead[0].length);
+    }
+    var bare = rest.replace(/\[\s*[0-9][0-9,]*(?:\.[0-9]+)?\s*(?:만)?\s*원\s*\]/g, ' ').replace(/\s+/g, ' ').trim();
+    return { structured: false, platform: leadPlat, title: bare, amount: workItemAmount(it) };
+  }
+
+  /* 저장·다른 화면(및 글감·검색·야간 브리핑)이 함께 쓰는 한 줄 글 */
+  function workTextOf(o) {
+    var parts = [];
+    var plat = String((o && o.platform) || '').replace(/\s+/g, ' ').trim();
+    var title = String((o && o.title) || '').replace(/\s+/g, ' ').trim();
+    var amount = Math.round(Number(o && o.amount));
+    if (plat) parts.push('[' + plat + ']');
+    if (title) parts.push(title);
+    if (isFinite(amount) && amount > 0) parts.push('[' + workMoneyText(amount) + '원]');
+    return parts.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  /* 50000 → 50,000 (화면·저장 글 어디서나 같은 모양) */
+  function workMoneyText(n) {
+    return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+
+  /* '50,000' · '50000원' · '5만원' → 50000 */
+  function workAmountValue(v) {
+    var s = String(v == null ? '' : v).replace(/\s+/g, '');
+    var man = s.match(/(\d+(?:\.\d+)?)만/);
+    if (man) {
+      var mv = Math.round(parseFloat(man[1]) * 10000);
+      if (isFinite(mv) && mv > 0) return mv;
+    }
+    var n = Math.round(Number(s.replace(/[^0-9]/g, '')));
+    return isFinite(n) && n > 0 ? n : 0;
+  }
   /* 기한 날짜는 한 번 고르면 등록하고 나서도 그대로 남아 연달아 등록할 수 있어요.
      마지막으로 고르거나 등록한 뒤 1시간(3,600,000ms)이 지나거나 앱을 새로 열면 비워요. */
   var WORK_DUE_KEEP_MS = 3600000;
@@ -4898,16 +4968,70 @@
   }
 
   function workItemHtml(it) {
+    var parts = workItemParts(it);
+    var label = parts.title || String(it.text || '');
     var html = '<li class="wl-item' + (it.done ? ' done' : '') + '">';
     html += '<button class="wl-check" data-act="wl-toggle" data-id="' + esc(it.id) + '" aria-pressed="' + !!it.done
-      + '" aria-label="' + esc(it.text) + ' 완료">✓</button>';
-    html += '<span class="wl-main"><span class="wl-text">' + esc(it.text) + '</span></span>';
-    html += '<button class="wl-due" data-act="wl-due" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 기한 바꾸기" title="기한 바꾸기">';
+      + '" aria-label="' + esc(label) + ' 완료">✓</button>';
+    html += '<div class="wl-body">';
+    /* 1줄 — 브랜드명 + 물품명 */
+    html += '<div class="wl-line1">'
+      + '<span class="wl-text">' + esc(label) + '</span>'
+      + '<button class="wl-edit" data-act="wl-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(label) + ' 고치기" title="고치기">✎</button>'
+      + '<button class="wl-del" data-act="wl-del" data-id="' + esc(it.id) + '" aria-label="' + esc(label) + ' 삭제">✕</button>'
+      + '</div>';
+    /* 2줄 — 플랫폼 · 금액 · 날짜 */
+    html += '<div class="wl-line2">';
+    if (parts.platform) html += '<em class="wl-plat">' + esc(parts.platform) + '</em>';
+    if (parts.amount) html += '<b class="wl-amt">' + esc(wonText(parts.amount)) + '</b>';
+    html += '<button class="wl-due" data-act="wl-due" data-id="' + esc(it.id) + '" aria-label="' + esc(label) + ' 기한 바꾸기" title="기한 바꾸기">';
     html += it.due ? workDueBadge(it.due) : '<span class="wl-date add">＋ 날짜</span>';
     html += '</button>';
-    html += '<button class="wl-del" data-act="wl-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 삭제">✕</button>';
-    html += '</li>';
+    html += '</div></div></li>';
     return html;
+  }
+
+  /* 리스트 한 줄 고치기 — 플랫폼 · 금액 · 브랜드명+물품명을 각 칸에서 고쳐요 */
+  function openWorkEdit(id, prefill) {
+    var it = findById(state.workList || [], id);
+    if (!it) return;
+    var parts = workItemParts(it);
+    var v = prefill || {
+      title: parts.title,
+      platform: parts.platform,
+      amount: parts.amount ? String(parts.amount) : '',
+      due: it.due || ''
+    };
+    openSheet({
+      title: '리스트 고치기',
+      fields: [
+        { name: 'title', label: '브랜드명 + 물품명', type: 'text', value: v.title, placeholder: '예) 테스트 제품' },
+        { name: 'platform', label: '플랫폼', type: 'text', value: v.platform, placeholder: '예) 네이버' },
+        { name: 'amount', label: '금액 (원)', type: 'text', value: v.amount, placeholder: '예) 50000' },
+        { name: 'due', label: '날짜', type: 'date', value: v.due || '' }
+      ],
+      onSubmit: function (val) {
+        var plat = String(val.platform || '').replace(/\s+/g, ' ').trim().slice(0, 14);
+        var title = String(val.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        var amount = workAmountValue(val.amount);
+        var dueV = String(val.due || '');
+        if (!title) {
+          toast('브랜드명 + 물품명을 적어 주세요');
+          openWorkEdit(id, { title: title, platform: plat, amount: String(val.amount || ''), due: dueV });
+          return;
+        }
+        var target = findById(state.workList || [], id);
+        if (!target) return;
+        target.platform = plat;
+        target.title = title;
+        target.amount = amount;
+        target.due = /^\d{4}-\d{2}-\d{2}$/.test(dueV) ? dueV : '';
+        target.text = workTextOf(target);
+        save(); renderWork();
+        try { if (window.KH && KH.refreshHoldingReports) KH.refreshHoldingReports(); } catch (e) { /* 무시 */ }
+        toast('리스트를 고쳤어요');
+      }
+    });
   }
 
   /* ---------- 3번 방 리스트 검색 (글자만 치면 바로) ---------- */
@@ -4930,7 +5054,8 @@
      띄어서 여러 단어를 치면 그 단어가 모두 들어 있는 항목만 남깁니다. */
   function workMatch(it, q) {
     if (!q) return true;
-    var hay = String(it.text || '').toLowerCase() + ' ' + String(it.due || '') + (it.due ? ' ' + md(it.due) : '');
+    var hay = [it.text, it.platform, it.title].filter(function (x) { return x; }).join(' ').toLowerCase()
+      + ' ' + String(it.due || '') + (it.due ? ' ' + md(it.due) : '');
     var words = q.split(/\s+/);
     for (var i = 0; i < words.length; i++) {
       if (words[i] && hay.indexOf(words[i]) < 0) return false;
@@ -5016,10 +5141,16 @@
     workDraftExpire();
     var html = '';
     html += '<h2 class="sec-title">리스트</h2>';
-    html += '<form class="wl-form" id="work-list-form" autocomplete="off">';
-    html += '<input class="wl-input" type="text" name="text" value="' + esc(workDraft.text) + '" placeholder="할 일 입력" aria-label="할 일 입력">';
-    html += '<input class="wl-datepick" type="date" name="due" value="' + esc(workDraft.due) + '" aria-label="기한 날짜">';
-    html += '<button class="wl-add" type="submit">등록</button>';
+    html += '<form class="wl-form wl-form2" id="work-list-form" autocomplete="off">';
+    html += '<div class="wl-frow">'
+      + '<input class="wl-input wl-title-in" type="text" name="title" maxlength="60" value="' + esc(workDraft.title) + '" placeholder="브랜드명 + 물품명" aria-label="브랜드명과 물품명">'
+      + '</div>';
+    html += '<div class="wl-frow">'
+      + '<input class="wl-input wl-plat-in" type="text" name="platform" maxlength="14" value="' + esc(workDraft.platform) + '" placeholder="플랫폼" aria-label="플랫폼">'
+      + '<input class="wl-input wl-amt-in" type="text" name="amount" inputmode="numeric" maxlength="12" value="' + esc(workDraft.amount) + '" placeholder="금액 (예: 50,000)" aria-label="금액">'
+      + '<input class="wl-datepick" type="date" name="due" value="' + esc(workDraft.due) + '" aria-label="기한 날짜">'
+      + '<button class="wl-add" type="submit">등록</button>'
+      + '</div>';
     html += '</form>';
     /* 검색창 — 버튼 없이 글자만 치면 바로 걸러요 */
     html += '<div class="wl-search">';
@@ -8787,6 +8918,10 @@
         });
         break;
       }
+      case 'wl-edit': {
+        openWorkEdit(id);
+        break;
+      }
       case 'wl-due-set': {
         var wlPick = findById(state.workList || [], id);
         if (!wlPick) break;
@@ -9326,26 +9461,37 @@
     if (form.id === 'work-list-form') {
       e.preventDefault();
       workDraftExpire(); /* 1시간이 지났으면 기한 칸도 비우고 시작해요 */
-      var wlTextEl = form.querySelector('[name=text]');
+      var wlPlatEl = form.querySelector('[name=platform]');
+      var wlAmountEl = form.querySelector('[name=amount]');
+      var wlTitleEl = form.querySelector('[name=title]');
       var wlDueEl = form.querySelector('[name=due]');
-      var wlText = wlTextEl ? String(wlTextEl.value || '').trim() : '';
+      var wlPlat = wlPlatEl ? String(wlPlatEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 14) : '';
+      var wlTitle = wlTitleEl ? String(wlTitleEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+      var wlAmount = workAmountValue(wlAmountEl ? wlAmountEl.value : '');
       var wlDue = wlDueEl ? String(wlDueEl.value || '') : '';
-      if (!wlText) {
-        toast('할 일을 먼저 적어 주세요');
-        if (wlTextEl) wlTextEl.focus();
+      if (!wlTitle) {
+        toast('브랜드명 + 물품명을 먼저 적어 주세요');
+        if (wlTitleEl) wlTitleEl.focus();
         return;
       }
       if (wlDue && !/^\d{4}-\d{2}-\d{2}$/.test(wlDue)) wlDue = '';
       if (!Array.isArray(state.workList)) state.workList = [];
       state.workList.push({
-        id: uid('wl-'), text: wlText, due: wlDue, done: false, checkedAt: '', created: Date.now()
+        id: uid('wl-'),
+        platform: wlPlat,
+        title: wlTitle,
+        amount: wlAmount,
+        text: workTextOf({ platform: wlPlat, title: wlTitle, amount: wlAmount }),
+        due: wlDue, done: false, checkedAt: '', created: Date.now()
       });
-      workDraft.text = '';
+      workDraft.platform = '';
+      workDraft.amount = '';
+      workDraft.title = '';
       /* 고른 기한은 그대로 남겨 연달아 등록할 수 있게 해요 (1시간 뒤 자동으로 비워짐) */
       if (workDraft.due) workDraft.dueAt = Date.now();
       save(); renderWork();
       toast(wlDue ? '리스트에 등록했어요 · 기한 빠른 순으로 놓을게요' : '리스트에 등록했어요 · 기한이 없어 맨 뒤에 있어요');
-      var wlNext = $('#work-list-form [name=text]');
+      var wlNext = $('#work-list-form [name=title]');
       if (wlNext) wlNext.focus();
       return;
     }
@@ -9477,7 +9623,9 @@
     if (!el || !el.getAttribute) return;
     var form = el.form;
     if (!form || form.id !== 'work-list-form') return;
-    if (el.name === 'text') workDraft.text = el.value;
+    if (el.name === 'platform') workDraft.platform = el.value;
+    else if (el.name === 'amount') workDraft.amount = el.value;
+    else if (el.name === 'title') workDraft.title = el.value;
     else if (el.name === 'due') { workDraft.due = el.value; workDraft.dueAt = Date.now(); }
   });
   document.addEventListener('change', function (e) {

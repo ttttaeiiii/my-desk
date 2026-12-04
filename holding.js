@@ -550,6 +550,24 @@
     return out;
   }
 
+  /* 한 항목의 금액 — 저장된 amount 칸을 먼저 쓰고, 예전 한 줄 글의 [50,000원]도 읽어요.
+     금액이 아예 없으면 null */
+  function workItemWon(it) {
+    if (it && typeof it.amount === 'number' && isFinite(it.amount) && it.amount >= 0) return Math.round(it.amount);
+    var amts = workAmounts(it && it.text);
+    if (!amts.length) return null;
+    return amts.reduce(function (a, n) { return a + n; }, 0);
+  }
+
+  /* 화면·브리핑에 쓰는 이름 — 플랫폼 + 브랜드명/물품명 (예전 글은 글 그대로) */
+  function workItemName(it) {
+    if (!it) return '';
+    var title = String(it.title || '').replace(/\s+/g, ' ').trim();
+    var plat = String(it.platform || '').replace(/\s+/g, ' ').trim();
+    if (title || plat) return (plat ? plat + ' ' : '') + title;
+    return String(it.text || '').replace(/\s+/g, ' ').trim();
+  }
+
   /* 금액이 붙은 날 — 기한이 있으면 기한 날, 없으면 리스트에 적은 날 */
   function workItemDay(it) {
     if (it && /^\d{4}-\d{2}-\d{2}$/.test(String(it.due || ''))) return String(it.due);
@@ -573,13 +591,13 @@
     var byId = {};
     list.forEach(function (it) { if (it && it.id) byId[it.id] = it; });
     list.forEach(function (it) {
-      if (!it || !it.id || typeof it.text !== 'string') return;
-      var amts = workAmounts(it.text);
-      if (!amts.length) return;
+      if (!it || !it.id) return;
+      if (typeof it.text !== 'string' && typeof it.title !== 'string') return;
+      var amount = workItemWon(it);
+      if (amount === null) return;
       live[it.id] = true;
       var day = workItemDay(it);
-      var amount = amts.reduce(function (a, n) { return a + n; }, 0);
-      var txt = workShort(it.text, 60);
+      var txt = workShort(workItemName(it), 60);
       var hit = null;
       for (var i = 0; i < w.entries.length; i++) {
         if (w.entries[i].id === it.id) { hit = w.entries[i]; break; }
@@ -672,7 +690,10 @@
   function workDayList() {
     var t = K.todayKey();
     var list = (K.state().workList || []).filter(function (it) {
-      return it && typeof it.text === 'string' && String(it.text).trim();
+      if (!it) return false;
+      var t = String(it.title || '').trim();
+      var x = String(it.text || '').trim();
+      return !!(t || x);
     });
     var open = list.filter(function (it) { return !it.done; });
     var today = list.filter(function (it) { return it.due === t; });
@@ -717,7 +738,7 @@
     var alarms = (K.state().alarms || []).filter(function (a) { return a && String(a.text || '').trim(); });
     var out = [];
     (items || []).forEach(function (it) {
-      var toks = workTokens(it.text);
+      var toks = workTokens(workItemName(it));
       if (!toks.length) return;
       alarms.forEach(function (a) {
         var hay = String(a.text || '').toLowerCase();
@@ -728,7 +749,7 @@
         if (!hit.length) return;
         out.push({
           alarmId: a.id, alarm: String(a.text || '').replace(/\s+/g, ' ').trim(),
-          itemId: it.id, item: String(it.text || '').replace(/\s+/g, ' ').trim(), tokens: hit
+          itemId: it.id, item: workItemName(it), tokens: hit
         });
       });
     });
@@ -746,20 +767,20 @@
     if (total) {
       lines.push('오늘 리스트 ' + done + '/' + total + (open ? ' · 남은 ' + open + '개' : ' · 다 끝냈어요'));
       if (open) {
-        var names = d.todayOpen.slice(0, 3).map(function (it) { return workShort(it.text, 20); });
+        var names = d.todayOpen.slice(0, 3).map(function (it) { return workShort(workItemName(it), 20); });
         lines.push('남은 항목: ' + names.join(' · ') + (open > 3 ? ' 외 ' + (open - 3) + '개' : ''));
       }
     } else if (d.late.length) {
       lines.push('오늘 기한 리스트는 없어요 · 지난 미완료 ' + d.late.length + '개');
     } else if (d.openNoDue.length) {
       lines.push('오늘 기한 리스트는 없어요 · 기한 없는 리스트 ' + d.openNoDue.length + '개: '
-        + d.openNoDue.slice(0, 3).map(function (it) { return workShort(it.text, 18); }).join(' · '));
+        + d.openNoDue.slice(0, 3).map(function (it) { return workShort(workItemName(it), 18); }).join(' · '));
     } else {
       lines.push('오늘 기한으로 잡힌 리스트가 없어요');
     }
     if (d.late.length) {
       lines.push('지난 리스트 ' + d.late.length + '개 남음: '
-        + d.late.slice(0, 2).map(function (it) { return workShort(it.text, 18); }).join(' · ')
+        + d.late.slice(0, 2).map(function (it) { return workShort(workItemName(it), 18); }).join(' · ')
         + (d.late.length > 2 ? ' 외 ' + (d.late.length - 2) + '개' : ''));
     }
     var matches = workAlarmMatches(workMatchItems(d));
@@ -786,10 +807,10 @@
       '이번 달(1일~오늘) ' + won(m.month),
       '올해(' + m.y + '년 1/1~12/31) ' + won(m.year)
     ];
-    var items = workDayList().today.filter(function (it) { return workAmounts(it.text).length; });
+    var items = workDayList().today.filter(function (it) { return workItemWon(it) !== null; });
     if (items.length) {
       rows.push('오늘 금액 붙은 항목 ' + items.length + '개: '
-        + items.slice(0, 3).map(function (it) { return workShort(it.text, 16) + ' ' + won(workAmounts(it.text).reduce(function (a, n) { return a + n; }, 0)); }).join(' · '));
+        + items.slice(0, 3).map(function (it) { return workShort(workItemName(it), 16) + ' ' + won(num(workItemWon(it))); }).join(' · '));
     }
     var closed = Object.keys(w.years).sort();
     if (closed.length) {
@@ -1437,10 +1458,10 @@
       var out = [];
       if (wd.today.length) {
         out.push('오늘 리스트 ' + wd.todayDone.length + '/' + wd.today.length + (wd.todayOpen.length ? ' · 남은 ' + wd.todayOpen.length + '개' : ' · 다 끝냈어요'));
-        wd.todayOpen.slice(0, 4).forEach(function (it) { out.push('· ' + workShort(it.text, 30)); });
+        wd.todayOpen.slice(0, 4).forEach(function (it) { out.push('· ' + workShort(workItemName(it), 30)); });
       } else if (wd.openNoDue.length) {
         out.push('오늘 기한 리스트는 없어요 · 기한 없는 리스트 ' + wd.openNoDue.length + '개');
-        wd.openNoDue.slice(0, 3).forEach(function (it) { out.push('· ' + workShort(it.text, 30)); });
+        wd.openNoDue.slice(0, 3).forEach(function (it) { out.push('· ' + workShort(workItemName(it), 30)); });
       } else {
         out.push('오늘 기한으로 잡힌 리스트가 없어요. 3번 방 리스트에 날짜를 넣어 두면 제가 매일 브리핑할게요.');
       }
@@ -2970,17 +2991,16 @@
     html += '<ul class="kh-rows">';
     if (!d.today.length) html += '<li class="kh-empty-row">오늘 기한으로 잡힌 리스트가 없어요</li>';
     d.today.forEach(function (it) {
-      var amts = workAmounts(it.text);
-      var amt = amts.reduce(function (a, n) { return a + n; }, 0);
+      var amt = workItemWon(it);
       html += '<li class="kh-row"><span class="kh-work-mark' + (it.done ? ' done' : '') + '">' + (it.done ? '✓' : '○') + '</span>'
-        + '<span class="kh-row-t' + (it.done ? ' done' : '') + '">' + esc(workShort(it.text, 34)) + '</span>'
-        + (amts.length ? '<b class="kh-num">' + won(amt) + '</b>' : '') + '</li>';
+        + '<span class="kh-row-t' + (it.done ? ' done' : '') + '">' + esc(workShort(workItemName(it), 34)) + '</span>'
+        + (amt !== null ? '<b class="kh-num">' + won(amt) + '</b>' : '') + '</li>';
     });
     if (d.late.length) {
       html += '<li class="kh-sep-row"><span>지난 리스트 ' + d.late.length + '개</span></li>';
       d.late.slice(0, 5).forEach(function (it) {
         html += '<li class="kh-row"><span class="kh-work-mark late">!</span>'
-          + '<span class="kh-row-t">' + esc(workShort(it.text, 34)) + '</span>'
+          + '<span class="kh-row-t">' + esc(workShort(workItemName(it), 34)) + '</span>'
           + '<span class="kh-sub">' + K.md(it.due) + '</span></li>';
       });
       if (d.late.length > 5) html += '<li class="kh-empty-row">+' + (d.late.length - 5) + '개 더 있어요</li>';
@@ -2988,10 +3008,10 @@
     if (d.openNoDue.length) {
       html += '<li class="kh-sep-row"><span>기한 없는 리스트 ' + d.openNoDue.length + '개</span></li>';
       d.openNoDue.slice(0, 4).forEach(function (it) {
-        var amts = workAmounts(it.text);
+        var amt = workItemWon(it);
         html += '<li class="kh-row"><span class="kh-work-mark">·</span>'
-          + '<span class="kh-row-t">' + esc(workShort(it.text, 34)) + '</span>'
-          + (amts.length ? '<b class="kh-num">' + won(amts.reduce(function (a, n) { return a + n; }, 0)) + '</b>' : '') + '</li>';
+          + '<span class="kh-row-t">' + esc(workShort(workItemName(it), 34)) + '</span>'
+          + (amt !== null ? '<b class="kh-num">' + won(amt) + '</b>' : '') + '</li>';
       });
       if (d.openNoDue.length > 4) html += '<li class="kh-empty-row">+' + (d.openNoDue.length - 4) + '개 더 있어요</li>';
     }
