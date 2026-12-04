@@ -686,7 +686,7 @@
     else if (dryHigh) { nSerum = pickProd(PM, /콜라겐|쌀발효|보습|수분|히알루론/, /레티놀/); nNote = '속건조 보습'; }
     else if (oilHigh) { nSerum = pickProd(['에센스', '세럼'], /수분|결광|산뜻/, /각질|레티놀/); nNote = '가벼운 수분'; }
     else { nSerum = pickProd(PM, /수분|탄력|결광/, /레티놀/); nNote = '1개만'; }
-    if (nSerum && nSerum !== nToner) night.push({ t: nSerum, n: nNote + ' · 1개만' });
+    if (nSerum && nSerum !== nToner) night.push({ t: nSerum, n: nNote === '1개만' ? nNote : nNote + ' · 1개만' });
     var nCream = pickProd(['크림'],
       sensHigh ? /진정|회복|PDRN|병풀|시카/
         : (dullHigh ? /미백|브라이트닝|톤업|나이아신/
