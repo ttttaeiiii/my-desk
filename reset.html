@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ko"><meta charset="utf-8"><title>reset</title>
+<body style="font:13px/1.6 monospace;padding:16px">
+<p id="o">clearing…</p>
+<script>
+var removed = [];
+try {
+  Object.keys(localStorage).forEach(function (k) {
+    if (k.indexOf('kk-') === 0 || k === 'pastel-desk-v1') { removed.push(k); localStorage.removeItem(k); }
+  });
+} catch (e) { }
+document.getElementById('o').textContent = 'cleared ' + removed.length + ' keys: ' + removed.join(', ');
+</script>
+</body>
+</html>
