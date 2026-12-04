@@ -520,7 +520,7 @@
         ? ('오늘 ' + kcalText(d.kcal) + 'kcal라 ' + (d.level > 0 ? '유산소 15분 추가하기로' : (d.level < 0 ? '단백질 보충하고 근력 위주로' : '계획한 운동 20분 그대로 가기로')) + ' 맞췄습니다')
         : '식단 기록부터 채우고 운동 강도를 맞추겠습니다';
       return '팀장 결론: 이번 주는 하루 ' + kcalText(tgt.lo) + '~' + kcalText(tgt.hi) + 'kcal · 저녁 8시 전 마무리, ' + tail
-        + (chn.has ? (' · 챌린지 ' + (chn.weekPct || 0) + '% 유지') : '');
+        + (chn.has ? (chn.weekCells ? (' · 챌린지 ' + (chn.weekPct || 0) + '% 유지') : ' · 챌린지 기록 시작') : '');
     }
     if (dept === 'daily') {
       var dd = (K.state().days || {})[K.todayKey()] || {};
