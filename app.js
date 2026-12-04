@@ -4875,8 +4875,8 @@
       parts.refresh = '';
     } else {
       parts.news = '<div class="pane-grid">'
-        + '<div class="pane">' + newsList('오늘의 빅뉴스 Top 10', news.national, 'news-item', 'news-rank') + '</div>'
-        + '<div class="pane">' + newsList('부산 주요소식 Top 10', news.busan, 'busan-item', 'busan-mark') + '</div>'
+        + '<div class="pane">' + newsList('오늘의 빅뉴스', news.national, 'news-item', 'news-rank') + '</div>'
+        + '<div class="pane">' + newsList('부산 주요소식', news.busan, 'busan-item', 'busan-mark') + '</div>'
         + '</div>';
       parts.events = renderEvents(data);
       parts.refresh = '<div style="display:flex;justify-content:center;margin-top:16px">'
@@ -5832,7 +5832,7 @@
     var out = [], seen = [];
     list.forEach(function (x) {
       var k = String(x.title || '').replace(/^\s*\[[^\]]*\]\s*/, '')
-        .replace(/[\s\"'“”‘’…·\-–—\[\]()<>.,!?]/g, '').slice(0, 8);
+        .replace(/[\s\"'“”‘’…·\-–—\[\]()<>.,!?]/g, '').slice(0, 6);
       if (!k) return;
       for (var i = 0; i < seen.length; i++) if (seen[i] === k) return;
       seen.push(k);
