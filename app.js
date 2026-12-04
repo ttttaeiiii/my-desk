@@ -635,7 +635,12 @@
       var t = prodActivesText(p);
       if (avoid && avoid.test(t)) return;
       var score = 0;
-      if (prefer && prefer.test(t)) score += 2;
+      if (prefer) {
+        /* 같은 규칙 안의 키워드가 몇 개나 맞는지까지 세요 (진정·회복·PDRN 셋 다 맞으면 더 위) */
+        var hits = t.match(new RegExp(prefer.source, 'g'));
+        if (hits) score = hits.length + 1;
+        score += list.indexOf(p) * -0.01;
+      }
       if (score > bestScore) { bestScore = score; best = p; }
     });
     return best ? best.name : '';
@@ -834,10 +839,10 @@
   function openExtraSheet(target) {
     openSheet({
       title: target ? '스페셜 케어 수정' : '스페셜 케어 추가',
-      body: '<div class="field"><label>제품명</label>'
-        + '<input type="text" name="product" value="' + esc(target ? target.product : '') + '" placeholder="예) 아바파하 샴페인 미스트" autocomplete="off"></div>'
-        + '<div class="field"><label>안내 · 주기 (선택)</label>'
-        + '<input type="text" name="note" value="' + esc(target ? (target.note || '') : '') + '" placeholder="예) 주 2~3회 밤에만" autocomplete="off"></div>',
+      fields: [
+        { name: 'product', label: '제품명', type: 'product', value: target ? target.product : '', placeholder: '예) 아바파하 샴페인 미스트' },
+        { name: 'note', label: '안내 · 주기 (선택)', type: 'text', value: target ? (target.note || '') : '', placeholder: '예) 주 2~3회 밤에만' }
+      ],
       onSubmit: function (v) {
         var nm = String(v.product || '').replace(/\s+/g, ' ').trim();
         if (!nm) return;
