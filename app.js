@@ -6410,13 +6410,16 @@
 
   /* 비서봇 이름 — 사용자가 꾹 눌러 바꾼 이름(diy.botNames)을 먼저 써요.
      ISFJ는 고정지출·구독 담당이라 기본 이름을 '알뜰이'로 불러요. */
-  var BOT_NAME_DEFAULT = { ISFJ: '알뜰이' };
+  var BOT_NAME_DEFAULT = { ISFJ: '알뜰이', ENTP: '리스트머니' };
+  function botDefaultName(code) {
+    return BOT_NAME_DEFAULT[code] || mbtiBot(code).name || String(code || '');
+  }
   function botName(code) {
     var d = diyState();
     if (!d.botNames || typeof d.botNames !== 'object') d.botNames = {};
     var custom = String(d.botNames[code] || '').replace(/\s+/g, ' ').trim();
     if (custom) return custom.slice(0, 12);
-    return BOT_NAME_DEFAULT[code] || mbtiBot(code).name || String(code || '');
+    return botDefaultName(code);
   }
 
   /* 16마리 중 실제로 맡은 일이 있는 봇 — 나머지는 쉬는 봇('백수')이에요
@@ -6424,7 +6427,9 @@
   var BOT_ROLES = {
     ISTJ: '가계부 상태 요약',
     ISFJ: '고정지출·구독 관리',
-    ENTJ: '절약·소비 분석'
+    ENTJ: '절약·소비 분석',
+    ESFP: '워크부서 팀장',
+    ENTP: '금액 집계'
   };
   function ideaBotRoles() {
     var store = ideaStore();
@@ -11994,7 +11999,7 @@
       if (gist.panelOpen) out += '<div class="garden-top-panel" id="gist-panel-host">' + gistPanelHtml() + '</div>';
       return out;
     },
-    botName: botName, botRole: botRole, mbtiBot: mbtiBot, avatar: mbtiAvatar,
+    botName: botName, botDefaultName: botDefaultName, botRole: botRole, mbtiBot: mbtiBot, avatar: mbtiAvatar,
     botNamesChanged: botNamesChanged, openBotRename: openBotRename,
     /* 5번 방 트렌드 캐시 — 탐구이 선톡이 읽어요 */
     trendTitles: function () {

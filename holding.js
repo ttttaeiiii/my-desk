@@ -13,7 +13,7 @@
   /* ---------------------------------------------------------
      0. 부서 · 직원 · 도면 좌표
   --------------------------------------------------------- */
-  var DEPT_ORDER = ['finance', 'beauty', 'daily', 'dog', 'office', 'intern'];
+  var DEPT_ORDER = ['finance', 'beauty', 'daily', 'dog', 'office', 'work'];
 
   var DEPTS = {
     finance: { name: '재무 부서', zone: '재무 부서', color: '#f3d6b6', deep: '#c99a6a', floor: '#fdf0e1' },
@@ -21,11 +21,12 @@
     daily: { name: '데일리부서', zone: '데일리부서', color: '#cfe4d2', deep: '#8fb595', floor: '#f2faf3' },
     dog: { name: '펫케어센터', zone: '펫케어센터', color: '#ecd9b7', deep: '#bf9c68', floor: '#fff9ee' },
     office: { name: '비서실', zone: '비서실', color: '#d8ddf5', deep: '#8a93c4', floor: '#f4f6ff' },
-    intern: { name: '인턴', zone: '탕비실', color: '#dad3ec', deep: '#9c8fc0', floor: '#f8f5ff' }
+    /* 워크부서 — 예전 탕비실 자리(도면 아래쪽 방)를 그대로 써요 */
+    work: { name: '워크부서', zone: '워크부서', color: '#d6c7ee', deep: '#8273ab', floor: '#f7f4ff' }
   };
   /* 옛 기본 이름 → 새 기본 이름 (사용자가 직접 바꾼 이름은 그대로 둬요) */
   var DEPT_OLD_DEFAULT = {
-    finance: '재무실', beauty: '뷰티실', daily: '데일리실', dog: '댕댕이수첩', office: '', intern: '인턴'
+    finance: '재무실', beauty: '뷰티실', daily: '데일리실', dog: '댕댕이수첩', office: '', work: ''
   };
 
   var BOT_META = {
@@ -43,8 +44,8 @@
     INTJ: { dept: 'daily', role: '스터디 사원' },
     INFJ: { dept: 'dog', role: '케로베로 관리인' },
     ISTP: { dept: 'office', role: '비서실장' },
-    ESFP: { dept: 'intern', role: '인턴 1' },
-    ENTP: { dept: 'intern', role: '인턴 2' }
+    ESFP: { dept: 'work', role: '워크부팀장' },
+    ENTP: { dept: 'work', role: '금액 집계 사원' }
   };
 
   var DEPT_MEMBERS = {
@@ -53,7 +54,8 @@
     daily: ['ENFP', 'INFP', 'INTP', 'INTJ'],
     dog: ['INFJ'],
     office: ['ISTP'],
-    intern: ['ESFP', 'ENTP']
+    /* 인턴이던 두 마리를 그대로 워크부서로 옮겼어요 (인턴 0명) */
+    work: ['ESFP', 'ENTP']
   };
 
   /* 단톡방 — 회사 · 부서별 4개 · 보고서방 · 투표 */
@@ -62,7 +64,7 @@
     finance: 'g:dept-finance',
     daily: 'g:dept-daily',
     beauty: 'g:dept-beauty',
-    intern: 'g:dept-intern',
+    work: 'g:dept-work',
     report: 'g:daily',
     monthly: 'g:monthly',
     vote: 'g:vote'
@@ -72,7 +74,7 @@
     { key: 'g:dept-finance', name: '재무부서 단톡방', icon: '💰', dept: 'finance' },
     { key: 'g:dept-daily', name: '데일리부서 단톡방', icon: '📅', dept: 'daily' },
     { key: 'g:dept-beauty', name: '뷰티부서 단톡방', icon: '💗', dept: 'beauty' },
-    { key: 'g:dept-intern', name: '인턴 단톡방', icon: '☕', dept: 'intern' },
+    { key: 'g:dept-work', name: '워크부서 단톡방', icon: '💼', dept: 'work' },
     { key: 'g:daily', name: '일간 보고서방', icon: '📋' },
     { key: 'g:monthly', name: '월간 보고서방', icon: '📊' },
     { key: 'g:vote', name: '실시간 투표집계', icon: '🗳' }
@@ -110,13 +112,16 @@
       v: 1,
       depts: {
         finance: { name: '재무 부서' }, beauty: { name: '뷰티 부서' }, daily: { name: '데일리부서' },
-        dog: { name: '펫케어센터' }, office: { name: '비서실' }, intern: { name: '인턴' }
+        dog: { name: '펫케어센터' }, office: { name: '비서실' }, work: { name: '워크부서' }
       },
       reports: {},
       shop: { want: [], bought: [], consumables: [] },
       shopTab: 'want',
       inbody: [], meals: [], diary: [], study: [], workouts: {},
       dog: { checks: [], weights: [] },
+      /* 워크부서 — 3번 방 리스트의 [금액] 기록과 연도별 아카이브 */
+      work: { entries: [], years: {}, closedYears: {} },
+      workBriefAt: '',
       chats: {}, unread: {}, talkSeed: {},
       lastProactive: '', monthlyAt: '', votes: null,
       tipAt: '', tipText: '', trendDay: '', trendSeen: [], trendCount: 0, consPing: {}
@@ -134,6 +139,17 @@
       /* 옛 기본 이름은 새 기본 이름으로 옮겨요 (직접 고친 이름은 그대로) */
       if (DEPT_OLD_DEFAULT[k] && h.depts[k].name === DEPT_OLD_DEFAULT[k]) h.depts[k].name = DEPTS[k].name;
     });
+    /* 인턴은 없어졌어요 — 남아 있던 이름 값만 조용히 정리 */
+    if (h.depts && h.depts.intern) delete h.depts.intern;
+    /* 워크부서 기록 — 사용자가 이미 쌓은 값은 그대로 두고 모양만 맞춰요 */
+    if (!h.work || typeof h.work !== 'object') h.work = { entries: [], years: {}, closedYears: {} };
+    if (!Array.isArray(h.work.entries)) h.work.entries = [];
+    h.work.entries = h.work.entries.filter(function (e) {
+      return e && typeof e === 'object' && typeof e.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(String(e.day || ''));
+    });
+    if (!h.work.years || typeof h.work.years !== 'object') h.work.years = {};
+    if (!h.work.closedYears || typeof h.work.closedYears !== 'object') h.work.closedYears = {};
+    if (typeof h.workBriefAt !== 'string') h.workBriefAt = '';
     if (!h.reports || typeof h.reports !== 'object') h.reports = {};
     if (!h.shop || typeof h.shop !== 'object') h.shop = { want: [], bought: [], consumables: [] };
     if (!Array.isArray(h.shop.want)) h.shop.want = [];
@@ -202,7 +218,7 @@
   function deptName(key) { return H().depts[key].name; }
   function botName(code) { return K.botName(code); }
   function botRole(code) { return (BOT_META[code] && BOT_META[code].role) || ''; }
-  function botDept(code) { return (BOT_META[code] && BOT_META[code].dept) || 'intern'; }
+  function botDept(code) { return (BOT_META[code] && BOT_META[code].dept) || 'work'; }
   function botKeys(dept) { return DEPT_MEMBERS[dept] || []; }
   function allCodes() { return Object.keys(BOT_META); }
 
@@ -224,7 +240,7 @@
   /* ---------------------------------------------------------
      3. 일간 보고서
   --------------------------------------------------------- */
-  var REPORT_DEPTS = ['finance', 'beauty', 'daily', 'dog', 'office'];
+  var REPORT_DEPTS = ['finance', 'beauty', 'daily', 'dog', 'work', 'office'];
 
   function ddayText(k) {
     if (!k) return '일정 없음';
@@ -293,7 +309,7 @@
     var h = H();
     var out = [];
     var reps = h.reports[t] || {};
-    var depts = ['finance', 'beauty', 'daily', 'dog'];
+    var depts = ['finance', 'beauty', 'daily', 'dog', 'work'];
     var ok = 0, wait = 0, redo = 0, miss = [];
     depts.forEach(function (d) {
       var r = reps[d];
@@ -434,6 +450,8 @@
         }
         var chk = H().dog.checks.filter(function (c) { return c.date === t; })[0];
         lines.push(chk ? '오늘 건강 체크: ' + chk.state : '오늘 건강 체크는 아직 안 했어요');
+      } else if (dept === 'work') {
+        lines = workBriefLines();
       } else if (dept === 'office') {
         lines = auditLines();
       }
@@ -474,6 +492,8 @@
   function ensureReports() {
     var h = H();
     var t = K.todayKey();
+    /* 워크부서 보고서는 리스트·금액을 먼저 맞춰 두고 써요 */
+    try { workSync(); } catch (e) { /* 무시 */ }
     if (!h.reports[t] || typeof h.reports[t] !== 'object') h.reports[t] = {};
     var made = false;
     REPORT_DEPTS.forEach(function (dept) {
@@ -490,6 +510,8 @@
     if (made) saveH();
     /* 결재 전·재보고 보고서는 화면을 열 때마다 최신 수치로 다시 써요 */
     refreshPendingReports(REPORT_DEPTS);
+    /* 워크부서 아침 브리핑 — 하루 한 번 팀장·리스트머니 개인톡으로 */
+    try { ensureWorkBrief(); } catch (e) { /* 무시 */ }
   }
 
   function pushDailyGroup(dept, rep) {
@@ -503,6 +525,308 @@
       text: '[' + deptName(dept) + ' 일간 보고]\n' + rep.lines.map(function (l) { return '· ' + l; }).join('\n')
     }, true);
     bumpUnread(key);
+  }
+
+  /* ---------------------------------------------------------
+     3-2. 워크부서 — 오늘 리스트 · 알림 교차 매칭 · 금액 집계
+     · 3번 방 리스트의 [0원]·[35,000원] 같은 대괄호 금액을 읽어
+       일간 · 월간 · 연간(1/1~12/31) 합계를 기억해요.
+     · 해가 바뀌면 지난해 일간 기록은 지우고, 1~12월 월별 총액과
+       연간 총액만 영구히 남겨요 (holding.work.years → Gist 동기화).
+  --------------------------------------------------------- */
+  function workStore() { return H().work; }
+
+  /* 글 안의 [금액]을 모두 읽어요 — [0원] [35,000원] [120000원] [1.5만원] */
+  function workAmounts(text) {
+    var out = [];
+    var re = /\[\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(만)?\s*원\s*\]/g;
+    var m;
+    var s = String(text || '');
+    while ((m = re.exec(s))) {
+      var n = parseFloat(String(m[1]).replace(/,/g, ''));
+      if (!isFinite(n) || n < 0) continue;
+      out.push(Math.round(m[2] ? n * 10000 : n));
+    }
+    return out;
+  }
+
+  /* 금액이 붙은 날 — 기한이 있으면 기한 날, 없으면 리스트에 적은 날 */
+  function workItemDay(it) {
+    if (it && /^\d{4}-\d{2}-\d{2}$/.test(String(it.due || ''))) return String(it.due);
+    var at = num(it && it.created);
+    if (at > 0) return K.dayKey(new Date(at));
+    return K.todayKey();
+  }
+
+  function workShort(text, n) {
+    var s = String(text || '').replace(/\s+/g, ' ').trim();
+    var lim = n || 24;
+    return s.length > lim ? s.slice(0, lim - 1) + '…' : s;
+  }
+
+  /* 리스트를 훑어 금액 기록을 맞춰요 — 같은 id는 고치고, 이미 사라진 항목의 기록은 남겨요 */
+  function workSync() {
+    var w = workStore();
+    var list = K.state().workList || [];
+    var changed = false;
+    var live = {};
+    var byId = {};
+    list.forEach(function (it) { if (it && it.id) byId[it.id] = it; });
+    list.forEach(function (it) {
+      if (!it || !it.id || typeof it.text !== 'string') return;
+      var amts = workAmounts(it.text);
+      if (!amts.length) return;
+      live[it.id] = true;
+      var day = workItemDay(it);
+      var amount = amts.reduce(function (a, n) { return a + n; }, 0);
+      var txt = workShort(it.text, 60);
+      var hit = null;
+      for (var i = 0; i < w.entries.length; i++) {
+        if (w.entries[i].id === it.id) { hit = w.entries[i]; break; }
+      }
+      if (!hit) {
+        w.entries.push({ id: it.id, day: day, amount: amount, text: txt, at: num(it.created) || nowMs() });
+        changed = true;
+      } else if (hit.day !== day || num(hit.amount) !== amount || hit.text !== txt) {
+        hit.day = day;
+        hit.amount = amount;
+        hit.text = txt;
+        changed = true;
+      }
+    });
+    /* 아직 리스트에 있는데 대괄호 금액을 지운 항목은 기록에서도 빼요 */
+    var kept = w.entries.filter(function (e) { return !byId[e.id] || !!live[e.id]; });
+    if (kept.length !== w.entries.length) {
+      w.entries = kept;
+      changed = true;
+    }
+    if (workRollover(w)) changed = true;
+    if (changed) saveH();
+    return w;
+  }
+
+  /* 해가 바뀌면 — 지난해 일간 기록을 1~12월 월별 총액으로 확정하고 비워요 */
+  function workRollover(w) {
+    var thisYear = K.todayKey().slice(0, 4);
+    var old = w.entries.filter(function (e) { return String(e.day).slice(0, 4) < thisYear; });
+    if (!old.length) return false;
+    /* 한 해 기록을 한 번에 모아서 넣어요 (같은 해 기록이 여러 개여도 빠지지 않게) */
+    var bucket = {};
+    old.forEach(function (e) {
+      var yy = String(e.day).slice(0, 4);
+      var mm = Number(String(e.day).slice(5, 7)) - 1;
+      if (!(mm >= 0 && mm < 12)) return;
+      /* 이미 마감한 연도면 다시 더하지 않아요 (중복 집계 방지) */
+      if (w.closedYears[yy]) return;
+      if (!bucket[yy]) bucket[yy] = [];
+      bucket[yy][mm] = num(bucket[yy][mm]) + num(e.amount);
+    });
+    Object.keys(bucket).forEach(function (yy) {
+      var rec = w.years[yy];
+      if (!rec || typeof rec !== 'object') rec = w.years[yy] = { months: [], total: 0 };
+      if (!Array.isArray(rec.months)) rec.months = [];
+      for (var i = 0; i < 12; i++) rec.months[i] = num(rec.months[i]);
+      for (var j = 0; j < 12; j++) rec.months[j] = num(rec.months[j]) + num(bucket[yy][j]);
+      rec.total = rec.months.reduce(function (a, n) { return a + num(n); }, 0);
+      w.closedYears[yy] = true;
+    });
+    w.entries = w.entries.filter(function (e) { return String(e.day).slice(0, 4) >= thisYear; });
+    return true;
+  }
+
+  /* 그 해 1~12월 총액 — 마감된 해는 아카이브에서, 올해는 일간 기록에서 */
+  function workYearMonths(y) {
+    var w = workStore();
+    var out = [];
+    for (var i = 0; i < 12; i++) out.push(0);
+    var rec = w.years[String(y)];
+    if (rec && Array.isArray(rec.months)) {
+      for (var j = 0; j < 12; j++) out[j] = num(rec.months[j]);
+    }
+    w.entries.forEach(function (e) {
+      if (String(e.day).slice(0, 4) !== String(y)) return;
+      var m = Number(String(e.day).slice(5, 7)) - 1;
+      if (m >= 0 && m < 12) out[m] += num(e.amount);
+    });
+    return out;
+  }
+
+  function workTotals() {
+    var w = workStore();
+    var t = K.todayKey();
+    var ym = t.slice(0, 7);
+    var y = t.slice(0, 4);
+    var day = 0, month = 0;
+    w.entries.forEach(function (e) {
+      if (e.day === t) day += num(e.amount);
+      if (String(e.day).slice(0, 7) === ym) month += num(e.amount);
+    });
+    var months = workYearMonths(y);
+    return {
+      day: day, month: month, y: y, months: months,
+      year: months.reduce(function (a, n) { return a + num(n); }, 0)
+    };
+  }
+
+  /* 오늘 · 지난 · 기한 없는 리스트 */
+  function workDayList() {
+    var t = K.todayKey();
+    var list = (K.state().workList || []).filter(function (it) {
+      return it && typeof it.text === 'string' && String(it.text).trim();
+    });
+    var open = list.filter(function (it) { return !it.done; });
+    var today = list.filter(function (it) { return it.due === t; });
+    return {
+      t: t,
+      today: today,
+      todayOpen: today.filter(function (it) { return !it.done; }),
+      todayDone: today.filter(function (it) { return it.done; }),
+      late: open.filter(function (it) { return it.due && it.due < t; }),
+      openNoDue: open.filter(function (it) { return !it.due; }),
+      allOpen: open
+    };
+  }
+
+  /* 알림과 겹치는지 볼 리스트 — 아직 안 끝낸 리스트 전부 + 오늘 끝낸 리스트 */
+  function workMatchItems(d) {
+    var dl = d || workDayList();
+    var out = dl.allOpen.slice();
+    dl.todayDone.forEach(function (it) { out.push(it); });
+    return out;
+  }
+
+  /* 알림과 리스트에서 겹치는 브랜드·제품 이름(단어 토큰) 찾기 */
+  var WORK_WORD_STOP = {
+    '오늘': 1, '내일': 1, '이번': 1, '지난': 1, '관련': 1, '진행': 1, '확인': 1, '정리': 1,
+    '작업': 1, '리스트': 1, '그리고': 1, '대한': 1, '위한': 1, '하는': 1, '있는': 1, '없는': 1,
+    '안내': 1, '공지': 1, '알림': 1, '원': 1, '건': 1
+  };
+  function workTokens(text) {
+    var s = String(text || '').replace(/\[\s*[0-9][0-9,.]*\s*(?:만)?\s*원\s*\]/g, ' ');
+    var raw = s.split(/[^0-9A-Za-z가-힣]+/);
+    var out = [];
+    raw.forEach(function (w) {
+      if (!w || w.length < 2) return;
+      if (/^[0-9]+$/.test(w)) return;
+      if (WORK_WORD_STOP[w]) return;
+      if (out.indexOf(w) < 0) out.push(w);
+    });
+    return out;
+  }
+  function workAlarmMatches(items) {
+    var alarms = (K.state().alarms || []).filter(function (a) { return a && String(a.text || '').trim(); });
+    var out = [];
+    (items || []).forEach(function (it) {
+      var toks = workTokens(it.text);
+      if (!toks.length) return;
+      alarms.forEach(function (a) {
+        var hay = String(a.text || '').toLowerCase();
+        var hit = [];
+        toks.forEach(function (tk) {
+          if (hay.indexOf(String(tk).toLowerCase()) >= 0) hit.push(tk);
+        });
+        if (!hit.length) return;
+        out.push({
+          alarmId: a.id, alarm: String(a.text || '').replace(/\s+/g, ' ').trim(),
+          itemId: it.id, item: String(it.text || '').replace(/\s+/g, ' ').trim(), tokens: hit
+        });
+      });
+    });
+    return out;
+  }
+
+  /* 워크부팀장 아침 브리핑 — 일간 보고서 카드와 같은 줄을 써요 */
+  function workBriefLines() {
+    workSync();
+    var d = workDayList();
+    var lines = [];
+    var total = d.today.length;
+    var done = d.todayDone.length;
+    var open = d.todayOpen.length;
+    if (total) {
+      lines.push('오늘 리스트 ' + done + '/' + total + (open ? ' · 남은 ' + open + '개' : ' · 다 끝냈어요'));
+      if (open) {
+        var names = d.todayOpen.slice(0, 3).map(function (it) { return workShort(it.text, 20); });
+        lines.push('남은 항목: ' + names.join(' · ') + (open > 3 ? ' 외 ' + (open - 3) + '개' : ''));
+      }
+    } else if (d.late.length) {
+      lines.push('오늘 기한 리스트는 없어요 · 지난 미완료 ' + d.late.length + '개');
+    } else if (d.openNoDue.length) {
+      lines.push('오늘 기한 리스트는 없어요 · 기한 없는 리스트 ' + d.openNoDue.length + '개: '
+        + d.openNoDue.slice(0, 3).map(function (it) { return workShort(it.text, 18); }).join(' · '));
+    } else {
+      lines.push('오늘 기한으로 잡힌 리스트가 없어요');
+    }
+    if (d.late.length) {
+      lines.push('지난 리스트 ' + d.late.length + '개 남음: '
+        + d.late.slice(0, 2).map(function (it) { return workShort(it.text, 18); }).join(' · ')
+        + (d.late.length > 2 ? ' 외 ' + (d.late.length - 2) + '개' : ''));
+    }
+    var matches = workAlarmMatches(workMatchItems(d));
+    var alarms = (K.state().alarms || []).filter(function (a) { return a && String(a.text || '').trim(); });
+    if (matches.length) {
+      matches.slice(0, 3).forEach(function (m) {
+        lines.push('알림 겹침 · 「' + workShort(m.alarm, 26) + '」 ↔ ' + workShort(m.item, 22) + ' (' + m.tokens.join('·') + ')');
+      });
+      if (matches.length > 3) lines.push('알림 겹침 ' + (matches.length - 3) + '건 더 있어요');
+    } else if (alarms.length) {
+      lines.push('알림 ' + alarms.length + '개 중 오늘 리스트와 겹치는 건 없어요');
+    }
+    var m = workTotals();
+    lines.push('금액 — 오늘 ' + won(m.day) + ' · 이번 달 ' + won(m.month) + ' · 올해 ' + won(m.year));
+    return lines;
+  }
+
+  /* 리스트머니(금액) 몫의 짧은 정리 */
+  function workMoneyBrief() {
+    var m = workTotals();
+    var w = workStore();
+    var rows = [
+      '오늘 ' + won(m.day),
+      '이번 달(1일~오늘) ' + won(m.month),
+      '올해(' + m.y + '년 1/1~12/31) ' + won(m.year)
+    ];
+    var items = workDayList().today.filter(function (it) { return workAmounts(it.text).length; });
+    if (items.length) {
+      rows.push('오늘 금액 붙은 항목 ' + items.length + '개: '
+        + items.slice(0, 3).map(function (it) { return workShort(it.text, 16) + ' ' + won(workAmounts(it.text).reduce(function (a, n) { return a + n; }, 0)); }).join(' · '));
+    }
+    var closed = Object.keys(w.years).sort();
+    if (closed.length) {
+      var last = closed[closed.length - 1];
+      rows.push(last + '년 확정 총액 ' + won(num(w.years[last].total)) + ' (영구 보관)');
+    }
+    return rows;
+  }
+
+  /* 하루 한 번 — 팀장 개인톡과 리스트머니 개인톡으로 브리핑 */
+  function ensureWorkBrief() {
+    var h = H();
+    var t = K.todayKey();
+    if (h.workBriefAt === t) return false;
+    h.workBriefAt = t;
+    var lines = [];
+    try { lines = workBriefLines(); } catch (e) { lines = []; }
+    var lead = DEPT_MEMBERS.work[0];
+    var moneyCode = DEPT_MEMBERS.work[1] || lead;
+    if (lines.length) {
+      pushMsg('b:' + lead, {
+        who: 'bot', code: lead,
+        text: '[워크부서 오늘 브리핑]\n' + lines.map(function (l) { return '· ' + l; }).join('\n')
+      });
+      bumpUnread('b:' + lead);
+    }
+    var moneyLines = workMoneyBrief();
+    if (moneyLines.length) {
+      pushMsg('b:' + moneyCode, {
+        who: 'bot', code: moneyCode,
+        text: '[리스트머니 금액 정리]\n' + moneyLines.map(function (l) { return '· ' + l; }).join('\n')
+        + '\n\n3번 방 리스트에 [50,000원]처럼 대괄호로 적으면 바로 집계해 둘게요.'
+      });
+      bumpUnread('b:' + moneyCode);
+    }
+    saveH();
+    return true;
   }
 
   /* ---------------------------------------------------------
@@ -1106,6 +1430,46 @@
     if (code === 'INTP') {
       return TIPS[hashStr('tip-' + t + text) % TIPS.length];
     }
+
+    /* 워크부팀장 — 오늘 리스트와 알림 겹침 */
+    if (code === 'ESFP') {
+      var wd = workDayList();
+      var out = [];
+      if (wd.today.length) {
+        out.push('오늘 리스트 ' + wd.todayDone.length + '/' + wd.today.length + (wd.todayOpen.length ? ' · 남은 ' + wd.todayOpen.length + '개' : ' · 다 끝냈어요'));
+        wd.todayOpen.slice(0, 4).forEach(function (it) { out.push('· ' + workShort(it.text, 30)); });
+      } else if (wd.openNoDue.length) {
+        out.push('오늘 기한 리스트는 없어요 · 기한 없는 리스트 ' + wd.openNoDue.length + '개');
+        wd.openNoDue.slice(0, 3).forEach(function (it) { out.push('· ' + workShort(it.text, 30)); });
+      } else {
+        out.push('오늘 기한으로 잡힌 리스트가 없어요. 3번 방 리스트에 날짜를 넣어 두면 제가 매일 브리핑할게요.');
+      }
+      if (wd.late.length) out.push('지난 리스트 ' + wd.late.length + '개가 남아 있어요.');
+      var wm = workAlarmMatches(workMatchItems(wd));
+      if (wm.length) {
+        wm.slice(0, 2).forEach(function (m) {
+          out.push('알림 「' + workShort(m.alarm, 26) + '」가 「' + workShort(m.item, 20) + '」와 겹쳐요 (' + m.tokens.join('·') + ')');
+        });
+      } else if ((K.state().alarms || []).length) {
+        out.push('알림 칸 ' + (K.state().alarms || []).length + '개 중 겹치는 건 없어요.');
+      }
+      return out.join('\n');
+    }
+
+    /* 리스트머니 — 대괄호 금액 집계 */
+    if (code === 'ENTP') {
+      var wt = workTotals();
+      var rows = ['오늘 ' + won(wt.day) + ' · 이번 달 ' + won(wt.month) + ' · 올해 ' + won(wt.year)];
+      var typed = workAmounts(text);
+      if (typed.length) {
+        rows.push('적어 주신 ' + won(typed.reduce(function (a, n) { return a + n; }, 0)) + '은 리스트에 넣기 전이라 아직 합계에 없어요.');
+        rows.push('3번 방 리스트에 [금액] 형태로 적으면 다음 브리핑부터 자동으로 더해 둘게요.');
+      }
+      var mline = workYearMonths(wt.y).map(function (n, i) { return n ? (i + 1) + '월 ' + won(n) : ''; }).filter(Boolean);
+      if (mline.length) rows.push('월별: ' + mline.join(' · '));
+      return rows.join('\n');
+    }
+
     return '맡은 일은 ' + botRole(code) + '이에요. 필요한 걸 적어 주시면 그대로 처리할게요.';
   }
 
@@ -1284,8 +1648,11 @@
     if (n.ib) out.push(['ENFJ', beautyLine(n)]);
     if (n.tasksLeft) out.push(['ENFP', '오늘 할 일 ' + n.tasksLeft + '개 남았어요. 저녁 전에 하나만 더 하면 좋겠어요.']);
     if (n.top.length) out.push(['ENTJ', '가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 이번 주는 여기부터 줄여 봐요.']);
-    out.push(['ISTP', '결재 ' + (H().reports[K.todayKey()] ? Object.keys(H().reports[K.todayKey()]).filter(function (d) { var r = H().reports[K.todayKey()][d]; return r && r.status === 'ok'; }).length : 0) + '/4 승인 상태예요. 나머지는 제가 보고 정리할게요.']);
-    out.push(['ESFP', '회의는 10분 뒤에 시작할게요. 커피 준비해 둘게요.']);
+    var repDay = H().reports[K.todayKey()] || {};
+    var okReps = Object.keys(repDay).filter(function (d) { var r = repDay[d]; return r && r.status === 'ok'; }).length;
+    out.push(['ISTP', '결재 ' + okReps + '/' + REPORT_DEPTS.length + ' 승인 상태예요. 나머지는 제가 보고 정리할게요.']);
+    var wd = workDayList();
+    out.push(['ESFP', wd.today.length ? ('오늘 워크 리스트 ' + wd.today.length + '개 중 ' + wd.todayDone.length + '개 했어요. 남은 건 제가 다시 짚어 볼게요.') : '오늘 기한 워크 리스트는 없어요. 새로 생기면 바로 브리핑할게요.']);
     if (n.want.length) out.push(['ESTJ', '그럼 살 것은 오늘 한 번에 주문할게요. 배송비 아끼려면 모아서요.']);
     out.push(['ISTJ', '정리되면 보고서에 그대로 올릴게요.']);
     return out.slice(0, 7);
@@ -1322,12 +1689,22 @@
       out.push(['ISFP', n.meals.length ? ('오늘 식단은 ' + n.meals.length + '끼 기록됐어요. ' + Math.round(n.meals.reduce(function (a, m) { return a + num(m.kcal); }, 0)) + 'kcal예요.') : '오늘 먹은 것도 한 줄씩 적어 주시면 칼로리 계산해 둘게요.']);
       if (n.ib) out.push(['ENFJ', '체지방률 ' + f1(n.ib.bodyFat) + '%면 이번 주는 단백질 위주가 좋아요.']);
       out.push(['ESTP', '저는 점심 전에 스트레칭 영상 하나 찾아 둘게요.']);
+    } else if (dept === 'work') {
+      var wd = workDayList();
+      if (wd.today.length) {
+        out.push(['ESFP', '오늘 리스트 ' + wd.todayDone.length + '/' + wd.today.length + ' 끝났어요.' + (wd.todayOpen.length ? ' 남은 ' + wd.todayOpen.length + '개부터 보면 좋겠어요.' : ' 오늘 몫은 다 했어요!')]);
+      } else {
+        out.push(['ESFP', '오늘 기한으로 잡힌 리스트가 없어요. 3번 방에 기한을 넣어 두면 제가 챙길게요.']);
+      }
+      if (wd.late.length) out.push(['ESFP', '지난 리스트 ' + wd.late.length + '개가 남아 있어요. 하나만 오늘 안에 정리해 봐요.']);
+      var wm = workAlarmMatches(workMatchItems(wd));
+      if (wm.length) out.push(['ESFP', '알림에 「' + workShort(wm[0].alarm, 22) + '」가 올라와 있어요. 오늘 리스트 「' + workShort(wm[0].item, 18) + '」와 ' + wm[0].tokens.join('·') + '가 겹쳐요.']);
+      var wt = workTotals();
+      out.push(['ENTP', '금액은 오늘 ' + won(wt.day) + ' · 이번 달 ' + won(wt.month) + ' · 올해 ' + won(wt.year) + '로 잡혀 있어요.']);
+      out.push(['ENTP', '리스트에 [50,000원]처럼 대괄호로 적으면 제가 바로 더해 둘게요.']);
     } else {
-      out.push(['ESFP', '커피 다 됐어요. 탕비실에 컵 놔 뒀어요.']);
-      out.push(['ISTP', '회의실 정리하고 의자 맞춰 놨어요.']);
-      out.push(['ENTP', '택배 왔길래 현관에 올려 뒀어요.']);
-      out.push(['ESFP', '점심은 어디로 할까요? 가까운 데로 알아볼게요.']);
-      out.push(['ISTP', '저는 정리할 서류 마저 하고 있을게요.']);
+      out.push(['ISTP', '확인했어요. 부서에서 챙길게요.']);
+      out.push(['ISTJ', '가계부와 기록에 같이 반영해 둘게요.']);
     }
     return out;
   }
@@ -1343,9 +1720,14 @@
     var t = K.todayKey();
     if (!h.talkSeed || typeof h.talkSeed !== 'object') h.talkSeed = {};
     var made = false;
-    ['company', 'finance', 'beauty', 'daily', 'intern'].forEach(function (k) {
+    var seedKeys = ['company', 'finance', 'beauty', 'daily', 'work'];
+    var seedGroup = {
+      company: GROUP_KEYS.company, finance: GROUP_KEYS.finance,
+      beauty: GROUP_KEYS.beauty, daily: GROUP_KEYS.daily, work: GROUP_KEYS.work
+    };
+    seedKeys.forEach(function (k) {
       if (h.talkSeed[k] === t) return;
-      var key = k === 'company' ? GROUP_KEYS.company : (k === 'finance' ? GROUP_KEYS.finance : (k === 'beauty' ? GROUP_KEYS.beauty : (k === 'daily' ? GROUP_KEYS.daily : GROUP_KEYS.intern)));
+      var key = seedGroup[k];
       var msgs = k === 'company' ? companyThread() : deptThread(k);
       if (msgs.length) {
         var base = nowMs() - (msgs.length + 1) * 45000;
@@ -1458,10 +1840,24 @@
         out.push(['ESTP', '오늘은 「' + todayWorkout().title + '」 어때요?']);
         out.push(['ISFP', '식단도 같이 볼게요.']);
       }
+    } else if (dept === 'work') {
+      var wdr = workDayList();
+      if (/금액|원|돈|매출|수익|원고료|합계|얼마|통계|보고/.test(low)) {
+        out.push(['ENTP', workMoneyBrief().join('\n')]);
+        out.push(['ESFP', '금액은 제가 리스트와 같이 맞춰 볼게요.']);
+      } else if (/알림|겹|매칭|브랜드|제품/.test(low)) {
+        var wmr = workAlarmMatches(workMatchItems(wdr));
+        out.push(['ESFP', wmr.length ? ('알림에서 겹치는 게 ' + wmr.length + '건 있어요. 「' + workShort(wmr[0].alarm, 24) + '」 ↔ 「' + workShort(wmr[0].item, 20) + '」')
+          : '알림 칸과 오늘 리스트에서 겹치는 브랜드·제품은 아직 없어요.']);
+        out.push(['ENTP', '겹치는 건 생기면 금액이랑 같이 알려 드릴게요.']);
+      } else {
+        out.push(['ESFP', wdr.today.length ? ('오늘 리스트 ' + wdr.todayDone.length + '/' + wdr.today.length + ' 끝났어요.' + (wdr.todayOpen.length ? ' 남은 ' + wdr.todayOpen.length + '개부터 볼게요.' : '')) : '오늘 기한 리스트는 없어요.']);
+        var wtr = workTotals();
+        out.push(['ENTP', '금액은 오늘 ' + won(wtr.day) + ' · 이번 달 ' + won(wtr.month) + ' · 올해 ' + won(wtr.year) + '이에요.']);
+      }
     } else {
-      out.push(['ESFP', '확인했어요. 제가 챙길게요.']);
-      out.push(['ISTP', '필요한 물건 있으면 말씀해 주세요.']);
-      out.push(['ENTP', '재밌는 방법 하나 생각해 볼게요.']);
+      out.push(['ISTP', '확인했어요. 부서에서 챙길게요.']);
+      out.push(['ISTJ', '기록에 같이 반영해 둘게요.']);
     }
     return out;
   }
@@ -1495,6 +1891,10 @@
     } catch (e) { /* 무시 */ }
     var meals = H().meals.filter(function (m) { return String(m.date).slice(0, 7) === ym; });
     if (meals.length) lines.push('식단 기록 ' + meals.length + '끼 · 하루 평균 ' + Math.round(meals.reduce(function (a, m) { return a + num(m.kcal); }, 0) / Math.max(1, new Set( meals.map(function (m) { return m.date; }) ).size)) + 'kcal');
+    try {
+      var wt = workTotals();
+      if (wt.month || wt.year) lines.push('워크 금액 이번 달 ' + won(wt.month) + ' · 올해 ' + won(wt.year));
+    } catch (e) { /* 무시 */ }
     return lines;
   }
 
@@ -1747,11 +2147,12 @@
     daily:   [[24.66, 39.19], [45.00, 54.51], [24.66, 69.83], [4.32, 54.51]],
     dog:     [[45.74, 55.07], [61.12, 66.66], [40.78, 81.98], [25.40, 70.39]],
     office:  [[61.86, 67.22], [76.00, 77.87], [66.82, 84.78], [52.68, 74.13]],
-    intern:  [[51.94, 74.69], [66.08, 85.34], [55.66, 93.19], [41.52, 82.54]]
+    /* 워크부서 — 예전 탕비실(인턴) 자리 */
+    work:    [[51.94, 74.69], [66.08, 85.34], [55.66, 93.19], [41.52, 82.54]]
   };
   /* 말풍선이 위로 뜨므로 구역 안쪽으로 조금 좁혀 걷게 해요 */
   function zoneQuad(key) {
-    var q = ZONE[key] || ZONE.intern;
+    var q = ZONE[key] || ZONE.finance;
     var cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4;
     var cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
     return q.map(function (p) {
@@ -1767,7 +2168,7 @@
   }
 
   function zoneCenter(key) {
-    var q = ZONE[key] || ZONE.intern;
+    var q = ZONE[key] || ZONE.finance;
     return [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4];
   }
 
@@ -1783,9 +2184,8 @@
   function deptLabelsHtml() {
     return DEPT_ORDER.map(function (key) {
       var c = zoneCenter(key);
-      var label = key === 'intern' ? DEPTS.intern.zone : deptName(key);
       return '<span class="kh-dept-label" style="left:' + c[0].toFixed(2) + '%;top:' + c[1].toFixed(2) + '%">'
-        + esc(label) + '</span>';
+        + esc(deptName(key)) + '</span>';
     }).join('');
   }
 
@@ -1826,12 +2226,12 @@
     beauty: ['체지방률 기록했어요', '오늘 홈트 20분', '단백질 챙겨요', '물 한 잔!', '체중 -0.3kg'],
     daily: ['보고서 썼어요', '일기 한 줄', '할 일 3개 남음', '스터디 D-20', '오늘도 화이팅'],
     dog: ['구충 D-5', '체중 6.2kg', '산책 갈까요', '심장사상충 챙겨요', '발바닥 확인!'],
-    intern: ['커피 타 왔어요', '서류 정리 중', '택배 왔어요', '회의실 비웠어요', '점심 뭐 먹죠']
+    work: ['리스트 남은 거 볼게요', '금액 더해 뒀어요', '알림이랑 겹치는 거 있어요', '오늘 리스트 3개 남았어요', '기한 지난 거 하나 있어요']
   };
 
   function bubbleLine(code) {
     var dept = botDept(code);
-    var pool = BUBBLES[dept] || BUBBLES.intern;
+    var pool = BUBBLES[dept] || BUBBLES.work;
     if (dept === 'finance') {
       var ym = K.todayKey().slice(0, 7);
       var sum = K.ledgerSum(ym);
@@ -1852,6 +2252,17 @@
       var dw = K.dewormNextKey();
       if (dw) return '구충 ' + ddayText(dw);
     }
+    if (dept === 'work') {
+      try {
+        var wd = workDayList();
+        if (code === 'ENTP') {
+          var wt = workTotals();
+          return '오늘 ' + won(wt.day) + ' 모였어요';
+        }
+        if (wd.today.length) return '리스트 ' + wd.todayDone.length + '/' + wd.today.length + ' 했어요';
+        if (wd.late.length) return '지난 리스트 ' + wd.late.length + '개 있어요';
+      } catch (e) { /* 무시 */ }
+    }
     return pool[hashStr(code + String(Math.floor(nowMs() / 9000))) % pool.length];
   }
 
@@ -1870,19 +2281,11 @@
   function moveBot(code) {
     if (!pos[code]) pos[code] = seedPos(botDept(code));
     var dept = botDept(code);
-    var roll = hashStr(code + String(Math.floor(nowMs() / 1000))) % 100;
-    var target;
-    if (roll < 22) {
-      /* 가끔 탕비실로 커피 마시러 */
-      target = { u: 0.2 + (roll / 100) * 0.6, v: 0.25 + ((roll * 7) % 60) / 100 * 0.5 };
-      dept = 'intern';
-    } else {
-      var hash = hashStr(code + String(Math.floor(nowMs() / 1700)) + 'p');
-      target = {
-        u: 0.08 + ((hash % 1000) / 1000) * 0.84,
-        v: 0.08 + ((Math.floor(hash / 1000) % 1000) / 1000) * 0.84
-      };
-    }
+    var hash = hashStr(code + String(Math.floor(nowMs() / 1700)) + 'p');
+    var target = {
+      u: 0.08 + ((hash % 1000) / 1000) * 0.84,
+      v: 0.08 + ((Math.floor(hash / 1000) % 1000) / 1000) * 0.84
+    };
     pos[code] = { u: target.u, v: target.v, dept: dept };
     var el = document.querySelector('.kh-bot[data-bot="' + code + '"]');
     if (!el) return;
@@ -2540,14 +2943,126 @@
     return html;
   }
 
+  /* ---- 워크부서 서랍 — 오늘 리스트 & 알림 매칭 · 금액 집계 기록 ---- */
+  function workMonthCells(months, curMonth) {
+    var html = '<div class="kh-months">';
+    for (var i = 0; i < 12; i++) {
+      var n = num(months[i]);
+      html += '<div class="kh-month' + (curMonth === i + 1 ? ' on' : '') + (n ? ' has' : '') + '">'
+        + '<span>' + (i + 1) + '월</span>'
+        + '<b>' + (n ? won(n) : '—') + '</b></div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function workDrawer() {
+    workSync();
+    var h = H();
+    var d = workDayList();
+    var matches = workAlarmMatches(workMatchItems(d));
+    var alarms = (K.state().alarms || []).filter(function (a) { return a && String(a.text || '').trim(); });
+    var curM = Number(K.todayKey().slice(5, 7));
+    var html = '';
+
+    /* ① 오늘 리스트 & 알림 매칭 */
+    html += '<div class="kh-card"><div class="kh-card-h"><b>오늘 리스트 & 알림 매칭</b><span>' + K.md(d.t) + ' ' + weekdayOf(d.t) + '</span></div>';
+    html += '<ul class="kh-rows">';
+    if (!d.today.length) html += '<li class="kh-empty-row">오늘 기한으로 잡힌 리스트가 없어요</li>';
+    d.today.forEach(function (it) {
+      var amts = workAmounts(it.text);
+      var amt = amts.reduce(function (a, n) { return a + n; }, 0);
+      html += '<li class="kh-row"><span class="kh-work-mark' + (it.done ? ' done' : '') + '">' + (it.done ? '✓' : '○') + '</span>'
+        + '<span class="kh-row-t' + (it.done ? ' done' : '') + '">' + esc(workShort(it.text, 34)) + '</span>'
+        + (amts.length ? '<b class="kh-num">' + won(amt) + '</b>' : '') + '</li>';
+    });
+    if (d.late.length) {
+      html += '<li class="kh-sep-row"><span>지난 리스트 ' + d.late.length + '개</span></li>';
+      d.late.slice(0, 5).forEach(function (it) {
+        html += '<li class="kh-row"><span class="kh-work-mark late">!</span>'
+          + '<span class="kh-row-t">' + esc(workShort(it.text, 34)) + '</span>'
+          + '<span class="kh-sub">' + K.md(it.due) + '</span></li>';
+      });
+      if (d.late.length > 5) html += '<li class="kh-empty-row">+' + (d.late.length - 5) + '개 더 있어요</li>';
+    }
+    if (d.openNoDue.length) {
+      html += '<li class="kh-sep-row"><span>기한 없는 리스트 ' + d.openNoDue.length + '개</span></li>';
+      d.openNoDue.slice(0, 4).forEach(function (it) {
+        var amts = workAmounts(it.text);
+        html += '<li class="kh-row"><span class="kh-work-mark">·</span>'
+          + '<span class="kh-row-t">' + esc(workShort(it.text, 34)) + '</span>'
+          + (amts.length ? '<b class="kh-num">' + won(amts.reduce(function (a, n) { return a + n; }, 0)) + '</b>' : '') + '</li>';
+      });
+      if (d.openNoDue.length > 4) html += '<li class="kh-empty-row">+' + (d.openNoDue.length - 4) + '개 더 있어요</li>';
+    }
+    html += '</ul>';
+    if (matches.length) {
+      html += '<div class="kh-work-warn">';
+      matches.slice(0, 4).forEach(function (m) {
+        html += '<p>⚠️ 알림 「' + esc(workShort(m.alarm, 24)) + '」 ↔ 「' + esc(workShort(m.item, 18)) + '」 <em>' + esc(m.tokens.join('·')) + '</em></p>';
+      });
+      if (matches.length > 4) html += '<p class="kh-work-note">+' + (matches.length - 4) + '건 더 겹쳐요</p>';
+      html += '</div>';
+    } else {
+      html += '<p class="kh-work-note">' + (alarms.length
+        ? '알림 ' + alarms.length + '개 중 오늘 리스트와 겹치는 브랜드·제품은 없어요.'
+        : '3번 방 알림 칸이 비어 있어요. 알림을 넣으면 오늘 리스트와 겹치는지 여기서 보여 드려요.') + '</p>';
+    }
+    if (alarms.length) {
+      html += '<ul class="kh-rows kh-work-alarms">';
+      alarms.slice(0, 5).forEach(function (a) {
+        html += '<li class="kh-row"><span class="kh-sub">알림</span><span class="kh-row-t">' + esc(workShort(a.text, 40)) + '</span></li>';
+      });
+      if (alarms.length > 5) html += '<li class="kh-empty-row">+' + (alarms.length - 5) + '개 더 있어요</li>';
+      html += '</ul>';
+    }
+    html += '</div>';
+
+    /* ② 오늘 · 이번 달 · 올해 금액 */
+    var t = workTotals();
+    html += '<div class="kh-three">'
+      + '<div class="kh-card mini"><span class="kh-card-k">오늘</span><b class="kh-big-d">' + won(t.day) + '</b><span class="kh-sub">' + K.md(d.t) + '</span></div>'
+      + '<div class="kh-card mini"><span class="kh-card-k">이번 달</span><b class="kh-big-d">' + won(t.month) + '</b><span class="kh-sub">' + curM + '월 누계</span></div>'
+      + '<div class="kh-card mini"><span class="kh-card-k">올해</span><b class="kh-big-d">' + won(t.year) + '</b><span class="kh-sub">' + t.y + '년 1/1~</span></div>'
+      + '</div>';
+    var todayEntries = h.work.entries.filter(function (e) { return e.day === d.t; });
+    html += '<div class="kh-card"><div class="kh-card-h"><b>오늘 금액 항목</b><span>' + (todayEntries.length ? todayEntries.length + '건 · ' + won(t.day) : '없음') + '</span></div>';
+    html += '<ul class="kh-rows">';
+    if (!todayEntries.length) html += '<li class="kh-empty-row">오늘로 잡힌 [금액] 항목이 없어요</li>';
+    todayEntries.forEach(function (e) {
+      html += '<li class="kh-row"><span class="kh-row-t">' + esc(workShort(e.text, 34)) + '</span><b class="kh-num">' + won(num(e.amount)) + '</b></li>';
+    });
+    html += '</ul>';
+    html += '<p class="kh-work-note">리스트의 [50,000원] 같은 대괄호 금액을 모아 기한 날짜(없으면 적은 날)로 더해요. 리스트에서 지워져도 기록은 남아요.</p></div>';
+    html += '<div class="kh-card"><div class="kh-card-h"><b>월별 집계</b><span>' + t.y + '년 · 1/1~12/31</span></div>'
+      + workMonthCells(t.months, curM) + '</div>';
+
+    /* ③ 지난 연도 영구 기록 */
+    var years = Object.keys(h.work.years || {}).sort().reverse();
+    html += '<div class="kh-card"><div class="kh-card-h"><b>연도별 아카이브</b><span>' + (years.length ? years.length + '년' : '아직 없음') + '</span></div>';
+    if (!years.length) {
+      html += '<p class="kh-work-note">해가 바뀌면 지난해 일간 기록은 정리하고, 1~12월 월별 총액과 연간 총액만 여기에 영구히 남겨요.</p>';
+    } else {
+      years.forEach(function (y) {
+        var rec = h.work.years[y] || {};
+        html += '<div class="kh-year-block"><div class="kh-year-head"><b>' + esc(y) + '년</b><span>총 ' + won(num(rec.total)) + '</span></div>'
+          + workMonthCells(rec.months || [], 0) + '</div>';
+      });
+      html += '<p class="kh-work-note">지난 연도는 일간 기록을 지우고 월별·연간 총액만 보관해요 (기기 저장 · Gist 동기화).</p>';
+    }
+    html += '</div>';
+    return html;
+  }
+
   function drawerHtml() {
     if (drawerTab === 'beauty') return beautyDrawer();
     if (drawerTab === 'daily') return dailyDrawer();
     if (drawerTab === 'dog') return dogDrawer();
+    if (drawerTab === 'work') return workDrawer();
     return financeDrawer();
   }
 
-  var DRAWER_DEPTS = ['finance', 'beauty', 'daily', 'dog'];
+  var DRAWER_DEPTS = ['finance', 'beauty', 'daily', 'dog', 'work'];
 
   function drawerHtmlAll() {
     var html = '<div class="kh-drawer">';
@@ -2907,7 +3422,6 @@
     var zone = DEPTS[key].zone;
     var headName = h.depts[key].name;
     var html = '<div class="kh-pop-head"><b>' + esc(headName) + '</b>'
-      + (key === 'intern' && zone !== headName ? '<span>' + esc(zone) + '</span>' : '')
       + '<em>' + botKeys(key).length + '명</em></div>';
     html += '<ul class="kh-pop-list">';
     botKeys(key).forEach(function (code) {
@@ -2970,7 +3484,7 @@
     var custom = !!(d.botNames && d.botNames[code]);
     var html = '<form data-kh-form="friend-rename" data-bot="' + esc(code) + '">'
       + '<div class="kh-pop-head"><b>이름 바꾸기</b><em>' + esc(code + ' · ' + botRole(code)) + '</em></div>'
-      + '<label class="kh-field"><span>이름</span><input type="text" name="name" maxlength="12" value="' + esc(cur) + '" placeholder="예: ' + esc(K.mbtiBot(code).name || '이름') + '"></label>'
+      + '<label class="kh-field"><span>이름</span><input type="text" name="name" maxlength="12" value="' + esc(cur) + '" placeholder="예: ' + esc((K.botDefaultName ? K.botDefaultName(code) : '') || '이름') + '"></label>'
       + '<p class="kh-sheet-hint">바꾸면 케로홀딩스·베르톡·가계부·블로그 글감·정원까지 케로왕국 전체에 바로 반영돼요.</p>'
       + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
       + (custom ? '<button type="submit" name="reset" value="1" class="kh-pop-close">처음 이름</button>' : '')
@@ -3288,7 +3802,7 @@
       } else {
         var fname = String(fd.get('name') || '').replace(/\s+/g, ' ').trim().slice(0, 12);
         if (!fname) { K.toast('이름을 적어 주세요'); return; }
-        if (fname === (K.mbtiBot(fcode).name || '')) delete df.botNames[fcode];
+        if (fname === ((K.botDefaultName ? K.botDefaultName(fcode) : '') || '')) delete df.botNames[fcode];
         else df.botNames[fcode] = fname;
       }
       K.save();
