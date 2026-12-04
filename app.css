@@ -4047,3 +4047,6 @@ body.kk-dragging .kp-row{background:#fff9fd;border-radius:10px}
 .kh-bugbar button{flex:none;font-size:9.4px;font-weight:900;color:#8a6f9c;background:#efe8f8;
   padding:4px 8px;border-radius:999px;white-space:nowrap}
 .kh-bugbar button:active{background:#e6ddf4}
+
+/* 2026-12-04 — 홀딩스에서 창(모달)이 뜨면 움직이는 직원은 잠시 숨겨요 (합성 레이어가 창 위로 보이는 것 방지) */
+body:has(.sheet-wrap) .kh-bot{visibility:hidden}
