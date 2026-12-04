@@ -5396,14 +5396,12 @@
     html += '<form class="wl-form wl-form2" id="work-list-form" autocomplete="off">';
     html += '<div class="wl-frow">'
       + '<input class="wl-input wl-title-in" type="text" name="title" maxlength="60" value="' + esc(workDraft.title) + '" placeholder="브랜드명 + 물품명" aria-label="브랜드명과 물품명">'
+      + '<label class="wl-insta-pick"><input type="checkbox" name="insta"' + (workDraft.insta ? ' checked' : '') + '><span>인스타</span></label>'
       + '</div>';
     html += '<div class="wl-frow">'
       + '<input class="wl-input wl-plat-in" type="text" name="platform" maxlength="14" value="' + esc(workDraft.platform) + '" placeholder="플랫폼" aria-label="플랫폼" data-plat-pick="1" autocomplete="off" spellcheck="false">'
       + '<input class="wl-input wl-amt-in" type="text" name="amount" inputmode="numeric" maxlength="12" value="' + esc(workDraft.amount) + '" placeholder="금액 (예: 50,000)" aria-label="금액">'
       + '<input class="wl-datepick" type="date" name="due" value="' + esc(workDraft.due) + '" aria-label="기한 날짜">'
-      + '</div>';
-    html += '<div class="wl-frow wl-frow2">'
-      + '<label class="wl-insta-pick"><input type="checkbox" name="insta"' + (workDraft.insta ? ' checked' : '') + '><span>인스타</span></label>'
       + '<button class="wl-add" type="submit">등록</button>'
       + '</div>';
     html += '</form>';
