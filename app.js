@@ -5827,6 +5827,20 @@
   function rssFeed(url) {
     return fetchJsonMs('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(url), NEW_LIVE_MS * 1.5);
   }
+  /* 같은 사건을 여러 번 올린 기사([1보]·[2보])는 앞머리가 같아 한 번만 남겨요 */
+  function dedupeNews(list) {
+    var out = [], seen = [];
+    list.forEach(function (x) {
+      var k = String(x.title || '').replace(/^\s*\[[^\]]*\]\s*/, '')
+        .replace(/[\s\"'“”‘’…·\-–—\[\]()<>.,!?]/g, '').slice(0, 18);
+      if (!k) return;
+      for (var i = 0; i < seen.length; i++) if (seen[i] === k) return;
+      seen.push(k);
+      out.push(x);
+    });
+    return out;
+  }
+
   function rssItems(json, n, source) {
     var out = [];
     ((json && json.items) || []).slice(0, n).forEach(function (it) {
@@ -5871,20 +5885,16 @@
       var out = { date: today, updated: nowStamp() };
       var weather = buildLiveWeather(om, air, base);
       if (weather) out.weather = weather;
-      var national = rssItems(natJson, 10, '연합뉴스');
+      var national = dedupeNews(rssItems(natJson, 16, '연합뉴스')).slice(0, 10);
       var localAll = rssItems(busJson, 40, '연합뉴스');
-      var busan = localAll.filter(function (x) { return /부산|울산|경남|김해|양산|창원|거제/.test(x.title); }).slice(0, 10);
-      if (busan.length < 4) {
-        localAll.forEach(function (x) {
-          if (busan.length >= 10 && busan.length >= 4) return;
-          if (busan.indexOf(x) < 0) busan.push(x);
-        });
-        busan = busan.slice(0, 10);
-      }
+      /* 부산 소식은 전국 피드에서 부산·울산·경남 기사만 골라요 (없으면 억지로 채우지 않음) */
+      var busan = dedupeNews(localAll.filter(function (x) {
+        return /부산|울산|경남|김해|양산|창원|거제|밀양|진주/.test(x.title + ' ' + x.summary);
+      })).slice(0, 10);
       if (national.length || busan.length) {
         out.news = {
           date: today,
-          summary: national.length ? stripTags(national[0].title) : '',
+          summary: '헤드라인 ' + national.length + '건 · 부산 ' + busan.length + '건',
           national: national,
           busan: busan
         };
