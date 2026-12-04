@@ -16,17 +16,25 @@
   var DEPT_ORDER = ['finance', 'beauty', 'daily', 'dog', 'office', 'work'];
 
   var DEPTS = {
-    finance: { name: '재무 부서', zone: '재무 부서', color: '#f3d6b6', deep: '#c99a6a', floor: '#fdf0e1' },
-    beauty: { name: '뷰티 부서', zone: '뷰티 부서', color: '#f5cad9', deep: '#c98ba2', floor: '#fff2f7' },
-    daily: { name: '데일리부서', zone: '데일리부서', color: '#cfe4d2', deep: '#8fb595', floor: '#f2faf3' },
+    finance: { name: 'CALCULATE', zone: 'CALCULATE', color: '#f3d6b6', deep: '#c99a6a', floor: '#fdf0e1' },
+    beauty: { name: 'BEAUTY', zone: 'BEAUTY', color: '#f5cad9', deep: '#c98ba2', floor: '#fff2f7' },
+    daily: { name: 'DAILY', zone: 'DAILY', color: '#cfe4d2', deep: '#8fb595', floor: '#f2faf3' },
     dog: { name: '펫케어센터', zone: '펫케어센터', color: '#ecd9b7', deep: '#bf9c68', floor: '#fff9ee' },
     office: { name: '비서실', zone: '비서실', color: '#d8ddf5', deep: '#8a93c4', floor: '#f4f6ff' },
-    /* 워크부서 — 예전 탕비실 자리(도면 아래쪽 방)를 그대로 써요 */
-    work: { name: '워크부서', zone: '워크부서', color: '#d6c7ee', deep: '#8273ab', floor: '#f7f4ff' }
+    /* WORK — 예전 탕비실 자리(도면 아래쪽 방)를 그대로 써요 */
+    work: { name: 'WORK', zone: 'WORK', color: '#d6c7ee', deep: '#8273ab', floor: '#f7f4ff' }
   };
   /* 옛 기본 이름 → 새 기본 이름 (사용자가 직접 바꾼 이름은 그대로 둬요) */
   var DEPT_OLD_DEFAULT = {
     finance: '재무실', beauty: '뷰티실', daily: '데일리실', dog: '댕댕이수첩', office: '', work: ''
+  };
+  /* 2026-12-04 부서 이름을 영문으로 바꾸기 전에 쓰던 기본 이름 → 지금 기본 이름
+     (사용자가 직접 바꾼 이름은 건드리지 않도록 '딱 그 이름일 때만' 옮겨요) */
+  var DEPT_OLD_NAMES = {
+    finance: ['재무 부서', '재무부서'],
+    beauty: ['뷰티 부서', '뷰티부서'],
+    daily: ['데일리부서', '데일리 부서'],
+    work: ['워크부서', '워크 부서']
   };
 
   var BOT_META = {
@@ -111,9 +119,10 @@
     return {
       v: 1,
       depts: {
-        finance: { name: '재무 부서' }, beauty: { name: '뷰티 부서' }, daily: { name: '데일리부서' },
-        dog: { name: '펫케어센터' }, office: { name: '비서실' }, work: { name: '워크부서' }
+        finance: { name: 'CALCULATE' }, beauty: { name: 'BEAUTY' }, daily: { name: 'DAILY' },
+        dog: { name: '펫케어센터' }, office: { name: '비서실' }, work: { name: 'WORK' }
       },
+      botOrder: {},
       reports: {},
       shop: { want: [], bought: [], consumables: [] },
       shopTab: 'want',
@@ -138,6 +147,7 @@
       if (typeof h.depts[k].name !== 'string' || !h.depts[k].name.trim()) h.depts[k].name = DEPTS[k].name;
       /* 옛 기본 이름은 새 기본 이름으로 옮겨요 (직접 고친 이름은 그대로) */
       if (DEPT_OLD_DEFAULT[k] && h.depts[k].name === DEPT_OLD_DEFAULT[k]) h.depts[k].name = DEPTS[k].name;
+      if (DEPT_OLD_NAMES[k] && DEPT_OLD_NAMES[k].indexOf(h.depts[k].name) >= 0) h.depts[k].name = DEPTS[k].name;
     });
     /* 인턴은 없어졌어요 — 남아 있던 이름 값만 조용히 정리 */
     if (h.depts && h.depts.intern) delete h.depts.intern;
@@ -193,6 +203,7 @@
     if (typeof h.trendCount !== 'number') h.trendCount = 0;
     if (!h.consPing || typeof h.consPing !== 'object') h.consPing = {};
     if (!Array.isArray(h.repOrder)) h.repOrder = [];
+    if (!h.botOrder || typeof h.botOrder !== 'object') h.botOrder = {};
     ['inbody', 'meals', 'diary', 'study'].forEach(function (k) {
       if (!Array.isArray(h[k])) h[k] = [];
     });
@@ -209,9 +220,10 @@
     return h;
   }
 
-  /* 일기는 작성일 기준 30일이 지나면 조용히 지워요 */
+  /* 일기는 작성일 기준 60일(두 달치)을 보관해요 */
+  var DIARY_KEEP_DAYS = 60;
   function purgeDiary(h) {
-    var cut = K.dayKey(K.addDays(new Date(), -30));
+    var cut = K.dayKey(K.addDays(new Date(), -DIARY_KEEP_DAYS));
     h.diary = h.diary.filter(function (d) { return d && d.date && d.date >= cut; });
   }
 
@@ -1373,7 +1385,7 @@
       if (/소모품|교체/.test(text) && !/사고|위시|살 ?것/.test(text)) {
         var dd = consDueList();
         var cc = H().shop.consumables;
-        if (!cc.length) return '등록된 소모품이 없어요. 재무 부서 서랍의 [소모품] 칸에서 이름·교체 주기·마지막 교체일을 적어 주세요.';
+        if (!cc.length) return '등록된 소모품이 없어요. CALCULATE 서랍의 [소모품] 칸에서 이름·교체 주기·마지막 교체일을 적어 주세요.';
         if (dd.length) return '교체할 때가 된 소모품이 있어요: ' + dd.slice(0, 5).map(function (x) { return x.c.text + ' ' + consDdayText(x.c); }).join(' · ');
         return '소모품 ' + cc.length + '개 모두 아직 여유가 있어요. 가장 급한 건 ' + consSorted()[0].text + ' ' + consDdayText(consSorted()[0]) + '예요.';
       }
@@ -2164,7 +2176,7 @@
     saveH();
     var lines = fresh.map(function (x) { return '· ' + x.c.text + ' ' + consDdayText(x.c) + ' (' + x.c.cycle + '일 주기)'; });
     return sendBotPing('ESTJ', '교체할 때가 된 소모품이 있어요 🧴\n' + lines.join('\n') +
-      '\n\n교체하셨으면 재무 서랍 [소모품]에서 [교체 완료]만 눌러 주세요. 다음 날짜는 제가 다시 세어 둘게요.');
+      '\n\n교체하셨으면 CALCULATE 서랍 [소모품]에서 [교체 완료]만 눌러 주세요. 다음 날짜는 제가 다시 세어 둘게요.');
   }
 
   function kickTrendPing(tries) {
@@ -2705,12 +2717,12 @@
   }
 
   function roomBriefHtml(rid, depts) {
-    var html = '';
+    var html = '<p class="rb-hint">비서봇 카드를 꾹 누른 채로 위아래로 끌면 순서를 바꿀 수 있어요</p>';
     depts.forEach(function (dept) {
-      html += '<div class="rb-dept"><div class="rb-dept-h" style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</div>';
-      DEPT_MEMBERS[dept].forEach(function (code) {
+      html += '<div class="rb-dept" data-botdept="' + dept + '"><div class="rb-dept-h" style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</div>';
+      botOrderOf(dept).forEach(function (code) {
         var lines = botBriefLines(dept, code);
-        html += '<div class="rb-bot">' + avatar(code, 38)
+        html += '<div class="rb-bot" data-bot="' + code + '">' + avatar(code, 38)
           + '<div class="rb-body"><div class="rb-who"><b>' + esc(botName(code)) + '</b><em>' + esc(botRole(code)) + '</em></div>'
           + '<ul class="rb-lines">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>'
           + (dept === 'finance' && code === 'ISFJ' ? '<button type="button" class="rb-more" data-act="ledger-fixed-open">고정지출 · 구독 관리</button>' : '')
@@ -2718,15 +2730,24 @@
       });
       html += '</div>';
     });
-    html += '<div class="rb-foot"><button type="button" data-act="room-brief-edit" data-room="' + esc(rid) + '">방 편집 (기능 추가 · 이름 · 숨기기)</button></div>';
     return html;
   }
+
+  /* 브리핑 팝업 오른쪽 위 연필 — 방 편집(기능 추가 · 이름 · 숨기기)으로 */
+  var PENCIL_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" focusable="false">'
+    + '<path d="M4 20.2h4.1L19.4 8.9a2.2 2.2 0 0 0 0-3.1l-1.2-1.2a2.2 2.2 0 0 0-3.1 0L4 15.9v4.3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>'
+    + '<path d="M14.2 6.4l3.4 3.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 
   function openRoomBrief(rid) {
     var depts = roomBriefDepts(rid);
     if (!depts.length) return;
     var title = depts.length > 1 ? '업무 브리핑' : (deptName(depts[0]) + ' 업무 브리핑');
-    K.openSheet({ title: title, body: roomBriefHtml(rid, depts), hideActions: true });
+    K.openSheet({
+      title: title,
+      body: roomBriefHtml(rid, depts),
+      hideActions: true,
+      topAction: '<button type="button" class="sheet-top-btn" data-act="room-brief-edit" data-room="' + esc(rid) + '" aria-label="방 편집" title="방 편집">' + PENCIL_SVG + '</button>'
+    });
   }
   K.openRoomBrief = openRoomBrief;
   K.roomBriefDepts = roomBriefDepts;
@@ -2747,13 +2768,13 @@
   function repCardsOf(list) {
     if (!list) return [];
     return Array.prototype.filter.call(list.children, function (c) {
-      return c && c.classList && c.classList.contains('kh-rep');
+      return c && c.classList && (c.classList.contains('kh-rep') || c.classList.contains('rb-bot'));
     });
   }
   function repTarget(t) {
     if (!t || !t.closest) return null;
     if (t.closest('button, a, input, textarea, select')) return null;
-    return t.closest('.kh-rep[data-rep]');
+    return t.closest('.kh-rep[data-rep]') || t.closest('.rb-bot[data-bot]');
   }
   function repHoldCancel() {
     if (!repHold) return;
@@ -2846,7 +2867,7 @@
       if (d.baseStyle) d.el.setAttribute('style', d.baseStyle);
       else d.el.removeAttribute('style');
       repQuiet = Date.now() + 400;
-      saveRepOrder(d.list);
+      saveDropOrder(d.list);
       /* 보던 자리에 그대로 있게 */
       if (d.scroll) {
         var s = d.scroll;
@@ -2862,6 +2883,11 @@
       return;
     }
     repHoldCancel();
+  }
+  /* 어느 목록을 끌어 놓았는지에 따라 보고서 순서·비서봇 순서를 각각 저장해요 */
+  function saveDropOrder(list) {
+    if (list && list.classList && list.classList.contains('rb-dept')) saveBotOrder(list);
+    else saveRepOrder(list);
   }
   function saveRepOrder(list) {
     var h = H();
@@ -3095,7 +3121,7 @@
   }
 
   function boughtRowHtml(b) {
-    var html = '<li class="kh-row bought">'
+    var html = '<li class="kh-row bought" data-buy="' + esc(b.id) + '">'
       + '<span class="kh-row-main"><span class="kh-row-t">' + esc(b.text) + '</span>'
       + (num(b.price) ? '<span class="kh-row-sub">' + won(num(b.price)) + '</span>' : '')
       + '</span>'
@@ -3113,7 +3139,7 @@
   function consRowHtml(c) {
     var n = consDday(c);
     var cls = n < 0 ? ' over' : (n <= 3 ? ' soon' : '');
-    return '<li class="kh-cons">'
+    return '<li class="kh-cons" data-cons="' + esc(c.id) + '">'
       + '<div class="kh-cons-top">'
       + '<button type="button" class="kh-cons-name" data-kh="cons-edit" data-id="' + esc(c.id) + '" title="교체 주기·마지막 교체일 고치기">' + esc(c.text) + '</button>'
       + '<i class="kh-dday' + cls + '">' + esc(consDdayText(c)) + '</i>'
@@ -3149,6 +3175,27 @@
     html += '<div class="kh-count">' + (shopQueryNorm() || shopFilter !== 'all' ? '찾은 ' : '전체 ') + list.length + '개'
       + (list.length > show.length ? ' · ' + show.length + '개 보는 중' : '') + '</div>';
     return html;
+  }
+
+  /* 목록만 다시 그려요 — 필터 칩 · 더 보기 · 검색어 지우기 · 항목 수정이 늘 이걸 불러요
+     (검색 입력칸은 그대로 두어 글자를 치는 중에 키패드와 조합이 끊기지 않게) */
+  function paintShopList() {
+    var tab = shopTabNow();
+    var listEl = document.getElementById('kh-shop-list');
+    if (!listEl) { paintDrawer(); return; }
+    listEl.innerHTML = shopListHtml(tab);
+    var body = listEl.parentNode;
+    var chips = body ? body.querySelector('.kh-shop-chips') : null;
+    if (chips) {
+      chips.innerHTML = (shopFiltersByTab[tab] || []).map(function (f) {
+        return '<button type="button" data-kh="shop-filter" data-v="' + f[0] + '" class="' + (shopFilter === f[0] ? 'on' : '') + '">' + esc(f[1]) + '</button>';
+      }).join('');
+    }
+    var clear = body ? body.querySelector('.kh-shop-clear') : null;
+    if (clear) {
+      if (shopQueryNorm()) clear.classList.add('on');
+      else clear.classList.remove('on');
+    }
   }
 
   /* 교체 임박 소모품 안내 — 소모품 칸 맨 위 */
@@ -3300,20 +3347,26 @@
     var h = H();
     var t = K.todayKey();
     var today = h.diary.filter(function (d) { return d.date === t; })[0];
+    var past = h.diary.filter(function (d) { return d.date !== t; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
     var html = '';
     html += '<div class="kh-card"><div class="kh-card-h"><b>일기</b><span>' + K.md(t) + ' ' + weekdayOf(t) + '</span></div>';
     html += '<form data-kh-form="diary"><textarea name="text" rows="4" maxlength="1000" placeholder="오늘 있었던 일" aria-label="오늘 일기">' + esc(today ? today.text : '') + '</textarea>'
       + '<div class="kh-form-foot"><button type="submit" class="kh-save">저장</button></div></form>';
-    var past = h.diary.filter(function (d) { return d.date !== t; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 30);
+    /* 지난 일기 — 두 달치(60일)를 목록으로 보여 주고, 누르면 전체를 다시 읽어요 */
+    html += '<div class="kh-diary-head"><b>지난 일기</b><span>최근 두 달 · ' + (past.length + (today ? 1 : 0)) + '일</span></div>';
     if (past.length) {
       html += '<ul class="kh-rows kh-diary-list">';
       past.forEach(function (d) {
-        html += '<li class="kh-row"><span class="kh-sub">' + K.shortDate(d.date) + '</span><span class="kh-row-t">' + esc(d.text.replace(/\s+/g, ' ').slice(0, 60)) + '</span></li>';
+        html += '<li><button type="button" class="kh-diary-row" data-kh="diary-open" data-date="' + esc(d.date) + '" aria-label="' + esc(K.md(d.date)) + ' 일기 보기">'
+          + '<span class="kh-sub">' + K.shortDate(d.date) + ' ' + weekdayOf(d.date) + '</span>'
+          + '<span class="kh-row-t">' + esc(String(d.text || '').replace(/\s+/g, ' ').slice(0, 60)) + '</span>'
+          + '<span class="kh-diary-go" aria-hidden="true">›</span></button></li>';
       });
       html += '</ul>';
+    } else {
+      html += '<p class="kh-empty-row">지난 일기가 아직 없어요 · 적은 일기는 두 달 동안 여기에 모여요</p>';
     }
     html += '</div>';
-
     html += '<div class="kh-card"><div class="kh-card-h"><b>스터디 일정</b></div><ul class="kh-rows">';
     var st = h.study.slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
     if (!st.length) html += '<li class="kh-empty-row">일정이 없어요</li>';
@@ -3962,6 +4015,59 @@
     sheetOpen(html, true);
   }
 
+  /* 살 것 · 산 것 · 소모품을 꾹 눌렀을 때 — 그 자리에서 이름·금액을 고쳐요 */
+  function openWantSheet(id) {
+    var h = H();
+    var w = null;
+    h.shop.want.forEach(function (x) { if (x.id === id) w = x; });
+    if (!w) return;
+    var html = '<form data-kh-form="want-edit" data-id="' + esc(id) + '">'
+      + '<div class="kh-pop-head"><b>살 것 고치기</b><em>' + (num(w.price) ? won(num(w.price)) : '가격 없음') + '</em></div>'
+      + '<label class="kh-field"><span>이름</span><input type="text" name="text" maxlength="40" value="' + esc(w.text) + '"></label>'
+      + '<label class="kh-field"><span>가격 (원 · 비워도 돼요)</span><input type="text" name="price" inputmode="numeric" maxlength="9" value="' + (num(w.price) ? num(w.price) : '') + '" placeholder="예: 89000"></label>'
+      + '<label class="kh-field"><span>우선순위</span><select name="prio">'
+      + '<option value="high"' + (w.prio === 'high' ? ' selected' : '') + '>상</option>'
+      + '<option value="mid"' + (!w.prio || w.prio === 'mid' ? ' selected' : '') + '>중</option>'
+      + '<option value="low"' + (w.prio === 'low' ? ' selected' : '') + '>하</option>'
+      + '</select></label>'
+      + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
+      + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div></form>';
+    sheetOpen(html);
+  }
+
+  function openBoughtSheet(id) {
+    var h = H();
+    var b = null;
+    h.shop.bought.forEach(function (x) { if (x.id === id) b = x; });
+    if (!b) return;
+    var html = '<form data-kh-form="bought-edit" data-id="' + esc(id) + '">'
+      + '<div class="kh-pop-head"><b>산 것 고치기</b><em>' + (num(b.at) ? K.shortDate(K.dayKey(new Date(num(b.at)))) : '') + '</em></div>'
+      + '<label class="kh-field"><span>이름</span><input type="text" name="text" maxlength="40" value="' + esc(b.text) + '"></label>'
+      + '<label class="kh-field"><span>금액 (원 · 비워도 돼요)</span><input type="text" name="price" inputmode="numeric" maxlength="9" value="' + (num(b.price) ? num(b.price) : '') + '" placeholder="예: 12900"></label>'
+      + '<label class="kh-field"><span>만족도</span><select name="stars">'
+      + [5, 4, 3, 2, 1].map(function (n) {
+        return '<option value="' + n + '"' + (num(b.stars, 3) === n ? ' selected' : '') + '>' + '★★★★★'.slice(0, n) + ' (' + n + ')</option>';
+      }).join('')
+      + '</select></label>'
+      + '<label class="kh-field check"><input type="checkbox" name="nore"' + (b.noRebuy ? ' checked' : '') + '><span>다시는 안 살 것</span></label>'
+      + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
+      + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div></form>';
+    sheetOpen(html);
+  }
+
+  /* 지난 일기 하나 — 두 달치 목록에서 골라 전체를 다시 읽고 잘못 적은 곳만 고쳐요 */
+  function openDiarySheet(date) {
+    var h = H();
+    var d = h.diary.filter(function (x) { return x.date === date; })[0];
+    if (!d) return;
+    var html = '<form data-kh-form="diary-days" data-date="' + esc(date) + '">'
+      + '<div class="kh-pop-head"><b>' + K.md(date) + ' ' + weekdayOf(date) + '</b><em>일기</em></div>'
+      + '<textarea class="kh-diary-full" name="text" rows="8" maxlength="1000" aria-label="' + esc(K.md(date)) + ' 일기">' + esc(d.text || '') + '</textarea>'
+      + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">고친 곳 저장</button>'
+      + '<button type="button" class="kh-pop-close" data-kh="sheet-close">닫기</button></div></form>';
+    sheetOpen(html);
+  }
+
   function openBotProfile(code) {
     var html = '<div class="kh-profile">'
       + '<div class="kh-profile-av">' + avatar(code, 76) + '</div>'
@@ -4074,10 +4180,13 @@
       case 'shop-search-clear': {
         shopQuery = ''; shopResetPage();
         var sEl = document.getElementById('kh-shop-search');
-        if (sEl) { sEl.value = ''; sEl.focus(); }
+        if (sEl) { sEl.value = ''; }
         paintShopList(); break;
       }
       case 'want-price': openPriceSheet(el.getAttribute('data-id')); break;
+      case 'want-edit': openWantSheet(el.getAttribute('data-id')); break;
+      case 'buy-edit': openBoughtSheet(el.getAttribute('data-id')); break;
+      case 'diary-open': openDiarySheet(el.getAttribute('data-date')); break;
       case 'cons-done': consDone(el.getAttribute('data-id')); paintDrawer(); break;
       case 'cons-edit': openConsSheet(el.getAttribute('data-id')); break;
       case 'cons-del': {
@@ -4178,6 +4287,55 @@
       saveH(); refreshPendingReports(['finance']);
       sheetClose(); paintDrawer();
       K.toast(wp > 0 ? '가격을 ' + won(wp) + '으로 적었어요' : '가격을 비웠어요');
+      return;
+    }
+    if (kind === 'want-edit') {
+      var weId = form.getAttribute('data-id');
+      var we = null;
+      var hwe = H();
+      hwe.shop.want.forEach(function (w) { if (w.id === weId) we = w; });
+      if (!we) { sheetClose(); return; }
+      var weName = String(fd.get('text') || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!weName) { K.toast('이름을 적어 주세요'); return; }
+      var wePrice = Math.round(Number(String(fd.get('price') || '').replace(/[^0-9]/g, '')));
+      we.text = weName;
+      we.price = (isFinite(wePrice) && wePrice > 0) ? wePrice : 0;
+      var wePrio = String(fd.get('prio') || 'mid');
+      we.prio = (wePrio === 'high' || wePrio === 'low') ? wePrio : 'mid';
+      saveH(); refreshPendingReports(['finance']);
+      sheetClose(); paintDrawer();
+      K.toast('살 것을 고쳤어요');
+      return;
+    }
+    if (kind === 'bought-edit') {
+      var beId = form.getAttribute('data-id');
+      var be = null;
+      var hbe = H();
+      hbe.shop.bought.forEach(function (b) { if (b.id === beId) be = b; });
+      if (!be) { sheetClose(); return; }
+      var beName = String(fd.get('text') || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      if (!beName) { K.toast('이름을 적어 주세요'); return; }
+      var bePrice = Math.round(Number(String(fd.get('price') || '').replace(/[^0-9]/g, '')));
+      be.text = beName;
+      be.price = (isFinite(bePrice) && bePrice > 0) ? bePrice : 0;
+      be.stars = Math.max(1, Math.min(5, Number(fd.get('stars')) || 3));
+      be.noRebuy = !!fd.get('nore');
+      saveH(); refreshPendingReports(['finance']);
+      sheetClose(); paintDrawer();
+      K.toast('산 것을 고쳤어요');
+      return;
+    }
+    if (kind === 'diary-days') {
+      var dyDate = form.getAttribute('data-date');
+      var dyBody = String(fd.get('text') || '').trim();
+      var hdy = H();
+      var dyEnt = hdy.diary.filter(function (x) { return x.date === dyDate; })[0];
+      if (!dyEnt) { sheetClose(); return; }
+      if (!dyBody) { K.toast('내용이 비어 있어요 · 지우지 않았어요'); return; }
+      dyEnt.text = dyBody;
+      dyEnt.at = nowMs();
+      saveH(); sheetClose(); paintDrawer();
+      K.toast('일기를 고쳤어요');
       return;
     }
     if (kind === 'cons') {
@@ -4436,6 +4594,57 @@
   }, { passive: true });
   document.addEventListener('pointerup', chatPressCancel);
   document.addEventListener('pointercancel', chatPressCancel);
+
+  /* 재무 서랍 — 살 것·산 것·소모품을 350ms 꾹 누르면 수정 시트 */
+  var shopPress = null;
+  var shopLongFired = 0;
+  function shopPressCancel() {
+    if (!shopPress) return;
+    window.clearTimeout(shopPress.timer);
+    if (shopPress.el) shopPress.el.classList.remove('pressing');
+    shopPress = null;
+  }
+  function shopPressRow(target) {
+    if (!target || !target.closest) return null;
+    return target.closest('[data-want]') || target.closest('[data-buy]') || target.closest('[data-cons]');
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var row = shopPressRow(e.target);
+    if (!row) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    shopPressCancel();
+    shopPress = {
+      el: row, x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(function () {
+        var p = shopPress;
+        shopPress = null;
+        if (!p) return;
+        p.el.classList.remove('pressing');
+        shopLongFired = Date.now();
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
+        if (p.el.getAttribute('data-want')) openWantSheet(p.el.getAttribute('data-want'));
+        else if (p.el.getAttribute('data-buy')) openBoughtSheet(p.el.getAttribute('data-buy'));
+        else if (p.el.getAttribute('data-cons')) openConsSheet(p.el.getAttribute('data-cons'));
+      }, 350)
+    };
+    row.classList.add('pressing');
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!shopPress) return;
+    if (Math.abs(e.clientX - shopPress.x) > 10 || Math.abs(e.clientY - shopPress.y) > 10) shopPressCancel();
+  }, { passive: true });
+  document.addEventListener('pointerup', shopPressCancel);
+  document.addEventListener('pointercancel', shopPressCancel);
+  document.addEventListener('contextmenu', function (e) {
+    if (shopPressRow(e.target)) e.preventDefault();
+  });
+  /* 꾹 누른 바로 뒤에 따라오는 누름은 삼켜요 (샀어요·별점 버튼이 같이 눌리지 않게) */
+  document.addEventListener('click', function (e) {
+    if (Date.now() - shopLongFired < 600) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
 
   /* 도면의 직원을 톡 누르면 프로필 */
   document.addEventListener('click', function (e) {

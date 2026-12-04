@@ -2691,8 +2691,8 @@
     var date = dateEl ? String(dateEl.value || '') : '';
     var amount = Math.round(Number(String(amountEl ? amountEl.value : '').replace(/[^0-9]/g, '')));
     var text = String(textEl ? textEl.value : '').trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('날짜를 골라 주세요'); if (dateEl) dateEl.focus(); return; }
-    if (!isFinite(amount) || amount <= 0) { toast('금액을 적어 주세요'); if (amountEl) amountEl.focus(); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('날짜를 골라 주세요'); return; }
+    if (!isFinite(amount) || amount <= 0) { toast('금액을 적어 주세요'); return; }
     var type = 'expense';
     if (typeEl && typeEl.value === 'income') type = 'income';
     else if (typeEl && typeEl.value === 'saving') type = 'saving';
@@ -2703,8 +2703,6 @@
     save();
     ledgerMonth = date.slice(0, 7);
     renderLedger();
-    var nextText = $('#ledger-form [name=text]');
-    if (nextText) nextText.focus();
     toast('기록했어요');
   }
   function ledgerDelete(id) {
@@ -3896,10 +3894,7 @@
   }
 
   function focusDayForm() {
-    window.setTimeout(function () {
-      var el = $('#day-note-title');
-      if (el) el.focus();
-    }, 80);
+    /* 팝업이 열릴 때 입력칸에 자동으로 키패드를 올리지 않아요 (사용자가 직접 톡 누를 때만) */
   }
 
   /* ---------------------------------------------------------
@@ -4839,12 +4834,6 @@
         memoOpen[made.id] = true;
         save(); renderMemoRoom();
         toast(isCheck ? '체크리스트를 추가했어요' : '메모장을 추가했어요');
-        if (isCheck) {
-          window.setTimeout(function () {
-            var input = $('[data-memo-input="' + made.id + '"]');
-            if (input) input.focus();
-          }, 120);
-        }
       }
     });
   }
@@ -4856,7 +4845,6 @@
     var input = $('[data-memo-input="' + memoId + '"]');
     var text = String((input ? input.value : memoDraft[memoId]) || '').trim();
     if (!text) {
-      if (input) input.focus();
       toast('넣을 항목을 먼저 적어 주세요');
       return;
     }
@@ -4864,10 +4852,6 @@
     memoDraft[memoId] = '';
     memoOpen[memoId] = true;
     save(); renderMemoRoom();
-    window.setTimeout(function () {
-      var next = $('[data-memo-input="' + memoId + '"]');
-      if (next) next.focus();
-    }, 60);
   }
 
   /* ---------------------------------------------------------
@@ -5355,7 +5339,6 @@
     el.value = val;
     try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) { /* 무시 */ }
     try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) { /* 무시 */ }
-    try { el.focus(); } catch (e) { /* 무시 */ }
   }
 
   /* 플랫폼 칸: 칸을 누르면 칩 목록이 뜨고, 그대로 타이핑해도 돼요 */
@@ -6429,7 +6412,7 @@
       var hintEl = sheetBodyEl.querySelector('.field .hint');
       if (hintEl) { hintEl.textContent = warnText; hintEl.className = 'hint warn'; }
       var inp = sheetBodyEl.querySelector('input');
-      if (inp) inp.focus();
+      if (inp) inp.blur();
     }
   }
 
@@ -6812,7 +6795,7 @@
     ISTJ: '가계부 상태 요약',
     ISFJ: '고정지출·구독 관리',
     ENTJ: '절약·소비 분석',
-    ESFP: '워크부서 팀장',
+    ESFP: 'WORK 팀장',
     ENTP: '금액 집계'
   };
   function ideaBotRoles() {
@@ -7852,8 +7835,6 @@
       return;
     }
     runMbtiRound(c.round, topic);
-    var inp = $('#mbti-input');
-    if (inp) inp.focus();
   }
 
   function runMbtiRound(round, topic) {
@@ -7930,8 +7911,6 @@
     mbtiDraft = '';
     save();
     renderVero();
-    var inp = $('#mbti-input');
-    if (inp) inp.focus();
     toast(all ? '단톡방을 비웠어요' : '새 대화를 시작했어요');
   }
 
@@ -8243,7 +8222,6 @@
     if (inp) { inp.value = ''; }
     paintGsearch();
     if (wasHidden) ovPush('gsearch');
-    if (inp) window.setTimeout(function () { try { inp.focus(); } catch (e) { /* 무시 */ } }, 80);
   }
   function hideGsearch() {
     if (!gsEl) gsEl = $('#gsearch');
@@ -8289,6 +8267,7 @@
   var sheetTitle = $('#sheet-title');
   var sheetBodyEl = $('#sheet-body');
   var sheetActions = $('#sheet-actions');
+  var sheetTopEl = $('#sheet-top');
   var activeSheet = null;
 
   function fieldHtml(f) {
@@ -8322,6 +8301,8 @@
     var wasHidden = sheet.hidden;
     activeSheet = opts;
     sheetTitle.textContent = opts.title || '수정';
+    /* 오른쪽 위 작은 버튼(예: 방 편집 연필) — 팝업마다 비워 두어 이전 팝업 버튼이 남지 않게 */
+    if (sheetTopEl) sheetTopEl.innerHTML = opts.topAction || '';
     if (opts.body !== undefined) sheetBodyEl.innerHTML = opts.body;
     else sheetBodyEl.innerHTML = (opts.fields || []).map(fieldHtml).join('');
     var buttons = '';
@@ -8336,10 +8317,8 @@
     sheet.hidden = false;
     document.body.style.overflow = 'hidden';
     if (wasHidden) ovPush('sheet');
-    setTimeout(function () {
-      var first = sheetBodyEl.querySelector('input, textarea, select');
-      if (first) first.focus();
-    }, 120);
+    /* 입력칸 자동 포커스는 쓰지 않아요 — 팝업이 열릴 때 키패드가 따라 올라오지 않게
+       (사용자가 입력칸을 직접 톡 누를 때만 키패드가 뜨게) */
   }
 
   function hideSheet() {
@@ -8893,8 +8872,7 @@
         if (!wnAdd) break;
         var wnText = String(wnDraft[wnAdd.id] || '').trim();
         if (!wnText) {
-          var wnInput = $('[data-wn-input="' + wnAdd.id + '"]');
-          if (wnInput) wnInput.focus();
+          toast('넣을 항목을 먼저 적어 주세요');
           break;
         }
         wnAdd.items.push({ id: uid('wni-'), text: wnText });
@@ -9140,7 +9118,7 @@
       case 'wl-search-clear': {
         workSearch = '';
         var searchEl = $('#work-list-search');
-        if (searchEl) { searchEl.value = ''; searchEl.focus(); }
+        if (searchEl) { searchEl.value = ''; }
         paintWorkResults();
         break;
       }
@@ -9663,25 +9641,21 @@
       var repeat = repeatEl ? normCalRepeat(repeatEl.value) : 'none';
       if (!title) {
         toast('제목을 적어 주세요');
-        if (titleEl) titleEl.focus();
         return;
       }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) {
         toast('시작일을 골라 주세요');
-        if (startEl) startEl.focus();
         return;
       }
       if (!end) end = start;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(end)) end = start;
       if (end < start) {
         toast('종료일이 시작일보다 빨라요');
-        if (endEl) endEl.focus();
         return;
       }
       /* 종료일은 시작일 다음 날부터 — 종료일을 비우면 그대로 하루 일정 */
       if (end !== start && end < dayKey(addDays(parseKey(start), 1))) {
         toast('종료일은 시작일 다음 날부터 고를 수 있어요');
-        if (endEl) endEl.focus();
         return;
       }
       color = normCalColor(color);
@@ -9743,7 +9717,6 @@
       var wlDue = wlDueEl ? String(wlDueEl.value || '') : '';
       if (!wlTitle) {
         toast('브랜드명 + 물품명을 먼저 적어 주세요');
-        if (wlTitleEl) wlTitleEl.focus();
         return;
       }
       if (wlDue && !/^\d{4}-\d{2}-\d{2}$/.test(wlDue)) wlDue = '';
@@ -9765,8 +9738,6 @@
       if (workDraft.due) workDraft.dueAt = Date.now();
       save(); renderWork();
       toast(wlDue ? '리스트에 등록했어요 · 기한 빠른 순으로 놓을게요' : '리스트에 등록했어요 · 기한이 없어 맨 뒤에 있어요');
-      var wlNext = $('#work-list-form [name=title]');
-      if (wlNext) wlNext.focus();
       return;
     }
     if (form.id === 'ai-key-form') {
@@ -9777,7 +9748,6 @@
       if (problem) {
         if (warnEl) { warnEl.textContent = problem; warnEl.className = 'ai-keyhint warn'; }
         toast(problem);
-        if (keyInput) keyInput.focus();
         return;
       }
       setGeminiKey(keyInput.value);
@@ -9797,7 +9767,7 @@
       e.preventDefault();
       var inp = $('#mbti-input');
       var text = inp ? String(inp.value || '').trim() : '';
-      if (!text) { toast('안건을 먼저 적어 주세요'); if (inp) inp.focus(); return; }
+      if (!text) { toast('안건을 먼저 적어 주세요'); return; }
       mbtiDraft = '';
       sendMbtiTopic(text);
       return;
@@ -10722,8 +10692,7 @@
     function focusInput() {
       try { input.focus({ preventScroll: true }); } catch (e) { try { input.focus(); } catch (e2) { /* 무시 */ } }
     }
-    setTimeout(focusInput, 80);
-    setTimeout(focusInput, 480);
+    /* 잠금 화면이 뜰 때 키패드를 저절로 올리지 않아요 — 입력칸을 톡 누르면 열려요 */
 
     function nope(text) {
       msg.textContent = text;
@@ -12338,7 +12307,7 @@
     if (!cb) return;
     var input = document.querySelector('[data-cbtext="' + key + '"]');
     var text = String(cbDrafts[key] != null ? cbDrafts[key] : (input ? input.value : '')).trim();
-    if (!text) { if (input) { try { input.focus(); } catch (e) { /* 무시 */ } } return; }
+    if (!text) { return; }
     cb.items.push({ id: 'ci-' + Date.now().toString(36) + Math.floor(Math.random() * 90).toString(36), text: text.slice(0, 60), done: false });
     cbDrafts[key] = '';
     cbUpdate(key, {});
