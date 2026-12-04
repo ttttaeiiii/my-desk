@@ -3706,7 +3706,7 @@
         out.push(st0 ? ('스터디 ' + st0.name + ' ' + ddayText(st0.date) + ' (' + K.md(st0.date) + ')') : '등록된 스터디·시험 일정이 없어요');
       } else if (dept === 'dog') {
         var dw2 = K.dewormNextKey(), hw2 = K.heartNextKey();
-        out.push('구축제 ' + ddayText(dw2) + (dw2 ? ' · ' + K.shortDate(dw2) : ' · 일정을 적어 두면 챙길게요'));
+        out.push('구충제 ' + ddayText(dw2) + (dw2 ? ' · ' + K.shortDate(dw2) : ' · 일정을 적어 두면 챙길게요'));
         out.push('심장사상충 ' + ddayText(hw2) + (hw2 ? ' · ' + K.shortDate(hw2) : ''));
         var ws2 = h.dog.weights.slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
         if (ws2.length) {
@@ -5290,7 +5290,7 @@
       }
       if (dept === 'dog') {
         var dw = K.dewormNextKey();
-        return '구축제 ' + ddayText(dw);
+        return '구충제 ' + ddayText(dw);
       }
       if (dept === 'work') {
         var m = workTotals();
