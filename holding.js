@@ -3525,7 +3525,7 @@
     if (rid && rid.indexOf('rc-') === 0) {
       var room = null;
       (K.diyState().customRooms || []).forEach(function (r) { if (r && r.id === rid) room = r; });
-      if (room && K.isHoldingName(room.name)) return ['finance', 'work', 'beauty', 'daily', 'dog', 'office', 'news'];
+      if (room && K.isHoldingName(room.name)) return ['finance', 'work', 'beauty', 'daily', 'dog', 'office', 'news', 'intern'];
     }
     return [];
   }
