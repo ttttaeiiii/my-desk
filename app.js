@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '29';
+  var APP_VER = '30';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -1467,7 +1467,6 @@
   var state = loadState();
   var currentDay = todayKey();
   var currentRoom = 'home';
-  var beautyTab = 'morning';
 
   function save() {
     var cutoff = dayKey(addDays(new Date(), -60));
@@ -4662,7 +4661,7 @@
       html += '</div>';
     }
     if (w.note) html += '<div class="fh-tip" style="margin-top:12px">' + esc(w.note) + '</div>';
-    html += '<p class="attrib"><a href="https://developer.apple.com/weatherkit/data-source-attribution/" target="_blank" rel="noopener">&#xF8FF; Weather</a> · 대기질 <a href="https://www.airkorea.or.kr/" target="_blank" rel="noopener">AirKorea · 한국환경공단</a></p>';
+    html += '<p class="attrib"><a href="https://open-meteo.com/" target="_blank" rel="noopener">날씨 · 대기질 Open-Meteo</a></p>';
     html += '</div>';
 
     html += renderWeekWeather(w);
@@ -4850,6 +4849,7 @@
   }
 
   function renderNew() {
+    ensureNewLiveToday();
     var data = fortuneData;
     var news = data && data.news;
     var f = fortuneFor(data);
@@ -4858,7 +4858,8 @@
 
     /* 오늘의 신문 */
     var hero = '<div class="new-hero">';
-    hero += '<div class="nh-date">' + todayLabel() + '</div>';
+    var liveAt = newLiveStored();
+    hero += '<div class="nh-date">' + todayLabel() + (liveAt && liveAt.date === todayKey() && liveAt.updated ? ' · ' + esc(liveAt.updated) + ' 받음' : '') + '</div>';
     hero += '<div class="nh-title">오늘의 신문</div>';
     hero += '<p class="nh-sub">' + esc((news && news.summary) || '오늘 대한민국과 부산에서 꼭 알아야 할 소식만 골라 담았어요.') + '</p>';
     hero += '</div>';
@@ -5654,6 +5655,262 @@
       done();
     });
   }
+
+  /* ---------------------------------------------------------
+     9-1. NEW 방 — 하루 한 번 새 소식 받기
+     · data.json 은 저장소에 올려 둔 정적 파일이라 [새로고침]을 눌러도 내용이 그대로예요.
+       그래서 하루 한 번(그리고 새로고침을 누를 때) 날씨는 Open-Meteo,
+       뉴스는 연합뉴스 RSS(rss2json 경유)에서 바로 받아 화면을 새로 그립니다.
+     · 못 받은 항목은 지난 값/기본 data.json 값을 그대로 둡니다.
+  --------------------------------------------------------- */
+  var NEW_LIVE_KEY = 'pastel-desk-new-live-v1';
+  var NEW_LIVE_MS = 9000;
+  var newLiveBusy = false;
+  var BUSAN_LAT = 35.1796, BUSAN_LON = 129.0756;
+
+  function newLiveStored() {
+    try {
+      var raw = JSON.parse(window.localStorage.getItem(NEW_LIVE_KEY) || 'null');
+      return (raw && typeof raw === 'object') ? raw : null;
+    } catch (e) { return null; }
+  }
+  function newLiveSave(obj) {
+    try { window.localStorage.setItem(NEW_LIVE_KEY, JSON.stringify(obj)); } catch (e) { /* 무시 */ }
+  }
+  function newLiveApply(obj) {
+    if (!obj) return false;
+    if (!fortuneData || typeof fortuneData !== 'object') fortuneData = {};
+    if (obj.weather) fortuneData.weather = obj.weather;
+    if (obj.news) fortuneData.news = obj.news;
+    if (obj.updated) fortuneData.updated = obj.updated;
+    return true;
+  }
+  /* 이 화면에서 함께 쓰는 NEW 방 자료 (뉴담당 탐구이 브리핑이 읽어요) */
+  function newRoomData() {
+    var src = (fortuneData && typeof fortuneData === 'object') ? fortuneData : {};
+    var c = newLiveStored();
+    return {
+      news: src.news || null,
+      weather: src.weather || null,
+      events: src.events || null,
+      updated: (c && c.date === todayKey() ? c.updated : '') || src.updated || ''
+    };
+  }
+
+  function fetchJsonMs(url, ms) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = window.setTimeout(function () {
+        if (done) return;
+        done = true;
+        reject(new Error('timeout'));
+      }, ms || NEW_LIVE_MS);
+      fetch(url, { cache: 'no-store' }).then(function (res) {
+        if (!res || !res.ok) throw new Error('HTTP ' + (res ? res.status : 0));
+        return res.json();
+      }).then(function (json) {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        resolve(json);
+      }).catch(function (err) {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        reject(err);
+      });
+    });
+  }
+
+  function wmoInfo(code) {
+    var c = Number(code);
+    if (c === 0) return { cond: '맑음', icon: '☀️' };
+    if (c === 1) return { cond: '대체로 맑음', icon: '🌤️' };
+    if (c === 2) return { cond: '구름 조금', icon: '⛅' };
+    if (c === 3) return { cond: '흐림', icon: '☁️' };
+    if (c === 45 || c === 48) return { cond: '안개', icon: '🌫️' };
+    if (c >= 51 && c <= 57) return { cond: '이슬비', icon: '🌦️' };
+    if (c >= 61 && c <= 67) return { cond: '비', icon: '🌧️' };
+    if (c >= 71 && c <= 77) return { cond: '눈', icon: '🌨️' };
+    if (c >= 80 && c <= 82) return { cond: '소나기', icon: '🌦️' };
+    if (c >= 85 && c <= 86) return { cond: '소나기 눈', icon: '🌨️' };
+    if (c >= 95) return { cond: '천둥번개', icon: '⛈️' };
+    return { cond: '맑음', icon: '☀️' };
+  }
+  function dustGrade(kind, v) {
+    var n = Number(v);
+    if (!isFinite(n)) return '';
+    if (kind === 'pm10') return n <= 30 ? '좋음' : (n <= 80 ? '보통' : (n <= 150 ? '나쁨' : '매우나쁨'));
+    return n <= 15 ? '좋음' : (n <= 35 ? '보통' : (n <= 75 ? '나쁨' : '매우나쁨'));
+  }
+  /* 받아 온 값으로 화면 조각(data.weather 모양)을 만들어요 */
+  function buildLiveWeather(om, air, base) {
+    if (!om || !om.current || !om.daily) return null;
+    var daily = om.daily;
+    var today = todayKey();
+    var cur = wmoInfo(om.current.weather_code);
+    var high0 = Math.round(Number(daily.temperature_2m_max[0]));
+    var low0 = Math.round(Number(daily.temperature_2m_min[0]));
+    var rain0 = Math.round(Number((daily.precipitation_probability_max || [0])[0] || 0));
+    var wind0 = Number((daily.wind_speed_10m_max || [0])[0] || 0);
+    /* 오늘 아침(8시)·낮(15시) 하늘 */
+    var morningCond = '', noonCond = '';
+    try {
+      var times = om.hourly.time || [];
+      var codes = om.hourly.weather_code || [];
+      for (var i = 0; i < times.length; i++) {
+        var t0 = String(times[i]);
+        if (t0.slice(0, 10) !== today) continue;
+        var hh = Number(t0.slice(11, 13));
+        if (hh === 8) morningCond = wmoInfo(codes[i]).cond;
+        if (hh === 15) noonCond = wmoInfo(codes[i]).cond;
+      }
+    } catch (e) { /* 무시 */ }
+    var week = [];
+    var rainDays = 0;
+    for (var d = 0; d < 7; d++) {
+      var dk = String(daily.time[d] || '');
+      if (!dk) continue;
+      var wi = wmoInfo(daily.weather_code[d]);
+      var pr = Math.round(Number((daily.precipitation_probability_max || [])[d] || 0));
+      if (pr >= 50) rainDays++;
+      week.push({
+        date: dk,
+        dow: ['일', '월', '화', '수', '목', '금', '토'][new Date(dk + 'T12:00:00').getDay()],
+        icon: wi.icon, cond: wi.cond,
+        high: Math.round(Number(daily.temperature_2m_max[d])),
+        low: Math.round(Number(daily.temperature_2m_min[d])),
+        today: d === 0
+      });
+    }
+    var note = '';
+    if (rain0 >= 50) note = '비 올 확률 ' + rain0 + '%예요 · 우산 챙기세요.';
+    else if (high0 - low0 >= 8) note = '아침 ' + low0 + '도, 낮 ' + high0 + '도로 일교차가 ' + (high0 - low0) + '도예요.';
+    var dust = null;
+    try {
+      if (air && air.current) {
+        var pm10 = Math.round(Number(air.current.pm10));
+        var pm25 = Math.round(Number(air.current.pm2_5));
+        dust = {
+          pm10: { value: pm10, grade: dustGrade('pm10', pm10) },
+          pm25: { value: pm25, grade: dustGrade('pm25', pm25) }
+        };
+      }
+    } catch (e) { /* 무시 */ }
+    if (!dust && base && base.dust) dust = base.dust;
+    return {
+      place: '부산 날씨',
+      observedAt: String(om.current.time || ''),
+      now: Math.round(Number(om.current.temperature_2m)),
+      cond: cur.cond,
+      icon: cur.icon,
+      high: high0,
+      low: low0,
+      day: (morningCond ? '아침 ' + morningCond : '오늘 ' + cur.cond) + (noonCond ? ', 낮 ' + noonCond : ''),
+      rain: (rain0 >= 30 ? '비 올 확률 ' + rain0 + '%' : '오늘은 비 소식 없음 · 강수확률 ' + rain0 + '%'),
+      wind: '바람 최대 ' + (Math.round(wind0 * 10) / 10) + 'm/s',
+      dust: dust,
+      note: note,
+      week: week,
+      weekNote: rainDays >= 2 ? '이번 주 비 오는 날 ' + rainDays + '일이에요.' : ''
+    };
+  }
+
+  function stripTags(s) {
+    return String(s == null ? '' : s)
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&nbsp;|&amp;|&quot;|&#39;|&lt;|&gt;/g, function (m) {
+        return ({ '&nbsp;': ' ', '&amp;': '&', '&quot;': '"', '&#39;': "'", '&lt;': '<', '&gt;': '>' })[m] || ' ';
+      })
+      .replace(/\s+/g, ' ').trim();
+  }
+  function rssFeed(url) {
+    return fetchJsonMs('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(url), NEW_LIVE_MS * 1.5);
+  }
+  function rssItems(json, n, source) {
+    var out = [];
+    ((json && json.items) || []).slice(0, n).forEach(function (it) {
+      var title = stripTags(it && it.title);
+      if (!title) return;
+      out.push({
+        title: title,
+        summary: stripTags(it.description || it.content).slice(0, 140),
+        source: source || stripTags((json && json.feed && json.feed.title) || '연합뉴스'),
+        keyword: '',
+        link: String((it && it.link) || '')
+      });
+    });
+    return out;
+  }
+
+  /* NEW 방 자료를 지금 받아 옵니다. force=true 면 오늘 이미 받았어도 다시 */
+  function refreshNewLive(force, done) {
+    var cb = typeof done === 'function' ? done : function () {};
+    var today = todayKey();
+    var cached = newLiveStored();
+    if (!force && cached && cached.date === today) {
+      newLiveApply(cached);
+      cb(false);
+      return;
+    }
+    if (newLiveBusy) { cb(false); return; }
+    newLiveBusy = true;
+    var base = (fortuneData && fortuneData.weather) || null;
+    var omUrl = 'https://api.open-meteo.com/v1/forecast?latitude=' + BUSAN_LAT + '&longitude=' + BUSAN_LON
+      + '&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code'
+      + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max'
+      + '&timezone=Asia%2FSeoul&forecast_days=7';
+    var airUrl = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + BUSAN_LAT
+      + '&longitude=' + BUSAN_LON + '&current=pm10,pm2_5&timezone=Asia%2FSeoul';
+    var pWeather = fetchJsonMs(omUrl).catch(function () { return null; });
+    var pAir = fetchJsonMs(airUrl).catch(function () { return null; });
+    var pNat = rssFeed('https://www.yna.co.kr/rss/news.xml').catch(function () { return null; });
+    var pBus = rssFeed('https://www.yna.co.kr/rss/local.xml').catch(function () { return null; });
+    Promise.all([pWeather, pAir, pNat, pBus]).then(function (res) {
+      var om = res[0], air = res[1], natJson = res[2], busJson = res[3];
+      var out = { date: today, updated: nowStamp() };
+      var weather = buildLiveWeather(om, air, base);
+      if (weather) out.weather = weather;
+      var national = rssItems(natJson, 10, '연합뉴스');
+      var localAll = rssItems(busJson, 40, '연합뉴스');
+      var busan = localAll.filter(function (x) { return /부산|울산|경남|김해|양산|창원|거제/.test(x.title); }).slice(0, 10);
+      if (busan.length < 4) {
+        localAll.forEach(function (x) {
+          if (busan.length >= 10 && busan.length >= 4) return;
+          if (busan.indexOf(x) < 0) busan.push(x);
+        });
+        busan = busan.slice(0, 10);
+      }
+      if (national.length || busan.length) {
+        out.news = {
+          date: today,
+          summary: national.length ? stripTags(national[0].title) : '',
+          national: national,
+          busan: busan
+        };
+      }
+      var got = !!(out.weather || out.news);
+      if (got) {
+        newLiveSave(out);
+        newLiveApply(out);
+      }
+      newLiveBusy = false;
+      cb(got);
+      rerender();
+      if (currentRoom === '5') renderNew();
+      try { if (window.KH && KH.paintDeptPanels) KH.paintDeptPanels(); } catch (e) { /* 무시 */ }
+    }).catch(function () {
+      newLiveBusy = false;
+      cb(false);
+    });
+  }
+  /* 오늘 아직 안 받았으면 조용히 한 번 받아요 (하루 1회) */
+  function ensureNewLiveToday() {
+    var c = newLiveStored();
+    if (c && c.date === todayKey()) { newLiveApply(c); return; }
+    refreshNewLive(false);
+  }
+  window.KH_NEW_REFRESH = refreshNewLive;
 
   /* ---------------------------------------------------------
      10. 3번 방 — WORK (타이머 · SNS 체크 · 문구 복사)
@@ -6889,7 +7146,6 @@
   }
 
   function renderBeauty() {
-    var d = day();
     var parts = {};
 
     /* 맨 위 수면 타이머 — 예전 구름방에서 2번 방으로 옮겨 왔어요 */
@@ -6899,77 +7155,18 @@
     parts.diet = '<div id="diet-zone">' + dietZoneHtml() + '</div>';
 
     var html = '';
-    /* 맨 위 오늘 피부 체크 — 5개를 고르면 보유 화장품 종류·성분으로 오늘 루틴이 나와요 */
+    /* 오늘 피부 체크 — 5개를 고르면 보유 화장품 종류·성분으로 오늘 모닝·나이트가 나와요 */
     html += skinCardHtml();
-    html += '<div class="seg">';
-    html += '<button data-act="tab" data-tab="morning" class="' + (beautyTab === 'morning' ? 'on' : '') + '">모닝</button>';
-    html += '<button data-act="tab" data-tab="night" class="' + (beautyTab === 'night' ? 'on' : '') + '">나이트</button>';
-    html += '<button data-act="tab" data-tab="caution" class="' + (beautyTab === 'caution' ? 'on' : '') + '">주의</button>';
-    html += '</div>';
 
-    var list = state.cosmetics[beautyTab] || [];
-    var creamNow = creamLabel(d.cream);
-    var titles = { morning: '아침 순서', night: '저녁 순서', caution: '조심할 점' };
-    html += '<div class="sec-title">' + titles[beautyTab] + '<button class="sec-add" data-act="add-step" data-section="' + beautyTab + '">＋ 추가</button></div>';
-
+    /* 주의사항 — 조심할 점만 모아 둡니다 */
+    var cautions = state.cosmetics.caution || [];
+    html += '<div class="sec-title">주의사항<button class="sec-add" data-act="add-step" data-section="caution">＋ 추가</button></div>';
     html += '<ul class="list">';
-    if (!list.length) {
-      html += '<li class="row"><div class="row-main"><span class="row-note">항목이 없어요. 추가해 보세요.</span></div></li>';
-    }
-    list.forEach(function (step, i) {
-      var cls = '';
-      var tag = '';
-      if (beautyTab === 'night' && ahaOn() && step.product && step.product.indexOf('어성초') >= 0) {
-        cls = 'skip';
-        tag = '건너뛰기';
-      }
-      if (beautyTab === 'night' && isCreamStep(step)) {
-        step = { id: step.id, product: step.product, note: creamNow ? '오늘 밤: ' + creamNow : step.note };
-        cls = '';
-      }
-      html += stepRow(step, i, beautyTab, cls, tag);
+    cautions.forEach(function (step, i) {
+      html += stepRow(step, i, 'caution', '', '');
     });
     html += '</ul>';
 
-    if (beautyTab === 'night') {
-      var creams = nightCreamList();
-      if (creamNow && creams.indexOf(creamNow) < 0) creams = creams.concat([creamNow]);
-      html += '<div class="sec-title">오늘 밤 크림 1종<button class="sec-add" data-act="cream-setup">등록</button></div>';
-      html += '<div class="card">';
-      html += '<div class="card-head"><div><div class="card-title">' + (creamNow ? esc(creamNow) : '아직 고르지 않았어요') + '</div>';
-      html += '<div class="card-sub">' + creams.length + '종 후보 중 하루에 하나만</div></div></div>';
-      html += '<select class="cream-select" data-change="cream" aria-label="오늘 밤 크림 선택">';
-      html += '<option value="">— 크림 선택 —</option>';
-      creams.forEach(function (nm) {
-        var role = creamRoleOf(nm);
-        html += '<option value="' + esc(nm) + '"' + (creamNow === nm ? ' selected' : '') + '>' + esc(nm) + (role ? ' · ' + esc(role) : '') + '</option>';
-      });
-      html += '</select>';
-      html += '</div>';
-
-      /* 스페셜 케어 — 아바파하처럼 밤에만 하는 케어도 고치고 더할 수 있어요 */
-      html += '<div class="sec-title">스페셜 케어<button class="sec-add" data-act="add-extra">＋ 추가</button></div>';
-      var extras = nightExtras();
-      if (!extras.length) html += '<p class="cream-pick-note">스페셜 케어가 비어 있어요.</p>';
-      extras.forEach(function (it) {
-        var on = extraOn(it);
-        var cnt = extraWeekCount(it);
-        var sub = it.track === 'aha' ? ('이번 주 ' + cnt + '/3회 · 밤에만')
-          : ('이번 주 ' + cnt + '회' + (it.note ? ' · ' + it.note : ''));
-        html += '<div class="card aha-card' + (on ? ' aha-on' : '') + '">';
-        html += '<div class="card-main"><div class="card-title">' + esc(it.product) + '</div>';
-        html += '<div class="card-sub">' + esc(sub) + '</div></div>';
-        html += '<button class="icon-btn" data-act="edit-extra" data-id="' + esc(it.id) + '" aria-label="' + esc(it.product) + ' 수정">✎</button>';
-        html += mvBtns('extra', it.id);
-        html += '<button class="switch' + (on ? ' on' : '') + '" data-act="toggle-extra" data-id="' + esc(it.id) + '" role="switch" aria-checked="' + on + '" aria-label="오늘 밤 ' + esc(it.product) + ' 사용"><span></span></button>';
-        html += '</div>';
-        if (it.track === 'aha') {
-          html += '<p class="aha-warn">' + (on
-            ? '오늘 밤은 어성초 토너를 건너뛰고 이걸 첫 단계로 발라 주세요. 장벽·진정 크림으로 덮고, 내일 아침엔 선크림 필수!'
-            : 'AHA·BHA·PHA 각질 케어예요. 주 2~3회만, 켜면 어성초 토너 대신 첫 단계로 써요.') + '</p>';
-        }
-      });
-    }
     parts.routine = html;
 
     var products = '<details class="products"><summary>보유 화장품 ' + state.products.length + '종</summary>';
@@ -10276,11 +10473,6 @@
         break;
       }
 
-      case 'tab':
-        beautyTab = el.getAttribute('data-tab');
-        renderBeauty();
-        break;
-
       case 'toggle-aha': {
         var list = state.aha || (state.aha = []);
         var idx = list.indexOf(currentDay);
@@ -10406,7 +10598,12 @@
       }
 
       case 'reload-fortune':
+        toast('새 소식을 받아 오는 중이에요…');
         loadFortune(true);
+        refreshNewLive(true, function (ok) {
+          if (ok) toast('날씨 · 뉴스 새로 받았어요');
+          else toast('새 소식을 못 받았어요 · 잠시 뒤 다시');
+        });
         break;
 
       case 'sheet-delete': {
@@ -10937,6 +11134,7 @@
       /* 자정을 넘기면 가계부 달력의 오늘 표시·날짜별 지출도 새로 그려요 */
       ledgerDayFocus = '';
       rerender();
+      ensureNewLiveToday();
       if (ledgerEl && !ledgerEl.hidden) renderLedger();
     }
   }
@@ -13445,6 +13643,9 @@
     },
     botName: botName, botDefaultName: botDefaultName, botRole: botRole, mbtiBot: mbtiBot, avatar: mbtiAvatar,
     botNamesChanged: botNamesChanged, openBotRename: openBotRename,
+    /* 5번 방(NEW) 새 소식 — 뉴담당 탐구이의 특별 브리핑이 읽어요 */
+    newRoomData: newRoomData,
+    refreshNewLive: refreshNewLive,
     /* 5번 방 트렌드 캐시 — 탐구이 선톡이 읽어요 */
     trendTitles: function () {
       var list = trendState.items.length ? trendState.items : (((trendCacheLoad() || {}).items) || []);
@@ -13527,6 +13728,7 @@
     renderBeauty();
     renderWork();
     loadFortune(false);
+    ensureNewLiveToday();
     scheduleMidnight();
     fastLoopEnsure();
     routeFromHash();

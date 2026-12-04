@@ -4093,8 +4093,20 @@ body.kk-dragging .kp-row{background:#fff9fd;border-radius:10px}
   padding:4px 8px;border-radius:999px;white-space:nowrap}
 .kh-bugbar button:active{background:#e6ddf4}
 
-/* 2026-12-04 — 홀딩스에서 창(모달)이 뜨면 움직이는 직원은 잠시 숨겨요 (합성 레이어가 창 위로 보이는 것 방지) */
-body:has(.sheet-wrap) .kh-bot{visibility:hidden}
+/* 2026-12-04 — 홀딩스에서 창(모달)이 뜨면 움직이는 직원은 잠시 숨겨요 (합성 레이어가 창 위로 보이는 것 방지)
+   2026-12-05 — 화면에 늘 붙어 있는 hidden 창(5개) 때문에 직원이 통째로 안 보이던 것 고침: 실제로 열린 창일 때만 숨겨요 */
+body:has(.sheet-wrap:not([hidden])) .kh-bot{visibility:hidden}
+
+/* 2026-12-05 — 직급 · 보고 체계 */
+.kh-rank{flex:none;font-size:8.6px;font-weight:900;letter-spacing:-.01em;padding:2px 6px;border-radius:999px;
+  background:#f1ecf8;color:#8674a8}
+.kh-rank.lv3{background:#ece6fb;color:#6f5aa8}
+.kh-rank.lv2{background:#e9f2fb;color:#5b7fa6}
+.kh-rank.lv0{background:#fdeef3;color:#b0708c}
+.kh-chain{display:flex;flex-wrap:wrap;align-items:center;gap:3px;margin:0 2px 6px;font-size:9.2px;font-weight:800;color:#a2919a}
+.kh-chain b{font-weight:900;color:#7d6a76}
+.kh-chain i{font-style:normal;color:#cbbcc6}
+.kh-rep[data-rep="news"]{border-left-color:#a9b2dd}
 
 /* ---------- 오늘 피부 체크 · 보유 화장품 종류·성분 ---------- */
 .skin-card{background:linear-gradient(150deg,#fff,#fffaf4 70%);border-radius:var(--radius);padding:14px 15px;box-shadow:var(--shadow);border:1px solid rgba(255,255,255,.95);margin-bottom:12px}

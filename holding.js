@@ -13,7 +13,7 @@
   /* ---------------------------------------------------------
      0. 부서 · 직원 · 도면 좌표
   --------------------------------------------------------- */
-  var DEPT_ORDER = ['finance', 'beauty', 'daily', 'dog', 'office', 'work'];
+  var DEPT_ORDER = ['finance', 'beauty', 'daily', 'dog', 'office', 'news', 'work'];
 
   var DEPTS = {
     finance: { name: 'CALCULATE', zone: 'CALCULATE', color: '#f3d6b6', deep: '#c99a6a', floor: '#fdf0e1' },
@@ -22,7 +22,9 @@
     dog: { name: '펫케어센터', zone: '펫케어센터', color: '#ecd9b7', deep: '#bf9c68', floor: '#fff9ee' },
     office: { name: '비서실', zone: '비서실', color: '#d8ddf5', deep: '#8a93c4', floor: '#f4f6ff' },
     /* WORK — 예전 탕비실 자리(도면 아래쪽 방)를 그대로 써요 */
-    work: { name: 'WORK', zone: 'WORK', color: '#d6c7ee', deep: '#8273ab', floor: '#f7f4ff' }
+    work: { name: 'WORK', zone: 'WORK', color: '#d6c7ee', deep: '#8273ab', floor: '#f7f4ff' },
+    /* NEW — 2026-12-05 비서실 옆에 새로 생긴 뉴스·브리핑 담당 자리 */
+    news: { name: 'NEW', zone: 'NEW', color: '#dfe3f7', deep: '#7b84b0', floor: '#f6f7ff' }
   };
   /* 옛 기본 이름 → 새 기본 이름 (사용자가 직접 바꾼 이름은 그대로 둬요) */
   var DEPT_OLD_DEFAULT = {
@@ -37,35 +39,41 @@
     work: ['워크부서', '워크 부서']
   };
 
+  /* 직급 — 비서실장 > 팀장 > 직원 · 신입. 뉴담당은 NEW 부서를 맡는 직책이에요.
+     보고는 신입·직원 → 팀장 → 비서실장 → 대표님 순서로 이어집니다. */
+  var RANK_LEVEL = { '비서실장': 3, '팀장': 2, '뉴담당': 2, '직원': 1, '신입': 0 };
+
   var BOT_META = {
-    ISTJ: { dept: 'finance', role: '상태 요약 팀장' },
-    ENTJ: { dept: 'finance', role: '절약·소비 분석 사원' },
-    ISFJ: { dept: 'finance', role: '고정지출·구독 관리 사원' },
-    ESTJ: { dept: 'finance', role: '소모품·쇼핑 우선순위 사원' },
-    ESFJ: { dept: 'finance', role: '구매 후 만족도 사원' },
-    ENFJ: { dept: 'beauty', role: '건강체크 관리 팀장' },
-    ESTP: { dept: 'beauty', role: '맨몸 운동 PT 사원' },
-    ISFP: { dept: 'beauty', role: '식단 관리 사원' },
-    ENFP: { dept: 'daily', role: '전체 관리 팀장' },
-    INFP: { dept: 'daily', role: '일기 적는 사원' },
-    INTP: { dept: 'daily', role: '아이디어·꿀팁 사원' },
-    INTJ: { dept: 'daily', role: '스터디 사원' },
-    INFJ: { dept: 'dog', role: '케로베로 관리인' },
-    ISTP: { dept: 'office', role: '비서실장' },
+    ISTJ: { dept: 'finance', rank: '팀장', role: '재무 요약·결재' },
+    ENTJ: { dept: 'finance', rank: '직원', role: '절약·소비 분석' },
+    ISFJ: { dept: 'finance', rank: '직원', role: '고정지출·구독 관리' },
+    ESTJ: { dept: 'finance', rank: '직원', role: '소모품·쇼핑 우선순위' },
+    ESFJ: { dept: 'finance', rank: '직원', role: '구매 후 만족도' },
+    ENFJ: { dept: 'beauty', rank: '팀장', role: '건강체크·인바디' },
+    ESTP: { dept: 'beauty', rank: '직원', role: '맨몸 운동 PT' },
+    ISFP: { dept: 'beauty', rank: '직원', role: '식단 관리' },
+    ENFP: { dept: 'daily', rank: '팀장', role: '데일리 총괄' },
+    INFP: { dept: 'daily', rank: '직원', role: '일기' },
+    INTJ: { dept: 'daily', rank: '직원', role: '스터디' },
+    INFJ: { dept: 'dog', rank: '팀장', role: '케로베로 주치의' },
+    /* 2026-12-05 — 꿀팁 사원이 NEW 부서 뉴담당으로 옮겨 오늘의 특별 브리핑을 맡아요 */
+    INTP: { dept: 'news', rank: '뉴담당', role: 'NEW 방·오늘의 특별 브리핑·꿀팁' },
+    ISTP: { dept: 'office', rank: '비서실장', role: '전체 점검·결재' },
     /* 2026-12-04 — 시스템 오류를 감시해 개인톡으로 보고하는 전담 인턴 */
-    BUG: { dept: 'office', role: '시스템 오류 감시 인턴' },
-    ESFP: { dept: 'work', role: '워크부팀장' },
-    ENTP: { dept: 'work', role: '금액 집계 사원' },
+    BUG: { dept: 'office', rank: '신입', role: '시스템 오류 감시' },
+    ESFP: { dept: 'work', rank: '팀장', role: '워크 리스트' },
+    ENTP: { dept: 'work', rank: '직원', role: '금액 집계' },
     /* 2026-12-05 — 뷰티 부서 화장품 담당 신입 (18번째 직원) */
-    COCO: { dept: 'beauty', role: '화장품 담당 신입' }
+    COCO: { dept: 'beauty', rank: '신입', role: '화장품 담당' }
   };
 
   var DEPT_MEMBERS = {
     finance: ['ISTJ', 'ENTJ', 'ISFJ', 'ESTJ', 'ESFJ'],
     beauty: ['ENFJ', 'ESTP', 'ISFP', 'COCO'],
-    daily: ['ENFP', 'INFP', 'INTP', 'INTJ'],
+    daily: ['ENFP', 'INFP', 'INTJ'],
     dog: ['INFJ'],
     office: ['ISTP', 'BUG'],
+    news: ['INTP'],
     /* 인턴이던 두 마리를 그대로 워크부서로 옮겼어요 (인턴 0명) */
     work: ['ESFP', 'ENTP']
   };
@@ -268,9 +276,35 @@
   function deptName(key) { return H().depts[key].name; }
   function botName(code) { return K.botName(code); }
   function botRole(code) { return (BOT_META[code] && BOT_META[code].role) || ''; }
+  function botRank(code) { return (BOT_META[code] && BOT_META[code].rank) || '직원'; }
+  function botLevel(code) { return num(RANK_LEVEL[botRank(code)], 1); }
   function botDept(code) { return (BOT_META[code] && BOT_META[code].dept) || 'work'; }
   function botKeys(dept) { return DEPT_MEMBERS[dept] || []; }
   function allCodes() { return Object.keys(BOT_META); }
+  /* 이름 옆에 붙는 '팀장 · 재무 요약·결재' */
+  function botRoleText(code) { return botRank(code) + ' · ' + botRole(code); }
+  function rankBadge(code) {
+    var r = botRank(code);
+    var lv = botLevel(code) >= 3 ? ' lv3' : (botLevel(code) === 2 ? ' lv2' : (botLevel(code) === 0 ? ' lv0' : ''));
+    return '<span class="kh-rank' + lv + '">' + esc(r) + '</span>';
+  }
+  /* 이 부서의 보고 줄 — 신입·직원 → 팀장 → 비서실장 → 대표님 */
+  function reportChain(dept) {
+    var lead = teamLead(dept);
+    var staff = botKeys(dept).filter(function (c) { return c !== lead; });
+    return { staff: staff, lead: lead, chief: 'ISTP' };
+  }
+  function reportChainHtml(dept) {
+    var ch = reportChain(dept);
+    var parts = [];
+    ch.staff.forEach(function (c) {
+      parts.push('<b>' + esc(botName(c)) + '</b> ' + esc(botRank(c)));
+    });
+    if (ch.lead !== 'ISTP') parts.push('<b>' + esc(botName(ch.lead)) + '</b> ' + esc(botRank(ch.lead)));
+    parts.push('<b>' + esc(botName('ISTP')) + '</b> 비서실장');
+    parts.push('<b>대표님</b>');
+    return '<div class="kh-chain">' + parts.join('<i>→</i>') + '</div>';
+  }
 
   function saveH() { K.save(); }
 
@@ -290,7 +324,7 @@
   /* ---------------------------------------------------------
      3. 일간 보고서
   --------------------------------------------------------- */
-  var REPORT_DEPTS = ['finance', 'beauty', 'daily', 'dog', 'work', 'office'];
+  var REPORT_DEPTS = ['finance', 'beauty', 'daily', 'dog', 'work', 'office', 'news'];
 
   function ddayText(k) {
     if (!k) return '일정 없음';
@@ -494,6 +528,11 @@
       REPORT_DEPTS.forEach(function (k) { if (k !== 'office' && reps[k] && reps[k].status !== 'ok') wait++; });
       return '비서실장 점검: 결재 대기 ' + wait + '건 · 오류 ' + bugTodayCount() + '건';
     }
+    if (dept === 'news') {
+      var nb = newRoomBrief();
+      return '비서실장 점검: 헤드라인 ' + nb.national.length + '건 · 부산 ' + nb.busan.length + '건'
+        + (nb.weather ? ' · 날씨 ' + nb.weather : '') + ' · 브리핑 ' + (h.tipAt === t ? 'O' : 'X');
+    }
     return '비서실장 점검: 확인했어요';
   }
 
@@ -543,6 +582,11 @@
     if (dept === 'work') {
       var wd2 = workDayList();
       return '팀장 결론: 오늘 남은 리스트 ' + (wd2.todayOpen.length + wd2.late.length) + '개를 먼저 끝내고, 금액은 대괄호로 적은 대로 계속 집계하겠습니다';
+    }
+    if (dept === 'news') {
+      var nb2 = newRoomBrief();
+      return '뉴담당 결론: ' + (nb2.headline ? '헤드라인은 「' + shortTitle(nb2.headline, 22) + '」부터 보고, ' : '')
+        + 'NEW 방은 하루 한 번 새로 받고 오늘의 특별 브리핑은 개인톡으로 올리겠습니다';
     }
     var miss = 0;
     var reps = H().reports[K.todayKey()] || {};
@@ -742,6 +786,8 @@
         lines = workBriefLines();
       } else if (dept === 'office') {
         lines = auditLines();
+      } else if (dept === 'news') {
+        lines = newBriefLines();
       }
     } catch (e) {
       lines = ['보고서를 정리하지 못했어요'];
@@ -2694,6 +2740,98 @@
     return true;
   }
 
+  /* ---------------------------------------------------------
+     11-2-1. 뉴담당(탐구이) — NEW 방 소식 · 오늘의 특별 브리핑
+  --------------------------------------------------------- */
+  function newRoomData() {
+    try { return (K.newRoomData && K.newRoomData()) || {}; } catch (e) { return {}; }
+  }
+  function shortTitle(text, n) {
+    var s = String(text || '').replace(/\s+/g, ' ').trim();
+    var lim = n || 34;
+    return s.length > lim ? s.slice(0, lim - 1) + '…' : s;
+  }
+  /* 오늘 열려 있거나 가장 가까운 행사 */
+  function newRoomNextEvent() {
+    var d = newRoomData();
+    var ev = (d.events && d.events.items) || [];
+    var t = K.todayKey();
+    var live = null, next = null;
+    ev.forEach(function (it) {
+      if (!it || !it.title) return;
+      var st = String(it.start || '');
+      var en = String(it.end || st);
+      if (en && t > en) return;
+      if (st && st > t) { if (!next || st < String(next.start || '')) next = it; return; }
+      if (!live) live = it;
+    });
+    return live || next || null;
+  }
+  function eventDayText(it) {
+    var t = K.todayKey();
+    var st = String((it && it.start) || '');
+    if (!st) return '';
+    if (t < st) return 'D-' + K.diffDays(t, st);
+    if (it.end && t > String(it.end)) return '끝났어요';
+    return '오늘';
+  }
+  function newRoomBrief() {
+    var d = newRoomData();
+    var news = d.news || {};
+    var nat = (news.national || []).map(function (x) { return x && x.title; }).filter(Boolean);
+    var bus = (news.busan || []).map(function (x) { return x && x.title; }).filter(Boolean);
+    var w = d.weather || null;
+    return {
+      updated: String(d.updated || ''),
+      date: String(news.date || ''),
+      national: nat,
+      busan: bus,
+      headline: nat.length ? shortTitle(nat[0], 26) : '',
+      weather: w ? (Math.round(num(w.now)) + '도 ' + String(w.cond || '') + ' · 최고 ' + w.high + '° 최저 ' + w.low + '°') : '',
+      event: newRoomNextEvent(),
+      raw: d
+    };
+  }
+  /* NEW 부서 일간 보고 — 뉴담당이 실장에게 올리는 줄 */
+  function newBriefLines() {
+    var b = newRoomBrief();
+    var out = [];
+    if (!b.national.length && !b.busan.length && !b.weather) {
+      out.push('아직 NEW 방 소식을 한 번도 못 받았어요 · 새로고침을 기다리는 중');
+      return out;
+    }
+    out.push('오늘 새 소식 · 헤드라인 ' + b.national.length + '건 · 부산 ' + b.busan.length + '건'
+      + (b.date ? ' (' + K.shortDate(b.date) + ' 받음)' : ''));
+    b.national.slice(0, 2).forEach(function (t2, i) { out.push('헤드라인 ' + (i + 1) + '. ' + shortTitle(t2, 40)); });
+    if (b.busan.length) out.push('부산 — ' + shortTitle(b.busan[0], 40));
+    if (b.weather) out.push('날씨 — ' + b.weather);
+    if (b.event) {
+      var dd = eventDayText(b.event);
+      out.push((dd === '오늘' ? '오늘 행사 — ' : dd + ' 행사 — ') + shortTitle(b.event.title, 26)
+        + (b.event.place ? ' · ' + shortTitle(b.event.place, 14) : ''));
+    }
+    out.push(H().tipAt === K.todayKey() ? '오늘의 특별 브리핑은 개인톡으로 올렸어요' : '오늘의 특별 브리핑은 아직 안 올렸어요');
+    return out;
+  }
+  /* 오늘의 특별 브리핑 한 통 — NEW 방 머리 기사·부산·날씨·행사 + 꿀팁 */
+  function specialBriefingText(tip) {
+    var b = newRoomBrief();
+    var t = K.todayKey();
+    var out = ['[오늘의 특별 브리핑] ' + K.md(t) + ' ' + weekdayOf(t)];
+    if (b.national.length) {
+      b.national.slice(0, 3).forEach(function (t2) { out.push('· ' + shortTitle(t2, 46)); });
+    }
+    if (b.busan.length) out.push('· 부산: ' + shortTitle(b.busan[0], 40));
+    if (b.weather) out.push('· 날씨: ' + b.weather + (b.raw.weather && b.raw.weather.rain ? ' · ' + shortTitle(b.raw.weather.rain, 24) : ''));
+    if (b.event) {
+      var dd = eventDayText(b.event);
+      out.push('· ' + (dd === '오늘' ? '오늘 행사: ' : dd + ' 행사: ') + shortTitle(b.event.title, 26));
+    }
+    if (out.length === 1) out.push('· 아직 새 소식을 받지 못했어요 · 잠시 뒤 다시 볼게요');
+    out.push(tip);
+    return out.join('\n');
+  }
+
   /* 계미나이 없이도 바로 보내는 오늘의 꿀팁 */
   function localTipText() {
     return '오늘의 꿀팁 · ' + dayPick(TIPS, 'tip') + '\n한 줄 아이디어 · ' + dayPick(IDEAS, 'idea');
@@ -2728,7 +2866,7 @@
       tipBusy = false;
       h.tipAt = t;
       h.tipText = text;
-      sendBotPing('INTP', text);
+      sendBotPing('INTP', specialBriefingText(text));
     };
     var fallback = function () {
       tipBusy = false;
@@ -2737,7 +2875,7 @@
     tipBusy = true;
     if (K.aiOn()) {
       var ctx = tipContextLine();
-      var sys = '너는 케로왕국 데일리부서의 INTP 아이디어·꿀팁 사원 탐구이야. ' +
+      var sys = '너는 케로왕국 NEW 부서의 INTP 뉴담당 탐구이야. ' +
         '사장님(한국어 반말을 좋아하고 짧은 걸 좋아함)에게 매일 아침 먼저 보내는 톡이야. ' +
         '오늘 바로 해볼 수 있는 구체적인 생활 꿀팁 1개와 블로그·집안일·강아지·돈 관리 중 하나에 쓸 수 있는 짧은 아이디어 1개를 써. ' +
         '정확히 두 줄로, 첫 줄은 "오늘의 꿀팁 · ...", 둘째 줄은 "한 줄 아이디어 · ...". 이모지는 1개까지만. 다른 말은 쓰지 마.';
@@ -2812,7 +2950,9 @@
     beauty:  [[69.30, 42.93], [95.84, 62.92], [76.74, 77.31], [50.20, 57.32]],
     daily:   [[24.66, 39.19], [45.00, 54.51], [24.66, 69.83], [4.32, 54.51]],
     dog:     [[45.74, 55.07], [61.12, 66.66], [40.78, 81.98], [25.40, 70.39]],
-    office:  [[61.86, 67.22], [76.00, 77.87], [66.82, 84.78], [52.68, 74.13]],
+    /* 비서실 자리를 반으로 나눠 오른쪽은 비서실, 왼쪽은 NEW(뉴담당) 자리로 씀 */
+    news:    [[61.86, 67.22], [67.52, 71.48], [58.34, 78.39], [52.68, 74.13]],
+    office:  [[67.52, 71.48], [76.00, 77.87], [66.82, 84.78], [58.34, 78.39]],
     /* 워크부서 — 예전 탕비실(인턴) 자리 */
     work:    [[51.94, 74.69], [66.08, 85.34], [55.66, 93.19], [41.52, 82.54]]
   };
@@ -2880,7 +3020,7 @@
     var t = K.tone(bot);
     return '<button type="button" class="kh-bot" data-bot="' + code + '"'
       + ' style="left:' + p[0].toFixed(2) + '%;top:' + p[1].toFixed(2) + '%;--b:' + bot.base + ';--bd:' + t.deep + '"'
-      + ' title="' + esc(botName(code) + ' · ' + botRole(code)) + '" aria-label="' + esc(botName(code) + ' · ' + botRole(code)) + '">'
+      + ' title="' + esc(botName(code) + ' · ' + botRoleText(code)) + '" aria-label="' + esc(botName(code) + ' · ' + botRoleText(code)) + '">'
       + '<span class="kh-bub" aria-hidden="true"></span>'
       + '<span class="kh-bot-shadow"></span>'
       + '<span class="kh-bot-body"><i class="kh-eye e1"></i><i class="kh-eye e2"></i><i class="kh-mouth"></i></span>'
@@ -2893,7 +3033,8 @@
     daily: ['보고서 썼어요', '일기 한 줄', '할 일 3개 남음', '스터디 D-20', '오늘도 화이팅'],
     dog: ['구충 D-5', '체중 6.2kg', '산책 갈까요', '심장사상충 챙겨요', '발바닥 확인!'],
     work: ['리스트 남은 거 볼게요', '금액 더해 뒀어요', '알림이랑 겹치는 거 있어요', '오늘 리스트 3개 남았어요', '기한 지난 거 하나 있어요'],
-    office: ['오늘 오류 0건이에요', '이상 없음!', '저장 상태 확인했어요', '동기화 잘 돼요', '오류 나면 바로 말씀드릴게요']
+    office: ['오늘 오류 0건이에요', '이상 없음!', '저장 상태 확인했어요', '동기화 잘 돼요', '오류 나면 바로 말씀드릴게요'],
+    news: ['오늘 헤드라인 정리했어요', '새 소식 올라왔어요', '날씨 업데이트 했어요', '오늘 특별 브리핑 보냈어요', '행사 하나 찾았어요']
   };
 
   function bubbleLine(code) {
@@ -3004,8 +3145,9 @@
       var badge = status === 'ok' ? '승인 완료' : (rep.v > 1 ? '재보고 v' + rep.v : '결재 대기');
       html += '<article class="kh-rep ' + status + '" data-rep="' + dept + '">';
       html += '<header><b style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</b>'
-        + '<span class="kh-rep-who">' + esc(botName(teamLead(dept))) + '</span>'
+        + '<span class="kh-rep-who">' + esc(botName(teamLead(dept))) + ' ' + esc(botRank(teamLead(dept))) + '</span>'
         + '<em class="kh-rep-badge">' + esc(badge) + '</em></header>';
+      html += reportChainHtml(dept);
       html += '<ul>' + rep.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
       if (status !== 'ok') {
         html += '<div class="kh-rep-btns">'
@@ -3060,7 +3202,6 @@
   /* 순서 창 — 긴 칸도 한 번씩 쉽게 옮길 수 있게 ▲▼ */
   function secOrderSheetHtml() {
     var html = '<div class="kh-secorder">';
-    html += '<p class="kh-sheet-hint">보고서 칸을 원하는 순서로 놓으면 저장돼요. 손잡이(⠿)를 꾹 눌러 끌어도 돼요.</p>';
     html += '<ul class="kh-rows">';
     var list = secOrder();
     list.forEach(function (k, i) {
@@ -3349,14 +3490,14 @@
   /* ---------------------------------------------------------
      13-3. 방 ≡ → 담당 비서봇 업무 브리핑
   --------------------------------------------------------- */
-  var ROOM_DEPT = { '1': 'daily', '2': 'beauty', '3': 'work', '8': 'finance' };
+  var ROOM_DEPT = { '1': 'daily', '2': 'beauty', '3': 'work', '5': 'news', '8': 'finance' };
 
   function roomBriefDepts(rid) {
     if (ROOM_DEPT[rid]) return [ROOM_DEPT[rid]];
     if (rid && rid.indexOf('rc-') === 0) {
       var room = null;
       (K.diyState().customRooms || []).forEach(function (r) { if (r && r.id === rid) room = r; });
-      if (room && K.isHoldingName(room.name)) return ['finance', 'work', 'beauty', 'daily', 'dog', 'office'];
+      if (room && K.isHoldingName(room.name)) return ['finance', 'work', 'beauty', 'daily', 'dog', 'office', 'news'];
     }
     return [];
   }
@@ -3518,6 +3659,14 @@
       } else if (dept === 'office') {
         if (code === 'BUG') bugStatusLines().forEach(function (l) { out.push(l); });
         else auditLines().forEach(function (l) { out.push(l); });
+      } else if (dept === 'news') {
+        var nb = newRoomBrief();
+        out.push('오늘 헤드라인 ' + nb.national.length + '건 · 부산 ' + nb.busan.length + '건'
+          + (nb.date ? ' (' + K.shortDate(nb.date) + ' 받음)' : ''));
+        if (nb.headline) out.push('1위 — ' + nb.headline);
+        if (nb.weather) out.push('날씨 — ' + nb.weather);
+        if (nb.event) out.push(eventDayText(nb.event) + ' 행사 — ' + shortTitle(nb.event.title, 22));
+        out.push(H().tipAt === t ? '오늘의 특별 브리핑은 개인톡으로 보냈어요' : '오늘의 특별 브리핑을 아직 안 보냈어요');
       }
     } catch (e) { /* 무시 */ }
     if (!out.length) out.push('아직 정리할 기록이 없어요');
@@ -3550,13 +3699,13 @@
   }
 
   function roomBriefHtml(rid, depts) {
-    var html = '<p class="rb-hint">비서봇 카드를 꾹 누른 채로 위아래로 끌면 순서를 바꿀 수 있어요</p>';
+    var html = '';
     depts.forEach(function (dept) {
-      html += '<div class="rb-dept" data-botdept="' + dept + '"><div class="rb-dept-h" style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</div>';
+      html += '<div class="rb-dept" data-botdept="' + dept + '"><div class="rb-dept-h" style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</div>' + reportChainHtml(dept);
       botOrderOf(dept).forEach(function (code) {
         var lines = botBriefLines(dept, code);
         html += '<div class="rb-bot" data-bot="' + code + '">' + avatar(code, 38)
-          + '<div class="rb-body"><div class="rb-who"><b>' + esc(botName(code)) + '</b><em>' + esc(botRole(code)) + '</em></div>'
+          + '<div class="rb-body"><div class="rb-who"><b>' + esc(botName(code)) + '</b>' + rankBadge(code) + '<em>' + esc(botRole(code)) + '</em></div>'
           + '<ul class="rb-lines">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>'
           + (dept === 'finance' && code === 'ISFJ' ? '<button type="button" class="rb-more" data-act="ledger-fixed-open">고정지출 · 구독 관리</button>' : '')
           + (dept === 'beauty' && code === 'ISFP' ? '<button type="button" class="rb-more" data-kh="meal-month">한 달 식단 보기</button>' : '')
@@ -4192,7 +4341,6 @@
       done.forEach(function (d) { html += debtRowHtml(d); });
       html += '</ul>';
     }
-    html += '<p class="kh-work-note">꾹 누르면 고치거나 지울 수 있어요 · 완납을 누르면 오늘 지출에도 기록할지 물어봐요.</p>';
     html += '</div>';
     return html;
   }
@@ -4774,8 +4922,7 @@
     var vd = (ib && ib.verdicts) || {};
     var html = '';
 
-    /* ⓪ 오늘 피부 체크 — 5개를 고르면 보유 화장품 종류·성분으로 오늘 루틴이 나와요 */
-    if (K.skinCardHtml) html += '<div class="kh-card kh-skin">' + K.skinCardHtml() + '</div>';
+    /* ⓪ 오늘 피부 체크는 2번 방 [주의사항] 칸에 있어요 — 서랍에는 넣지 않아 중복되지 않게 */
 
     /* ① 수면 — 2번 방 수면 타이머·기록과 같은 곳을 읽고 같이 고쳐요 */
     var sSleep = sleepStore();
@@ -4800,7 +4947,7 @@
       html += '<b class="kh-sleep-big">—</b>'
         + '<div class="kh-sleep-mood">아직 수면 기록이 없어요</div>';
     }
-    html += '</div><span class="kh-sub">취침·기상은 2번 방 수면 타이머로도 남겨요</span></div>';
+    html += '</div></div>';
     html += '<div class="kh-sleep-bars" aria-label="최근 7일 수면 시간">';
     sRows.forEach(function (r) {
       var barH = r.min ? Math.max(6, Math.round((r.min / sMax) * 44)) : 4;
@@ -4812,7 +4959,7 @@
       + '<input type="text" name="h" inputmode="numeric" maxlength="2" placeholder="시간" aria-label="오늘 수면 시간" value="' + (sToday ? String(Math.floor(sToday / 60)) : '') + '">'
       + '<input type="text" name="m" inputmode="numeric" maxlength="2" placeholder="분" aria-label="오늘 수면 분" value="' + (sToday ? String(sToday % 60) : '') + '">'
       + '<button type="submit">오늘 저장</button></form>';
-    html += '<p class="kh-work-note">오늘 수면을 적으면 2번 방 수면 기록과 같은 곳에 저장돼요. 비우고 저장하면 지워져요.</p></div>';
+    html += '</div>';
 
     html += '<div class="kh-card kh-ibo">';
     html += '<div class="kh-card-h"><b>인바디</b>' + (ib ? '<span>' + K.shortDate(ib.date) + '</span>' : '') + '</div>';
@@ -4863,7 +5010,6 @@
       + '<div class="kh-meal-input"><input type="text" name="text" maxlength="60" placeholder="먹은 것 (예: 김치찌개 1인분)" aria-label="먹은 것">'
       + '<button type="submit">＋</button></div>'
       + '<input type="hidden" name="meal" value="' + esc(mealKindNow()) + '"></form>';
-    html += '<p class="kh-work-note">끼니(아침·점심·저녁·간식·야식)를 골라 더하면 같은 끼니는 한 끼로 묶어서 셈해요. 기록을 0.35초 꾹 누르면 고치거나 지울 수 있어요.</p>';
     html += '</div>';
 
     var w = todayWorkout();
@@ -5093,6 +5239,11 @@
         var m = workTotals();
         return '오늘 ' + won(m.day) + ' · 리스트 ' + workDayList().today.length + '개';
       }
+      if (dept === 'news') {
+        var nw = newRoomBrief();
+        return (nw.headline ? '헤드라인 ' + nw.headline : '새 소식 기다리는 중')
+          + (nw.weather ? ' · ' + nw.weather : '');
+      }
     } catch (e) { /* 무시 */ }
     return '';
   }
@@ -5198,7 +5349,6 @@
 
   function friendsHtml() {
     var html = '<div class="kh-talk-head"><b>친구</b><span>' + allCodes().length + '</span></div>';
-    html += '<p class="kh-friends-hint">직원을 꾹 누르면 이름을 바꿀 수 있어요</p>';
     html += '<div class="kh-friends">';
     DEPT_ORDER.forEach(function (dept) {
       html += '<div class="kh-fdept"><b>' + esc(deptName(dept)) + '</b></div>';
@@ -5206,7 +5356,7 @@
         var un = unreadOf('b:' + code);
         html += '<button type="button" class="kh-frow" data-kh="profile" data-bot="' + code + '" title="' + esc(botName(code) + ' · 꾹 누르면 이름 바꾸기') + '">'
           + avatar(code, 38)
-          + '<span class="kh-frow-body"><b>' + esc(botName(code)) + '</b><em>' + esc(botRole(code)) + '</em></span>'
+          + '<span class="kh-frow-body"><b>' + esc(botName(code)) + '</b><em>' + esc(botRoleText(code)) + '</em></span>'
           + (un ? '<span class="kh-unread">' + un + '</span>' : '')
 + '</button>';
       });
@@ -5225,7 +5375,7 @@
     } else {
       dmKeys().forEach(function (key) {
         var code = key.slice(2);
-        rows.push({ key: key, name: botName(code), code: code, last: lastMsgOf(key), role: deptName(botDept(code)) + ' · ' + botRole(code) });
+        rows.push({ key: key, name: botName(code), code: code, last: lastMsgOf(key), role: deptName(botDept(code)) + ' · ' + botRoleText(code) });
       });
       rows.sort(function (a, b) {
         var ta = a.last ? num(a.last.at) : 0;
@@ -5587,9 +5737,8 @@
     var d = K.diyState();
     var custom = !!(d.botNames && d.botNames[code]);
     var html = '<form data-kh-form="friend-rename" data-bot="' + esc(code) + '">'
-      + '<div class="kh-pop-head"><b>이름 바꾸기</b><em>' + esc(code + ' · ' + botRole(code)) + '</em></div>'
+      + '<div class="kh-pop-head"><b>이름 바꾸기</b><em>' + esc(code + ' · ' + botRoleText(code)) + '</em></div>'
       + '<label class="kh-field"><span>이름</span><input type="text" name="name" maxlength="12" value="' + esc(cur) + '" placeholder="예: ' + esc((K.botDefaultName ? K.botDefaultName(code) : '') || '이름') + '"></label>'
-      + '<p class="kh-sheet-hint">바꾸면 케로홀딩스·베르톡·가계부·블로그 글감·정원까지 케로왕국 전체에 바로 반영돼요.</p>'
       + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
       + (custom ? '<button type="submit" name="reset" value="1" class="kh-pop-close">처음 이름</button>' : '')
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div></form>';
@@ -5706,7 +5855,7 @@
     var html = '<div class="kh-profile">'
       + '<div class="kh-profile-av">' + avatar(code, 76) + '</div>'
       + '<b class="kh-profile-name">' + esc(botName(code)) + '</b>'
-      + '<span class="kh-profile-role">' + esc(deptName(botDept(code))) + ' · ' + esc(botRole(code)) + '</span>'
+      + '<span class="kh-profile-role">' + esc(deptName(botDept(code))) + ' · ' + esc(botRoleText(code)) + '</span>'
       + '<div class="kh-pop-btns"><button type="button" class="kh-pop-edit" data-kh="bot-chat" data-bot="' + code + '">1:1 채팅</button>'
       + '<button type="button" class="kh-pop-close" data-kh="bot-rename" data-bot="' + code + '">이름 바꾸기</button>'
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">닫기</button></div></div>';
