@@ -10322,7 +10322,7 @@
   var SYNC_KEYS = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
     'quads', 'ddays', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
-    'migratedV2', 'migratedXmas2026', 'migratedChecklists'];
+    'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder'];
 
   var gist = {
     token: '', id: '', login: '', stamp: '', at: '', base: '', checkedAt: 0,
