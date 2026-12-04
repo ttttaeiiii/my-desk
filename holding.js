@@ -135,7 +135,7 @@
       /* 워크부서 — 3번 방 리스트의 [금액] 기록과 연도별 아카이브 */
       work: { entries: [], years: {}, closedYears: {} },
       workBriefAt: '',
-      chats: {}, unread: {}, talkSeed: {},
+      chats: {}, unread: {}, readAt: {}, readAtMigrated: false, talkSeed: {},
       lastProactive: '', monthlyAt: '', votes: null,
       tipAt: '', tipText: '', trendDay: '', trendSeen: [], trendCount: 0, consPing: {}
     };
@@ -1546,18 +1546,55 @@
     if (!msg.at) msg.at = nowMs();
     chat.push(msg);
     if (chat.length > 100) chat.splice(0, chat.length - 100);
+    /* 지금 열어 보고 있는 방에 온 메시지는 바로 읽은 것으로 */
+    try {
+      if (openKey === key && msg.who !== 'me' && document.getElementById('briefing-body')) {
+        markReadUpTo(key, num(msg.at) + 1);
+      }
+    } catch (e) { /* 무시 */ }
     if (!quiet) saveH();
     return msg;
   }
 
-  function bumpUnread(key) {
+  /* 읽음 표시 — '언제까지 읽었는지'(readAt)만 남기고 안 읽은 수는 그때그때 세어요.
+     · 같은 메시지를 다시 그리거나 늦게 도착한 옛 표시로는 안 읽음이 되살아나지 않아요.
+     · 다른 기기와 맞출 때도 readAt 은 뒤로 가지 않아요(loadState 에서 max 로 합침). */
+  var readAtBusy = false;
+  function readAtMap() {
     var h = H();
-    h.unread[key] = num(h.unread[key]) + 1;
+    if (!h.readAt || typeof h.readAt !== 'object') h.readAt = {};
+    if (!h.readAtMigrated && !readAtBusy) {
+      readAtBusy = true;
+      try { migrateReadAt(); } finally { readAtBusy = false; }
+    }
+    return h.readAt;
+  }
+  function readAtOf(key) { return num(readAtMap()[key]); }
+  function markReadUpTo(key, ms) {
+    var map = readAtMap();
+    var v = num(ms) || nowMs();
+    if (v > num(map[key])) { map[key] = v; return true; }
+    return false;
+  }
+  /* 새 메시지는 보낼 때 이미 readAt 보다 뒤라서, 세는 값은 다시 안 올려도 돼요 */
+  function bumpUnread() { paintVeroBadge(); }
+  function clearUnread(key) {
+    if (!key) return;
+    var chat = chatOf(key, false);
+    var last = chat.length ? msgAtMs(chat[chat.length - 1]) : 0;
+    if (markReadUpTo(key, Math.max(nowMs(), last + 1))) saveH();
     paintVeroBadge();
   }
-  function clearUnread(key) {
-    var h = H();
-    if (h.unread[key]) { delete h.unread[key]; saveH(); paintVeroBadge(); }
+  function chatUnreadCount(key) {
+    var ra = readAtOf(key);
+    var chat = chatOf(key, false);
+    var n = 0;
+    for (var i = 0; i < chat.length; i++) {
+      var m = chat[i];
+      if (!m || m.who === 'me' || m.who === 'sys') continue;
+      if (msgAtMs(m) > ra) n++;
+    }
+    return n;
   }
   function paintVeroBadge() {
     var el = document.getElementById('vero-stage');
@@ -1576,10 +1613,36 @@
     b.textContent = n > 9 ? '9+' : String(n);
   }
 
-  function unreadOf(key) { return num(H().unread[key]); }
+  function unreadOf(key) { return chatUnreadCount(key); }
   function unreadTotal() {
+    var n = 0;
+    Object.keys(H().chats || {}).forEach(function (k) { n += chatUnreadCount(k); });
+    return n;
+  }
+  /* 옛 카운터(h.unread)만 있던 기록을 지금 상태 그대로 readAt 으로 한 번 옮겨요 */
+  function migrateReadAt() {
     var h = H();
-    return Object.keys(h.unread).reduce(function (a, k) { return a + num(h.unread[k]); }, 0);
+    if (h.readAtMigrated) return;
+    if (!h.readAt || typeof h.readAt !== 'object') h.readAt = {};
+    var old = (h.unread && typeof h.unread === 'object') ? h.unread : {};
+    var t = nowMs();
+    Object.keys(h.chats || {}).forEach(function (k) {
+      var cnt = num(old[k]);
+      var chat = chatOf(k, false);
+      if (!cnt) { if (num(h.readAt[k]) < t) h.readAt[k] = t; return; }
+      var seen = 0;
+      var cut = 0;
+      for (var i = chat.length - 1; i >= 0; i--) {
+        var m = chat[i];
+        if (!m || m.who === 'me' || m.who === 'sys') continue;
+        seen++;
+        if (seen >= cnt) { cut = msgAtMs(chat[i]) - 1; break; }
+      }
+      h.readAt[k] = cut > 0 ? cut : 0;
+    });
+    h.unread = {};
+    h.readAtMigrated = true;
+    saveH();
   }
   function lastMsgOf(key) {
     var chat = chatOf(key, false);

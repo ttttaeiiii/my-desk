@@ -366,6 +366,17 @@
      (값은 모두 state 에 저장되고 Gist 동기화·백업에 같이 실립니다)
   --------------------------------------------------------- */
   var PROD_KINDS = ['토너', '미스트', '에센스', '세럼', '앰플', '크림', '각질·스페셜', '선크림', '기타'];
+  /* 오늘 피부 체크 5항목 · 밤 스페셜 케어 기본값 */
+  var SKIN_ITEMS = [
+    { key: 'trouble', label: '트러블' },
+    { key: 'dry', label: '건조함' },
+    { key: 'oil', label: '유분기' },
+    { key: 'dull', label: '칙칙함' },
+    { key: 'sens', label: '민감도' }
+  ];
+  var NIGHT_EXTRA_DEFAULT = [
+    { id: 'nx-aha', product: '아바파하 샴페인 미스트', note: '스페셜 · 각질 케어 · 주 2~3회 밤에만', track: 'aha' }
+  ];
   var PROD_WHENS = [
     { v: 'both', label: '모닝·나이트' },
     { v: 'am', label: '모닝만' },
@@ -1147,6 +1158,19 @@
     };
   }
 
+  /* 베로톡 읽음 표시(readAt)는 뒤로 가지 않게 — 합칠 때 큰 값만 남겨요 */
+  function mergeHoldingReadAt(target, prev) {
+    if (!target || typeof target !== 'object' || !prev || typeof prev !== 'object') return;
+    if (!prev.readAt || typeof prev.readAt !== 'object') return;
+    if (!target.readAt || typeof target.readAt !== 'object') target.readAt = {};
+    Object.keys(prev.readAt).forEach(function (k) {
+      var a = Number(prev.readAt[k]) || 0;
+      var b = Number(target.readAt[k]) || 0;
+      if (a > b) target.readAt[k] = a;
+    });
+    if (prev.readAtMigrated) target.readAtMigrated = true;
+  }
+
   function loadState() {
     var base = defaultState();
     var raw = null;
@@ -1264,7 +1288,14 @@
     base.sleep = normalizeSleep(saved.sleep || base.sleep);
     base.ledger = normalizeLedger(saved.ledger || base.ledger);
     base.diy = normalizeDiy(saved.diy || base.diy);
-    if (saved.holding && typeof saved.holding === 'object') base.holding = saved.holding;
+    if (saved.holding && typeof saved.holding === 'object') {
+      base.holding = saved.holding;
+      /* 베로톡 읽음 표시(readAt)는 뒤로 가지 않게 — 이 기기에 있던 값과 큰 값으로 합쳐요 */
+      var prevHold = null;
+      try { prevHold = (typeof state !== 'undefined' && state) ? state.holding : null; } catch (e) { prevHold = null; }
+      mergeHoldingReadAt(base.holding, prevHold);
+    }
+    /* 옛 안 읽음 카운터는 holding.js 가 readAt 으로 한 번 옮긴 뒤 비워요 (여기서 지우면 안 읽음이 사라져요) */
     if (saved.blogTopics && typeof saved.blogTopics === 'object' && Array.isArray(saved.blogTopics.items)) {
       base.blogTopics = saved.blogTopics;
     }
@@ -11030,8 +11061,11 @@
   function gistApplyRemote(payload, rev) {
     var data = (payload && payload.data) || {};
     var remoteMigrated = !!data.migratedBeautyV4;
+    var holdBefore = state.holding;
     /* 받은 칸만 갈아 끼워요 — null·빠진 칸은 이 기기 것을 그대로 둡니다 */
     SYNC_KEYS.forEach(function (k) { if (data[k] !== undefined && data[k] !== null) state[k] = data[k]; });
+    /* 읽음 표시는 이 기기가 더 최근에 읽었으면 그대로 둬요 */
+    mergeHoldingReadAt(state.holding, holdBefore);
     /* 예전 형식으로 올라간 동기화본도 한 번은 새 14종·루틴으로 맞춰요
        · 올라와 있는 사본에 migratedBeautyV4 표시가 없거나 이 기기가 아직이면
          내용 비교 없이 무조건 갈아 끼워요. (한 번 맞추면 표시가 동기화돼요) */
@@ -11121,20 +11155,69 @@
     }).catch(function (err) {
       gist.pushing = false;
       gist.busy = false;
+      gist.pushAgain = false;
+      /* 연결이 잠깐 끊긴 것(Failed to fetch·타임아웃·5xx)은 오류로 보고하지 않고
+         조용히 한 번 더 시도해요. 그래도 안 되면 그때 인턴에게 알려요. */
+      if (gistTransient(err)) {
+        gist.state = 'wait';
+        gist.text = '연결을 기다리는 중 · 다음에 다시 올려요';
+        renderGistPanel();
+        gist.waiting = true;
+        if (silent && !gist.retryTimer) {
+          gist.retryTimer = window.setTimeout(function () {
+            gist.retryTimer = null;
+            gistAutoPush(1);
+          }, 3000);
+        }
+        return false;
+      }
       gist.state = 'fail';
-      gist.text = err.message || '동기화에 실패했어요';
+      gist.text = gistTroubleText(err);
       renderGistPanel();
       if (!silent) toast(gist.text);
-      gist.pushAgain = false;
       khBug('동기화', gist.text, 'Gist 저장');
       return false;
     });
   }
 
+  /* 앱이 화면에 없거나(hidden) 오프라인이면 fetch 를 보내지 않아요 —
+     모바일에서 앱을 내리면 'Failed to fetch' 가 나기 때문이에요. */
+  function gistPaused() {
+    try { if (document.visibilityState === 'hidden') return true; } catch (e) { /* 무시 */ }
+    try { if (navigator.onLine === false) return true; } catch (e) { /* 무시 */ }
+    return false;
+  }
+  /* 연결 문제로 다시 해 볼 만한 오류인지 (상태 코드가 없으면 네트워크 오류) */
+  function gistTransient(err) {
+    var st = err && err.status;
+    if (!st) return true;
+    return st === 408 || st === 429 || st >= 500;
+  }
+  function gistTroubleText(err) {
+    var msg = (err && err.message) || '동기화에 실패했어요';
+    if (!(err && err.status)) return msg + ' · 연결을 확인해 주세요';
+    return msg;
+  }
+  /* 가려져 있거나 끊겨서 미뤄 둔 저장을, 화면이 돌아오거나 연결되면 이어서 올려요 */
+  function gistResume() {
+    if (!gist.waiting || gist.retryTimer) return;
+    if (gistPaused()) return;
+    gist.waiting = false;
+    gistAutoPush(0);
+  }
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') gistResume();
+  });
+  window.addEventListener('online', function () { gistResume(); });
+
   /* 자동 저장 — 올리기 전에 Gist부터 확인해요.
      · 다른 기기에서 더 새 내용을 올렸으면 내 것을 덮어쓰지 않고 그 내용을 받아요. */
-  function gistAutoPush() {
+  function gistAutoPush(tryNo) {
     if (!gistOn() || gist.pushing || gist.applying) return;
+    var attempt = Number(tryNo) || 0;
+    /* 화면이 가려졌거나 오프라인이면 보내지 않고 기다려요 */
+    if (gistPaused()) { gist.waiting = true; return; }
+    gist.waiting = false;
     gistFetchMeta().then(function (out) {
       if (gistRemoteIsNew(out)) {
         gistApplyRemote(out.payload, out.rev);
@@ -11146,8 +11229,23 @@
       }
       gistPush(true);
     }).catch(function (err) {
-      /* 확인 못 하면 올리지 않아요 — 다음 저장·동기화에서 다시. 오류 인턴에게는 알려 둬요 */
-      khBug('동기화', (err && err.message) || 'Gist 확인에 실패했어요', '자동 저장');
+      /* 연결이 잠깐 흔들린 것이면 2.5초 뒤 한 번만 더 해 보고,
+         그래도 안 되면 오류 인턴에게 알려요 */
+      if (gistTransient(err)) {
+        if (attempt < 1) {
+          gist.retryTimer = window.setTimeout(function () {
+            gist.retryTimer = null;
+            gistAutoPush(attempt + 1);
+          }, 2500);
+          gist.waiting = true;
+          return;
+        }
+        gist.waiting = true;
+        khBug('동기화', gistTroubleText(err), '자동 저장');
+        return;
+      }
+      /* 확인하지 못하면 올리지 않아요 — 다음 저장·동기화에서 다시 */
+      khBug('동기화', gistTroubleText(err), '자동 저장');
     });
   }
 
