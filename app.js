@@ -672,7 +672,7 @@
     else if (oilHigh) { mSerum = pickProd(['에센스', '세럼'], /수분|결광|산뜻|가벼/, /각질|레티놀/); mNote = 'T존 가벼운 수분'; }
     else { mSerum = pickProd(AM, /수분|결광|진정/, /레티놀/); mNote = '수분 결 정돈'; }
     if (mSerum && mSerum !== mToner) morning.push({ t: mSerum, n: mNote + ' · 1개만' });
-    var mCream = pickProd(['크림'], (oilHigh || sensHigh) ? /수분|산뜻|진정|회복|PDRN/ : /수분|보습|결광|톤업/, /각질|레티놀/);
+    var mCream = pickProd(['크림'], (oilHigh || sensHigh) ? /수분|산뜻|톤업/ : /수분|보습|결광|톤업/, /각질|레티놀/);
     if (mCream) morning.push({ t: mCream, n: oilHigh ? '소량 · T존은 스치듯, 볼만' : '소량 1종만' });
     morning.push({ t: '선크림', n: '마지막 단계 · 자외선 차단' });
 
