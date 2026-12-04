@@ -9,7 +9,7 @@
      0. 상수와 기본값
   --------------------------------------------------------- */
   var KEY = 'pastel-desk-v1';
-  var APP_VER = '28';
+  var APP_VER = '29';
   var FORTUNE_CACHE = 'pastel-desk-fortune-v1';
   var DAY_WORDS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -454,7 +454,8 @@
   function normalizeLedger(src) {
     var out = defaultLedger();
     if (!src || typeof src !== 'object') return out;
-    /* 고정지출·구독 — 이름·월 금액·결제일 */
+    /* 고정지출·구독 — 이름·금액·결제 주기(매월/매년)·결제일
+       · 예전 저장본에는 cycle·month가 없어요 → 매월로 그대로 써요 */
     if (Array.isArray(src.fixed)) {
       src.fixed.forEach(function (f, i) {
         if (!f || typeof f !== 'object') return;
@@ -462,12 +463,13 @@
         var amt = Math.round(Number(f.amount));
         if (!nm || !isFinite(amt) || amt <= 0) return;
         var day = Math.round(Number(f.day));
-        out.fixed.push({
-          id: f.id || ('fx-' + i),
-          name: nm,
-          amount: amt,
-          day: (isFinite(day) && day >= 1 && day <= 31) ? day : 1
-        });
+        day = (isFinite(day) && day >= 1 && day <= 31) ? day : 1;
+        var cycle = f.cycle === 'year' ? 'year' : 'month';
+        var month = Math.round(Number(f.month));
+        month = (isFinite(month) && month >= 1 && month <= 12) ? month : 1;
+        var rec = { id: f.id || ('fx-' + i), name: nm, amount: amt, day: day, cycle: cycle };
+        if (cycle === 'year') rec.month = month;
+        out.fixed.push(rec);
       });
     }
     var budget = Math.round(Number(src.budget));
@@ -2001,7 +2003,7 @@
     var src = ledgerItemsOf(ym).map(function (it) {
       return [it.date, it.type, it.text, it.amount].join(':');
     }).join('|');
-    src += '#fixed:' + ledgerFixedList().map(function (f) { return [f.name, f.amount, f.day].join(':'); }).join('|');
+    src += '#fixed:' + ledgerFixedList().map(function (f) { var c = fixedCycleOf(f); return [f.name, f.amount, c.cycle, c.month, c.day].join(':'); }).join('|');
     src += '#budget:' + ledgerBudgetOf();
     var h = 0;
     for (var i = 0; i < src.length; i++) h = (h * 31 + src.charCodeAt(i)) | 0;
@@ -2023,14 +2025,89 @@
     };
   }
 
-  /* 고정지출·구독 목록 — 결제일 순서로 */
+  /* 고정지출·구독 — 결제 주기(매월/매년)·결제일
+     · 예전 항목에는 cycle이 없어요 → 매월로 읽어 호홖을 지켜요 */
+  function fixedCycleOf(f) {
+    var cycle = (f && f.cycle === 'year') ? 'year' : 'month';
+    var day = Math.round(Number(f && f.day));
+    if (!isFinite(day) || day < 1 || day > 31) day = 1;
+    var month = Math.round(Number(f && f.month));
+    if (!isFinite(month) || month < 1 || month > 12) month = 1;
+    if (cycle === 'year') day = Math.min(day, fixedMonthDays(month));
+    return { cycle: cycle, month: month, day: day };
+  }
+  function fixedMonthDays(m) {
+    var idx = Math.max(1, Math.min(12, Math.round(Number(m) || 1))) - 1;
+    return [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][idx];
+  }
+  /* 목록·브리핑에 쓰는 결제일 글자 — '매월 15일' · '매년 12월 4일' */
+  function fixedDayText(f) {
+    var c = fixedCycleOf(f);
+    return c.cycle === 'year' ? ('매년 ' + c.month + '월 ' + c.day + '일') : ('매월 ' + c.day + '일');
+  }
+  /* 한 달에 해당하는 금액 — 매년 결제는 12로 나눠서 봐요 */
+  function fixedMonthlyOf(f) {
+    var amt = Math.round(Number(f && f.amount) || 0);
+    return fixedCycleOf(f).cycle === 'year' ? Math.round(amt / 12) : amt;
+  }
+  /* 다가오는 결제일 — 매월·매년 모두 오늘부터 가장 가까운 날 */
+  function fixedNextOf(f) {
+    var c = fixedCycleOf(f);
+    var now = new Date();
+    var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (c.cycle === 'month') {
+      for (var i = 0; i < 14; i++) {
+        var base = new Date(now.getFullYear(), now.getMonth() + i, 1);
+        var dim = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+        var cand = new Date(base.getFullYear(), base.getMonth(), Math.min(c.day, dim));
+        if (cand >= today) return cand;
+      }
+      return null;
+    }
+    for (var j = 0; j < 3; j++) {
+      var y = now.getFullYear() + j;
+      var dim2 = new Date(y, c.month, 0).getDate();
+      var cand2 = new Date(y, c.month - 1, Math.min(c.day, dim2));
+      if (cand2 >= today) return cand2;
+    }
+    return null;
+  }
+  function fixedDdayText(f) {
+    var d = fixedNextOf(f);
+    if (!d) return '';
+    var gap = diffDays(todayKey(), dayKey(d));
+    if (!isFinite(gap)) return '';
+    return gap <= 0 ? '오늘' : ('D-' + gap);
+  }
+  /* 목록 차례 — 다가오는 결제가 가까운 순 */
+  function ledgerFixedSorted() {
+    var list = ledgerFixedList();
+    return list.slice().sort(function (a, b) {
+      var da = fixedNextOf(a), db = fixedNextOf(b);
+      var ga = da ? diffDays(todayKey(), dayKey(da)) : 9999;
+      var gb = db ? diffDays(todayKey(), dayKey(db)) : 9999;
+      if (ga !== gb) return ga - gb;
+      return String(a.name).localeCompare(String(b.name));
+    });
+  }
   function ledgerFixedList() {
     var L = ledgerOf();
     if (!Array.isArray(L.fixed)) L.fixed = [];
-    return L.fixed.slice().sort(function (a, b) { return Number(a.day) - Number(b.day); });
+    return L.fixed.slice().sort(function (a, b) {
+      var ca = fixedCycleOf(a), cb = fixedCycleOf(b);
+      if (ca.month !== cb.month) return ca.month - cb.month;
+      return ca.day - cb.day;
+    });
   }
+  /* 한 달로 환산한 합계 — 매년 결제는 ÷12 */
   function ledgerFixedTotal() {
-    return ledgerFixedList().reduce(function (a, f) { return a + (Number(f.amount) || 0); }, 0);
+    return ledgerFixedList().reduce(function (a, f) { return a + fixedMonthlyOf(f); }, 0);
+  }
+  function ledgerFixedMonthlySum() {
+    return ledgerFixedList().reduce(function (a, f) { return a + (fixedCycleOf(f).cycle === 'month' ? Math.round(Number(f.amount) || 0) : 0); }, 0);
+  }
+  function ledgerFixedYearlySum() {
+    return ledgerFixedList().reduce(function (a, f) { return a + (fixedCycleOf(f).cycle === 'year' ? Math.round(Number(f.amount) || 0) : 0); }, 0);
   }
   function ledgerBudgetOf() {
     var L = ledgerOf();
@@ -2206,14 +2283,18 @@
       return '아직 적어 둔 고정지출이 없어요. 저를 눌러 통신·구독·보험을 적어 두면 한 달 총액과 결제일을 정리해 드려요.';
     }
     var total = ledgerFixedTotal();
-    var head = '이번 달 고정지출·구독은 ' + list.length + '개, 합계 ' + wonText(total) + '이에요. ';
+    var monthlySum = ledgerFixedMonthlySum();
+    var yearlySum = ledgerFixedYearlySum();
+    var head = '이번 달 고정지출·구독은 ' + list.length + '개, 한 달 ' + wonText(total) + '이에요. ';
     var items = list.slice(0, 4).map(function (f) {
-      return f.name + ' ' + wonText(f.amount) + ' (' + f.day + '일)';
+      return f.name + ' ' + wonText(f.amount) + ' (' + fixedDayText(f) + ')';
     }).join(', ');
     var more = list.length > 4 ? ' 외 ' + (list.length - 4) + '개' : '';
-    var today = new Date().getDate();
-    var next = list.filter(function (f) { return Number(f.day) >= today; })[0] || list[0];
-    return head + items + more + '. 다음 결제는 ' + (next ? next.name + ' · ' + next.day + '일' : '없어요') + '이에요.';
+    var soon = ledgerFixedSorted()[0];
+    var tail = soon ? ('다음 결제는 ' + soon.name + ' · ' + fixedDayText(soon) + (fixedDdayText(soon) ? ' (' + fixedDdayText(soon) + ')' : '') + '이에요.') : '다음 결제는 없어요.';
+    if (yearlySum) tail += ' 이 중 매년 한 번 내는 결제는 1년 ' + wonText(yearlySum) + '(월 환산 ' + wonText(Math.round(yearlySum / 12)) + ')이에요.';
+    if (monthlySum && yearlySum) tail += ' 매월 결제만 보면 ' + wonText(monthlySum) + '이에요.';
+    return head + items + more + '. ' + tail;
   }
 
   function ledgerBotCardHtml(spec, text, suffix, act) {
@@ -2250,15 +2331,28 @@
     if (!list.length) {
       html += '<p class="fx-empty">아직 적어 둔 고정지출이 없어요. 통신비·구독·보험처럼 매달 나가는 돈을 적어 두면 이 봇이 매달 총액을 정리해 드려요.</p>';
     } else {
+      var monthlySum = ledgerFixedMonthlySum();
+      var yearlySum = ledgerFixedYearlySum();
+      var yearlyN = list.filter(function (f) { return fixedCycleOf(f).cycle === 'year'; }).length;
+      var monthlyN = list.length - yearlyN;
       html += '<div class="fx-total"><span>한 달 합계</span><b>' + wonText(ledgerFixedTotal()) + '</b>'
         + '<i>' + list.length + '개</i></div>';
+      html += '<p class="fx-divide">매월 결제 ' + monthlyN + '개 ' + wonText(monthlySum)
+        + (yearlyN ? ' · 매년 결제 ' + yearlyN + '개 1년 ' + wonText(yearlySum) + '(월 환산 ' + wonText(Math.round(yearlySum / 12)) + ')' : '')
+        + '</p>';
       html += '<ul class="fx-list">';
-      list.forEach(function (f) {
+      ledgerFixedSorted().forEach(function (f) {
+        var c = fixedCycleOf(f);
+        var amt = Math.round(Number(f.amount) || 0);
+        var dday = fixedDdayText(f);
         html += '<li class="fx-row" data-fx="' + esc(f.id) + '">'
           + '<button type="button" class="fx-main" data-act="ledger-fixed-edit" data-id="' + esc(f.id) + '" aria-label="' + esc(f.name) + ' 고치기">'
-          + '<span class="fx-day">매달 ' + Number(f.day) + '일</span>'
+          + '<span class="fx-day' + (c.cycle === 'year' ? ' year' : '') + '">' + esc(fixedDayText(f)) + '</span>'
           + '<span class="fx-name">' + esc(f.name) + '</span>'
-          + '<b class="fx-amt">' + wonText(f.amount) + '</b></button>'
+          + '<span class="fx-money"><b class="fx-amt">' + wonText(amt) + '</b>'
+          + (c.cycle === 'year' ? '<em class="fx-amt-sub">월 ' + wonText(Math.round(amt / 12)) + '</em>' : '') + '</span>'
+          + (dday ? '<em class="fx-dday' + (dday === '오늘' ? ' now' : '') + '">' + esc(dday) + '</em>' : '')
+          + '</button>'
           + '<button type="button" class="fx-del" data-act="ledger-fixed-del" data-id="' + esc(f.id) + '" aria-label="' + esc(f.name) + ' 삭제">✕</button></li>';
       });
       html += '</ul>';
@@ -2276,36 +2370,80 @@
     });
   }
 
+  /* 시트에서 결제 주기를 바꾸면 '결제 월'칸과 금액 안내말을 바로 비춰 줘요 */
+  function ledgerFixedSyncFields() {
+    var cycleEl = $('#sheet-body [name=cycle]');
+    if (!cycleEl) return;
+    var isYear = cycleEl.value === 'year';
+    var monthEl = $('#sheet-body [name=month]');
+    var monthWrap = monthEl ? monthEl.closest('.field') : null;
+    if (monthWrap) monthWrap.style.display = isYear ? '' : 'none';
+    var dayEl = $('#sheet-body [name=day]');
+    if (dayEl) {
+      var hint = dayEl.parentNode.querySelector('.hint');
+      if (hint) hint.textContent = isYear
+        ? '매년 그 달의 몇 일에 결제되는지 적어 주세요 (1~31).'
+        : '매달 몇 일에 결제되는지 적어 주세요 (1~31).';
+    }
+    var amtEl = $('#sheet-body [name=amount]');
+    if (amtEl) {
+      var alab = amtEl.parentNode.querySelector('label');
+      if (alab) alab.textContent = isYear ? '1년 결제 금액 (원)' : '월 금액 (원)';
+      var ahint = amtEl.parentNode.querySelector('.hint');
+      if (ahint) ahint.textContent = isYear
+        ? '1년에 한 번 내는 금액이에요. 한 달로 보면 12로 나눠서 계산해요.'
+        : '한 달에 나가는 금액이에요.';
+    }
+  }
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t && t.name === 'cycle' && t.form && t.form.id === 'sheet-form') ledgerFixedSyncFields();
+  });
+
   function ledgerFixedItemSheet(id) {
     var item = null;
     ledgerFixedList().forEach(function (f) { if (f.id === id) item = f; });
     var isNew = !item;
+    var c0 = fixedCycleOf(item || { day: 1, cycle: 'month', month: 1 });
+    var monthOpts = [];
+    for (var mi = 1; mi <= 12; mi++) monthOpts.push({ value: String(mi), label: mi + '월' });
     openSheet({
       title: isNew ? '고정지출 추가' : '고정지출 고치기',
       fields: [
         { name: 'name', label: '이름', type: 'text', value: item ? item.name : '', placeholder: '예) 넷플릭스 · 통신비 · 반려견 보험' },
-        { name: 'amount', label: '월 금액 (원)', type: 'text', value: item ? String(item.amount) : '', placeholder: '예) 17000', hint: '한 달에 나가는 금액이에요.' },
-        { name: 'day', label: '결제일', type: 'text', value: item ? String(item.day) : '1', placeholder: '1~31', hint: '매달 몇 일에 결제되는지 적어 주세요.' }
+        { name: 'cycle', label: '결제 주기', type: 'select', value: c0.cycle, options: [
+          { value: 'month', label: '매월 (매달 같은 날)' },
+          { value: 'year', label: '매년 (1년에 한 번)' }
+        ], hint: '연간 구독·보험처럼 1년에 한 번 내는 돈은 매년을 골라 주세요.' },
+        { name: 'month', label: '결제 월 (매년)', type: 'select', value: String(c0.month), options: monthOpts },
+        { name: 'day', label: '결제일', type: 'text', value: String(c0.day), placeholder: '1~31', hint: '매달 몇 일에 결제되는지 적어 주세요 (1~31).' },
+        { name: 'amount', label: '월 금액 (원)', type: 'text', value: item ? String(item.amount) : '', placeholder: '예) 17000', hint: '한 달에 나가는 금액이에요.' }
       ],
       onSubmit: function (v) {
         var name = String(v.name || '').replace(/\s+/g, ' ').trim().slice(0, 30);
         var amount = Math.round(Number(String(v.amount || '').replace(/[^0-9]/g, '')));
+        var cycle = v.cycle === 'year' ? 'year' : 'month';
+        var month = Math.round(Number(v.month));
+        if (!isFinite(month) || month < 1 || month > 12) month = 1;
         var day = Math.round(Number(String(v.day || '').replace(/[^0-9]/g, '')));
         if (!name) { toast('이름을 적어 주세요'); return; }
-        if (!isFinite(amount) || amount <= 0) { toast('월 금액을 숫자로 적어 주세요'); return; }
-        if (!isFinite(day) || day < 1 || day > 31) day = 1;
+        if (!isFinite(amount) || amount <= 0) { toast(cycle === 'year' ? '1년 결제 금액을 숫자로 적어 주세요' : '월 금액을 숫자로 적어 주세요'); return; }
+        var maxDay = cycle === 'year' ? fixedMonthDays(month) : 31;
+        if (!isFinite(day) || day < 1 || day > maxDay) day = Math.min(maxDay, Math.max(1, isFinite(day) ? day : 1));
         var L = ledgerOf();
         if (!Array.isArray(L.fixed)) L.fixed = [];
-        if (isNew) {
-          L.fixed.push({ id: 'fx-' + nowMs().toString(36), name: name, amount: amount, day: day });
-        } else {
-          item.name = name;
-          item.amount = amount;
-          item.day = day;
-        }
+        var rec = isNew ? { id: 'fx-' + nowMs().toString(36) } : item;
+        rec.name = name;
+        rec.amount = amount;
+        rec.day = day;
+        rec.cycle = cycle;
+        if (cycle === 'year') rec.month = month;
+        else delete rec.month;
+        if (isNew) L.fixed.push(rec);
         save();
         renderLedger();
-        toast(isNew ? name + ' 고정지출을 담았어요' : name + ' 고정지출을 고쳤어요');
+        try { if (window.KH && KH.refreshHoldingReports) KH.refreshHoldingReports(); } catch (e) { /* 무시 */ }
+        toast(name + ' · ' + fixedDayText(rec) + (isNew ? ' 고정지출을 담았어요' : ' 고정지출을 고쳤어요'));
         openLedgerFixed();
       },
       onDelete: isNew ? null : function () {
@@ -2318,6 +2456,7 @@
       },
       deleteLabel: '지우기'
     });
+    ledgerFixedSyncFields();
   }
 
   function ledgerFixedDelete(id) {
@@ -4252,6 +4391,7 @@
     hrPressDefer();
     /* 화면 위에 그대로 띄워 손가락을 따라오게 해요 — 자리는 빈 자국이 잡아 둡니다 */
     el.classList.add('dragging');
+    document.body.appendChild(el);
     el.style.position = 'fixed';
     el.style.left = r.left + 'px';
     el.style.top = r.top + 'px';
@@ -4263,6 +4403,13 @@
     el.style.touchAction = 'none';
     el.style.transition = 'transform .1s linear, box-shadow .2s ease';
     el.style.transform = 'translate3d(0,0,0)';
+    /* 처음 잰 자리와 실제로 놓인 자리가 다르면 그만큼 더해서 손가락에 맞춰요 */
+    var nr = el.getBoundingClientRect();
+    var fixX = r.left - nr.left, fixY = r.top - nr.top;
+    if (Math.abs(fixX) > 0.5 || Math.abs(fixY) > 0.5) {
+      el.style.left = (r.left + fixX) + 'px';
+      el.style.top = (r.top + fixY) + 'px';
+    }
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { /* 무시 */ }
   }
 
@@ -4383,6 +4530,7 @@
       document.body.classList.remove('kk-dragging');
       /* 원래 자리(빈 자국)로 돌려놓고 원래 스타일을 되돌려요 */
       if (d.ph && d.ph.parentNode) d.ph.parentNode.replaceChild(d.el, d.ph);
+      else if (d.list) d.list.appendChild(d.el);
       d.el.classList.remove('dragging');
       if (d.baseStyle) d.el.setAttribute('style', d.baseStyle);
       else d.el.removeAttribute('style');
@@ -4844,7 +4992,7 @@
   /* ---------------------------------------------------------
      9-2. 3번 방 — 리스트 (할 일 · 기한 · 체크하면 내려갔다가 다음 날 자동 삭제)
   --------------------------------------------------------- */
-  var workDraft = { platform: '', amount: '', title: '', due: '', dueAt: 0 };
+  var workDraft = { platform: '', amount: '', title: '', due: '', dueAt: 0, insta: false };
 
   /* 리스트 한 줄의 금액 — amount 칸을 먼저 쓰고, 예전 글의 [50,000원]도 읽어요 */
   function workItemAmount(it) {
@@ -4983,6 +5131,7 @@
     /* 2줄 — 플랫폼 · 금액 · 날짜 */
     html += '<div class="wl-line2">';
     if (parts.platform) html += '<em class="wl-plat">' + esc(parts.platform) + '</em>';
+    if (it.insta) html += '<em class="wl-insta-chip">인스타</em>';
     if (parts.amount) html += '<b class="wl-amt">' + esc(wonText(parts.amount)) + '</b>';
     html += '<button class="wl-due" data-act="wl-due" data-id="' + esc(it.id) + '" aria-label="' + esc(label) + ' 기한 바꾸기" title="기한 바꾸기">';
     html += it.due ? workDueBadge(it.due) : '<span class="wl-date add">＋ 날짜</span>';
@@ -4991,7 +5140,7 @@
     return html;
   }
 
-  /* 리스트 한 줄 고치기 — 플랫폼 · 금액 · 브랜드명+물품명을 각 칸에서 고쳐요 */
+  /* 리스트 한 줄 고치기 — 플랫폼 · 인스타 · 금액 · 브랜드명+물품명을 각 칸에서 고쳐요 */
   function openWorkEdit(id, prefill) {
     var it = findById(state.workList || [], id);
     if (!it) return;
@@ -5000,13 +5149,15 @@
       title: parts.title,
       platform: parts.platform,
       amount: parts.amount ? String(parts.amount) : '',
-      due: it.due || ''
+      due: it.due || '',
+      insta: !!it.insta
     };
     openSheet({
       title: '리스트 고치기',
       fields: [
         { name: 'title', label: '브랜드명 + 물품명', type: 'text', value: v.title, placeholder: '예) 테스트 제품' },
-        { name: 'platform', label: '플랫폼', type: 'text', value: v.platform, placeholder: '예) 네이버' },
+        { name: 'platform', label: '플랫폼', type: 'suggest', value: v.platform, placeholder: '예) 네이버', hint: '칸을 누르면 자주 쓰는 플랫폼을 한 번에 골라요. 직접 적어도 돼요.' },
+        { name: 'insta', label: '인스타', type: 'check', value: !!v.insta },
         { name: 'amount', label: '금액 (원)', type: 'text', value: v.amount, placeholder: '예) 50000' },
         { name: 'due', label: '날짜', type: 'date', value: v.due || '' }
       ],
@@ -5017,7 +5168,7 @@
         var dueV = String(val.due || '');
         if (!title) {
           toast('브랜드명 + 물품명을 적어 주세요');
-          openWorkEdit(id, { title: title, platform: plat, amount: String(val.amount || ''), due: dueV });
+          openWorkEdit(id, { title: title, platform: plat, amount: String(val.amount || ''), due: dueV, insta: !!val.insta });
           return;
         }
         var target = findById(state.workList || [], id);
@@ -5025,6 +5176,7 @@
         target.platform = plat;
         target.title = title;
         target.amount = amount;
+        target.insta = !!val.insta;
         target.due = /^\d{4}-\d{2}-\d{2}$/.test(dueV) ? dueV : '';
         target.text = workTextOf(target);
         save(); renderWork();
@@ -5055,7 +5207,7 @@
   function workMatch(it, q) {
     if (!q) return true;
     var hay = [it.text, it.platform, it.title].filter(function (x) { return x; }).join(' ').toLowerCase()
-      + ' ' + String(it.due || '') + (it.due ? ' ' + md(it.due) : '');
+      + ' ' + String(it.due || '') + (it.due ? ' ' + md(it.due) : '') + (it.insta ? ' 인스타' : '');
     var words = q.split(/\s+/);
     for (var i = 0; i < words.length; i++) {
       if (words[i] && hay.indexOf(words[i]) < 0) return false;
@@ -5137,6 +5289,97 @@
     return html;
   }
 
+  /* 오늘 금액에 바로 쓸 수 있는 플랫폼 예시 — 칸을 누르면 한 번에 고를 수 있어요 */
+  var PLATFORM_PRESETS = ['클라우드', '네이버커넥트', '리뷰노트', '택배의여왕', '포블로그', '구구다스'];
+  /* 입력칸 하나를 플랫폼 고르기 칸으로 — 등록 폼·수정 시트 둘 다 같은 팝업을 써요 */
+  var platPick = { el: null, pop: null };
+
+  function platPickClose() {
+    if (platPick.pop && platPick.pop.parentNode) platPick.pop.parentNode.removeChild(platPick.pop);
+    platPick.pop = null;
+    platPick.el = null;
+  }
+
+  function platPickPlace() {
+    var pop = platPick.pop, el = platPick.el;
+    if (!pop || !el) return;
+    /* 방을 다시 그려 입력칸이 사라졌으면 팝업도 닫아요 */
+    if (!document.body.contains(el)) { platPickClose(); return; }
+    var r = el.getBoundingClientRect();
+    var vw = window.innerWidth || 360;
+    var vh = window.innerHeight || 640;
+    var w = Math.min(Math.max(250, r.width + 80), Math.max(240, vw - 24));
+    var left = Math.min(Math.max(12, r.left), Math.max(12, vw - w - 12));
+    pop.style.width = Math.round(w) + 'px';
+    pop.style.left = Math.round(left) + 'px';
+    var h = pop.offsetHeight || 92;
+    var top = r.bottom + 6;
+    if (top + h > vh - 10) top = Math.max(10, r.top - h - 6);
+    pop.style.top = Math.round(top) + 'px';
+  }
+
+  function platPickOpen(el) {
+    if (!el) return;
+    if (platPick.pop && platPick.el === el) { platPickPlace(); return; }
+    platPickClose();
+    var cur = String(el.value || '').trim();
+    var pop = document.createElement('div');
+    pop.className = 'wl-plat-pop';
+    pop.setAttribute('role', 'listbox');
+    pop.setAttribute('aria-label', '자주 쓰는 플랫폼');
+    var html = '<b>자주 쓰는 플랫폼 · 눌러서 넣어요</b>';
+    PLATFORM_PRESETS.forEach(function (p) {
+      html += '<button type="button" data-plat="' + esc(p) + '"' + (cur === p ? ' class="on"' : '') + '>' + esc(p) + '</button>';
+    });
+    pop.innerHTML = html;
+    document.body.appendChild(pop);
+    platPick.pop = pop;
+    platPick.el = el;
+    platPickPlace();
+  }
+
+  function platPickSet(name) {
+    var el = platPick.el;
+    var val = String(name || '').slice(0, 14);
+    platPickClose();
+    if (!el) return;
+    el.value = val;
+    try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch (e) { /* 무시 */ }
+    try { el.dispatchEvent(new Event('change', { bubbles: true })); } catch (e) { /* 무시 */ }
+    try { el.focus(); } catch (e) { /* 무시 */ }
+  }
+
+  /* 플랫폼 칸: 칸을 누르면 칩 목록이 뜨고, 그대로 타이핑해도 돼요 */
+  document.addEventListener('pointerdown', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var chip = t.closest('.wl-plat-pop [data-plat]');
+    if (chip) { e.preventDefault(); platPickSet(chip.getAttribute('data-plat')); return; }
+    if (t.closest('.wl-plat-pop')) return;
+    if (t.closest('[data-plat-pick]')) return;
+    platPickClose();
+  }, true);
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var chip = t.closest('.wl-plat-pop [data-plat]');
+    if (chip) { e.preventDefault(); platPickSet(chip.getAttribute('data-plat')); return; }
+    var field = t.closest('[data-plat-pick]');
+    if (field) { platPickOpen(field); }
+  });
+  document.addEventListener('focusin', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('[data-plat-pick]')) { platPickOpen(t); return; }
+    if (t.closest('.wl-plat-pop')) return;
+    platPickClose();
+  });
+  window.addEventListener('scroll', function () { if (platPick.pop) platPickPlace(); }, true);
+  window.addEventListener('resize', function () { if (platPick.pop) platPickPlace(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && platPick.pop) { platPickClose(); }
+  });
+
   function renderWorkList() {
     workDraftExpire();
     var html = '';
@@ -5146,9 +5389,12 @@
       + '<input class="wl-input wl-title-in" type="text" name="title" maxlength="60" value="' + esc(workDraft.title) + '" placeholder="브랜드명 + 물품명" aria-label="브랜드명과 물품명">'
       + '</div>';
     html += '<div class="wl-frow">'
-      + '<input class="wl-input wl-plat-in" type="text" name="platform" maxlength="14" value="' + esc(workDraft.platform) + '" placeholder="플랫폼" aria-label="플랫폼">'
+      + '<input class="wl-input wl-plat-in" type="text" name="platform" maxlength="14" value="' + esc(workDraft.platform) + '" placeholder="플랫폼" aria-label="플랫폼" data-plat-pick="1" autocomplete="off" spellcheck="false">'
       + '<input class="wl-input wl-amt-in" type="text" name="amount" inputmode="numeric" maxlength="12" value="' + esc(workDraft.amount) + '" placeholder="금액 (예: 50,000)" aria-label="금액">'
       + '<input class="wl-datepick" type="date" name="due" value="' + esc(workDraft.due) + '" aria-label="기한 날짜">'
+      + '</div>';
+    html += '<div class="wl-frow wl-frow2">'
+      + '<label class="wl-insta-pick"><input type="checkbox" name="insta"' + (workDraft.insta ? ' checked' : '') + '><span>인스타</span></label>'
       + '<button class="wl-add" type="submit">등록</button>'
       + '</div>';
     html += '</form>';
@@ -7890,7 +8136,7 @@
     ledgerOf().items.forEach(function (it) {
       add('8', '가계부', it.text, [it.date ? md(it.date) : '', wonText(it.amount), it.type === 'income' ? '수입' : (it.type === 'saving' ? '저금' : '지출')].filter(Boolean).join(' · '));
     });
-    ledgerFixedList().forEach(function (f) { add('8', '고정지출', f.name, wonText(f.amount) + ' · ' + f.day + '일'); });
+    ledgerFixedList().forEach(function (f) { add('8', '고정지출', f.name, wonText(f.amount) + ' · ' + fixedDayText(f)); });
     /* 케로홀딩스 — 쇼핑·소모품·일기·스터디·펫케어 */
     var hid = gsHoldingRoomId();
     var h = state.holding;
@@ -8056,6 +8302,8 @@
       inner = '<select name="' + f.name + '">' + (f.options || []).map(function (o) {
         return '<option value="' + esc(o.value) + '"' + (String(f.value) === String(o.value) ? ' selected' : '') + '>' + esc(o.label) + '</option>';
       }).join('') + '</select>';
+    } else if (f.type === 'suggest') {
+      inner = '<input type="text" name="' + f.name + '" value="' + esc(f.value) + '" placeholder="' + esc(f.placeholder || '') + '" data-plat-pick="1" autocomplete="off" spellcheck="false">';
     } else {
       inner = '<input type="text" name="' + f.name + '" value="' + esc(f.value) + '" placeholder="' + esc(f.placeholder || '') + '">';
     }
@@ -9465,6 +9713,8 @@
       var wlAmountEl = form.querySelector('[name=amount]');
       var wlTitleEl = form.querySelector('[name=title]');
       var wlDueEl = form.querySelector('[name=due]');
+      var wlInstaEl = form.querySelector('[name=insta]');
+      var wlInsta = !!(wlInstaEl && wlInstaEl.checked);
       var wlPlat = wlPlatEl ? String(wlPlatEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 14) : '';
       var wlTitle = wlTitleEl ? String(wlTitleEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
       var wlAmount = workAmountValue(wlAmountEl ? wlAmountEl.value : '');
@@ -9481,12 +9731,14 @@
         platform: wlPlat,
         title: wlTitle,
         amount: wlAmount,
+        insta: wlInsta,
         text: workTextOf({ platform: wlPlat, title: wlTitle, amount: wlAmount }),
         due: wlDue, done: false, checkedAt: '', created: Date.now()
       });
       workDraft.platform = '';
       workDraft.amount = '';
       workDraft.title = '';
+      workDraft.insta = false;
       /* 고른 기한은 그대로 남겨 연달아 등록할 수 있게 해요 (1시간 뒤 자동으로 비워짐) */
       if (workDraft.due) workDraft.dueAt = Date.now();
       save(); renderWork();
@@ -9626,11 +9878,14 @@
     if (el.name === 'platform') workDraft.platform = el.value;
     else if (el.name === 'amount') workDraft.amount = el.value;
     else if (el.name === 'title') workDraft.title = el.value;
+    else if (el.name === 'insta') workDraft.insta = !!el.checked;
     else if (el.name === 'due') { workDraft.due = el.value; workDraft.dueAt = Date.now(); }
   });
   document.addEventListener('change', function (e) {
     var el = e.target;
-    if (!el || !el.form || el.form.id !== 'work-list-form' || el.name !== 'due') return;
+    if (!el || !el.form || el.form.id !== 'work-list-form') return;
+    if (el.name === 'insta') { workDraft.insta = !!el.checked; return; }
+    if (el.name !== 'due') return;
     workDraft.due = el.value;
     workDraft.dueAt = Date.now();
   });

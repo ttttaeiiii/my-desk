@@ -418,6 +418,8 @@
         var meals = H().meals.filter(function (m) { return m.date === t; });
         var kcal = meals.reduce(function (a, m) { return a + num(m.kcal); }, 0);
         lines.push(meals.length ? '오늘 식단 ' + meals.length + '끼 · 약 ' + Math.round(kcal) + 'kcal' : '오늘 식단 기록이 아직 없어요');
+        /* 2번 방 수면 타이머 기록을 같이 봐요 */
+        sleepBriefLines().forEach(function (l) { lines.push(l); });
         var wk = todayWorkout();
         lines.push('오늘의 맨몸운동: ' + wk.title);
       } else if (dept === 'daily') {
@@ -718,55 +720,69 @@
     };
   }
 
-  /* 알림과 겹치는지 볼 리스트 — 아직 안 끝낸 리스트 전부 + 오늘 끝낸 리스트 */
-  function workMatchItems(d) {
-    var dl = d || workDayList();
-    var out = dl.allOpen.slice();
-    dl.todayDone.forEach(function (it) { out.push(it); });
+  /* ---- 2번 방 수면 기록 — 보고서·서랍이 같은 값을 읽어요 ---- */
+  function sleepStore() {
+    var s = K.state().sleep;
+    if (!s || typeof s !== 'object') s = K.state().sleep = { startAt: 0, days: {} };
+    if (typeof s.startAt !== 'number' || !isFinite(s.startAt) || s.startAt < 0) s.startAt = 0;
+    if (!s.days || typeof s.days !== 'object') s.days = {};
+    return s;
+  }
+  function sleepMin(k) {
+    var n = num(sleepStore().days[k]);
+    return n > 0 ? Math.round(n) : 0;
+  }
+  function sleepDur(min) {
+    var n = Math.max(0, Math.round(num(min)));
+    var h = Math.floor(n / 60), m = n % 60;
+    if (!h) return m + '분';
+    return h + '시간' + (m ? ' ' + m + '분' : '');
+  }
+  function sleepWeekRows() {
+    var out = [];
+    var wd = ['일', '월', '화', '수', '목', '금', '토'];
+    for (var i = 6; i >= 0; i--) {
+      var d = K.addDays(new Date(), -i);
+      var k = K.dayKey(d);
+      out.push({ key: k, min: sleepMin(k), day: wd[d.getDay()] });
+    }
     return out;
+  }
+  function sleepAvgMin() {
+    var rows = sleepWeekRows().filter(function (r) { return r.min > 0; });
+    if (!rows.length) return 0;
+    return Math.round(rows.reduce(function (a, r) { return a + r.min; }, 0) / rows.length);
+  }
+  function sleepMood(avg) {
+    if (!avg) return '';
+    if (avg >= 420) return '푹 자고 있어요';
+    if (avg >= 360) return '잘 자고 있어요';
+    if (avg >= 300) return '조금 부족해요';
+    return '많이 부족해요';
+  }
+  function sleepLastNightMin() { return sleepMin(K.dayKey(K.addDays(new Date(), -1))); }
+
+  /* 일간 보고서 카드에 쓰는 수면 줄 — 어젯밤·지금 자는 중·7일 평균 */
+  function sleepBriefLines() {
+    var s = sleepStore();
+    var t = K.todayKey();
+    var lines = [];
+    var last = sleepLastNightMin();
+    var today = sleepMin(t);
+    if (last) lines.push('어젯밤 수면 ' + sleepDur(last));
+    else if (today) lines.push('오늘 수면 ' + sleepDur(today) + ' · 어젯밤 기록은 없어요');
+    else lines.push('수면 기록이 아직 없어요 · 2번 방 수면 타이머로 남겨 주세요');
+    if (s.startAt > 0) {
+      var inMin = Math.max(1, Math.round((Date.now() - s.startAt) / 60000));
+      lines.push('지금 자는 중 · ' + sleepDur(inMin) + '째');
+    }
+    var avg = sleepAvgMin();
+    if (avg) lines.push('최근 7일 평균 ' + sleepDur(avg) + ' · ' + sleepMood(avg));
+    return lines;
   }
 
-  /* 알림과 리스트에서 겹치는 브랜드·제품 이름(단어 토큰) 찾기 */
-  var WORK_WORD_STOP = {
-    '오늘': 1, '내일': 1, '이번': 1, '지난': 1, '관련': 1, '진행': 1, '확인': 1, '정리': 1,
-    '작업': 1, '리스트': 1, '그리고': 1, '대한': 1, '위한': 1, '하는': 1, '있는': 1, '없는': 1,
-    '안내': 1, '공지': 1, '알림': 1, '원': 1, '건': 1
-  };
-  function workTokens(text) {
-    var s = String(text || '').replace(/\[\s*[0-9][0-9,.]*\s*(?:만)?\s*원\s*\]/g, ' ');
-    var raw = s.split(/[^0-9A-Za-z가-힣]+/);
-    var out = [];
-    raw.forEach(function (w) {
-      if (!w || w.length < 2) return;
-      if (/^[0-9]+$/.test(w)) return;
-      if (WORK_WORD_STOP[w]) return;
-      if (out.indexOf(w) < 0) out.push(w);
-    });
-    return out;
-  }
-  function workAlarmMatches(items) {
-    var alarms = (K.state().alarms || []).filter(function (a) { return a && String(a.text || '').trim(); });
-    var out = [];
-    (items || []).forEach(function (it) {
-      var toks = workTokens(workItemName(it));
-      if (!toks.length) return;
-      alarms.forEach(function (a) {
-        var hay = String(a.text || '').toLowerCase();
-        var hit = [];
-        toks.forEach(function (tk) {
-          if (hay.indexOf(String(tk).toLowerCase()) >= 0) hit.push(tk);
-        });
-        if (!hit.length) return;
-        out.push({
-          alarmId: a.id, alarm: String(a.text || '').replace(/\s+/g, ' ').trim(),
-          itemId: it.id, item: workItemName(it), tokens: hit
-        });
-      });
-    });
-    return out;
-  }
-
-  /* 워크부팀장 아침 브리핑 — 일간 보고서 카드와 같은 줄을 써요 */
+  /* 워크부팀장 아침 브리핑 — 일간 보고서 카드와 같은 줄을 써요
+     · 지금은 오늘 리스트와 금액만 보고해요 (알림 매칭은 잠시 빼 두었어요) */
   function workBriefLines() {
     workSync();
     var d = workDayList();
@@ -792,16 +808,6 @@
       lines.push('지난 리스트 ' + d.late.length + '개 남음: '
         + d.late.slice(0, 2).map(function (it) { return workShort(workItemName(it), 18); }).join(' · ')
         + (d.late.length > 2 ? ' 외 ' + (d.late.length - 2) + '개' : ''));
-    }
-    var matches = workAlarmMatches(workMatchItems(d));
-    var alarms = (K.state().alarms || []).filter(function (a) { return a && String(a.text || '').trim(); });
-    if (matches.length) {
-      matches.slice(0, 3).forEach(function (m) {
-        lines.push('알림 겹침 · 「' + workShort(m.alarm, 26) + '」 ↔ ' + workShort(m.item, 22) + ' (' + m.tokens.join('·') + ')');
-      });
-      if (matches.length > 3) lines.push('알림 겹침 ' + (matches.length - 3) + '건 더 있어요');
-    } else if (alarms.length) {
-      lines.push('알림 ' + alarms.length + '개 중 오늘 리스트와 겹치는 건 없어요');
     }
     var m = workTotals();
     lines.push('금액 — 오늘 ' + won(m.day) + ' · 이번 달 ' + won(m.month) + ' · 올해 ' + won(m.year));
@@ -1877,10 +1883,11 @@
         out.push(['ENTP', workMoneyBrief().join('\n')]);
         out.push(['ESFP', '금액은 제가 리스트와 같이 맞춰 볼게요.']);
       } else if (/알림|겹|매칭|브랜드|제품/.test(low)) {
-        var wmr = workAlarmMatches(workMatchItems(wdr));
-        out.push(['ESFP', wmr.length ? ('알림에서 겹치는 게 ' + wmr.length + '건 있어요. 「' + workShort(wmr[0].alarm, 24) + '」 ↔ 「' + workShort(wmr[0].item, 20) + '」')
-          : '알림 칸과 오늘 리스트에서 겹치는 브랜드·제품은 아직 없어요.']);
-        out.push(['ENTP', '겹치는 건 생기면 금액이랑 같이 알려 드릴게요.']);
+        var alarms = (K.state().alarms || []).filter(function (a) { return a && String(a.text || '').trim(); });
+        out.push(['ESFP', alarms.length
+          ? ('알림은 ' + alarms.length + '개 적혀 있어요. 리스트와 겹치는지 맞춰 보는 건 잠시 쉬고 있어요.')
+          : '3번 방 알림 칸이 비어 있어요. 알림을 적어 두면 목록으로 정리해 둘게요.']);
+        out.push(['ENTP', '금액은 리스트와 같이 맞춰 볼게요.']);
       } else {
         out.push(['ESFP', wdr.today.length ? ('오늘 리스트 ' + wdr.todayDone.length + '/' + wdr.today.length + ' 끝났어요.' + (wdr.todayOpen.length ? ' 남은 ' + wdr.todayOpen.length + '개부터 볼게요.' : '')) : '오늘 기한 리스트는 없어요.']);
         var wtr = workTotals();
@@ -2447,6 +2454,9 @@
     };
     document.body.classList.add('kk-dragging');
     el.classList.add('dragging');
+    /* 방(조상)에 transform이 남아 있으면 position:fixed가 화면이 아니라 방을 기준으로 놓여
+       카드가 화면 밖으로 날아가요. 그래서 끄는 동안만 body로 옮겨 화면 기준으로 띄워요. */
+    document.body.appendChild(el);
     el.style.position = 'fixed';
     el.style.left = r.left + 'px';
     el.style.top = r.top + 'px';
@@ -2457,6 +2467,13 @@
     el.style.pointerEvents = 'none';
     el.style.touchAction = 'none';
     el.style.transition = 'transform .1s linear, box-shadow .2s ease';
+    /* 화면에 놓인 자리가 처음 잰 자리와 다르면 그만큼 더해서 손가락 위치에 맞춰요 */
+    var nr = el.getBoundingClientRect();
+    var fixX = r.left - nr.left, fixY = r.top - nr.top;
+    if (Math.abs(fixX) > 0.5 || Math.abs(fixY) > 0.5) {
+      el.style.left = (r.left + fixX) + 'px';
+      el.style.top = (r.top + fixY) + 'px';
+    }
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) { /* 무시 */ }
   }
   function repMove(x, y) {
@@ -2485,7 +2502,9 @@
       var d = repDrag;
       repDrag = null;
       document.body.classList.remove('kk-dragging');
+      /* 빈 자욱 자리로 돌려놓아요. 그 사이 화면이 다시 그려져 자욱이 사라졌으면 목록 끝에 붙여요 */
       if (d.ph && d.ph.parentNode) d.ph.parentNode.replaceChild(d.el, d.ph);
+      else if (d.list) d.list.appendChild(d.el);
       d.el.classList.remove('dragging');
       if (d.baseStyle) d.el.setAttribute('style', d.baseStyle);
       else d.el.removeAttribute('style');
@@ -2847,6 +2866,44 @@
     var ib = latestInbody();
     var vd = (ib && ib.verdicts) || {};
     var html = '';
+
+    /* ① 수면 — 2번 방 수면 타이머·기록과 같은 곳을 읽고 같이 고쳐요 */
+    var sSleep = sleepStore();
+    var sLast = sleepLastNightMin();
+    var sToday = sleepMin(t);
+    var sAvg = sleepAvgMin();
+    var sRows = sleepWeekRows();
+    var sMax = 600;
+    sRows.forEach(function (r) { if (r.min > sMax) sMax = r.min; });
+    html += '<div class="kh-card kh-sleep"><div class="kh-card-h"><b>수면</b><span>' + (sAvg ? '최근 7일 평균 ' + sleepDur(sAvg) : '기록 없음') + '</span></div>';
+    html += '<div class="kh-sleep-top"><div>';
+    if (sSleep.startAt > 0) {
+      html += '<b class="kh-sleep-big">' + sleepDur(Math.floor((Date.now() - sSleep.startAt) / 60000)) + '</b>'
+        + '<div class="kh-sleep-mood">자는 중 · 기상하면 오늘 기록으로 쌓여요</div>';
+    } else if (sLast) {
+      html += '<b class="kh-sleep-big">' + sleepDur(sLast) + '</b>'
+        + '<div class="kh-sleep-mood">어젯밤 수면 · ' + (sAvg ? sleepMood(sAvg) : '7일 기록이 더 쌓이면 평균을 보여 드려요') + '</div>';
+    } else if (sToday) {
+      html += '<b class="kh-sleep-big">' + sleepDur(sToday) + '</b>'
+        + '<div class="kh-sleep-mood">오늘 수면 · 어젯밤 기록은 없어요</div>';
+    } else {
+      html += '<b class="kh-sleep-big">—</b>'
+        + '<div class="kh-sleep-mood">아직 수면 기록이 없어요</div>';
+    }
+    html += '</div><span class="kh-sub">취침·기상은 2번 방 수면 타이머로도 남겨요</span></div>';
+    html += '<div class="kh-sleep-bars" aria-label="최근 7일 수면 시간">';
+    sRows.forEach(function (r) {
+      var pct = r.min ? Math.max(8, Math.min(100, (r.min / sMax) * 100)) : 0;
+      html += '<div class="kh-sleep-bar"><span class="' + (r.min ? 'on' : '') + '" style="height:' + (r.min ? pct.toFixed(0) + '%' : '6px') + '"></span>'
+        + '<em>' + esc(r.day) + '</em></div>';
+    });
+    html += '</div>';
+    html += '<form class="kh-sleep-form" data-kh-form="sleep">'
+      + '<input type="text" name="h" inputmode="numeric" maxlength="2" placeholder="시간" aria-label="오늘 수면 시간" value="' + (sToday ? String(Math.floor(sToday / 60)) : '') + '">'
+      + '<input type="text" name="m" inputmode="numeric" maxlength="2" placeholder="분" aria-label="오늘 수면 분" value="' + (sToday ? String(sToday % 60) : '') + '">'
+      + '<button type="submit">오늘 저장</button></form>';
+    html += '<p class="kh-work-note">오늘 수면을 적으면 2번 방 수면 기록과 같은 곳에 저장돼요. 비우고 저장하면 지워져요.</p></div>';
+
     html += '<div class="kh-card kh-ibo">';
     html += '<div class="kh-card-h"><b>인바디</b>' + (ib ? '<span>' + K.shortDate(ib.date) + '</span>' : '') + '</div>';
     if (ib) {
@@ -2974,7 +3031,7 @@
     return html;
   }
 
-  /* ---- 워크부서 서랍 — 오늘 리스트 & 알림 매칭 · 금액 집계 기록 ---- */
+  /* ---- 워크부서 서랍 — 금액 집계(오늘·이번 달·올해 · 월별 · 연도 아카이브) ---- */
   function workMonthCells(months, curMonth) {
     var html = '<div class="kh-months">';
     for (var i = 0; i < 12; i++) {
@@ -2991,64 +3048,10 @@
     workSync();
     var h = H();
     var d = workDayList();
-    var matches = workAlarmMatches(workMatchItems(d));
-    var alarms = (K.state().alarms || []).filter(function (a) { return a && String(a.text || '').trim(); });
     var curM = Number(K.todayKey().slice(5, 7));
     var html = '';
 
-    /* ① 오늘 리스트 & 알림 매칭 */
-    html += '<div class="kh-card"><div class="kh-card-h"><b>오늘 리스트 & 알림 매칭</b><span>' + K.md(d.t) + ' ' + weekdayOf(d.t) + '</span></div>';
-    html += '<ul class="kh-rows">';
-    if (!d.today.length) html += '<li class="kh-empty-row">오늘 기한으로 잡힌 리스트가 없어요</li>';
-    d.today.forEach(function (it) {
-      var amt = workItemWon(it);
-      html += '<li class="kh-row"><span class="kh-work-mark' + (it.done ? ' done' : '') + '">' + (it.done ? '✓' : '○') + '</span>'
-        + '<span class="kh-row-t' + (it.done ? ' done' : '') + '">' + esc(workShort(workItemName(it), 34)) + '</span>'
-        + (amt !== null ? '<b class="kh-num">' + won(amt) + '</b>' : '') + '</li>';
-    });
-    if (d.late.length) {
-      html += '<li class="kh-sep-row"><span>지난 리스트 ' + d.late.length + '개</span></li>';
-      d.late.slice(0, 5).forEach(function (it) {
-        html += '<li class="kh-row"><span class="kh-work-mark late">!</span>'
-          + '<span class="kh-row-t">' + esc(workShort(workItemName(it), 34)) + '</span>'
-          + '<span class="kh-sub">' + K.md(it.due) + '</span></li>';
-      });
-      if (d.late.length > 5) html += '<li class="kh-empty-row">+' + (d.late.length - 5) + '개 더 있어요</li>';
-    }
-    if (d.openNoDue.length) {
-      html += '<li class="kh-sep-row"><span>기한 없는 리스트 ' + d.openNoDue.length + '개</span></li>';
-      d.openNoDue.slice(0, 4).forEach(function (it) {
-        var amt = workItemWon(it);
-        html += '<li class="kh-row"><span class="kh-work-mark">·</span>'
-          + '<span class="kh-row-t">' + esc(workShort(workItemName(it), 34)) + '</span>'
-          + (amt !== null ? '<b class="kh-num">' + won(amt) + '</b>' : '') + '</li>';
-      });
-      if (d.openNoDue.length > 4) html += '<li class="kh-empty-row">+' + (d.openNoDue.length - 4) + '개 더 있어요</li>';
-    }
-    html += '</ul>';
-    if (matches.length) {
-      html += '<div class="kh-work-warn">';
-      matches.slice(0, 4).forEach(function (m) {
-        html += '<p>⚠️ 알림 「' + esc(workShort(m.alarm, 24)) + '」 ↔ 「' + esc(workShort(m.item, 18)) + '」 <em>' + esc(m.tokens.join('·')) + '</em></p>';
-      });
-      if (matches.length > 4) html += '<p class="kh-work-note">+' + (matches.length - 4) + '건 더 겹쳐요</p>';
-      html += '</div>';
-    } else {
-      html += '<p class="kh-work-note">' + (alarms.length
-        ? '알림 ' + alarms.length + '개 중 오늘 리스트와 겹치는 브랜드·제품은 없어요.'
-        : '3번 방 알림 칸이 비어 있어요. 알림을 넣으면 오늘 리스트와 겹치는지 여기서 보여 드려요.') + '</p>';
-    }
-    if (alarms.length) {
-      html += '<ul class="kh-rows kh-work-alarms">';
-      alarms.slice(0, 5).forEach(function (a) {
-        html += '<li class="kh-row"><span class="kh-sub">알림</span><span class="kh-row-t">' + esc(workShort(a.text, 40)) + '</span></li>';
-      });
-      if (alarms.length > 5) html += '<li class="kh-empty-row">+' + (alarms.length - 5) + '개 더 있어요</li>';
-      html += '</ul>';
-    }
-    html += '</div>';
-
-    /* ② 오늘 · 이번 달 · 올해 금액 */
+    /* ① 오늘 · 이번 달 · 올해 금액 */
     var t = workTotals();
     html += '<div class="kh-three">'
       + '<div class="kh-card mini"><span class="kh-card-k">오늘</span><b class="kh-big-d">' + won(t.day) + '</b><span class="kh-sub">' + K.md(d.t) + '</span></div>'
@@ -3063,7 +3066,7 @@
       html += '<li class="kh-row"><span class="kh-row-t">' + esc(workShort(e.text, 34)) + '</span><b class="kh-num">' + won(num(e.amount)) + '</b></li>';
     });
     html += '</ul>';
-    html += '<p class="kh-work-note">리스트의 [50,000원] 같은 대괄호 금액을 모아 기한 날짜(없으면 적은 날)로 더해요. 리스트에서 지워져도 기록은 남아요.</p></div>';
+    html += '</div>';
     html += '<div class="kh-card"><div class="kh-card-h"><b>월별 집계</b><span>' + t.y + '년 · 1/1~12/31</span></div>'
       + workMonthCells(t.months, curM) + '</div>';
 
@@ -3821,6 +3824,28 @@
       h.dog.weights.push({ date: K.todayKey(), kg: kg });
       if (h.dog.weights.length > 200) h.dog.weights = h.dog.weights.slice(-200);
       saveH(); paintDrawer(); return;
+    }
+    if (kind === 'sleep') {
+      var sh = String(fd.get('h') || '').replace(/[^0-9]/g, '');
+      var sm = String(fd.get('m') || '').replace(/[^0-9]/g, '');
+      var hasInput = sh !== '' || sm !== '';
+      var min = (Number(sh) || 0) * 60 + (Number(sm) || 0);
+      var ss = sleepStore();
+      var st = K.todayKey();
+      if (!hasInput || min <= 0) {
+        delete ss.days[st];
+        K.save();
+        paintDrawer();
+        K.toast('오늘 수면 기록을 지웠어요');
+        return;
+      }
+      if (min > 1440) min = 1440;
+      ss.days[st] = Math.round(min);
+      K.save();
+      paintDrawer();
+      try { if (K.refreshHoldingReports) K.refreshHoldingReports(); } catch (e) { /* 무시 */ }
+      K.toast('오늘 수면을 ' + sleepDur(min) + '으로 적었어요 · 2번 방 기록과 같아요');
+      return;
     }
     if (kind === 'friend-rename') {
       var fcode = form.getAttribute('data-bot');

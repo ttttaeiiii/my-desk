@@ -36,7 +36,9 @@ ul{list-style:none}
 
 /* ---------- 화면 전환 ---------- */
 .view{display:none}
-.view.active{display:block;animation:viewIn .36s cubic-bezier(.2,.85,.32,1) both}
+/* 화면이 다 나타난 뒤에는 transform을 남기지 않아요(backwards) — 남아 있으면
+   position:fixed로 띄운 드래그 카드가 화면이 아니라 방을 기준으로 놓여요 */
+.view.active{display:block;animation:viewIn .36s cubic-bezier(.2,.85,.32,1) backwards}
 @keyframes viewIn{
   from{opacity:0;transform:translateY(16px) scale(.985)}
   to{opacity:1;transform:none}
@@ -1101,6 +1103,29 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .wl-form2 .wl-input{padding:6px 0}
 .wl-form2 .wl-title-in{font-size:13.5px;font-weight:700;border-bottom:1px solid rgba(150,180,150,.16);padding-bottom:7px}
 .wl-plat-in{flex:1 1 30%;min-width:0}
+.wl-frow2{margin-top:1px}
+/* 인스타 체크 — 리스트 등록 폼·수정 시트에서 같은 모양 */
+.wl-insta-pick{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;
+  background:#fdeef4;color:#b3697f;font-size:11px;font-weight:900;line-height:1;
+  border:1px solid rgba(233,160,184,.5);cursor:pointer;user-select:none}
+.wl-insta-pick input{appearance:none;-webkit-appearance:none;width:13px;height:13px;margin:0;flex:none;
+  border-radius:4px;border:1.5px solid rgba(196,120,145,.55);background:#fff;display:grid;place-items:center}
+.wl-insta-pick input:checked{background:#e8899f;border-color:#e8899f}
+.wl-insta-pick input:checked::after{content:'✓';font-size:9px;color:#fff;line-height:1;font-weight:900}
+.wl-insta-pick input:checked + span{color:#a94f6b}
+.wl-form2 .wl-frow2 .wl-add{margin-left:auto}
+.field.check .wl-insta-pick{margin-top:2px;font-size:12px}
+/* 카드 2줄의 인스타 배지 — 플랫폼(초록)과 확실히 다른 로즈 톤 */
+.wl-insta-chip{flex:none;font-size:9.4px;font-weight:900;color:#b3547a;border-radius:7px;padding:2px 7px;
+  background:linear-gradient(120deg,#ffe3ee,#ffd0e2);box-shadow:inset 0 0 0 1px rgba(240,160,190,.55);white-space:nowrap}
+/* 플랫폼 입력칸을 누르면 뜨는 자주 쓰는 플랫폼 칩 목록 */
+.wl-plat-pop{position:fixed;z-index:12100;box-sizing:border-box;background:#fffdfb;border-radius:14px;padding:8px 8px 9px;
+  display:flex;flex-wrap:wrap;gap:6px;box-shadow:0 14px 34px rgba(140,110,130,.28),inset 0 0 0 1px rgba(255,255,255,.9)}
+.wl-plat-pop b{flex:1 1 100%;font-size:9.6px;font-weight:900;color:#a08d98;letter-spacing:.01em}
+.wl-plat-pop button{font-size:11.5px;font-weight:800;padding:7px 11px;border-radius:999px;background:#f3f8f4;color:#4f7d69;
+  border:1px solid rgba(150,200,175,.45);white-space:nowrap}
+.wl-plat-pop button.on{background:linear-gradient(120deg,#bfe6cf,#a4d8b8);color:#2f6b4d;border-color:transparent}
+.wl-plat-pop button:active{transform:scale(.96)}
 .wl-amt-in{flex:1 1 34%;min-width:0;text-align:right}
 .wl-form2 .wl-add{margin-left:auto}
 .wl-input{
@@ -3320,13 +3345,19 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .fx-total span{font-size:10px;font-weight:900;color:#b08a63}
 .fx-total b{font-size:14px;font-weight:900;color:#a9622f}
 .fx-total i{font-style:normal;font-size:9px;font-weight:900;color:#c3ab95}
+.fx-divide{margin:0 2px 8px;font-size:9.8px;font-weight:800;color:#b39a86;line-height:1.5;word-break:keep-all}
 .fx-list{display:flex;flex-direction:column;gap:5px}
 .fx-row{display:flex;align-items:center;gap:4px}
 .fx-main{flex:1;min-width:0;display:flex;align-items:center;gap:7px;padding:9px 10px;border-radius:12px;
   text-align:left;background:#fff;box-shadow:inset 0 0 0 1px rgba(210,200,225,.35)}
-.fx-day{flex:none;font-size:8.5px;font-weight:900;color:#a98fc4;background:#f6f1ff;padding:1.5px 6px;border-radius:999px}
+.fx-day{flex:none;font-size:8.5px;font-weight:900;color:#a98fc4;background:#f6f1ff;padding:1.5px 6px;border-radius:999px;white-space:nowrap}
+.fx-day.year{color:#8a6aa8;background:#f1e8fb}
 .fx-name{flex:1;min-width:0;font-size:12px;font-weight:800;color:#4a3d55;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fx-amt{flex:none;font-size:11.5px;font-weight:900;color:#8a5b2f;font-variant-numeric:tabular-nums}
+.fx-money{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+.fx-amt{font-size:11.5px;font-weight:900;color:#8a5b2f;font-variant-numeric:tabular-nums}
+.fx-amt-sub{font-style:normal;font-size:8px;font-weight:800;color:#bfa189}
+.fx-dday{flex:none;font-style:normal;font-size:8px;font-weight:900;color:#b3697f;background:#fdeef4;padding:1.5px 6px;border-radius:999px;white-space:nowrap}
+.fx-dday.now{color:#fff;background:#e8899f}
 .fx-del{flex:none;width:26px;height:26px;border-radius:9px;display:grid;place-items:center;font-size:10px;color:#c9b6c0;background:rgba(200,170,190,.14)}
 .fx-add{width:100%;margin-top:10px;padding:11px;border-radius:14px;font-size:12px;font-weight:900;color:#8a5b2f;
   background:linear-gradient(140deg,#fff8ef,#fff);box-shadow:inset 0 0 0 1.3px rgba(230,190,150,.55)}
@@ -3540,6 +3571,21 @@ body .dragging{box-shadow:0 18px 34px rgba(120,105,140,.26),0 4px 10px rgba(120,
 .kh-year-head span{font-size:9.6px;font-weight:900;color:#a2919a}
 .kh-card-k{font-size:9px;font-weight:900;color:#a2919a}
 .kh-big-d{font-size:19px;font-weight:900;letter-spacing:-.03em;color:#6d5a86}
+/* 뷰티 서랍 — 수면 (2번 방 수면 타이머와 같은 기록) */
+.kh-sleep-top{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:2px}
+.kh-sleep-big{font-size:20px;font-weight:900;color:#5f6b95;letter-spacing:-.02em;line-height:1.15}
+.kh-sleep-mood{font-size:9.8px;font-weight:800;color:#8d86a8;margin-top:2px}
+.kh-sleep-bars{display:flex;align-items:flex-end;justify-content:space-between;height:56px;padding:0 2px;margin:6px 0 2px}
+.kh-sleep-bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;flex:1;height:100%}
+.kh-sleep-bar span{width:13px;border-radius:6px;background:#ece7f6}
+.kh-sleep-bar span.on{background:linear-gradient(180deg,#c3cdf0,#9aa9de)}
+.kh-sleep-bar em{font-style:normal;font-size:8px;font-weight:900;color:#a2919a}
+.kh-sleep-bar em.v{font-size:7.4px;color:#b9b0c6}
+.kh-sleep-form{display:flex;gap:4px;margin-top:7px;align-items:center}
+.kh-sleep-form input{flex:1 1 0;min-width:0;border:0;background:#fff;border-radius:10px;padding:8px 8px;font-size:11px;font-weight:700;
+  outline:none;box-shadow:inset 0 0 0 1px rgba(180,160,180,.16);text-align:center}
+.kh-sleep-form button{flex:none;width:auto;padding:8px 12px;border-radius:10px;background:#efe7f8;color:#6d5a86;font-size:10.5px;font-weight:900}
+.kh-sleep-form button:active{transform:scale(.96)}
 .kh-bars{display:flex;align-items:flex-end;justify-content:space-between;height:62px;padding:0 4px;margin:2px 0 4px}
 .kh-bar{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;flex:1}
 .kh-bar span{width:12px;border-radius:6px;background:#f0e6ec}
