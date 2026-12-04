@@ -3392,12 +3392,13 @@
     var kcal = meals.reduce(function (a, m) { return a + num(m.kcal); }, 0);
     html += '<div class="kh-card"><div class="kh-card-h"><b>오늘 식단</b><span>' + (meals.length ? Math.round(kcal) + 'kcal' : '기록 없음') + '</span></div><ul class="kh-rows">';
     meals.forEach(function (m) {
-      html += '<li class="kh-row"><span class="kh-sub">' + hm(m.at) + '</span><span class="kh-row-t">' + esc(m.text) + '</span>'
+      html += '<li class="kh-row kh-meal-row" data-meal="' + esc(m.id) + '"><span class="kh-sub">' + hm(m.at) + '</span><span class="kh-row-t">' + esc(m.text) + '</span>'
         + '<b class="kh-num">' + Math.round(m.kcal) + '</b><button type="button" class="kh-x" data-kh="meal-del" data-id="' + esc(m.id) + '" aria-label="지우기">✕</button></li>';
     });
     if (!meals.length) html += '<li class="kh-empty-row">아직 기록이 없어요</li>';
     html += '</ul>';
     html += '<form class="kh-add" data-kh-form="meal"><input type="text" name="text" maxlength="60" placeholder="먹은 것 (예: 김치찌개 1인분)" aria-label="먹은 것"><button type="submit">＋</button></form>';
+    html += '<p class="kh-work-note">먹은 기록을 0.35초 꾹 누르면 그 자리에서 고치거나 지울 수 있어요.</p>';
     html += '</div>';
 
     var w = todayWorkout();
@@ -4079,6 +4080,22 @@
     sheetOpen(html, true);
   }
 
+  /* 오늘 식단 — 꾹 누르면 그 자리에서 먹은 것·칼로리를 고치고 지워요 */
+  function openMealSheet(id) {
+    var h = H();
+    var m = null;
+    h.meals.forEach(function (x) { if (x.id === id) m = x; });
+    if (!m) return;
+    var html = '<form data-kh-form="meal-edit" data-id="' + esc(id) + '">'
+      + '<div class="kh-pop-head"><b>식단 고치기</b><em>' + esc(K.md(m.date)) + ' ' + esc(hm(m.at)) + '</em></div>'
+      + '<label class="kh-field"><span>먹은 것</span><input type="text" name="text" maxlength="60" value="' + esc(m.text) + '" placeholder="예: 김치찌개 1인분"></label>'
+      + '<label class="kh-field"><span>칼로리 (kcal · 비워도 돼요)</span><input type="text" name="kcal" inputmode="numeric" maxlength="5" value="' + Math.round(num(m.kcal)) + '"></label>'
+      + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
+      + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div>'
+      + '<button type="button" class="kh-meal-del-btn" data-kh="meal-edit-del" data-id="' + esc(id) + '">이 기록 지우기</button></form>';
+    sheetOpen(html);
+  }
+
   /* 살 것 · 산 것 · 소모품을 꾹 눌렀을 때 — 그 자리에서 이름·금액을 고쳐요 */
   function openWantSheet(id) {
     var h = H();
@@ -4300,7 +4317,15 @@
       case 'meal-del': {
         var h7 = H();
         h7.meals = h7.meals.filter(function (m) { return m.id !== el.getAttribute('data-id'); });
-        saveH(); paintDrawer(); break;
+        saveH(); refreshPendingReports(['beauty']); paintDrawer(); break;
+      }
+      case 'meal-edit-del': {
+        var hmd = H();
+        hmd.meals = hmd.meals.filter(function (m) { return m.id !== el.getAttribute('data-id'); });
+        saveH(); refreshPendingReports(['beauty']);
+        sheetClose(); paintDrawer();
+        K.toast('식단 기록을 지웠어요');
+        break;
       }
       case 'study-del': {
         var h8 = H();
@@ -4430,6 +4455,25 @@
       if (!text) return;
       saveMeal(text, estimateMeal(text));
       paintDrawer(); return;
+    }
+    if (kind === 'meal-edit') {
+      var meId = form.getAttribute('data-id');
+      var me = null;
+      var hme = H();
+      hme.meals.forEach(function (m) { if (m.id === meId) me = m; });
+      if (!me) { sheetClose(); return; }
+      var meText = String(fd.get('text') || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+      if (!meText) { K.toast('먹은 것을 적어 주세요'); return; }
+      me.text = meText;
+      var meKcalRaw = String(fd.get('kcal') || '').replace(/[^0-9]/g, '');
+      if (meKcalRaw) {
+        var meKcal = Math.round(Number(meKcalRaw));
+        if (isFinite(meKcal)) me.kcal = meKcal;
+      }
+      saveH(); refreshPendingReports(['beauty']);
+      sheetClose(); paintDrawer();
+      K.toast('식단을 고쳤어요 · ' + Math.round(num(me.kcal)) + 'kcal');
+      return;
     }
     if (kind === 'diary') {
       var body = String(fd.get('text') || '').trim();
@@ -4709,9 +4753,52 @@
   document.addEventListener('contextmenu', function (e) {
     if (shopPressRow(e.target)) e.preventDefault();
   });
-  /* 꾹 누른 바로 뒤에 따라오는 누름은 삼켜요 (샀어요·별점 버튼이 같이 눌리지 않게) */
+
+  /* BEAUTY 오늘 식단 — 먹은 것을 350ms 꾹 누르면 수정 시트 */
+  var mealPress = null;
+  var mealLongFired = 0;
+  function mealPressCancel() {
+    if (!mealPress) return;
+    window.clearTimeout(mealPress.timer);
+    if (mealPress.el) mealPress.el.classList.remove('pressing');
+    mealPress = null;
+  }
+  function mealPressRow(target) {
+    if (!target || !target.closest) return null;
+    return target.closest('[data-meal]');
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var row = mealPressRow(e.target);
+    if (!row) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    mealPressCancel();
+    mealPress = {
+      el: row, x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(function () {
+        var p = mealPress;
+        mealPress = null;
+        if (!p) return;
+        p.el.classList.remove('pressing');
+        mealLongFired = Date.now();
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
+        openMealSheet(p.el.getAttribute('data-meal'));
+      }, 350)
+    };
+    row.classList.add('pressing');
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!mealPress) return;
+    if (Math.abs(e.clientX - mealPress.x) > 10 || Math.abs(e.clientY - mealPress.y) > 10) mealPressCancel();
+  }, { passive: true });
+  document.addEventListener('pointerup', mealPressCancel);
+  document.addEventListener('pointercancel', mealPressCancel);
+  document.addEventListener('contextmenu', function (e) {
+    if (mealPressRow(e.target)) e.preventDefault();
+  });
+
+  /* 꾹 누른 바로 뒤에 따라오는 누름은 삼켜요 (샀어요·별점·지우기 버튼이 같이 눌리지 않게) */
   document.addEventListener('click', function (e) {
-    if (Date.now() - shopLongFired < 400) {
+    if (Date.now() - shopLongFired < 400 || Date.now() - mealLongFired < 400) {
       e.preventDefault();
       e.stopPropagation();
     }
