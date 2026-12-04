@@ -57,7 +57,7 @@
     INTJ: { dept: 'daily', rank: '직원', role: '스터디' },
     INFJ: { dept: 'dog', rank: '팀장', role: '케로베로 주치의' },
     /* 2026-12-05 — 꿀팁 사원이 NEW 부서 뉴담당으로 옮겨 오늘의 특별 브리핑을 맡아요 */
-    INTP: { dept: 'news', rank: '뉴담당', role: 'NEW 방·오늘의 특별 브리핑·꿀팁' },
+    INTP: { dept: 'news', rank: '뉴담당', role: '오늘의 특별 브리핑·꿀팁' },
     ISTP: { dept: 'office', rank: '비서실장', role: '전체 점검·결재' },
     /* 2026-12-04 — 시스템 오류를 감시해 개인톡으로 보고하는 전담 인턴 */
     BUG: { dept: 'office', rank: '신입', role: '시스템 오류 감시' },
@@ -1707,7 +1707,7 @@
   function chatRole(key) {
     if (key.indexOf('b:') === 0) {
       var code = key.slice(2);
-      return deptName(botDept(code)) + ' · ' + botRole(code);
+      return deptName(botDept(code)) + ' · ' + botRoleText(code);
     }
     if (key === GROUP_KEYS.vote) return '16마리 투표';
     var g = groupByKey(key);
@@ -2861,12 +2861,15 @@
   function ensureDailyTip() {
     var h = H();
     var t = K.todayKey();
-    if (h.tipAt === t || tipBusy) return;
+    /* 오늘 이미 보냈어도, 예전 형식(꿀팁 두 줄)이면 특별 브리핑으로 한 번 다시 보내요 */
+    if (tipBusy) return;
+    if (h.tipAt === t && /\[오늘의 특별 브리핑\]/.test(String(h.tipText || ''))) return;
     var finish = function (text) {
       tipBusy = false;
+      var full = specialBriefingText(text);
       h.tipAt = t;
-      h.tipText = text;
-      sendBotPing('INTP', specialBriefingText(text));
+      h.tipText = full;
+      sendBotPing('INTP', full);
     };
     var fallback = function () {
       tipBusy = false;
