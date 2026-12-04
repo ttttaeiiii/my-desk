@@ -2727,7 +2727,8 @@
     var p = uvPoint(dept, target.u, target.v);
     el.style.left = p[0].toFixed(2) + '%';
     el.style.top = p[1].toFixed(2) + '%';
-    el.style.zIndex = String(6 + Math.round(p[1]));
+    /* 창(모달)이 뜨면 캐릭터가 위로 올라오지 않게 6~36 안에서만 */
+    el.style.zIndex = String(6 + Math.round(p[1] * 0.3));
   }
 
   function floorTick() {
