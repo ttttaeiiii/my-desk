@@ -4726,3 +4726,10 @@ body[data-wing="office"] .sky-stage{max-width:none}
 /* 팝업이 닫혀 있으면 픽셀룸이 폭을 다 써요 */
 .ow-main:not(.pop-on){grid-template-columns:minmax(0,1fr)}
 @media (min-width:900px){.ow-main:not(.pop-on){grid-template-columns:minmax(0,1fr)}}
+/* 새 오피스 도면 칸 — 예전 허브 방 모양을 덮어써요 */
+.office-wing .ow-room{
+  position:static;width:auto;max-width:none;aspect-ratio:auto;max-height:none;
+  padding:10px;gap:8px;overflow:visible;border-radius:20px;
+}
+.office-wing .ow-room:before{display:none}
+.office-wing .ow-room .po-floor{aspect-ratio:5/3.55}

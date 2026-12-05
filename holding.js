@@ -5408,10 +5408,15 @@
     return r;
   }
   function poZones() {
-    var o = officeStore();
-    if (!o.boxes || typeof o.boxes !== 'object') o.boxes = {};
-    if (!Array.isArray(o.boxAdd)) o.boxAdd = [];
-    if (!Array.isArray(o.boxDel)) o.boxDel = [];
+    var h = (typeof H === 'function') ? H() : null;
+    var o = (h && h.office && typeof h.office === 'object') ? h.office : null;
+    if (o) {
+      if (!o.boxes || typeof o.boxes !== 'object') o.boxes = {};
+      if (!Array.isArray(o.boxAdd)) o.boxAdd = [];
+      if (!Array.isArray(o.boxDel)) o.boxDel = [];
+    } else {
+      o = { boxes: {}, boxAdd: [], boxDel: [] };
+    }
     var out = { order: [], rect: {}, add: {} };
     Object.keys(PO_ZONE).forEach(function (k) {
       if (o.boxDel.indexOf(k) >= 0) return;
