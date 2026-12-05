@@ -3301,6 +3301,8 @@
     var body = $('#ledger-body');
     if (body && ledgerEl && !ledgerEl.hidden) body.innerHTML = ledgerInnerHtml();
     if (currentRoom === '8') renderRoom8();
+    /* ≡ 팝업(가계부)에 띄워 뒀으면 그 칸도 새 값으로 */
+    if (kkPopKind === 'ledger') { try { kkPopRender(); } catch (e) { /* 무시 */ } }
   }
 
   /* 달력에서 날짜를 콕 — 아래 입력칸 날짜를 맞추고, 그날 내역을 표시해요 */
@@ -14588,10 +14590,13 @@
   window.addEventListener('resize', owPaintSoon);
   document.addEventListener('orientationchange', owPaintSoon);
 
+  var popPainting = false;
   function kkPopRender() {
-    if (!kkPopKind) return;
+    if (!kkPopKind || popPainting) return;
     var host = kkPopHost();
     if (!host || !host.body) return;
+    popPainting = true;
+    try {
     if (host.title) host.title.textContent = kkPopTitleOf(kkPopKind);
     var keep = host.body.scrollTop || 0;
     popRoomHost = null;
@@ -14643,6 +14648,7 @@
       if (desk2) desk2.classList.remove('with-pop');
       document.body.style.overflow = 'hidden';
     }
+    } finally { popPainting = false; }
   }
 
   function kkPopOpen(kind) {
@@ -14676,6 +14682,8 @@
   }
   function kkPopIsOpen() { return !!kkPopKind; }
   function kkPopRepaint() { if (kkPopKind) kkPopRender(); }
+  /* holding 쪽 칸(일기·쇼핑 등)이 새로 그려지면 팝업도 함께 */
+  try { window.KH.refreshPop = kkPopRepaint; } catch (e) { /* 무시 */ }
 
   function kkdGo(rid, open, kind) {
     kkMenuClose();

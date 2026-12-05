@@ -5422,6 +5422,8 @@
       if (!host) return;
       host.innerHTML = deptPanelHtml(dept);
     });
+    /* ≡ 팝업에 띄운 칸(일기·쇼핑 등)도 최신 값으로 */
+    try { if (K.refreshPop) K.refreshPop(); } catch (e) { /* 무시 */ }
   }
   /* 예전 이름(칸이 바뀔 때마다 부르던 것) — 그대로 이어 써요 */
   function paintDrawer() { paintDeptPanels(); }
@@ -5532,8 +5534,8 @@
   }
   /* 처음 만든 하우스에 기본 가구가 비어 있으면 한 번만 채워요 (책상은 건드리지 않아요) */
   function poHouseRepair(o) {
-    if (!o || o.v === 2) return;
-    o.v = 2;
+    if (!o || o.v >= 3) return;
+    o.v = 3;
     /* 예전 오피스에서 끌어다 둔 자리가 이 집 구역 밖이면 지워요 (한 번만) */
     try {
       var zs = poZones('house').rect;
