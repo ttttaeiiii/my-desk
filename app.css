@@ -3423,7 +3423,7 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .ch-name-row .ch-name{min-width:0}
 
 /* =========================================================
-   케로홀딩스 · 베로톡 (2026-12-04)
+   케로홀딩스 · 케톡 (2026-12-04)
    ========================================================= */
 /* ---- 순서 바꾸기: 카드가 손가락을 따라오고 빈 자국이 자리를 잡아요 ---- */
 .kh-drag-ph{
@@ -3747,7 +3747,7 @@ body .dragging{box-shadow:0 18px 34px rgba(120,105,140,.26),0 4px 10px rgba(120,
 .kh-work-play{width:20px;height:20px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:9px;color:#c06882}
 
 /* =========================================================
-   베로톡
+   케톡
    ========================================================= */
 .vero-wrap .vero-body:has(.kh-talk-root){padding:0;overflow:hidden}
 .kh-talk-root{
@@ -4181,7 +4181,7 @@ body:has(.sheet-wrap:not([hidden])) .kh-bot{visibility:hidden}
 .co-body b{font-size:12.5px;font-weight:700;color:#5f5137}
 .co-body em{font-style:normal;font-size:10.5px;color:#a08b52;margin-top:1px}
 
-/* ---------- 베로톡: 봇이 같이 보여 주는 버튼 ---------- */
+/* ---------- 케톡: 봇이 같이 보여 주는 버튼 ---------- */
 .kh-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 .kh-acts button{font-size:11.5px;font-weight:800;color:#8a5f78;background:#fff;border:1px solid rgba(214,166,192,.55);border-radius:999px;padding:7px 11px}
 .kh-acts button:active{transform:scale(.96)}
@@ -4466,7 +4466,7 @@ body:not([data-wing="office"]) .office-wing{display:none}
 .po-staff.talking .po-bub{opacity:1;transform:translate(-50%,0) scale(1)}
 .po-staff.grab{z-index:40}
 
-/* 스마트폰 모양 베로톡 */
+/* 스마트폰 모양 케톡 */
 .po-phone{
   position:absolute;right:4%;bottom:5%;z-index:9;width:74px;
   padding:6px 6px 5px;border-radius:12px;background:#4c4356;
@@ -4614,7 +4614,7 @@ body[data-wing="office"] .sky-stage{max-width:none}
   .ow-side{max-height:70vh}
 }
 
-/* 픽셀룸 컨트롤 — 스마트폰 베로톡 · ≡ 도구 */
+/* 픽셀룸 컨트롤 — 스마트폰 케톡 · ≡ 도구 */
 .po-bar{flex-wrap:nowrap}
 .po-date{white-space:nowrap}
 .po-phone-btn,.po-tools-btn{

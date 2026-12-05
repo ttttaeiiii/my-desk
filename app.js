@@ -1164,7 +1164,7 @@
     };
   }
 
-  /* 베로톡 읽음 표시(readAt)는 뒤로 가지 않게 — 합칠 때 큰 값만 남겨요 */
+  /* 케톡 읽음 표시(readAt)는 뒤로 가지 않게 — 합칠 때 큰 값만 남겨요 */
   function mergeHoldingReadAt(target, prev) {
     if (!target || typeof target !== 'object' || !prev || typeof prev !== 'object') return;
     if (!prev.readAt || typeof prev.readAt !== 'object') return;
@@ -1296,7 +1296,7 @@
     base.diy = normalizeDiy(saved.diy || base.diy);
     if (saved.holding && typeof saved.holding === 'object') {
       base.holding = saved.holding;
-      /* 베로톡 읽음 표시(readAt)는 뒤로 가지 않게 — 이 기기에 있던 값과 큰 값으로 합쳐요 */
+      /* 케톡 읽음 표시(readAt)는 뒤로 가지 않게 — 이 기기에 있던 값과 큰 값으로 합쳐요 */
       var prevHold = null;
       try { prevHold = (typeof state !== 'undefined' && state) ? state.holding : null; } catch (e) { prevHold = null; }
       mergeHoldingReadAt(base.holding, prevHold);
@@ -7512,7 +7512,7 @@
     saveUsage(u);
   }
 
-  /* 베로톡 위쪽 접이식 열쇠 패널 — 제미나이 1 · 제미나이 2 · Groq 세 칸 */
+  /* 케톡 위쪽 접이식 열쇠 패널 — 제미나이 1 · 제미나이 2 · Groq 세 칸 */
   function aiKeyRowHtml(s) {
     var key = readStoredKey(s.store);
     var ph = key ? keyMask(key) : s.placeholder;
@@ -9191,7 +9191,7 @@
     try { window.history.pushState({ pastelSheet: ovSeq }, ''); } catch (e) { /* file:// 등 */ }
   }
 
-  /* 베로톡 대화방을 열 때도 히스토리에 한 칸 — 뒤로가기가 방을 건드리지 않고 대화방부터 닫혀요 */
+  /* 케톡 대화방을 열 때도 히스토리에 한 칸 — 뒤로가기가 방을 건드리지 않고 대화방부터 닫혀요 */
   function ovPushTalk() {
     var top = ovStack[ovStack.length - 1];
     if (top && top.kind === 'talk') return;
@@ -9237,8 +9237,8 @@
     var top = ovStack[ovStack.length - 1];
     var brief = document.getElementById('briefing');
     var briefOpen = !!(brief && !brief.hidden);
-    /* 베로톡이 열려 있으면, 밑에 깔린 방·해시 라우터보다 베로톡 안쪽 층을 먼저 닫아요
-       (창 → 대화방 → 목록 → 베로톡 순서) */
+    /* 케톡이 열려 있으면, 밑에 깔린 방·해시 라우터보다 케톡 안쪽 층을 먼저 닫아요
+       (창 → 대화방 → 목록 → 케톡 순서) */
     if (briefOpen && window.KH && KH.talkBackInner) {
       var closed = '';
       try { closed = KH.talkBackInner() || ''; } catch (e) { closed = ''; }
@@ -9265,7 +9265,7 @@
       try { window.history.pushState({ pastelSheet: top.id }, ''); } catch (e) { /* 무시 */ }
       return;
     }
-    /* 스택이 어긋난 채 베로톡이 남아 있으면 방을 건드리지 않고 베로톡부터 닫아요 */
+    /* 스택이 어긋난 채 케톡이 남아 있으면 방을 건드리지 않고 케톡부터 닫아요 */
     if (briefOpen) { hideBriefing(); return; }
     routeFromHash();
   }
@@ -14116,7 +14116,7 @@
   }
 
   /* ---------------------------------------------------------
-     18-9. 케로홀딩스 · 베로톡(holding.js)이 쓰는 작은 연결 창구
+     18-9. 케로홀딩스 · 케톡(holding.js)이 쓰는 작은 연결 창구
   --------------------------------------------------------- */
   /* 같은 출처 요청이 네트워크에서 끊기면 오류 인턴에게 알려요
      (외부 검색 프록시는 원래 자주 실패해서 조용히 넘어감) */

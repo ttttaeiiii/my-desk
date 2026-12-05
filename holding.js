@@ -8403,7 +8403,7 @@
       saveH();
       sheetClose();
       rerenderHolding();
-      /* 이름을 쓰는 다른 화면(가계부·글감·정원·베로톡)도 같이 새로 그려요 */
+      /* 이름을 쓰는 다른 화면(가계부·글감·정원·케톡)도 같이 새로 그려요 */
       try { if (K.botNamesChanged) K.botNamesChanged(); } catch (e) { /* 무시 */ }
       K.toast('부서와 직원 이름을 저장했어요');
       return;
@@ -8786,14 +8786,14 @@
     renderTalk();
     return true;
   };
-  /* 베로톡 안에서 뒤로가기로 닫을 게 있으면 하나만 닫고 무엇을 닫았는지 알려 줘요
+  /* 케톡 안에서 뒤로가기로 닫을 게 있으면 하나만 닫고 무엇을 닫았는지 알려 줘요
      (프로필·수정창 → 대화방 → 목록 → 메인 순서) */
   K.talkBackInner = function () {
     if (document.querySelector('.kh-sheet-wrap')) { sheetClose(); return 'sheet'; }
     if (openKey) { openKey = ''; renderTalk(); return 'chat'; }
     return '';
   };
-  /* 베로톡을 닫을 때 안에 열려 있던 창·대화방도 같이 정리 */
+  /* 케톡을 닫을 때 안에 열려 있던 창·대화방도 같이 정리 */
   K.talkReset = function () {
     try { sheetClose(); } catch (e) { /* 무시 */ }
     openKey = '';
