@@ -4746,3 +4746,6 @@ body[data-wing="office"] .sky-stage{max-width:none}
   .ow-ctrls .po-bar{justify-content:flex-end}
   .ow-ctrls .po-date{margin-right:auto}
 }
+@media (max-width:899px){
+  .ow-hall{height:56px}
+}
