@@ -14372,6 +14372,10 @@
     if (host.title) host.title.textContent = kkPopTitleOf(kkPopKind);
     var keep = host.body.scrollTop || 0;
     host.body.innerHTML = kkPopBody(kkPopKind);
+    /* 팝업 안에서는 접힌 보고서 칸도 펼쳐서 보여 줘요 */
+    Array.prototype.forEach.call(host.body.querySelectorAll('details'), function (d) {
+      try { d.open = true; } catch (e) { /* 무시 */ }
+    });
     host.body.scrollTop = keep;
     if (host.inline) {
       host.root.hidden = false;
