@@ -4954,6 +4954,8 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .ow-cat i{font-style:normal;font-size:9.5px;color:#a893a8;transition:transform .15s}
 .ow-cat.on{background:linear-gradient(180deg,#f1eaff,#e3d7fb);border-color:#8a6fb8;color:#5a4380}
 .ow-cat.on i{transform:rotate(180deg);color:#8a6fb8}
+.ow-cat.open{background:#f8f3fd;border-color:rgba(138,111,184,.55);color:#5a4380}
+.ow-cat.open i{transform:rotate(180deg);color:#8a6fb8}
 .ow-cat:active{transform:translateY(1px);box-shadow:none}
 .ow-cat.dragging{background:#f3ecff;border-color:#8a6fb8;box-shadow:0 6px 14px rgba(120,90,140,.25);opacity:.95}
 .ow-cats-subs{
@@ -4962,7 +4964,12 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 }
 .ow-cats-sub{padding:5px 9px 6px;border-radius:9px;font-size:11px;font-weight:900;color:#6b5870;background:#fffdfb;border:1.5px solid rgba(76,67,86,.3)}
 .ow-cats-sub.main{color:#5a4380;background:#f1eaff;border-color:#b9a4de}
+.ow-cats-sub.on{color:#4b3670;background:linear-gradient(180deg,#f1eaff,#dccdfa);border-color:#8a6fb8;box-shadow:inset 0 0 0 1px rgba(138,111,184,.3)}
 .ow-cats-sub:active{transform:translateY(1px)}
+/* 팝업 내용이 열려 있을 때는 상단 바를 조금 더 낮게 — 본문 자리 확보 */
+.ow-side:not(.empty) .ow-cats{padding:7px 8px 6px}
+.ow-side:not(.empty) .ow-cat{padding:5px 8px 6px;font-size:11.5px}
+.ow-side:not(.empty) .ow-cats-subs{margin-top:5px;padding:5px;gap:4px}
 
 /* ② 꾸미기 아이콘 바 — 상단 복도 띠가 있던 자리 */
 .ow-decor{display:none;flex:1 1 auto;min-width:0;height:44px;align-items:center;gap:6px}

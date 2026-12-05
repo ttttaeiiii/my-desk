@@ -14469,11 +14469,14 @@
   }
 
   /* ---------------------------------------------------------
-     오른쪽 팝업칸이 비었을 때 — 큰 제목 탭
+     오른쪽 팝업칸 맨 위 — 큰 제목 탭
+     · 팝업이 열려 있어도 늘 맨 위에 고정, 열린 카테고리는 활성 표시
      · 부제가 있으면 접었다 폈다, 부제를 누르면 팝업에 열기
+     · 다른 큰 제목을 누르면 그 카테고리 팝업으로 바로 전환
      · 꾹 눌러(350ms) 끌면 순서가 바뀌고 diy.menuOrder 에 저장
   --------------------------------------------------------- */
   var owCatOpen = '';
+  var owCatKindSeen = '';
   function owCatsList() {
     var wing = wingNow();
     var cats = kkCats(wing);
@@ -14487,15 +14490,43 @@
     });
     return out;
   }
+  /* 큰 제목이 대표로 여는 팝업 — 부제가 있으면 첫 부제 */
+  function owCatMainKind(c) {
+    if (!c) return '';
+    if (c.kind) return c.kind;
+    if (c.subs && c.subs.length && c.subs[0]) return c.subs[0].k || '';
+    return '';
+  }
+  /* 지금 열린 팝업이 어느 큰 제목(·부제) 것인지 */
+  function owCatActiveOf(kind) {
+    if (!kind) return { id: '', sub: '' };
+    var k = String(kind);
+    var list = owCatsList();
+    for (var i = 0; i < list.length; i++) {
+      var c = list[i];
+      if (c.kind === k) return { id: c.id, sub: '' };
+      if (c.subs) {
+        for (var j = 0; j < c.subs.length; j++) {
+          if (c.subs[j] && c.subs[j].k === k) return { id: c.id, sub: k };
+        }
+      }
+    }
+    if (k.indexOf('wn:') === 0) return { id: 'work', sub: k };
+    return { id: '', sub: '' };
+  }
   function owCatsHtml() {
     var list = owCatsList();
+    var act = owCatActiveOf(kkPopKind);
     var html = '<div class="ow-cats-row" id="ow-cats-row">';
     list.forEach(function (c) {
       var hasSubs = !!(c.subs && c.subs.length);
-      html += '<button type="button" class="ow-cat' + (hasSubs ? ' has-subs' : '') + (owCatOpen === c.id ? ' on' : '') + '"'
+      var on = (act.id === c.id);
+      var open = !on && (owCatOpen === c.id);
+      html += '<button type="button" class="ow-cat' + (hasSubs ? ' has-subs' : '') + (on ? ' on' : (open ? ' open' : '')) + '"'
         + ' data-owcat="' + esc(c.id) + '"'
         + (hasSubs ? '' : (c.kind ? ' data-act="kk-pop" data-kind="' + esc(c.kind) + '"' : ''))
-        + ' aria-expanded="' + (owCatOpen === c.id ? 'true' : 'false') + '">'
+        + ' aria-expanded="' + ((on || open) && hasSubs ? 'true' : 'false') + '"'
+        + (on ? ' aria-current="true"' : '') + '>'
         + '<b>' + esc(c.tab || c.label) + '</b>'
         + (hasSubs ? '<i aria-hidden="true">▾</i>' : '')
         + '</button>';
@@ -14506,10 +14537,10 @@
     if (open && open.subs && open.subs.length) {
       html += '<div class="ow-cats-subs">';
       if (open.kind) {
-        html += '<button type="button" class="ow-cats-sub main" data-act="kk-pop" data-kind="' + esc(open.kind) + '">' + esc(open.tab || open.label) + '</button>';
+        html += '<button type="button" class="ow-cats-sub main' + (act.id === open.id && !act.sub ? ' on' : '') + '" data-act="kk-pop" data-kind="' + esc(open.kind) + '">' + esc(open.tab || open.label) + '</button>';
       }
       open.subs.forEach(function (sub) {
-        html += '<button type="button" class="ow-cats-sub" data-act="kk-pop" data-kind="' + esc(sub.k) + '">' + esc(sub.t) + '</button>';
+        html += '<button type="button" class="ow-cats-sub' + (act.id === open.id && act.sub === sub.k ? ' on' : '') + '" data-act="kk-pop" data-kind="' + esc(sub.k) + '">' + esc(sub.t) + '</button>';
       });
       html += '</div>';
     }
@@ -14517,12 +14548,17 @@
   }
   function owCatsPaint() {
     var host = $('#ow-cats');
-    var side = $('#ow-side');
     if (!host) return;
-    if (!side || !side.classList.contains('empty')) {
-      host.hidden = true;
-      host.innerHTML = '';
-      return;
+    /* 팝업이 열려 있어도 큰 제목 바는 늘 맨 위에 그대로 둬요 */
+    var kind = kkPopKind || '';
+    if (kind !== owCatKindSeen) {
+      owCatKindSeen = kind;
+      var act = owCatActiveOf(kind);
+      if (act.id) {
+        var cat = null;
+        owCatsList().forEach(function (c) { if (c.id === act.id) cat = c; });
+        if (cat && cat.subs && cat.subs.length) owCatOpen = cat.id;
+      }
     }
     host.hidden = false;
     host.innerHTML = owCatsHtml();
@@ -14599,18 +14635,38 @@
     e.preventDefault();
     e.stopPropagation();
   }, true);
-  /* 큰 제목 누르기 — 부제가 있으면 접었다 폈다 */
+  /* 큰 제목 누르기 — 팝업이 열려 있으면 그 카테고리로 바로 전환 */
   document.addEventListener('click', function (e) {
     var el = e.target.closest ? e.target.closest('[data-owcat]') : null;
     if (!el) return;
+    var barEl = $('#ow-cats');
+    if (!barEl || !barEl.contains(el)) return;
     var id = el.getAttribute('data-owcat');
     var cat = null;
     owCatsList().forEach(function (c) { if (c.id === id) cat = c; });
     if (!cat) return;
-    if (cat.subs && cat.subs.length) {
-      owCatOpen = (owCatOpen === id) ? '' : id;
-      owCatsPaint();
+    var hasSubs = !!(cat.subs && cat.subs.length);
+    if (!kkPopKind) {
+      /* 빈 팝업칸 — 부제가 있으면 접었다 폈다만 (부제 없는 제목은 data-act가 열어요) */
+      if (hasSubs) {
+        owCatOpen = (owCatOpen === id) ? '' : id;
+        owCatsPaint();
+      }
+      return;
     }
+    if (owCatActiveOf(kkPopKind).id === id) {
+      /* 이미 열린 카테고리 — 부제만 접었다 펴요 */
+      if (hasSubs) {
+        owCatOpen = (owCatOpen === id) ? '' : id;
+        owCatsPaint();
+      }
+      return;
+    }
+    /* 다른 카테고리 — 그 팝업으로 바로 전환 */
+    owCatOpen = hasSubs ? id : '';
+    var mainKind = owCatMainKind(cat);
+    if (mainKind) kkPopOpen(mainKind);
+    else owCatsPaint();
   });
 
   function kkPopTitleOf(kind) {
