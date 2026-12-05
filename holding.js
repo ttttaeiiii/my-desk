@@ -7329,7 +7329,7 @@
     var html = '<div class="kh-profile">'
       + '<div class="kh-profile-av">' + avatar(code, 76) + '</div>'
       + '<b class="kh-profile-name">' + esc(botName(code)) + '</b>'
-      + '<span class="kh-profile-role">' + esc(deptName(botDept(code))) + ' · ' + esc(botRoleText(code)) + '</span>'
+      + '<span class="kh-profile-role">' + esc((deptName(botDept(code)) === botRank(code) ? '' : deptName(botDept(code)) + ' · ') + botRoleText(code)) + '</span>'
       + '<div class="kh-pop-btns"><button type="button" class="kh-pop-edit" data-kh="bot-chat" data-bot="' + code + '">1:1 채팅</button>'
       + '<button type="button" class="kh-pop-close" data-kh="bot-rename" data-bot="' + code + '">수정</button>'
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">닫기</button></div></div>';
