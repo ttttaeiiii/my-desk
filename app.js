@@ -14621,6 +14621,7 @@
     host.body.scrollTop = keep;
     if (host.inline) {
       host.root.hidden = false;
+      host.root.classList.remove('empty');
       var ovb = $('#kk-pop-body');
       if (ovb) ovb.innerHTML = '';
       var main = $('#ow-main');
@@ -14673,6 +14674,7 @@
     if (sb) sb.innerHTML = '';
     var st = $('#ow-side-title');
     if (st) st.textContent = '';
+    if (side) side.classList.add('empty');
     var main = $('#ow-main');
     if (main) main.classList.remove('pop-on');
     var desk = $('#ow-desk');
