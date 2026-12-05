@@ -2884,7 +2884,7 @@
       ledgerBotBusy = true;
       ledgerBotTried = sig;
       var n = ledgerBotNumbers(ym);
-      callGemini(ledgerBotPrompt(n), [], '이번 달 가계부를 요약하고 조언해 주세요.', { maxTokens: 700, temperature: 0.7 })
+      callGemini(ledgerBotPrompt(n), [], '이번 달 가계부를 요약하고 조언해 주세요.', { maxTokens: 700, temperature: 0.7, ai: botAiOf('ISTJ') })
         .then(function (raw) {
           ledgerBotBusy = false;
           var o = null;
@@ -7425,6 +7425,39 @@
     });
     return out;
   }
+  /* 비서봇이 직접 고른 AI(diy.botAis) — 없으면 ''(자동) */
+  function botAiOf(code) {
+    var d = diyState();
+    var v = (d && d.botAis) ? d.botAis[code] : '';
+    return (v && aiSlot(v)) ? v : '';
+  }
+  /* 여러 봇이 함께 답할 때 — 가장 많이 지정된 AI 하나 */
+  function aiMajority() {
+    var d = diyState();
+    var map = (d && d.botAis && typeof d.botAis === 'object') ? d.botAis : {};
+    var count = {}, best = '', top = 0;
+    Object.keys(map).forEach(function (c) {
+      var v = map[c];
+      if (!v || !aiSlot(v)) return;
+      count[v] = (count[v] || 0) + 1;
+      if (count[v] > top) { top = count[v]; best = v; }
+    });
+    return best;
+  }
+  /* 친구 '수정' 창의 AI 칩이 쓰는 목록 — 어느 칸에 키가 있는지 */
+  function aiSlotInfo() {
+    return AI_SLOTS.map(function (s) {
+      return { id: s.id, label: s.label, has: !!readStoredKey(s.store) };
+    });
+  }
+  /* 그 봇이 고른 칸을 먼저, 나머지는 뒤에 — 칸에 키가 없으면 그냥 뒤 칸부터 */
+  function aiKeysFor(slotId) {
+    var list = aiKeys();
+    if (!slotId) return list;
+    var first = [], rest = [];
+    list.forEach(function (it) { (it.slot.id === slotId ? first : rest).push(it); });
+    return first.concat(rest);
+  }
   /* 붙여 넣은 값의 앞뒤 공백·줄바꿈·따옴표를 걷어내요 */
   function cleanGeminiKey(k) {
     return String(k == null ? '' : k).replace(/[\s\u200b]+/g, '').replace(/^["'`]+|[`"']+$/g, '');
@@ -7725,9 +7758,9 @@
   /* 저장된 키를 제미나이 1 → 제미나이 2 → Groq 순서로 시도하고,
      한도·오류·빈 답이면 다음 키로 자동으로 넘어가요. */
   function callGemini(systemText, history, userText, opts) {
-    var list = aiKeys();
-    if (!list.length) return Promise.reject(new Error('no-key'));
     opts = opts || {};
+    var list = aiKeysFor(opts.ai);
+    if (!list.length) return Promise.reject(new Error('no-key'));
     var firstErr = null;
 
     function attempt(i) {
@@ -8815,7 +8848,7 @@
     }
     topicBusy = true;
     refreshTopics();
-    callGemini(topicSystemPrompt(), [], '오늘(' + todayLabel() + ')의 블로그 글감 추천에 올릴 질문형 글감 3개를 부탁드립니다.', { maxTokens: 900, temperature: 1.0 })
+    callGemini(topicSystemPrompt(), [], '오늘(' + todayLabel() + ')의 블로그 글감 추천에 올릴 질문형 글감 3개를 부탁드립니다.', { maxTokens: 900, temperature: 1.0, ai: aiMajority() })
       .then(function (raw) {
         var arr = Mbti.extractArray(raw);
         var seen = {};
@@ -8879,7 +8912,7 @@
     }
     ideaBusy = true;
     renderVero();
-    callGemini(ideaSystemPrompt(), [], '오늘(' + todayLabel() + ')의 아이디어 게시판에 올릴 새 아이디어 4개를 부탁드립니다.', { maxTokens: 1200, temperature: 1.0 })
+    callGemini(ideaSystemPrompt(), [], '오늘(' + todayLabel() + ')의 아이디어 게시판에 올릴 새 아이디어 4개를 부탁드립니다.', { maxTokens: 1200, temperature: 1.0, ai: aiMajority() })
       .then(function (raw) {
         var arr = Mbti.extractArray(raw);
         var seen = {};
@@ -9053,7 +9086,7 @@
     mbtiBusy = true;
     renderVero();
     tgScroll(false);
-    callGemini(Mbti.systemPrompt(), [], '안건: ' + topic, { maxTokens: 1600, temperature: 0.9 }).then(function (raw) {
+    callGemini(Mbti.systemPrompt(), [], '안건: ' + topic, { maxTokens: 1600, temperature: 0.9, ai: aiMajority() }).then(function (raw) {
       var c = mbtiChatStore();
       if (c.round !== round) return; /* 새 대화로 바뀌면 이 응답은 버려요 */
       mbtiBusy = false;
@@ -12397,7 +12430,7 @@
     });
     return {
       v: 5, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {}, hiddenRooms: [],
-      pets: pets, botNames: {}, botLooks: {}, botRanks: {}, wing: 'house',
+      pets: pets, botNames: {}, botLooks: {}, botRanks: {}, botDepts: {}, botAis: {}, wing: 'house',
       menuOrder: { office: [], house: [] }
     };
   }
@@ -12464,6 +12497,9 @@
     /* 2026-12-05 — 직원 외형(151종 스프라이트 번호)과 직급 */
     if (!d.botLooks || typeof d.botLooks !== 'object') d.botLooks = {};
     if (!d.botRanks || typeof d.botRanks !== 'object') d.botRanks = {};
+    /* 2026-12-06 — 직원이 옮긴 부서와 직원별 AI */
+    if (!d.botDepts || typeof d.botDepts !== 'object') d.botDepts = {};
+    if (!d.botAis || typeof d.botAis !== 'object') d.botAis = {};
     /* ≡ 메뉴 카테고리 순서 (하우스·오피스 따로) */
     if (!d.menuOrder || typeof d.menuOrder !== 'object') d.menuOrder = {};
     ['office', 'house'].forEach(function (k) {
@@ -12602,6 +12638,19 @@
       Object.keys(src.botRanks).forEach(function (code) {
         var rk = String(src.botRanks[code] || '').replace(/\s+/g, ' ').trim().slice(0, 10);
         if (rk) base.botRanks[code] = rk;
+      });
+    }
+    /* 직원별 부서·AI 선택도 기기 동기화·백업에 함께 실어요 */
+    if (src.botDepts && typeof src.botDepts === 'object') {
+      Object.keys(src.botDepts).forEach(function (code) {
+        var dp = String(src.botDepts[code] || '').replace(/\s+/g, '').slice(0, 12);
+        if (dp) base.botDepts[code] = dp;
+      });
+    }
+    if (src.botAis && typeof src.botAis === 'object') {
+      Object.keys(src.botAis).forEach(function (code) {
+        var a = String(src.botAis[code] || '').replace(/\s+/g, '').slice(0, 4);
+        if (a) base.botAis[code] = a;
       });
     }
     if (src.menuOrder && typeof src.menuOrder === 'object') {
@@ -14258,6 +14307,7 @@
     todayLabel: todayLabel, shortDate: shortDate, md: md, wonText: wonText, compactWon: compactWon,
     toast: toast, openSheet: openSheet, askConfirm: askConfirm, rerender: rerender,
     aiOn: aiOn, callGemini: callGemini, geminiErrorText: geminiErrorText,
+    botAiOf: botAiOf, aiSlotInfo: aiSlotInfo, aiMajority: aiMajority,
     gardenPanelsHtml: function () {
       var out = '';
       if (gardenKeyOpen) out += '<div class="garden-top-panel">' + aiKeyPanel() + '</div>';

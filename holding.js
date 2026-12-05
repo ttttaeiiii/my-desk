@@ -13,7 +13,7 @@
   /* ---------------------------------------------------------
      0. 부서 · 직원 · 도면 좌표
   --------------------------------------------------------- */
-  var DEPT_ORDER = ['finance', 'beauty', 'dog', 'office', 'news', 'work', 'intern'];
+  var DEPT_ORDER = ['finance', 'beauty', 'dog', 'office', 'news', 'blog', 'work', 'intern'];
 
   var DEPTS = {
     finance: { name: 'CALCULATE', zone: 'CALCULATE', color: '#f3d6b6', deep: '#c99a6a', floor: '#fdf0e1' },
@@ -25,6 +25,8 @@
     work: { name: 'WORK', zone: 'WORK', color: '#d6c7ee', deep: '#8273ab', floor: '#f7f4ff' },
     /* NEW — 2026-12-05 비서실 옆에 새로 생긴 뉴스·브리핑 담당 자리 */
     news: { name: 'NEW', zone: 'NEW', color: '#dfe3f7', deep: '#7b84b0', floor: '#f6f7ff' },
+    /* 블로그 — 2026-12-06 오피스 위쪽 빈 자리에 새로 만든 글 담당 자리 */
+    blog: { name: '블로그', zone: '블로그', color: '#d9ecf7', deep: '#6f9bb5', floor: '#f2fbff' },
     /* 인턴 — 2026-12-05 스터디 담당을 데일리에서 인턴 자리로 옮겼어요 */
     intern: { name: '인턴', zone: '인턴', color: '#f6ddc4', deep: '#c09466', floor: '#fff7ee' }
   };
@@ -71,17 +73,39 @@
     INTJ: { dept: 'intern', rank: '인턴', role: '스터디' }
   };
 
-  var DEPT_MEMBERS = {
+  /* 부서별 직원 기본값 — 사용자가 '수정' 창에서 부서를 바꾸면 아래 배열을 다시 채워요 */
+  var DEPT_MEMBERS_BASE = {
     finance: ['ISTJ', 'ENTJ', 'ISFJ'],
     beauty: ['ENFJ', 'ESTP', 'ISFP', 'COCO'],
     dog: ['INFJ'],
     office: ['ISTP', 'BUG'],
     news: ['INTP'],
+    blog: [],
     /* 인턴이던 두 마리를 그대로 워크부서로 옮겼어요 */
     work: ['ESFP', 'ENTP'],
     /* 2026-12-05 — 데일리(햇살이·별빛이)와 소모품·만족도(구름이·도담이)가 인턴으로 합류 */
     intern: ['ENFP', 'INFP', 'INTJ', 'ESTJ', 'ESFJ']
   };
+  var DEPT_MEMBERS = {};
+  Object.keys(DEPTS).forEach(function (k) { DEPT_MEMBERS[k] = []; });
+  Object.keys(DEPT_MEMBERS_BASE).forEach(function (k) { DEPT_MEMBERS[k] = DEPT_MEMBERS_BASE[k].slice(); });
+  /* 저장된 부서 변경(diy.botDepts)이 있으면 부서 배열을 다시 채워요 (같은 값이면 건너뛰어요) */
+  var deptMemberSig = '';
+  function ensureDeptMembers() {
+    var d = null;
+    try { d = K.diyState(); } catch (e) { d = null; }
+    var map = (d && d.botDepts && typeof d.botDepts === 'object') ? d.botDepts : {};
+    var keys = Object.keys(map).sort();
+    var sig = keys.map(function (k) { return k + ':' + map[k]; }).join(',');
+    if (sig === deptMemberSig) return;
+    deptMemberSig = sig;
+    Object.keys(DEPTS).forEach(function (k) { DEPT_MEMBERS[k] = []; });
+    Object.keys(BOT_META).forEach(function (code) {
+      var dept = botDept(code);
+      if (!DEPT_MEMBERS[dept]) DEPT_MEMBERS[dept] = [];
+      DEPT_MEMBERS[dept].push(code);
+    });
+  }
 
   /* 단톡방 — 회사 · 부서별 4개 · 보고서방 · 투표 */
   var GROUP_KEYS = {
@@ -137,7 +161,8 @@
       v: 1,
       depts: {
         finance: { name: 'CALCULATE' }, beauty: { name: 'BEAUTY' }, daily: { name: 'DAILY' },
-        dog: { name: '펫케어센터' }, office: { name: '비서실' }, work: { name: 'WORK' }
+        dog: { name: '펫케어센터' }, office: { name: '비서실' }, work: { name: 'WORK' },
+        news: { name: 'NEW' }, blog: { name: '블로그' }
       },
       botOrder: {},
       reports: {},
@@ -255,6 +280,8 @@
       mealPurgeDay = K.todayKey();
       purgeMeals(h);
     }
+    /* 직원이 부서를 옮겼으면 부서 명단도 같이 맞춰요 */
+    ensureDeptMembers();
     return h;
   }
 
@@ -285,8 +312,15 @@
     return (BOT_META[code] && BOT_META[code].rank) || '직원';
   }
   function botLevel(code) { return num(RANK_LEVEL[botRank(code)], 1); }
-  function botDept(code) { return (BOT_META[code] && BOT_META[code].dept) || 'work'; }
-  function botKeys(dept) { return DEPT_MEMBERS[dept] || []; }
+  /* 부서 — 사용자가 '수정' 창에서 정한 부서(diy.botDepts)가 있으면 그것부터 */
+  function botDept(code) {
+    var d = null;
+    try { d = K.diyState(); } catch (e) { d = null; }
+    var v = (d && d.botDepts) ? d.botDepts[code] : '';
+    if (v && DEPTS[v]) return v;
+    return (BOT_META[code] && BOT_META[code].dept) || 'work';
+  }
+  function botKeys(dept) { ensureDeptMembers(); return DEPT_MEMBERS[dept] || []; }
   function allCodes() { return Object.keys(BOT_META); }
   /* 이름 옆에 붙는 '팀장 · 재무 요약·결재' */
   function botRoleText(code) { return botRank(code) + ' · ' + botRole(code); }
@@ -355,7 +389,12 @@
   /* ---------------------------------------------------------
      3. 일간 보고서
   --------------------------------------------------------- */
-  var REPORT_DEPTS = ['finance', 'beauty', 'dog', 'work', 'office', 'news', 'intern'];
+  var REPORT_DEPTS = ['finance', 'beauty', 'dog', 'work', 'office', 'news', 'blog', 'intern'];
+  /* 오늘 보고서를 만들 부서 — 직원이 한 명도 없는 부서는 건너뛰어요 */
+  function reportDeptsLive() {
+    ensureDeptMembers();
+    return REPORT_DEPTS.filter(function (k) { return (DEPT_MEMBERS[k] || []).length > 0; });
+  }
 
   function ddayText(k) {
     if (!k) return '일정 없음';
@@ -583,6 +622,10 @@
       return '비서실장 점검: 헤드라인 ' + nb.national.length + '건 · 부산 ' + nb.busan.length + '건'
         + (nb.weather ? ' · 날씨 ' + nb.weather : '') + ' · 브리핑 ' + (h.tipAt === t ? 'O' : 'X');
     }
+    if (dept === 'blog') {
+      var dsns = (K.diyState().sns || {});
+      return '비서실장 점검: 블로그 담당 칸 · 오늘 글 ' + (dsns.blog ? 'O' : 'X');
+    }
     if (dept === 'intern') {
       var nd = nearestDdays(3);
       return '비서실장 점검: ' + (nd.length ? ('가까운 D-DAY ' + nd.length + '건 · ' + nd[0].title + ' ' + ddayText(nd[0].date)) : '가까운 D-DAY 없음');
@@ -649,6 +692,11 @@
       var nb2 = newRoomBrief();
       return '뉴담당 결론: ' + (nb2.headline ? '헤드라인은 「' + shortTitle(nb2.headline, 22) + '」부터 보고, ' : '')
         + 'NEW 방은 하루 한 번 새로 받고 오늘의 특별 브리핑은 개인톡으로 올리겠습니다';
+    }
+    if (dept === 'blog') {
+      var bst = K.state().blogTopics;
+      var bn = (bst && Array.isArray(bst.items)) ? bst.items.length : 0;
+      return '블로그 결론: 글감 ' + bn + '개 중 오늘 쓸 하나를 골라 올리고, 내일 올릴 글감은 3번 방에 먼저 적어 두겠습니다';
     }
     var miss = 0;
     var reps = H().reports[K.todayKey()] || {};
@@ -740,6 +788,33 @@
   }
   K.reportBug = khBugReport;
 
+
+  /* 블로그 부서 — 오늘 글 올렸는지 · 새 글감 · 다른 SNS 체크 */
+  function blogDeptLines() {
+    var out = [];
+    var t = K.todayKey();
+    var d = K.diyState();
+    var sns = (d && d.sns && typeof d.sns === 'object') ? d.sns : {};
+    out.push(sns.blog ? '오늘 블로그 글 올림 ✓' : '오늘 블로그 글은 아직 안 올렸어요');
+    var st = K.state().blogTopics;
+    var items = (st && Array.isArray(st.items)) ? st.items.filter(function (it) { return it && (it.q || it.text); }) : [];
+    var fresh = items.filter(function (it) { return it.date === t; });
+    var pick = (fresh.length ? fresh : items).slice(0, 2);
+    if (pick.length) {
+      pick.forEach(function (it) {
+        var q = String(it.q || it.text || '').replace(/\s+/g, ' ').trim();
+        if (q) out.push('글감 · ' + q.slice(0, 30) + (q.length > 30 ? '…' : ''));
+      });
+      out.push('글감 ' + items.length + '개 중 새로 쓸 것 ' + (fresh.length ? fresh.length + '개' : '고르기'));
+    } else {
+      out.push('글감이 아직 없어요 · 3번 방에서 새 질문 글감을 받아 보세요');
+    }
+    var extra = [];
+    if (sns.clip) extra.push('클립');
+    if (sns.insta) extra.push('인스타');
+    if (extra.length) out.push('오늘 함께 올린 곳 · ' + extra.join(' · '));
+    return out;
+  }
 
   function buildReport(dept, version) {
     var t = K.todayKey();
@@ -861,6 +936,8 @@
         lines = auditLines();
       } else if (dept === 'news') {
         lines = newBriefLines();
+      } else if (dept === 'blog') {
+        lines = blogDeptLines();
       }
     } catch (e) {
       lines = ['보고서를 정리하지 못했어요'];
@@ -910,7 +987,7 @@
     try { workSync(); } catch (e) { /* 무시 */ }
     if (!h.reports[t] || typeof h.reports[t] !== 'object') h.reports[t] = {};
     var made = false;
-    REPORT_DEPTS.forEach(function (dept) {
+    reportDeptsLive().forEach(function (dept) {
       if (!h.reports[t][dept] || !Array.isArray(h.reports[t][dept].lines)) {
         h.reports[t][dept] = buildReport(dept, 1);
         made = true;
@@ -1516,7 +1593,7 @@
 
   function askGeminiMeal(text, fallback, msgId, key, meal) {
     var kind = mealKindValid(meal) || mealKindNow();
-    K.callGemini(MEAL_SYSTEM, [], '먹은 것: ' + text, { maxTokens: 400, temperature: 0.2 })
+    K.callGemini(MEAL_SYSTEM, [], '먹은 것: ' + text, { maxTokens: 400, temperature: 0.2, ai: K.botAiOf('ISFP') })
       .then(function (raw) {
         var m = String(raw || '').match(/\{[\s\S]*\}/);
         var o = m ? JSON.parse(m[0]) : null;
@@ -2075,6 +2152,42 @@
     }
 
     return '맡은 일은 ' + botRole(code) + '이에요. 필요한 걸 적어 주시면 그대로 처리할게요.';
+  }
+
+  /* 스크립트에 없는 말에 답할 때 — 그 비서봇이 고른 AI(diy.botAis)를 먼저 써요 */
+  function genericBotReply(code) {
+    return '맡은 일은 ' + botRole(code) + '이에요. 필요한 걸 적어 주시면 그대로 처리할게요.';
+  }
+  function botPersona(code) {
+    var bot = K.mbtiBot ? K.mbtiBot(code) : null;
+    var trait = (bot && bot.trait) ? String(bot.trait) : '';
+    return '너는 케로왕국 ' + deptName(botDept(code)) + ' 부서의 ' + botRank(code) + ' ' + botName(code) + '다. '
+      + (trait ? trait + ' ' : '') + '맡은 일: ' + botRole(code) + '. '
+      + '사장님에게 한국어 반말로 짧고 다정하게 답한다. 인사말 없이 바로 답하고 3줄을 넘기지 않는다.';
+  }
+  function aiBotReply(code, key, text) {
+    var botMsg = pushMsg(key, { who: 'bot', code: code, text: '…' });
+    saveH();
+    renderTalk();
+    var hist = [];
+    var chat = chatOf(key, false) || [];
+    for (var i = chat.length - 1; i >= 0 && hist.length < 6; i--) {
+      var m = chat[i];
+      if (!m || m.id === botMsg.id || !m.text) continue;
+      hist.unshift({ role: m.who === 'me' ? 'user' : 'model', text: String(m.text) });
+    }
+    K.callGemini(botPersona(code), hist, text, { maxTokens: 300, temperature: 0.9, ai: K.botAiOf(code) })
+      .then(function (t) {
+        var body = String(t || '').trim();
+        botMsg.text = body || '답을 못 했어요 · 잠시 뒤 다시 말해 주세요';
+        saveH();
+        renderTalk();
+      })
+      .catch(function (err) {
+        botMsg.text = '답을 못 했어요 · ' + ((K.geminiErrorText && K.geminiErrorText(err)) || '잠시 뒤 다시');
+        saveH();
+        renderTalk();
+      });
   }
 
   /* ---------------------------------------------------------
@@ -2968,7 +3081,7 @@
         '정확히 두 줄로, 첫 줄은 "오늘의 꿀팁 · ...", 둘째 줄은 "한 줄 아이디어 · ...". 이모지는 1개까지만. 다른 말은 쓰지 마.';
       var user = '오늘 날짜: ' + t + (ctx ? '\n참고 상황: ' + ctx : '') + '\n두 줄로 보내 줘.';
       try {
-        K.callGemini(sys, [], user, { maxTokens: 220, temperature: 0.9 })
+        K.callGemini(sys, [], user, { maxTokens: 220, temperature: 0.9, ai: K.botAiOf('INTP') })
           .then(function (text) {
             var body = String(text || '').trim();
             if (!body) { fallback(); return; }
@@ -5448,6 +5561,8 @@
   /* ---------- 두 픽셀룸 — 하우스(재무·뷰티·펫케어) · 오피스(비서실·워크·인턴) ---------- */
   var PO_ZONE = {
     office: {
+      /* 2026-12-06 — 비어 있던 위쪽 자리에 블로그 부서 */
+      blog: { x0: 2, y0: 16, x1: 62, y1: 38, tab: '블로그' },
       /* 재무·뷰티가 빠진 자리는 비워 두고, 남은 부서는 있던 자리 그대로예요 */
       office: { x0: 64, y0: 16, x1: 97, y1: 38, tab: '비서실' },
       work: { x0: 33, y0: 41.5, x1: 62, y1: 63.5, tab: 'WORK' },
@@ -5470,7 +5585,7 @@
     finance: { x0: 2, y0: 16, x1: 31, y1: 38 },
     beauty: { x0: 33, y0: 16, x1: 62, y1: 38 }
   };
-  var PO_DEPT_ZONES = { office: ['office', 'work', 'intern'], house: ['finance', 'beauty', 'dog'] };
+  var PO_DEPT_ZONES = { office: ['office', 'blog', 'work', 'intern'], house: ['finance', 'beauty', 'dog'] };
   var PO_ZONE_NAMES = {
     office: { meeting: '회의실', pantry: '탕비실', door: '복도' },
     house: { meeting: '거실', pantry: '주방', door: '현관' }
@@ -5495,8 +5610,7 @@
   function poCodeWing(code) {
     var d = botDept(code);
     return (d === 'finance' || d === 'beauty' || d === 'dog') ? 'house' : 'office';
-  }
-  function poCodesOf(wing) {
+  }  function poCodesOf(wing) {
     return allCodes().filter(function (c) { return poCodeWing(c) === wing; });
   }
   function poZoneDef(wing) { return PO_ZONE[wing] || PO_ZONE.house; }
@@ -6927,6 +7041,11 @@
         return;
       }
       var reply = replyFor(code, text);
+      /* 스크립트에 없는 말 — 이 비서봇이 고른 AI가 봇 말투로 답해요 */
+      if (reply === genericBotReply(code) && K.aiOn()) {
+        aiBotReply(code, key, text);
+        return;
+      }
       pushMsg(key, { who: 'bot', code: code, text: reply });
       saveH();
     } else {
@@ -7029,9 +7148,29 @@
     K.toast('대화 내용을 지웠어요');
   }
 
-  /* 친구 목록에서 직원 수정 — 이름 · 외형(151종) · 직급을 한 번에 */
+  /* 친구 목록에서 직원 수정 — 이름 · 외형(152종) · 직급 · 부서 · AI를 한 번에 */
   var LOOK_COUNT = 152;
   var RANK_CHIPS = ['인턴', '사원', '대리', '과장', '차장', '부장', '실장'];
+  /* 이 비서봇이 쓸 AI 칩 — 키가 등록된 칸만 고를 수 있어요 */
+  function aiChipsHtml(code) {
+    var list = (K.aiSlotInfo ? K.aiSlotInfo() : []) || [];
+    var cur = (K.botAiOf ? K.botAiOf(code) : '') || '';
+    var html = '<button type="button" class="kh-ai-chip' + (cur ? '' : ' on') + '" data-kh="ai-chip" data-a="">기본(자동)</button>';
+    list.forEach(function (s) {
+      var on = cur === s.id;
+      html += '<button type="button" class="kh-ai-chip' + (on ? ' on' : '') + (s.has ? '' : ' off') + '" data-kh="ai-chip" data-a="' + esc(s.id) + '"'
+        + (s.has ? '' : ' disabled aria-disabled="true"') + '>' + esc(s.label) + (s.has ? '' : ' · 키 없음') + '</button>';
+    });
+    return html;
+  }
+  function deptChipsHtml(code) {
+    var cur = botDept(code);
+    return DEPT_ORDER.map(function (k) {
+      if (!DEPTS[k]) return '';
+      return '<button type="button" class="kh-dept-chip' + (k === cur ? ' on' : '') + '" data-kh="dept-chip" data-d="' + esc(k) + '">'
+        + esc(deptName(k)) + '</button>';
+    }).join('');
+  }
   function openFriendEdit(code) {
     var cur = botName(code);
     var look = (K.botLook && K.botLook(code)) || 0;
@@ -7063,6 +7202,12 @@
         return '<button type="button" class="kh-rank-chip' + (r === rank ? ' on' : '') + '" data-kh="rank-chip" data-r="' + esc(r) + '">' + esc(r) + '</button>';
       }).join('')
       + '</div>'
+      + '<div class="kh-field"><span>부서</span></div>'
+      + '<div class="kh-dept-chips" id="kh-dept-chips">' + deptChipsHtml(code) + '</div>'
+      + '<input type="hidden" name="dept" value="' + esc(botDept(code)) + '">'
+      + '<div class="kh-field"><span>AI</span></div>'
+      + '<div class="kh-ai-chips" id="kh-ai-chips">' + aiChipsHtml(code) + '</div>'
+      + '<input type="hidden" name="ai" value="' + esc((K.botAiOf ? K.botAiOf(code) : '') || '') + '">'
       + '<input type="hidden" name="look" value="' + look + '">'
       + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
       + (customName ? '<button type="submit" name="reset" value="1" class="kh-pop-close">처음 이름</button>' : '')
@@ -7297,6 +7442,22 @@
         var inp = form2.querySelector('input[name="rank"]');
         if (inp) inp.value = el.getAttribute('data-r') || '';
         Array.prototype.forEach.call(form2.querySelectorAll('.kh-rank-chip'), function (b) { b.classList.toggle('on', b === el); });
+        break;
+      }
+      case 'dept-chip': {
+        var formD = document.querySelector('form[data-kh-form="friend-edit"]');
+        if (!formD) break;
+        var dIn = formD.querySelector('input[name="dept"]');
+        if (dIn) dIn.value = el.getAttribute('data-d') || '';
+        Array.prototype.forEach.call(formD.querySelectorAll('.kh-dept-chip'), function (b) { b.classList.toggle('on', b === el); });
+        break;
+      }
+      case 'ai-chip': {
+        var formA = document.querySelector('form[data-kh-form="friend-edit"]');
+        if (!formA) break;
+        var aIn = formA.querySelector('input[name="ai"]');
+        if (aIn) aIn.value = el.getAttribute('data-a') || '';
+        Array.prototype.forEach.call(formA.querySelectorAll('.kh-ai-chip'), function (b) { b.classList.toggle('on', b === el); });
         break;
       }
       /* 식단 끼니 칩 — 누르면 같은 폼의 hidden meal 값을 바꿔요 */
@@ -7747,11 +7908,27 @@
       var rankDefault = (BOT_META[fcode] && BOT_META[fcode].rank) || '';
       if (rankIn && rankIn !== rankDefault) df.botRanks[fcode] = rankIn;
       else delete df.botRanks[fcode];
+      /* 부서 — 기본 부서와 같으면 지워요 (diy.botDepts는 Gist 동기화에 함께 실려요) */
+      if (!df.botDepts || typeof df.botDepts !== 'object') df.botDepts = {};
+      var deptIn = String(fd.get('dept') || '');
+      var deptDefault = (BOT_META[fcode] && BOT_META[fcode].dept) || '';
+      if (deptIn && DEPTS[deptIn] && deptIn !== deptDefault) df.botDepts[fcode] = deptIn;
+      else delete df.botDepts[fcode];
+      /* 이 비서봇이 쓸 AI — 기본(자동)이면 지워요 */
+      if (!df.botAis || typeof df.botAis !== 'object') df.botAis = {};
+      var aiIn = String(fd.get('ai') || '');
+      if (aiIn) df.botAis[fcode] = aiIn;
+      else delete df.botAis[fcode];
+      /* 부서 명단을 새로 채우고 화면·보고서를 다시 그려요 */
+      deptMemberSig = '';
+      ensureDeptMembers();
       K.save();
       sheetClose();
       renderTalk();
       try { if (K.botNamesChanged) K.botNamesChanged(); } catch (e) { /* 무시 */ }
       try { rerenderHolding(); } catch (e) { /* 무시 */ }
+      try { if (K.paintOfficeFloor) K.paintOfficeFloor(); } catch (e) { /* 무시 */ }
+      try { if (K.refreshHoldingReports) K.refreshHoldingReports(); } catch (e) { /* 무시 */ }
       K.toast('수정했어요');
       return;
     }
