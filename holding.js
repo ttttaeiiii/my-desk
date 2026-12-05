@@ -5446,12 +5446,13 @@
   /* ---------- 두 픽셀룸 — 하우스(재무·뷰티·펫케어) · 오피스(비서실·워크·인턴) ---------- */
   var PO_ZONE = {
     office: {
-      office: { x0: 2, y0: 16, x1: 31, y1: 38, tab: '비서실' },
-      work: { x0: 33, y0: 16, x1: 62, y1: 38, tab: 'WORK' },
-      intern: { x0: 64, y0: 16, x1: 97, y1: 38, tab: '인턴' },
-      meeting: { x0: 2, y0: 41.5, x1: 46, y1: 63.5, tab: '회의실' },
-      pantry: { x0: 48, y0: 41.5, x1: 97, y1: 63.5 },
-      door: { x0: 2, y0: 67, x1: 97, y1: 96 }
+      /* 재무·뷰티가 빠진 자리는 비워 두고, 남은 부서는 있던 자리 그대로예요 */
+      office: { x0: 64, y0: 16, x1: 97, y1: 38, tab: '비서실' },
+      work: { x0: 33, y0: 41.5, x1: 62, y1: 63.5, tab: 'WORK' },
+      intern: { x0: 2, y0: 41.5, x1: 31, y1: 63.5, tab: '인턴' },
+      meeting: { x0: 64, y0: 41.5, x1: 97, y1: 63.5, tab: '회의실' },
+      pantry: { x0: 2, y0: 67, x1: 62, y1: 96 },
+      door: { x0: 64, y0: 67, x1: 97, y1: 96 }
     },
     house: {
       finance: { x0: 2, y0: 16, x1: 31, y1: 38 },
@@ -5519,6 +5520,7 @@
       h[key] = poBlankStore();
       if (key === 'house') poMigrateHouse(h);
     }
+    if (key === 'house') poHouseRepair(poNormalizeStore(h[key]));
     return poNormalizeStore(h[key]);
   }
   function poStoreNow() { return poRawStore(poWing()); }
@@ -5528,6 +5530,18 @@
     if (!Array.isArray(o.furn)) o.furn = poDefaultFurn(wing || poWing());
     return o;
   }
+  /* 처음 만든 하우스에 기본 가구가 비어 있으면 한 번만 채워요 (책상은 건드리지 않아요) */
+  function poHouseRepair(o) {
+    if (!o || o.v === 2) return;
+    o.v = 2;
+    if (!Array.isArray(o.furn)) return;
+    var types = {};
+    o.furn.forEach(function (f) { if (f && f.type) types[f.type] = true; });
+    if (types.table || types.bar || types.sofa) return;
+    var extra = poDefaultFurn('house').filter(function (f) { return f.type !== 'desk'; });
+    o.furn = o.furn.concat(extra);
+  }
+
   function officeStore() { return poRawStore('office'); }
   function houseStore() { return poRawStore('house'); }
 
@@ -5554,15 +5568,26 @@
       });
       src.furn = keep;
     }
-    hh.furn = moved.length ? moved : null;
+    if (moved.length) {
+      /* 옮겨 온 책상 + 하우스 기본 가구(회의 테이블·카페 바·소파·화분) */
+      var extra = poDefaultFurn('house').filter(function (f) { return f.type !== 'desk'; });
+      hh.furn = moved.concat(extra);
+    } else {
+      hh.furn = null;
+    }
     if (src.seat && typeof src.seat === 'object') {
       Object.keys(src.seat).forEach(function (k) {
         if (poCodeWing(src.seat[k]) === 'house') { hh.seat[k] = src.seat[k]; delete src.seat[k]; }
       });
     }
+    /* 하우스로 간 직원이 예전 오피스에서 끌어다 둔 자리는 그 자리에 그대로 */
     if (src.staff && typeof src.staff === 'object') {
       Object.keys(src.staff).forEach(function (code) {
-        if (poCodeWing(code) === 'house') { hh.staff[code] = src.staff[code]; delete src.staff[code]; }
+        if (poCodeWing(code) !== 'house') return;
+        var p = src.staff[code];
+        if (p && inRect(fin, num(p.x), num(p.y))) hh.staff[code] = p;
+        else if (p && inRect(bea, num(p.x), num(p.y))) hh.staff[code] = p;
+        delete src.staff[code];
       });
     }
   }
