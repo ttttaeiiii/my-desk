@@ -4733,3 +4733,8 @@ body[data-wing="office"] .sky-stage{max-width:none}
 }
 .office-wing .ow-room:before{display:none}
 .office-wing .ow-room .po-floor{aspect-ratio:5/3.55}
+/* 오피스 화면은 창 높이에 맞춰 폭을 정해요 (PC에서 한 화면에 들어오게) */
+@media (min-width:900px){
+  .ow-desk{width:min(1280px,100%,calc((100dvh - 232px) * 1.42))}
+  .po-ztab{font-size:10px;padding:2px 6px;top:-10px}
+}

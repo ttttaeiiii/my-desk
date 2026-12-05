@@ -5673,9 +5673,13 @@
 
   /* 도면 폭에 맞춰 캐릭터 크기를 정해요 (폰에서는 작게) */
   function poSpriteSize() {
-    var w = (typeof window !== 'undefined' && window.innerWidth) || 390;
-    var floorW = w >= 900 ? Math.min(1180, w) * 0.52 : Math.min(900, w - 36);
-    return Math.max(22, Math.min(40, Math.round(floorW * 0.075)));
+    var host = document.getElementById('po-floor-host');
+    var floorW = host ? host.clientWidth : 0;
+    if (!floorW) {
+      var w = (typeof window !== 'undefined' && window.innerWidth) || 390;
+      floorW = w >= 900 ? Math.min(1180, w) * 0.52 : Math.min(900, w - 36);
+    }
+    return Math.max(20, Math.min(58, Math.round(floorW * 0.066)));
   }
 
   function poStaffHtml(code) {
