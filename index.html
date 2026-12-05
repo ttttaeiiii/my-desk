@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=139">
+<link rel="stylesheet" href="app.css?v=140">
 </head>
 <body data-view="home">
 
@@ -46,9 +46,10 @@
 
   <!-- ============ 입구: 연보라 하늘 · 초승달 · 아래 뭉게구름 ============ -->
   <section id="home" class="view home active">
-    <!-- ===== 상단 바 한 줄 — 복도 띠 · 하우스/오피스 · 날짜·출근·휴식·📱 · ≡ ===== -->
+    <!-- ===== 상단 바 한 줄 — 복도 띠(꾸미기 중엔 꾸미기 아이콘 바) · 하우스/오피스 · 날짜·출근·휴식·📱 · ≡ ===== -->
     <div class="kk-topbar" id="kk-topbar">
       <div class="ow-hall"><div class="ow-floor" id="office-walkers"></div></div>
+      <div class="ow-decor" id="ow-decor-bar" hidden></div>
       <div class="wing-bar" role="tablist" aria-label="하우스 오피스">
         <button type="button" class="wing-btn on" data-act="wing" data-wing="house" role="tab" aria-selected="true">
           <svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M3 11l9-7 9 7v9H3z" fill="#ffe3ee" stroke="#4c4356" stroke-width="1.7"/><path d="M10 20v-5h4v5z" fill="#f8c9dd" stroke="#4c4356" stroke-width="1.4"/><path d="M3 11l9-7 9 7" fill="none" stroke="#4c4356" stroke-width="1.9"/></svg>
@@ -72,6 +73,7 @@
             <div id="po-tray-host"></div>
           </div>
           <aside class="ow-side empty" id="ow-side">
+            <div class="ow-cats" id="ow-cats"></div>
             <div class="kk-pop-head"><b id="ow-side-title"></b><button type="button" class="kk-pop-x" data-act="kk-pop-close" aria-label="닫기">✕</button></div>
             <div class="kk-pop-body" id="ow-side-body"></div>
           </aside>
@@ -715,7 +717,7 @@
 </div>
 
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=167"></script>
-<script src="holding.js?v=81"></script>
+<script src="app.js?v=168"></script>
+<script src="holding.js?v=82"></script>
 </body>
 </html>

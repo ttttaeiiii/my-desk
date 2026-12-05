@@ -14245,6 +14245,7 @@
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     renderOfficeWing();
+    try { owCatsPaint(); } catch (e) { /* 무시 */ }
     renderWorldObjects();
     worldMeasure();
     worldPlace();
@@ -14410,7 +14411,7 @@
       { id: 'report', label: '보고서', subs: [
         { k: 'report-day', t: '일간보고서' }, { k: 'report-m', t: '월간보고서' }, { k: 'report-y', t: '년간보고서' }
       ] },
-      { id: 'work', label: '워크(업무)', subs: [
+      { id: 'work', label: '워크(업무)', tab: '워크', subs: [
         { k: 'work-tally', t: '집계' }, { k: 'work-alerts', t: '알림' }, { k: 'work-phrases', t: '자주 쓰는 문구' },
         { k: 'work-dog', t: '반려견 글감' }, { k: 'work-src', t: '소스' }, { k: 'work-list', t: '리스트' }
       ] },
@@ -14434,7 +14435,13 @@
   };
 
   function kkCats(wing) {
-    var list = KK_CATS[wing === 'office' ? 'office' : 'house'].map(function (c) { return c; });
+    /* 원본을 그대로 쓰면 워크 메모 칸이 열 때마다 쌓이니 한 벌씩 복사해요 */
+    var list = (wing === 'office' ? KK_CATS.office : KK_CATS.house).map(function (c) {
+      var copy = {};
+      Object.keys(c).forEach(function (k) { copy[k] = c[k]; });
+      if (c.subs) copy.subs = c.subs.slice();
+      return copy;
+    });
     /* 워크(업무)에는 사용자가 만든 메모 칸도 함께 */
     if (wing !== 'office') return list;
     list.forEach(function (c) {
@@ -14460,6 +14467,151 @@
     d.menuOrder[wing === 'office' ? 'office' : 'house'] = ids;
     save();
   }
+
+  /* ---------------------------------------------------------
+     오른쪽 팝업칸이 비었을 때 — 큰 제목 탭
+     · 부제가 있으면 접었다 폈다, 부제를 누르면 팝업에 열기
+     · 꾹 눌러(350ms) 끌면 순서가 바뀌고 diy.menuOrder 에 저장
+  --------------------------------------------------------- */
+  var owCatOpen = '';
+  function owCatsList() {
+    var wing = wingNow();
+    var cats = kkCats(wing);
+    var byId = {};
+    cats.forEach(function (c) { byId[c.id] = c; });
+    var out = [];
+    kkMenuOrder(wing, cats).forEach(function (id) {
+      var c = byId[id];
+      if (!c || c.settings) return;
+      out.push(c);
+    });
+    return out;
+  }
+  function owCatsHtml() {
+    var list = owCatsList();
+    var html = '<div class="ow-cats-row" id="ow-cats-row">';
+    list.forEach(function (c) {
+      var hasSubs = !!(c.subs && c.subs.length);
+      html += '<button type="button" class="ow-cat' + (hasSubs ? ' has-subs' : '') + (owCatOpen === c.id ? ' on' : '') + '"'
+        + ' data-owcat="' + esc(c.id) + '"'
+        + (hasSubs ? '' : (c.kind ? ' data-act="kk-pop" data-kind="' + esc(c.kind) + '"' : ''))
+        + ' aria-expanded="' + (owCatOpen === c.id ? 'true' : 'false') + '">'
+        + '<b>' + esc(c.tab || c.label) + '</b>'
+        + (hasSubs ? '<i aria-hidden="true">▾</i>' : '')
+        + '</button>';
+    });
+    html += '</div>';
+    var open = null;
+    list.forEach(function (c) { if (c.id === owCatOpen) open = c; });
+    if (open && open.subs && open.subs.length) {
+      html += '<div class="ow-cats-subs">';
+      if (open.kind) {
+        html += '<button type="button" class="ow-cats-sub main" data-act="kk-pop" data-kind="' + esc(open.kind) + '">' + esc(open.tab || open.label) + '</button>';
+      }
+      open.subs.forEach(function (sub) {
+        html += '<button type="button" class="ow-cats-sub" data-act="kk-pop" data-kind="' + esc(sub.k) + '">' + esc(sub.t) + '</button>';
+      });
+      html += '</div>';
+    }
+    return html;
+  }
+  function owCatsPaint() {
+    var host = $('#ow-cats');
+    var side = $('#ow-side');
+    if (!host) return;
+    if (!side || !side.classList.contains('empty')) {
+      host.hidden = true;
+      host.innerHTML = '';
+      return;
+    }
+    host.hidden = false;
+    host.innerHTML = owCatsHtml();
+  }
+
+  /* 큰 제목을 꾹 눌러 순서 바꾸기 */
+  var owCatDrag = null, owCatMoved = false;
+  document.addEventListener('pointerdown', function (e) {
+    var row = document.getElementById('ow-cats-row');
+    if (!row || !e.target.closest) return;
+    var chip = e.target.closest('[data-owcat]');
+    if (!chip || !row.contains(chip)) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    owCatMoved = false;
+    owCatDrag = {
+      el: chip, x: e.clientX, y: e.clientY, active: false,
+      timer: window.setTimeout(function () {
+        if (!owCatDrag) return;
+        owCatDrag.active = true;
+        chip.classList.add('dragging');
+        try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) { /* 무시 */ }
+      }, 350)
+    };
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!owCatDrag) return;
+    var d = owCatDrag;
+    if (!d.active) {
+      if (Math.abs(e.clientX - d.x) > 9 || Math.abs(e.clientY - d.y) > 9) {
+        window.clearTimeout(d.timer);
+        owCatDrag = null;
+      }
+      return;
+    }
+    if (e.cancelable) e.preventDefault();
+    owCatMoved = true;
+    var row = d.el.parentNode;
+    if (!row) return;
+    var chips = Array.prototype.slice.call(row.querySelectorAll('[data-owcat]'));
+    var target = null;
+    chips.forEach(function (c) {
+      if (c === d.el) return;
+      var r = c.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        target = { el: c, after: e.clientX > r.left + r.width / 2 };
+      }
+    });
+    if (target) {
+      if (target.after) row.insertBefore(d.el, target.el.nextSibling);
+      else row.insertBefore(d.el, target.el);
+    }
+  }, { passive: false });
+  function owCatDragEnd() {
+    if (!owCatDrag) return;
+    var d = owCatDrag;
+    window.clearTimeout(d.timer);
+    owCatDrag = null;
+    d.el.classList.remove('dragging');
+    if (!d.active) return;
+    var row = d.el.parentNode;
+    if (!row) return;
+    var ids = Array.prototype.slice.call(row.querySelectorAll('[data-owcat]')).map(function (c) { return c.getAttribute('data-owcat'); });
+    var wing = wingNow();
+    var full = ids.slice();
+    kkMenuOrder(wing, kkCats(wing)).forEach(function (id) { if (full.indexOf(id) < 0) full.push(id); });
+    kkMenuSaveOrder(wing, full);
+  }
+  document.addEventListener('pointerup', owCatDragEnd);
+  document.addEventListener('pointercancel', owCatDragEnd);
+  /* 끌어 옮긴 뒤에는 누르기를 삼켜요 */
+  document.addEventListener('click', function (e) {
+    if (!owCatMoved) return;
+    owCatMoved = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+  /* 큰 제목 누르기 — 부제가 있으면 접었다 폈다 */
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('[data-owcat]') : null;
+    if (!el) return;
+    var id = el.getAttribute('data-owcat');
+    var cat = null;
+    owCatsList().forEach(function (c) { if (c.id === id) cat = c; });
+    if (!cat) return;
+    if (cat.subs && cat.subs.length) {
+      owCatOpen = (owCatOpen === id) ? '' : id;
+      owCatsPaint();
+    }
+  });
 
   function kkPopTitleOf(kind) {
     if (KK_POP_TITLES[kind]) return KK_POP_TITLES[kind];
@@ -14786,6 +14938,7 @@
     if (host.inline) {
       host.root.hidden = false;
       host.root.classList.remove('empty');
+      try { owCatsPaint(); } catch (e) { /* 무시 */ }
       var ovb = $('#kk-pop-body');
       if (ovb) ovb.innerHTML = '';
       var main = $('#ow-main');
@@ -14839,6 +14992,7 @@
     var st = $('#ow-side-title');
     if (st) st.textContent = '';
     if (side) side.classList.add('empty');
+    try { owCatsPaint(); } catch (e) { /* 무시 */ }
     var main = $('#ow-main');
     if (main) main.classList.remove('pop-on');
     var desk = $('#ow-desk');

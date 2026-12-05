@@ -1,5 +1,5 @@
 /* =========================================================
-   케로홀딩스 · 베로톡
+   케로홀딩스 · 케톡
    - 방 이름에 '홀딩스'가 들어간 방: 3D 아이소메트릭 회사 + 일간 보고서 결재 + 부서 서랍
    - 베로를 누르면 열리는 카톡 모양 창: 친구 / 채팅(개인톡 16 · 그룹톡 4)
    - 이 파일은 app.js 아래에서 불러오고, app.js 가 넘겨준 window.KH 로만 이어져요.
@@ -711,7 +711,7 @@
   /* ---------------------------------------------------------
      3-1. 오류 감시 인턴 — 앱에서 난 오류를 모아 개인톡으로 보고
      · 같은 오류는 10분 안에 한 번만(횟수만 올려요)
-     · 보고는 베로톡 'b:BUG' 개인톡 + 안 읽음 배지
+     · 보고는 케톡 'b:BUG' 개인톡 + 안 읽음 배지
   --------------------------------------------------------- */
   var BUG_KEY = 'b:BUG';
   function bugStore() {
@@ -5556,7 +5556,7 @@
      14-3. 픽셀 오피스 (2026-12-05)
      · 가로 직사각형 픽셀 도면 — 부서 자리 · 회의실 · 탕비실
      · 가구 추가·드래그·삭제, 직원 배치, 출근/휴식 걷기 모션
-     · 스마트폰 모양 베로톡 버튼
+     · 스마트폰 모양 케톡 버튼
   --------------------------------------------------------- */
   /* ---------- 두 픽셀룸 — 하우스(재무·뷰티·펫케어) · 오피스(비서실·워크·인턴) ---------- */
   var PO_ZONE = {
@@ -5594,13 +5594,34 @@
   var poSelZone = '';
   var poTrayOn = true;
 
+  /* w — 도면 폭에 대한 가로 %, b — 바닥에 세우기, flat — 바닥에 눕히기(러그) */
   var PO_TYPES = {
     desk: { label: '책상', w: 12.4 },
     table: { label: '회의 테이블', w: 26 },
-    plant: { label: '화분', w: 7 },
+    plant: { label: '화분', w: 7, b: 1 },
     sofa: { label: '소파', w: 17 },
     bar: { label: '카페 바', w: 21 },
-    shelf: { label: '책장', w: 10 }
+    shelf: { label: '책장', w: 10, b: 1 },
+    desk2: { label: '듀얼 책상', w: 14.5 },
+    chair: { label: '의자', w: 8 },
+    coffee: { label: '커피바', w: 13 },
+    fridge: { label: '냉장고', w: 10, b: 1 },
+    vending: { label: '자판기', w: 10, b: 1 },
+    dogbed: { label: '강아지 방석', w: 11 },
+    bowl: { label: '밥그릇', w: 6.6 },
+    cattower: { label: '캣타워', w: 9.4, b: 1 },
+    rug: { label: '러그', w: 26, flat: 1 },
+    lamp: { label: '스탠드', w: 7, b: 1 },
+    cactus: { label: '선인장', w: 7.6, b: 1 },
+    flower: { label: '꽃화분', w: 7.6, b: 1 },
+    board: { label: '화이트보드', w: 15, b: 1 },
+    partition: { label: '파티션', w: 17, b: 1 },
+    printer: { label: '복합기', w: 12 },
+    tv: { label: 'TV', w: 16, b: 1 },
+    window: { label: '창문', w: 15, b: 1 },
+    mirror: { label: '전신거울', w: 8, b: 1 },
+    books: { label: '책더미', w: 7.4 },
+    toy: { label: '장난감', w: 6.2 }
   };
   var poEdit = false;
 
@@ -5617,7 +5638,7 @@
   function poZoneDef(wing) { return PO_ZONE[wing] || PO_ZONE.house; }
 
   function poBlankStore() {
-    return { v: 1, mode: 'in', furn: null, staff: {}, seat: {}, boxes: {}, boxAdd: [], boxDel: [] };
+    return { v: 1, mode: 'in', furn: null, staff: {}, seat: {}, boxes: {}, boxAdd: [], boxDel: [], zoneNames: {} };
   }
   function poNormalizeStore(o) {
     if (!o || typeof o !== 'object') o = poBlankStore();
@@ -5627,6 +5648,7 @@
     if (!o.boxes || typeof o.boxes !== 'object') o.boxes = {};
     if (!Array.isArray(o.boxAdd)) o.boxAdd = [];
     if (!Array.isArray(o.boxDel)) o.boxDel = [];
+    if (!o.zoneNames || typeof o.zoneNames !== 'object') o.zoneNames = {};
     return o;
   }
   /* 저장된 그대로(가구 기본값은 아직 안 채움) — 도면 계산이 스스로를 부르지 않게 */
@@ -5806,7 +5828,8 @@
     var codes = poCodesOf(wing);
     var i = Math.max(0, codes.indexOf(code));
     var cols = 6, rows = Math.max(1, Math.ceil(codes.length / cols));
-    var z = poZoneRect('pantry') || poZoneDef(wing).pantry;
+    var restKey = poRestKey();
+    var z = poZoneRect(restKey) || poZoneDef(wing).pantry;
     var cw = (z.x1 - z.x0) / cols;
     var ch = (z.y1 - z.y0) / rows;
     return {
@@ -5884,6 +5907,209 @@
   }
 
   /* ---- 그림 ---- */
+  /* 밝은 파스텔 픽셀 아트 — 위쪽 하이라이트 · 옆면 그늘 · 바닥 그림자로 입체감을 살려요 */
+  var PO_FURN_ART = {
+    desk2: { v: '0 0 46 26', s:
+      '<rect x="3" y="2.6" width="16" height="11.4" rx="1.6" fill="#cfe4f8" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="5" y="4.6" width="12" height="7" fill="#eaf5ff"/>'
+      + '<rect x="25" y="2.6" width="16" height="11.4" rx="1.6" fill="#dcd6f8" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="27" y="4.6" width="12" height="7" fill="#f4f0ff"/>'
+      + '<circle cx="11" cy="8" r="2" fill="#bcd7f0"/><circle cx="33" cy="8" r="2" fill="#c8bdf0"/>'
+      + '<rect x="10" y="14" width="3" height="2.4" fill="#8f7d90"/><rect x="32" y="14" width="3" height="2.4" fill="#8f7d90"/>'
+      + '<rect x="1" y="16" width="44" height="4.4" rx="1" fill="#f4e0c4" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="1.6" y="16.4" width="42.8" height="1.5" fill="#fff6e7"/>'
+      + '<rect x="4" y="20.4" width="3" height="5" fill="#e2c8a4" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="39" y="20.4" width="3" height="5" fill="#e2c8a4" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="17" y="17.4" width="11" height="2.4" rx="1" fill="#ffe6f0" stroke="#4c4356" stroke-width=".9"/>'
+      + '<rect x="31" y="17.4" width="4.4" height="2.4" rx="1" fill="#fff3c9" stroke="#4c4356" stroke-width=".9"/>'
+      + '<ellipse cx="23" cy="25.4" rx="18" ry="1.4" fill="#6e5874" opacity=".13"/>' },
+    chair: { v: '0 0 26 32', s:
+      '<rect x="5" y="2" width="16" height="14.6" rx="3" fill="#e3d9fb" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="7.4" y="4.4" width="11.2" height="8.6" rx="2" fill="#f7f2ff"/>'
+      + '<rect x="2" y="13.4" width="2.6" height="3.4" rx=".8" fill="#cbbce6" stroke="#4c4356" stroke-width=".9"/>'
+      + '<rect x="21.4" y="13.4" width="2.6" height="3.4" rx=".8" fill="#cbbce6" stroke="#4c4356" stroke-width=".9"/>'
+      + '<rect x="3" y="16.4" width="20" height="4.6" rx="1.6" fill="#efe7fd" stroke="#4c4356" stroke-width="1.4"/>'
+      + '<rect x="4.4" y="16.9" width="17.2" height="1.4" fill="#fdfaff"/>'
+      + '<rect x="11.6" y="21" width="2.8" height="5" fill="#cbbce6" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="6" y="25.8" width="14" height="2.6" rx="1.2" fill="#e0d4f4" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<circle cx="7.4" cy="29.6" r="1.3" fill="#8f7d90"/><circle cx="18.6" cy="29.6" r="1.3" fill="#8f7d90"/>'
+      + '<ellipse cx="13" cy="31.4" rx="11" ry="1.2" fill="#6e5874" opacity=".12"/>' },
+    coffee: { v: '0 0 36 32', s:
+      '<rect x="4" y="2" width="28" height="15" rx="2.2" fill="#d5efe4" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="5.4" y="3.4" width="25.2" height="3" fill="#effbf5"/>'
+      + '<rect x="7" y="7.4" width="10" height="6" rx="1.4" fill="#fffdf8" stroke="#4c4356" stroke-width=".9"/>'
+      + '<circle cx="10" cy="10.4" r="1.5" fill="#a9d3c1"/><circle cx="14" cy="10.4" r="1.5" fill="#f7c6a8"/>'
+      + '<rect x="19.4" y="7.4" width="6.4" height="3" rx=".8" fill="#b9b0c4" stroke="#4c4356" stroke-width=".9"/>'
+      + '<rect x="20.8" y="10.4" width="3.2" height="3" fill="#8f8496"/>'
+      + '<rect x="19" y="13.4" width="6" height="3.6" rx="1" fill="#fff6e8" stroke="#4c4356" stroke-width=".9"/>'
+      + '<rect x="1" y="17" width="34" height="5.2" rx="1.4" fill="#f7e3c9" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="1.6" y="17.6" width="32.8" height="1.6" fill="#fff4e4"/>'
+      + '<rect x="4" y="22.2" width="3" height="8" fill="#e3c9a8" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="29" y="22.2" width="3" height="8" fill="#e3c9a8" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="22" y="2.4" width="4" height="1.6" rx=".6" fill="#f7c6d8"/>' },
+    fridge: { v: '0 0 26 40', s:
+      '<rect x="3" y="2.6" width="20" height="34.6" rx="2.4" fill="#ddeffb" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="4.4" y="3.6" width="17.2" height="2.6" rx="1" fill="#f3fbff"/>'
+      + '<rect x="3" y="16" width="20" height="1.6" fill="#bfd9ec"/>'
+      + '<rect x="18.4" y="7" width="2" height="6.2" rx="1" fill="#a9c6dd" stroke="#4c4356" stroke-width=".8"/>'
+      + '<rect x="18.4" y="19.6" width="2" height="6.2" rx="1" fill="#a9c6dd" stroke="#4c4356" stroke-width=".8"/>'
+      + '<circle cx="8.4" cy="22.4" r="1.8" fill="#f7b8cf" stroke="#4c4356" stroke-width=".7"/>'
+      + '<rect x="4.4" y="27.4" width="10" height="6.4" rx="1.2" fill="#fffdf8" stroke="#4c4356" stroke-width=".7"/>'
+      + '<rect x="6" y="29" width="6.8" height="1" fill="#cbd8e4"/><rect x="6" y="31" width="4.6" height="1" fill="#cbd8e4"/>'
+      + '<rect x="3" y="35.4" width="20" height="2" fill="#c3dcef"/>'
+      + '<ellipse cx="13" cy="38.8" rx="10" ry="1.2" fill="#6e5874" opacity=".12"/>' },
+    vending: { v: '0 0 26 40', s:
+      '<rect x="3" y="1.6" width="20" height="36.2" rx="2.2" fill="#f7dbe6" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="4.4" y="2.8" width="17.2" height="2.4" rx="1" fill="#fdeef4"/>'
+      + '<rect x="5.4" y="6.4" width="15.2" height="16.4" rx="1.4" fill="#fffafd" stroke="#4c4356" stroke-width=".9"/>'
+      + '<rect x="7" y="8" width="3.4" height="4.4" rx=".6" fill="#f9c6d6"/><rect x="11.4" y="8" width="3.4" height="4.4" rx=".6" fill="#cfe4f8"/>'
+      + '<rect x="15.8" y="8" width="3.4" height="4.4" rx=".6" fill="#d9f0d8"/>'
+      + '<rect x="7" y="13.4" width="3.4" height="4.4" rx=".6" fill="#ffe9a8"/><rect x="11.4" y="13.4" width="3.4" height="4.4" rx=".6" fill="#e7dcfb"/>'
+      + '<rect x="15.8" y="13.4" width="3.4" height="4.4" rx=".6" fill="#f9c6d6"/>'
+      + '<rect x="7" y="18.8" width="3.4" height="2.4" rx=".6" fill="#cfe4f8"/><rect x="11.4" y="18.8" width="3.4" height="2.4" rx=".6" fill="#d9f0d8"/>'
+      + '<rect x="15.8" y="18.8" width="3.4" height="2.4" rx=".6" fill="#ffe9a8"/>'
+      + '<rect x="5.4" y="24.4" width="6.4" height="5" rx="1" fill="#fdeef4" stroke="#4c4356" stroke-width=".7"/>'
+      + '<rect x="7" y="25.8" width="3" height="1.1" fill="#b99aa8"/>'
+      + '<circle cx="18" cy="26.6" r="2.2" fill="#ffd6e5" stroke="#4c4356" stroke-width=".8"/>'
+      + '<rect x="5.4" y="31.4" width="15.2" height="4.2" rx="1" fill="#e9c7d6" stroke="#4c4356" stroke-width=".8"/>'
+      + '<ellipse cx="13" cy="38.4" rx="10" ry="1.2" fill="#6e5874" opacity=".12"/>' },
+    dogbed: { v: '0 0 34 20', s:
+      '<ellipse cx="17" cy="11" rx="15.4" ry="7.4" fill="#f6d3e4" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<ellipse cx="17" cy="10.2" rx="15.4" ry="7" fill="#fbe3ee"/>'
+      + '<ellipse cx="17" cy="10.4" rx="10.6" ry="4.8" fill="#fff5fa"/>'
+      + '<circle cx="14.2" cy="9.8" r="1.5" fill="#f2b8d0"/><circle cx="19.8" cy="9.8" r="1.5" fill="#f2b8d0"/>'
+      + '<ellipse cx="17" cy="11.6" rx="2.2" ry="1.8" fill="#f2b8d0"/>'
+      + '<ellipse cx="17" cy="18.4" rx="14" ry="1.3" fill="#6e5874" opacity=".12"/>' },
+    bowl: { v: '0 0 22 16', s:
+      '<ellipse cx="11" cy="6" rx="9.4" ry="2.8" fill="#eaf5ff" stroke="#4c4356" stroke-width="1.3"/>'
+      + '<ellipse cx="11" cy="6.4" rx="6.6" ry="1.7" fill="#f7cfae"/>'
+      + '<path d="M1.8 6.4c0 4.4 3.6 6.8 9.2 6.8s9.2-2.4 9.2-6.8z" fill="#cfe4f8" stroke="#4c4356" stroke-width="1.3"/>'
+      + '<path d="M3.4 8.2c1.8 2.4 12.8 2.4 15.2 0" fill="none" stroke="#eaf5ff" stroke-width="1.2"/>'
+      + '<ellipse cx="11" cy="14" rx="9" ry="1.2" fill="#6e5874" opacity=".12"/>' },
+    cattower: { v: '0 0 24 46', s:
+      '<rect x="2" y="39" width="20" height="5" rx="2" fill="#e7dcfb" stroke="#4c4356" stroke-width="1.3"/>'
+      + '<rect x="9.6" y="23" width="4.4" height="16" fill="#f2e6d6" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<rect x="1" y="19.6" width="22" height="4.4" rx="2" fill="#f9e0e9" stroke="#4c4356" stroke-width="1.3"/>'
+      + '<rect x="1.8" y="20.2" width="20.4" height="1.3" fill="#fff2f8"/>'
+      + '<rect x="10.4" y="10" width="3.4" height="9.6" fill="#f2e6d6" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<rect x="3.4" y="5.4" width="17.4" height="4.4" rx="2" fill="#e3f1fb" stroke="#4c4356" stroke-width="1.3"/>'
+      + '<rect x="4.2" y="6" width="15.8" height="1.3" fill="#f4fbff"/>'
+      + '<rect x="6.6" y="1" width="11" height="4.6" rx="1.6" fill="#fbe9d4" stroke="#4c4356" stroke-width="1.3"/>'
+      + '<circle cx="12" cy="3.4" r="1.7" fill="#c9a98c"/>'
+      + '<path d="M20.4 19v4.2" stroke="#4c4356" stroke-width=".9"/><circle cx="20.4" cy="24.6" r="1.7" fill="#a9d8bb" stroke="#4c4356" stroke-width=".7"/>'
+      + '<ellipse cx="12" cy="44.8" rx="10" ry="1.1" fill="#6e5874" opacity=".12"/>' },
+    rug: { v: '0 0 48 26', s:
+      '<rect x="1.6" y="3.4" width="44.8" height="19.4" rx="9" fill="#fbe3ee" stroke="#4c4356" stroke-width="1.4"/>'
+      + '<rect x="5" y="6.6" width="38" height="13" rx="6.4" fill="#fff4f9"/>'
+      + '<rect x="2.6" y="5.4" width="42.8" height="1.6" rx=".8" fill="#f7c9dc"/>'
+      + '<rect x="2.6" y="19.2" width="42.8" height="1.6" rx=".8" fill="#f7c9dc"/>'
+      + '<rect x="9" y="10.6" width="10" height="4.8" rx="2.4" fill="#dceefb"/><rect x="22" y="10.6" width="10" height="4.8" rx="2.4" fill="#e7dcfb"/>'
+      + '<rect x="35" y="10.6" width="4" height="4.8" rx="2" fill="#dff1e4"/>' },
+    lamp: { v: '0 0 20 36', s:
+      '<ellipse cx="10" cy="9" rx="10" ry="8" fill="#fff6d8" opacity=".55"/>'
+      + '<path d="M3.6 2h12.8l2.6 9H1z" fill="#ffe9b8" stroke="#4c4356" stroke-width="1.4"/>'
+      + '<path d="M4.6 3.4h4l-1.2 6.4H3.2z" fill="#fff6dd"/>'
+      + '<rect x="8.8" y="11" width="2.4" height="19.4" fill="#cfc4d6" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="4" y="30" width="12" height="3.6" rx="1.6" fill="#e4d9ea" stroke="#4c4356" stroke-width="1.2"/>'
+      + '<rect x="5.2" y="30.6" width="9.6" height="1.2" fill="#f7f1fa"/>'
+      + '<ellipse cx="10" cy="34.6" rx="7" ry="1.1" fill="#6e5874" opacity=".12"/>' },
+    cactus: { v: '0 0 22 36', s:
+      '<rect x="4" y="25" width="14" height="9.4" rx="2" fill="#f3d6c2" stroke="#4c4356" stroke-width="1.3"/>'
+      + '<rect x="2.8" y="23.4" width="16.4" height="3.4" rx="1.2" fill="#f9e2d2" stroke="#4c4356" stroke-width="1.2"/>'
+      + '<rect x="8.8" y="6.4" width="5" height="18" rx="2.4" fill="#b6e3c3" stroke="#4c4356" stroke-width="1.2"/>'
+      + '<rect x="9.8" y="8" width="1.6" height="14" fill="#d9f4e0"/>'
+      + '<rect x="3.6" y="13" width="5.6" height="3.2" rx="1.6" fill="#b6e3c3" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<rect x="3.6" y="9.6" width="3.2" height="5" rx="1.6" fill="#b6e3c3" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<rect x="13.4" y="16" width="5" height="3" rx="1.5" fill="#a9dcb8" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<rect x="15.6" y="11.6" width="3" height="5.4" rx="1.5" fill="#a9dcb8" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<circle cx="11.2" cy="5" r="2.8" fill="#f9c3d8" stroke="#4c4356" stroke-width="1"/><circle cx="11.2" cy="5" r="1" fill="#fff3c9"/>'
+      + '<ellipse cx="11" cy="34.8" rx="8" ry="1.1" fill="#6e5874" opacity=".12"/>' },
+    flower: { v: '0 0 22 30', s:
+      '<path d="M11 20V9M11 14c-3-3-6-3-7-2M11 12c3-3 6-3 7-2" fill="none" stroke="#8fb595" stroke-width="1.4"/>'
+      + '<circle cx="6.6" cy="7.4" r="3.4" fill="#f9c3d8" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<circle cx="15.4" cy="6.6" r="3" fill="#d9cdf7" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<circle cx="11" cy="4.2" r="3" fill="#ffe1a8" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<circle cx="6.6" cy="7.4" r="1.1" fill="#fff3c9"/><circle cx="15.4" cy="6.6" r="1" fill="#fff3c9"/><circle cx="11" cy="4.2" r="1" fill="#f7c6a8"/>'
+      + '<rect x="5" y="19.6" width="12" height="9" rx="2" fill="#f7dfd0" stroke="#4c4356" stroke-width="1.3"/>'
+      + '<rect x="4" y="18.4" width="14" height="3.2" rx="1.2" fill="#fcebe0" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<ellipse cx="11" cy="29" rx="7" ry="1.1" fill="#6e5874" opacity=".12"/>' },
+    board: { v: '0 0 40 30', s:
+      '<rect x="2" y="2" width="36" height="20" rx="1.8" fill="#fffdf8" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="4" y="4" width="32" height="16" fill="#f4fbff"/>'
+      + '<rect x="6" y="6" width="5.4" height="5.4" rx=".6" fill="#ffe9a8" stroke="#4c4356" stroke-width=".7"/>'
+      + '<rect x="12.6" y="6" width="5.4" height="5.4" rx=".6" fill="#ffd6e5" stroke="#4c4356" stroke-width=".7"/>'
+      + '<rect x="19.2" y="8.6" width="5.4" height="5.4" rx=".6" fill="#cfe8d8" stroke="#4c4356" stroke-width=".7"/>'
+      + '<rect x="27" y="7" width="7" height="1.2" fill="#c9bccc"/><rect x="27" y="10" width="5" height="1.2" fill="#c9bccc"/><rect x="8" y="15" width="12" height="1.2" fill="#c9bccc"/>'
+      + '<rect x="3" y="22" width="34" height="2.6" rx=".8" fill="#e7dcc9" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="8" y="24.6" width="2.6" height="4.4" fill="#dcc9b0" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="29.4" y="24.6" width="2.6" height="4.4" fill="#dcc9b0" stroke="#4c4356" stroke-width="1"/>'
+      + '<ellipse cx="20" cy="29.4" rx="14" ry="1.1" fill="#6e5874" opacity=".12"/>' },
+    partition: { v: '0 0 40 26', s:
+      '<rect x="3" y="2.4" width="34" height="16.4" rx="2.6" fill="#dcefe4" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="5" y="4.2" width="30" height="12.8" rx="1.8" fill="#f1fbf6"/>'
+      + '<rect x="3.4" y="2.8" width="33.2" height="1.6" fill="#f9fffb"/>'
+      + '<rect x="8" y="7" width="24" height="1.2" fill="#cbe4d6"/><rect x="8" y="10.4" width="18" height="1.2" fill="#cbe4d6"/><rect x="8" y="13.8" width="21" height="1.2" fill="#cbe4d6"/>'
+      + '<rect x="6" y="18.8" width="2.6" height="2" fill="#c3b6cd"/><rect x="31.4" y="18.8" width="2.6" height="2" fill="#c3b6cd"/>'
+      + '<rect x="3" y="20.8" width="8" height="2.6" rx="1.2" fill="#e3d6ee" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="29" y="20.8" width="8" height="2.6" rx="1.2" fill="#e3d6ee" stroke="#4c4356" stroke-width="1"/>'
+      + '<ellipse cx="20" cy="25" rx="16" ry="1.1" fill="#6e5874" opacity=".12"/>' },
+    printer: { v: '0 0 30 24', s:
+      '<rect x="7" y="1.6" width="16" height="5.6" rx="1.2" fill="#fffdf8" stroke="#4c4356" stroke-width="1.2"/>'
+      + '<rect x="9" y="3.2" width="12" height="1" fill="#d8d2e0"/><rect x="9" y="5.2" width="9" height="1" fill="#d8d2e0"/>'
+      + '<rect x="2.6" y="6.4" width="24.8" height="11.4" rx="2.2" fill="#e6e0f5" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="3.8" y="7.6" width="22.4" height="2.4" rx="1" fill="#f6f2ff"/>'
+      + '<rect x="8" y="12" width="12" height="8.6" fill="#fffdf8" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<rect x="9.6" y="13.6" width="8.8" height="1" fill="#d8d2e0"/><rect x="9.6" y="15.6" width="6.4" height="1" fill="#d8d2e0"/>'
+      + '<rect x="20.4" y="8" width="5.4" height="2.6" rx="1" fill="#cfe4f8" stroke="#4c4356" stroke-width=".7"/>'
+      + '<circle cx="23" cy="15" r="1.4" fill="#a9d8bb" stroke="#4c4356" stroke-width=".6"/>'
+      + '<ellipse cx="15" cy="23" rx="11" ry="1.1" fill="#6e5874" opacity=".12"/>' },
+    tv: { v: '0 0 40 26', s:
+      '<rect x="3" y="1.6" width="26" height="16.8" rx="2" fill="#e9e2f8" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="5" y="3.6" width="22" height="12.8" fill="#dff0fb"/>'
+      + '<rect x="5" y="12.4" width="22" height="4" fill="#c9e8d2"/>'
+      + '<circle cx="21" cy="7.4" r="2.4" fill="#ffe1a8" stroke="#4c4356" stroke-width=".7"/>'
+      + '<rect x="7" y="9" width="5" height="3.4" fill="#f7c6d8" stroke="#4c4356" stroke-width=".7"/>'
+      + '<rect x="14" y="14" width="3" height="2.4" fill="#8f7d90"/>'
+      + '<rect x="15.6" y="17.6" width="2.6" height="2.4" fill="#cbbbe6"/>'
+      + '<rect x="10" y="19.6" width="14" height="2.4" rx="1" fill="#e0d4f4" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="30.4" y="12" width="8" height="3.6" rx="1" fill="#fffdf8" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="30.8" y="16.6" width="7.2" height="3.4" rx="1.6" fill="#f7dbe6" stroke="#4c4356" stroke-width="1"/>'
+      + '<circle cx="33" cy="18.3" r="1" fill="#fff"/><circle cx="35.8" cy="18.3" r="1" fill="#fff"/>'
+      + '<ellipse cx="20" cy="24.4" rx="16" ry="1.2" fill="#6e5874" opacity=".12"/>' },
+    window: { v: '0 0 34 34', s:
+      '<rect x="2" y="1.6" width="30" height="29.6" rx="2.2" fill="#fffdf8" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<rect x="4.6" y="4" width="12" height="12" fill="#dcefFB" stroke="#4c4356" stroke-width=".9"/>'
+      + '<rect x="17.4" y="4" width="12" height="12" fill="#e8f4ff" stroke="#4c4356" stroke-width=".9"/>'
+      + '<rect x="4.6" y="16.8" width="12" height="12" fill="#eef8ff" stroke="#4c4356" stroke-width=".9"/>'
+      + '<rect x="17.4" y="16.8" width="12" height="12" fill="#dcf0fb" stroke="#4c4356" stroke-width=".9"/>'
+      + '<circle cx="10" cy="9" r="2.6" fill="#fff6d8"/>'
+      + '<ellipse cx="22" cy="12" rx="4" ry="2" fill="#fff"/><ellipse cx="26" cy="10.6" rx="3" ry="1.8" fill="#fff"/>'
+      + '<rect x="3.4" y="21" width="7" height="1.6" rx=".6" fill="#e3f1e8"/><rect x="3.4" y="24.4" width="5" height="1.6" rx=".6" fill="#e3f1e8"/>'
+      + '<rect x="1" y="30.6" width="32" height="2.8" rx="1" fill="#f4e6d2" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<ellipse cx="17" cy="34" rx="14" ry="1" fill="#6e5874" opacity=".12"/>' },
+    mirror: { v: '0 0 22 36', s:
+      '<path d="M4 10a7 7 0 0 1 14 0v20.6H4z" fill="#eef8fd" stroke="#4c4356" stroke-width="1.5"/>'
+      + '<path d="M6 10.2a5 5 0 0 1 10 0v18.2H6z" fill="#f8fdff"/>'
+      + '<path d="M7.4 22l6.6-10" stroke="#dff0fa" stroke-width="1.8"/><path d="M9.6 24.6l5.4-8" stroke="#eaf7fe" stroke-width="1.4"/>'
+      + '<rect x="2.4" y="30.6" width="17.2" height="2.8" rx="1.2" fill="#e3d6ee" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<ellipse cx="11" cy="34.6" rx="8" ry="1" fill="#6e5874" opacity=".12"/>' },
+    books: { v: '0 0 22 18', s:
+      '<rect x="2" y="12.6" width="18" height="4.2" rx="1" fill="#f9c6d6" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<rect x="2.6" y="13.2" width="16.8" height="1.2" fill="#ffe4ee"/>'
+      + '<rect x="3.2" y="8.6" width="15.4" height="3.8" rx="1" fill="#cfe4f8" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<rect x="4.6" y="5" width="13.4" height="3.4" rx="1" fill="#d9f0d8" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<rect x="6" y="1.6" width="10.6" height="3.2" rx="1" fill="#ffe9a8" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<rect x="4.4" y="9.4" width="1.6" height="2.2" fill="#fff"/><rect x="6" y="5.8" width="1.6" height="1.8" fill="#fff"/><rect x="7.4" y="2.4" width="1.4" height="1.6" fill="#fff"/>'
+      + '<ellipse cx="11" cy="17.4" rx="9" ry="1" fill="#6e5874" opacity=".12"/>' },
+    toy: { v: '0 0 22 14', s:
+      '<circle cx="5.6" cy="4.4" r="2.8" fill="#ffe1a8" stroke="#4c4356" stroke-width="1"/>'
+      + '<circle cx="16.4" cy="4.4" r="2.8" fill="#f7c6d8" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="5.6" y="2.6" width="10.8" height="3.6" rx="1.6" fill="#fff3c9" stroke="#4c4356" stroke-width="1.1"/>'
+      + '<rect x="2.4" y="9.2" width="8" height="3.4" rx="1.4" fill="#cfe4f8" stroke="#4c4356" stroke-width="1"/>'
+      + '<circle cx="17" cy="10.4" r="3" fill="#d9f0d8" stroke="#4c4356" stroke-width="1"/><path d="M17 8.6l.8 1.8h-1.6z" fill="#a9d8bb"/>'
+      + '<ellipse cx="11" cy="13.4" rx="9" ry=".9" fill="#6e5874" opacity=".12"/>' }
+  };
+
   function poFurnSvg(type) {
     if (type === 'desk') {
       return '<svg viewBox="0 0 40 26" shape-rendering="crispEdges" aria-hidden="true">'
@@ -5934,6 +6160,8 @@
         + '<path d="M42 12c0-4 3-6 6-6s6 2 6 6z" fill="#b7e2c8" stroke="#4c4356" stroke-width="1.3"/>'
         + '</svg>';
     }
+    var art = PO_FURN_ART[type];
+    if (art) return '<svg viewBox="' + art.v + '" shape-rendering="crispEdges" aria-hidden="true">' + art.s + '</svg>';
     return '<svg viewBox="0 0 32 30" shape-rendering="crispEdges" aria-hidden="true">'
       + '<rect x="3" y="3" width="26" height="24" rx="2" fill="#f3e2ca" stroke="#4c4356" stroke-width="1.7"/>'
       + '<rect x="5.5" y="6" width="21" height="5.6" fill="#cfe4f8" stroke="#4c4356" stroke-width="1"/>'
@@ -5948,8 +6176,10 @@
     return Math.max(0.45, Math.min(2.6, k || 1));
   }
   function poFurnHtml(f) {
-    var w = (PO_TYPES[f.type] || PO_TYPES.desk).w * poFurnScale(f);
-    return '<div class="po-furn po-f-' + esc(f.type) + '" data-id="' + esc(f.id) + '" data-s="' + poFurnScale(f) + '" style="left:' + f.x + '%;top:' + f.y + '%;--w:' + w.toFixed(2) + '%" aria-hidden="true">'
+    var t = PO_TYPES[f.type] || PO_TYPES.desk;
+    var w = t.w * poFurnScale(f);
+    var cls = 'po-furn po-f-' + esc(f.type) + (t.b ? ' po-anchor-b' : '') + (t.flat ? ' po-flat' : '');
+    return '<div class="' + cls + '" data-id="' + esc(f.id) + '" data-s="' + poFurnScale(f) + '" style="left:' + f.x + '%;top:' + f.y + '%;--w:' + w.toFixed(2) + '%" aria-hidden="true">'
       + '<span class="po-fart">' + poFurnSvg(f.type) + '</span>'
       + (poEdit ? '<button type="button" class="po-del" data-kh="po-del" data-id="' + esc(f.id) + '" aria-label="가구 빼기">✕</button>' : '')
       + (poEdit ? '<button type="button" class="po-rs" data-kh="po-f-res" data-id="' + esc(f.id) + '" aria-label="가구 크기 조절">⤡</button>' : '')
@@ -5957,11 +6187,30 @@
   }
 
   function poZoneLabel(key) {
-    var names = PO_ZONE_NAMES[poWing()] || PO_ZONE_NAMES.house;
-    if (names[key]) return names[key];
+    var o = poStoreNow();
+    var nm = String((o.zoneNames && o.zoneNames[key]) || '').replace(/\s+/g, ' ').trim();
+    if (nm) return nm.slice(0, 12);
     var add = poZones().add[key];
     if (add) return String(add.name || '구역').slice(0, 12);
-    return deptName(key === 'office' ? 'office' : key);
+    var names = PO_ZONE_NAMES[poWing()] || PO_ZONE_NAMES.house;
+    if (names[key]) return names[key];
+    try { return deptName(key); } catch (e) { return '구역'; }
+  }
+  /* 휴식 — 이름이 '탕비실'인 구역, 그게 없으면 그 픽셀룸의 탕비실(주방) 자리 */
+  function poRestKey() {
+    var Z = poZones();
+    var hit = '';
+    Z.order.forEach(function (k) { if (!hit && poZoneLabel(k) === '탕비실') hit = k; });
+    if (hit) return hit;
+    if (Z.rect.pantry) return 'pantry';
+    return Z.order[0] || 'pantry';
+  }
+  function poRoWord(w) {
+    var s = String(w || '');
+    var c = s.charCodeAt(s.length - 1);
+    if (!(c >= 0xac00 && c <= 0xd7a3)) return '로';
+    var jong = (c - 0xac00) % 28;
+    return (jong === 0 || jong === 8) ? '로' : '으로';
   }
   function poZoneHtml(key, z) {
     var add = poZones().add[key];
@@ -6055,6 +6304,37 @@
     return html;
   }
 
+  /* 꾸미기 아이콘 바 — 꾸미기 중에는 상단 복도 띠 자리에 떠요 */
+  var poDecorScroll = 0;
+  function poDecorBarHtml() {
+    var html = '<div class="po-decor-scroll">';
+    html += '<button type="button" class="po-decor-item box" data-kh="po-box-add">'
+      + '<span class="po-decor-art plus">＋</span><b>박스</b></button>';
+    if (poSelZone) {
+      html += '<button type="button" class="po-decor-item del" data-kh="po-box-del">'
+        + '<span class="po-decor-art">🗑</span><b>지우기</b></button>';
+    }
+    Object.keys(PO_TYPES).forEach(function (t) {
+      html += '<button type="button" class="po-decor-item" data-kh="po-add" data-type="' + t + '">'
+        + '<span class="po-decor-art">' + poFurnSvg(t) + '</span><b>' + esc(PO_TYPES[t].label) + '</b></button>';
+    });
+    html += '</div>';
+    html += '<button type="button" class="po-decor-done" data-kh="po-edit">완료</button>';
+    return html;
+  }
+  function poPaintDecorBar() {
+    var bar = document.getElementById('ow-decor-bar');
+    var top = document.getElementById('kk-topbar');
+    if (top) top.classList.toggle('decor', !!poEdit);
+    if (!bar) return;
+    var old = bar.querySelector('.po-decor-scroll');
+    if (old) poDecorScroll = old.scrollLeft;
+    bar.hidden = !poEdit;
+    bar.innerHTML = poEdit ? poDecorBarHtml() : '';
+    var now = bar.querySelector('.po-decor-scroll');
+    if (now) now.scrollLeft = poDecorScroll;
+  }
+
   var PO_PHONE_SVG = '<svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true" focusable="false">'
     + '<rect x="6" y="2.5" width="12" height="19" rx="2.6" fill="#4c4356"/>'
     + '<rect x="7.6" y="5" width="8.8" height="13.2" rx="1.2" fill="#fff7fb"/>'
@@ -6071,7 +6351,7 @@
       + '<button type="button" data-kh="po-mode" data-mode="in" class="' + (o.mode !== 'out' ? 'on' : '') + '">출근</button>'
       + '<button type="button" data-kh="po-mode" data-mode="out" class="' + (o.mode === 'out' ? 'on' : '') + '">휴식</button>'
       + '</div>'
-      + '<button type="button" class="po-phone-btn" data-kh="po-talk" aria-label="베로톡 열기" title="베로톡">' + PO_PHONE_SVG + '</button>'
+      + '<button type="button" class="po-phone-btn" data-kh="po-talk" aria-label="케톡 열기" title="케톡">' + PO_PHONE_SVG + '</button>'
       + '</div>';
   }
 
@@ -6083,6 +6363,7 @@
     if (tray) tray.innerHTML = poTrayHtml();
     var bar = document.getElementById('po-bar-host');
     if (bar) bar.innerHTML = poTopHtml();
+    poPaintDecorBar();
   }
 
   /* 걷기 — 지금 자리에서 목표 자리로 */
@@ -6130,7 +6411,10 @@
         poWalkTo(el, to.x, to.y, 900 + (Math.abs((parseFloat(el.style.left) || 0) - to.x) * 10));
       }
     });
-    if (!quiet) K.toast(mode === 'out' ? '직원들이 탕비실로 가요' : '직원들이 자리로 갑니다');
+    if (!quiet) {
+      var restName = poZoneLabel(poRestKey()) || '탕비실';
+      K.toast(mode === 'out' ? ('직원들이 ' + restName + poRoWord(restName) + ' 가요') : '직원들이 자리로 갑니다');
+    }
     /* 상단 버튼 상태 */
     var bar = document.getElementById('po-bar-host');
     if (bar) bar.innerHTML = poTopHtml();
@@ -6297,6 +6581,127 @@
   }, { passive: true });
   document.addEventListener('pointerup', deskPressCancel);
   document.addEventListener('pointercancel', deskPressCancel);
+
+  /* ---------------------------------------------------------
+     14-4b. 구역 박스 꾹 누르면 이름·색 고치기 (380ms)
+  --------------------------------------------------------- */
+  var poZoneEditKey = '';
+  var poZColor = '';
+  var poZOpenAt = 0;
+
+  function poZoneEditClose() {
+    var el = document.getElementById('po-zedit');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+    poZoneEditKey = '';
+  }
+  function poZoneAddOf(key) {
+    var o = poStoreNow();
+    var add = null;
+    (o.boxAdd || []).forEach(function (b) { if (b && b.id === key) add = b; });
+    return add;
+  }
+  function poZoneEditHtml(key) {
+    var isDept = (PO_DEPT_ZONES[poWing()] || []).indexOf(key) >= 0;
+    var add = poZoneAddOf(key);
+    var cur = isDept ? deptName(key) : poZoneLabel(key);
+    var html = '<div class="po-pick po-zedit" id="po-zedit"><div class="po-pick-bg" data-kh="po-zone-close"></div>'
+      + '<div class="po-pick-card" role="dialog" aria-modal="true" aria-label="구역 고치기">'
+      + '<div class="po-pick-head"><b>구역</b><button type="button" data-kh="po-zone-close" aria-label="닫기">✕</button></div>'
+      + '<label class="po-zedit-field"><span>이름</span>'
+      + '<input type="text" id="po-zedit-name" maxlength="12" value="' + esc(cur) + '" aria-label="구역 이름" autocomplete="off" spellcheck="false"></label>';
+    if (add) {
+      html += '<div class="po-zedit-colors">';
+      PO_BOX_COLORS.forEach(function (c) {
+        html += '<button type="button" class="po-zedit-color' + (((add.color || PO_BOX_COLORS[0]) === c) ? ' on' : '') + '"'
+          + ' data-kh="po-zone-color" data-color="' + esc(c) + '" style="background:' + esc(c) + '" aria-label="색"></button>';
+      });
+      html += '</div>';
+    }
+    html += '<div class="po-zedit-btns">';
+    if (add) html += '<button type="button" class="po-zedit-del" data-kh="po-zone-del" data-zone="' + esc(key) + '">지우기</button>';
+    html += '<button type="button" class="po-zedit-save" data-kh="po-zone-save" data-zone="' + esc(key) + '">저장</button>'
+      + '</div></div></div>';
+    return html;
+  }
+  function openPoZoneEdit(key) {
+    if (!key) return;
+    if ((PO_DEPT_ZONES[poWing()] || []).indexOf(key) >= 0) {
+      var dn = '';
+      try { dn = deptName(key); } catch (e) { dn = ''; }
+      if (!dn) return;
+    }
+    poZoneEditClose();
+    var add = poZoneAddOf(key);
+    poZColor = add ? (add.color || PO_BOX_COLORS[0]) : '';
+    poZoneEditKey = key;
+    var wrap = document.createElement('div');
+    wrap.innerHTML = poZoneEditHtml(key);
+    document.body.appendChild(wrap.firstChild);
+    poZOpenAt = Date.now();
+  }
+  function poZoneSaveNow(key) {
+    if (!key) return;
+    var inp = document.getElementById('po-zedit-name');
+    var nm = String(inp ? inp.value : '').replace(/\s+/g, ' ').trim().slice(0, 12);
+    var o = poStoreNow();
+    var add = poZoneAddOf(key);
+    var isDept = (PO_DEPT_ZONES[poWing()] || []).indexOf(key) >= 0;
+    if (!nm) nm = isDept ? deptName(key) : poZoneLabel(key);
+    if (isDept) {
+      H().depts[key].name = nm;
+    } else if (add) {
+      add.name = nm;
+      if (poZColor) add.color = poZColor;
+    } else {
+      if (!o.zoneNames || typeof o.zoneNames !== 'object') o.zoneNames = {};
+      o.zoneNames[key] = nm;
+    }
+    saveH();
+    poZoneEditClose();
+    poPaintFloor();
+    K.toast('구역 이름을 바꿨어요');
+  }
+
+  /* 박스를 꾹 누르면(380ms) 이름 고치기 — 끌기·크기 조절과 겹치지 않게 움직이면 취소 */
+  var poZonePress = null;
+  var poZonePressAt = 0;
+  function poZonePressCancel() {
+    if (!poZonePress) return;
+    window.clearTimeout(poZonePress.timer);
+    poZonePress = null;
+  }
+  document.addEventListener('pointerdown', function (e) {
+    if (!e.target.closest) return;
+    var zEl = e.target.closest('.po-zone');
+    if (!zEl) return;
+    if (e.target.closest('.po-res') || e.target.closest('.po-del') || e.target.closest('.po-rs')) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    var key = zEl.getAttribute('data-zone');
+    if (!key) return;
+    poZonePressCancel();
+    poZonePress = {
+      key: key, x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(function () {
+        poZonePress = null;
+        poZonePressAt = Date.now();
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
+        openPoZoneEdit(key);
+      }, 380)
+    };
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!poZonePress) return;
+    if (Math.abs(e.clientX - poZonePress.x) > 6 || Math.abs(e.clientY - poZonePress.y) > 6) poZonePressCancel();
+  }, { passive: true });
+  document.addEventListener('pointerup', poZonePressCancel);
+  document.addEventListener('pointercancel', poZonePressCancel);
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    var t = e.target;
+    if (!t || t.id !== 'po-zedit-name') return;
+    e.preventDefault();
+    poZoneSaveNow(poZoneEditKey);
+  });
 
   /* ---------------------------------------------------------
      14-5. 픽셀룸 ≡ 메뉴 · 부서 박스 꾸미기(크기·추가·삭제)
@@ -6517,6 +6922,7 @@
   /* 꾸미기 중에 박스를 누르면 골라져요 (그 박스만 지우기 버튼이 열려요) */
   document.addEventListener('click', function (e) {
     if (!poEdit) return;
+    if (poZonePressAt && Date.now() - poZonePressAt < 700) { poZonePressAt = 0; return; }
     if (e.target.closest && e.target.closest('.po-res')) return;
     var z = e.target.closest ? e.target.closest('.po-zone') : null;
     if (!z) return;
@@ -6568,7 +6974,7 @@
   }
 
   /* ---------------------------------------------------------
-     16. 베로톡 — 친구 · 채팅
+     16. 케톡 — 친구 · 채팅
   --------------------------------------------------------- */
   var talkTab = 'chats';
   var chatFilter = 'dm';
@@ -6789,9 +7195,9 @@
     var body = document.getElementById('briefing-body');
     if (!body) return;
     var title = document.getElementById('briefing-title');
-    if (title) title.textContent = '베로톡';
+    if (title) title.textContent = '케톡';
     var kicker = document.querySelector('#briefing .briefing-kicker');
-    if (kicker) kicker.textContent = 'VERO TALK';
+    if (kicker) kicker.textContent = 'KERO TALK';
     ensureReports();
     ensureProactive();
     ensureDailyTip();
@@ -7396,7 +7802,7 @@
       case 'po-edit':
         poEdit = !poEdit;
         if (!poEdit) poSelZone = '';
-        poTrayOn = true;
+        poTrayOn = false;
         poMenuClose();
         poPaintFloor();
         K.toast(poEdit ? '꾸미기 — 박스 크기와 가구를 고쳐요' : '꾸미기 끝');
@@ -7416,6 +7822,26 @@
         break;
       }
       case 'po-pick-close': poSeatPickClose(); break;
+      case 'po-zone-close':
+        if (Date.now() - poZOpenAt < 700) break;
+        poZoneEditClose(); break;
+      case 'po-zone-color': {
+        poZColor = el.getAttribute('data-color') || '';
+        var wrapC = el.parentNode;
+        if (wrapC) Array.prototype.forEach.call(wrapC.querySelectorAll('.po-zedit-color'), function (b) {
+          b.classList.toggle('on', b === el);
+        });
+        break;
+      }
+      case 'po-zone-save': poZoneSaveNow(el.getAttribute('data-zone')); break;
+      case 'po-zone-del': {
+        var dzKey = el.getAttribute('data-zone');
+        K.askConfirm({
+          text: '이 박스를 지울까요?', ok: '지우기', cancel: '취소', ico: '🗑',
+          onOk: function () { poZoneEditClose(); poDelBoxNow(dzKey); }
+        });
+        break;
+      }
       case 'po-add': poAddFurn(el.getAttribute('data-type')); break;
       case 'po-del': poDelFurn(el.getAttribute('data-id')); break;
       case 'po-talk':
@@ -8041,7 +8467,7 @@
     if (e.target.closest && e.target.closest('[data-dept-hit], .kh-bot, .po-f-desk')) e.preventDefault();
   });
 
-  /* 베로톡 친구 목록 — 직원을 350ms 꾹 누르면 이름 바꾸기 */
+  /* 케톡 친구 목록 — 직원을 350ms 꾹 누르면 이름 바꾸기 */
   var friendPress = null;
   var friendLongFired = 0;
   function friendPressCancel() {
@@ -8302,7 +8728,7 @@
   /* 픽셀룸 꾸미기 켜고 끄기 — ≡ 메뉴 설정에서 불러요 */
   K.setDecor = function (on) {
     poEdit = !!on;
-    if (poEdit) poTrayOn = true;
+    poTrayOn = false;
     poSelZone = '';
     poPaintFloor();
   };

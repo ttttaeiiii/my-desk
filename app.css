@@ -4937,3 +4937,82 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 
 /* 팝업칸이 비어 있으면 머리줄 없이 빈 틀만 */
 .ow-side.empty .kk-pop-head{display:none}
+
+/* =========================================================
+   2026-12-06 — 빈 팝업칸 큰 제목 탭 · 상단 꾸미기 아이콘 바 · 새 픽셀 가구
+   ========================================================= */
+/* ① 오른쪽 고정 팝업칸이 비었을 때 — 큰 제목 탭 */
+.ow-cats{flex:none;padding:10px 10px 8px;border-bottom:1px solid rgba(160,140,155,.14)}
+.ow-cats[hidden]{display:none}
+.ow-cats-row{display:flex;flex-wrap:wrap;gap:5px}
+.ow-cat{
+  display:inline-flex;align-items:center;gap:3px;padding:6px 9px 7px;border-radius:11px;
+  font-size:12px;font-weight:900;color:#5f4f63;background:#fffdfb;
+  border:1.8px solid rgba(76,67,86,.45);box-shadow:0 2px 0 rgba(76,67,86,.35);
+  letter-spacing:-.02em;touch-action:none;
+}
+.ow-cat i{font-style:normal;font-size:9.5px;color:#a893a8;transition:transform .15s}
+.ow-cat.on{background:linear-gradient(180deg,#f1eaff,#e3d7fb);border-color:#8a6fb8;color:#5a4380}
+.ow-cat.on i{transform:rotate(180deg);color:#8a6fb8}
+.ow-cat:active{transform:translateY(1px);box-shadow:none}
+.ow-cat.dragging{background:#f3ecff;border-color:#8a6fb8;box-shadow:0 6px 14px rgba(120,90,140,.25);opacity:.95}
+.ow-cats-subs{
+  display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;padding:7px;border-radius:12px;
+  background:#faf6fd;border:1.6px dashed rgba(140,120,160,.35);
+}
+.ow-cats-sub{padding:5px 9px 6px;border-radius:9px;font-size:11px;font-weight:900;color:#6b5870;background:#fffdfb;border:1.5px solid rgba(76,67,86,.3)}
+.ow-cats-sub.main{color:#5a4380;background:#f1eaff;border-color:#b9a4de}
+.ow-cats-sub:active{transform:translateY(1px)}
+
+/* ② 꾸미기 아이콘 바 — 상단 복도 띠가 있던 자리 */
+.ow-decor{display:none;flex:1 1 auto;min-width:0;height:44px;align-items:center;gap:6px}
+.ow-decor[hidden]{display:none}
+.kk-topbar.decor .ow-hall{display:none}
+.kk-topbar.decor .ow-decor{display:flex}
+.po-decor-scroll{
+  flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:5px;overflow-x:auto;
+  padding:3px 4px 4px;border-radius:13px;background:linear-gradient(180deg,#fffdfb,#f6eefb);
+  border:2px solid var(--px-ink);box-shadow:0 2px 0 var(--px-ink);scrollbar-width:none;
+}
+.po-decor-scroll::-webkit-scrollbar{display:none}
+.po-decor-item{
+  flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  width:46px;height:37px;border-radius:10px;background:#fffdf8;border:1.6px solid rgba(76,67,86,.4);
+}
+.po-decor-item:active{transform:translateY(1px);background:#f4eefb}
+.po-decor-art{display:grid;place-items:center;width:26px;height:19px}
+.po-decor-art svg{max-width:100%;max-height:100%;display:block}
+.po-decor-art.plus{font-size:16px;font-weight:900;color:#7a5fa8;line-height:1}
+.po-decor-item b{font-size:7.5px;font-weight:900;color:#5b4c58;white-space:nowrap;letter-spacing:-.03em}
+.po-decor-item.del .po-decor-art{font-size:13px}
+.po-decor-done{
+  flex:none;padding:0 12px;height:37px;border-radius:12px;font-size:12px;font-weight:900;color:#3f6b52;
+  background:linear-gradient(180deg,#eafaf0,#d6f2e2);border:2px solid var(--px-ink);box-shadow:0 2px 0 var(--px-ink);
+}
+.po-decor-done:active{transform:translateY(2px);box-shadow:none}
+@media (max-width:899px){
+  .kk-topbar.decor .ow-decor{order:1;flex:1 1 100%;height:44px}
+}
+
+/* ③ 새 픽셀 가구 — 바닥에 세우기 · 눕히기 */
+.po-furn-layer .po-furn{z-index:2}
+.po-furn.po-anchor-b{transform:translate(-50%,-100%)}
+.po-furn.po-flat{transform:translate(-50%,-50%);z-index:0}
+
+/* ④ 구역 박스 꾹 누르면 이름·색 고치기 */
+.po-zedit-field{display:flex;flex-direction:column;gap:5px;padding:10px 12px 6px}
+.po-zedit-field span{font-size:10.5px;font-weight:900;color:#8b7a86}
+.po-zedit-field input{
+  width:100%;padding:10px 11px;border-radius:12px;border:1.8px solid rgba(76,67,86,.35);
+  background:#fffdfb;font-size:14px;font-weight:800;color:#4c4356;
+}
+.po-zedit-colors{display:flex;gap:7px;padding:4px 12px 10px}
+.po-zedit-color{width:26px;height:26px;border-radius:9px;border:2px solid rgba(76,67,86,.3)}
+.po-zedit-color.on{border-color:#8a6fb8;box-shadow:0 0 0 2px rgba(150,120,200,.35)}
+.po-zedit-btns{display:flex;gap:7px;padding:10px 12px 12px}
+.po-zedit-btns button{
+  flex:1 1 0;padding:10px;border-radius:12px;font-size:13px;font-weight:900;
+  border:2px solid var(--px-ink);box-shadow:0 2px 0 var(--px-ink);
+}
+.po-zedit-save{background:linear-gradient(180deg,#f1eaff,#e3d7fb);color:#5a4380}
+.po-zedit-del{background:#fdf2f5;color:#a5576c;border-color:rgba(76,67,86,.4)!important;box-shadow:none}
