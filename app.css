@@ -4738,3 +4738,11 @@ body[data-wing="office"] .sky-stage{max-width:none}
   .ow-desk{width:min(1280px,100%,calc((100dvh - 232px) * 1.42))}
   .po-ztab{font-size:10px;padding:2px 6px;top:-10px}
 }
+/* 좁은 화면 — 복도 띠와 컨트롤을 두 줄로 */
+@media (max-width:899px){
+  .ow-band{flex-wrap:wrap;gap:8px}
+  .ow-hall{flex:1 1 100%;order:1;height:46px}
+  .ow-ctrls{flex:1 1 100%;order:2}
+  .ow-ctrls .po-bar{justify-content:flex-end}
+  .ow-ctrls .po-date{margin-right:auto}
+}

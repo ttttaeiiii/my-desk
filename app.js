@@ -11400,7 +11400,7 @@
     'quads', 'ddays', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
     'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo',
-    'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder'];
+    'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder', 'officeV2'];
 
   var gist = {
     token: '', id: '', login: '', stamp: '', at: '', base: '', checkedAt: 0,
@@ -11505,6 +11505,8 @@
     }
     currentDay = todayKey();
     day();
+    /* 다른 기기에서 올린 동기화본에 아직 오피스 합치기가 없으면 한 번 더 */
+    if (!(data['officeV2'])) officeTabMigrate(true);
     rerender();
     /* 가계부·CALCULATE 서랍처럼 방 안에서 따로 그리는 화면도 바로 새 값으로 */
     try { if (window.KH && KH.paintDeptPanels) KH.paintDeptPanels(); } catch (e) { /* 무시 */ }
@@ -14471,8 +14473,8 @@
   }
 
   /* 예전 워크·케로홀딩스 방은 메인에서 한 번만 감춰요 (기록은 그대로 두고 ≡ 메뉴로 열어요) */
-  function officeTabMigrate() {
-    if (state.officeV2) return;
+  function officeTabMigrate(force) {
+    if (state.officeV2 && !force) return;
     state.officeV2 = true;
     var d = diyState();
     var hid = holdingRoomId();

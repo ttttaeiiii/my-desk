@@ -5846,6 +5846,8 @@
   function poDelFurn(id) {
     var o = officeStore();
     o.furn = o.furn.filter(function (f) { return f.id !== id; });
+    var map = poSeatMap();
+    if (map[id]) delete map[id];
     saveH();
     poPaintFloor();
   }
@@ -5907,6 +5909,9 @@
       }
     } else if (d.staff) {
       poBubble(d.code);
+    } else if (d.el.classList.contains('po-f-desk')) {
+      /* 꾸미기 중에 책상을 톡 누르면 그 책상 지정석을 골라요 */
+      openSeatPick(d.id);
     }
   }
   document.addEventListener('pointerup', poDropSave);
@@ -5998,7 +6003,18 @@
     html += '</div></div>';
     var wrap = document.createElement('div');
     wrap.innerHTML = html;
-    document.body.appendChild(wrap.firstChild);
+    var pop = wrap.firstChild;
+    document.body.appendChild(pop);
+    /* ≡ 버튼 바로 아래에 붙여요 */
+    var btn = document.querySelector('.po-tools-btn');
+    if (btn) {
+      var r = btn.getBoundingClientRect();
+      var card = pop.querySelector('.po-tools-card');
+      if (card) {
+        card.style.top = Math.round(Math.min(window.innerHeight - 180, r.bottom + 8)) + 'px';
+        card.style.right = Math.round(Math.max(10, window.innerWidth - r.right)) + 'px';
+      }
+    }
   }
 
   function poAddBox() {
