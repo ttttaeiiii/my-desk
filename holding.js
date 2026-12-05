@@ -5368,15 +5368,15 @@
      · 스마트폰 모양 베로톡 버튼
   --------------------------------------------------------- */
   var PO_ZONE = {
-    finance: { x0: 2, y0: 13, x1: 31, y1: 36, tab: 'CALCULATE' },
-    beauty: { x0: 33, y0: 13, x1: 62, y1: 36, tab: 'BEAUTY' },
-    office: { x0: 64, y0: 13, x1: 97, y1: 36, tab: '비서실 · NEW' },
-    intern: { x0: 2, y0: 39, x1: 31, y1: 62, tab: '인턴' },
-    work: { x0: 33, y0: 39, x1: 62, y1: 62, tab: 'WORK' },
-    meeting: { x0: 64, y0: 39, x1: 97, y1: 62, tab: '회의실' }
+    finance: { x0: 2, y0: 16, x1: 31, y1: 38, tab: 'CALCULATE' },
+    beauty: { x0: 33, y0: 16, x1: 62, y1: 38, tab: 'BEAUTY' },
+    office: { x0: 64, y0: 16, x1: 97, y1: 38, tab: '비서실 · NEW' },
+    intern: { x0: 2, y0: 41.5, x1: 31, y1: 63.5, tab: '인턴' },
+    work: { x0: 33, y0: 41.5, x1: 62, y1: 63.5, tab: 'WORK' },
+    meeting: { x0: 64, y0: 41.5, x1: 97, y1: 63.5, tab: '회의실' }
   };
-  var PO_PANTRY = { x0: 2, y0: 66, x1: 62, y1: 95 };
-  var PO_DOOR = { x0: 64, y0: 66, x1: 97, y1: 95 };
+  var PO_PANTRY = { x0: 2, y0: 67, x1: 62, y1: 96 };
+  var PO_DOOR = { x0: 64, y0: 67, x1: 97, y1: 96 };
   var PO_TYPES = {
     desk: { label: '책상', w: 12.4 },
     table: { label: '회의 테이블', w: 26 },
