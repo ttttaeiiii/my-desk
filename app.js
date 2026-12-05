@@ -1981,15 +1981,18 @@
     var d = diyState();
     var html = '';
     var i;
+    var wing = wingNow();
     (d.order || []).forEach(function (id) {
       var o = objOf(id);
       if (!o) return;
       if (d.hiddenRooms && d.hiddenRooms.indexOf(id) >= 0) return;
+      if (isOfficeObjId(id) !== (wing === 'office')) return;
       html += worldObjHtml(id, o);
     });
     (d.customRooms || []).forEach(function (r) {
       if ((d.order || []).indexOf(r.id) >= 0) return; /* 이미 별 목록에 있으면 한 번만 */
       if (d.hiddenRooms && d.hiddenRooms.indexOf(r.id) >= 0) return;
+      if (isOfficeObjId(r.id) !== (wing === 'office')) return;
       html += worldObjHtml(r.id, r);
     });
     worldItemsEl.innerHTML = html;
@@ -9605,6 +9608,9 @@
         if (diyMode.on && el.classList.contains('back')) { setEditMode(false); break; }
         go(el.getAttribute('data-to'));
         break;
+      case 'wing':
+        setWing(el.getAttribute('data-wing'));
+        break;
       case 'close-sheet':
         closeSheet();
         break;
@@ -12264,7 +12270,7 @@
     });
     return {
       v: 5, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {}, hiddenRooms: [],
-      pets: pets, botNames: {}
+      pets: pets, botNames: {}, botLooks: {}, botRanks: {}, wing: 'house'
     };
   }
 
@@ -12327,6 +12333,10 @@
     if (d.savedLayout && typeof d.savedLayout !== 'object') d.savedLayout = null;
     /* 사용자가 꾹 눌러 바꾼 비서봇 이름 */
     if (!d.botNames || typeof d.botNames !== 'object') d.botNames = {};
+    /* 2026-12-05 — 직원 외형(151종 스프라이트 번호)과 직급 */
+    if (!d.botLooks || typeof d.botLooks !== 'object') d.botLooks = {};
+    if (!d.botRanks || typeof d.botRanks !== 'object') d.botRanks = {};
+    if (d.wing !== 'office') d.wing = 'house';
     return d;
   }
 
@@ -12448,6 +12458,20 @@
         if (nm) base.botNames[code] = nm;
       });
     }
+    /* 직원 외형·직급도 함께 동기화해요 */
+    if (src.botLooks && typeof src.botLooks === 'object') {
+      Object.keys(src.botLooks).forEach(function (code) {
+        var n = Math.round(Number(src.botLooks[code]));
+        if (isFinite(n) && n >= 1 && n <= 999) base.botLooks[code] = n;
+      });
+    }
+    if (src.botRanks && typeof src.botRanks === 'object') {
+      Object.keys(src.botRanks).forEach(function (code) {
+        var rk = String(src.botRanks[code] || '').replace(/\s+/g, ' ').trim().slice(0, 10);
+        if (rk) base.botRanks[code] = rk;
+      });
+    }
+    if (src.wing === 'office') base.wing = 'office';
     return base;
   }
 
@@ -13924,6 +13948,126 @@
     };
   })();
 
+  /* ---------------------------------------------------------
+     18-8. 하우스 · 오피스 — 메인 입구 두 갈래
+     · 하우스: 데일리·뷰티·가계부·챌린지·메모·NEW·케로·베로·땅콩이
+     · 오피스: 워크 · 케로홀딩스
+  --------------------------------------------------------- */
+  function isOfficeObjId(id) {
+    var t = String(id || '');
+    if (t === '3') return true;
+    if (t.indexOf('rc-') === 0) {
+      var r = null;
+      (diyState().customRooms || []).forEach(function (x) { if (x && x.id === t) r = x; });
+      return !!(r && window.KH && KH.isHoldingName && KH.isHoldingName(r.name));
+    }
+    return false;
+  }
+  function wingNow() { return diyState().wing === 'office' ? 'office' : 'house'; }
+  function holdingRoomId() {
+    var d = diyState();
+    var ids = (d.order || []).concat((d.customRooms || []).map(function (r) { return r.id; }));
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      if (String(id).indexOf('rc-') !== 0) continue;
+      var r = null;
+      (d.customRooms || []).forEach(function (x) { if (x && x.id === id) r = x; });
+      if (r && window.KH && KH.isHoldingName && KH.isHoldingName(r.name)) return id;
+    }
+    return '';
+  }
+
+  var PX_ICON = {
+    work: '<svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true" focusable="false">'
+      + '<path d="M3 5h18v11H3z" fill="#dff0e4" stroke="#4c4356" stroke-width="1.6"/>'
+      + '<path d="M6 8h7v5H6z" fill="#b7e2c8" stroke="#4c4356" stroke-width="1.2"/>'
+      + '<path d="M2 17h20v3H2z" fill="#c6d9f4" stroke="#4c4356" stroke-width="1.6"/>'
+      + '<path d="M15 9h3v1.6h-3zM15 12h3v1.6h-3z" fill="#e7b7c6"/>'
+      + '</svg>',
+    holding: '<svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true" focusable="false">'
+      + '<path d="M4 9h16v12H4z" fill="#f4e2c8" stroke="#4c4356" stroke-width="1.6"/>'
+      + '<path d="M4 9l8-5 8 5" fill="#f8d7a8" stroke="#4c4356" stroke-width="1.6"/>'
+      + '<path d="M7 12h3v3H7zM14 12h3v3h-3zM7 17h3v2H7zM14 17h3v2h-3z" fill="#bcd8f2" stroke="#4c4356" stroke-width="1"/>'
+      + '<path d="M11 18h2v3h-2z" fill="#d9a7b9"/>'
+      + '</svg>'
+  };
+
+  function officeTileHtml(id, name, art, badge) {
+    return '<button type="button" class="ow-tile" data-act="room" data-room="' + esc(id) + '" aria-label="' + esc(name + ' 열기') + '">'
+      + '<span class="ow-frame"><span class="ow-art">' + art + '</span></span>'
+      + '<b class="ow-name">' + esc(name) + '</b>'
+      + (badge ? '<em class="ow-badge">' + esc(badge) + '</em>' : '')
+      + '</button>';
+  }
+
+  /* 오피스 문 앞을 지나가는 직원들 — 151종 스프라이트 */
+  function officeWalkerHtml() {
+    var picks = [25, 52, 4, 133, 63];
+    return picks.map(function (n, i) {
+      return '<span class="ow-walker w' + i + '" style="' + spriteStyle(n, 40) + '"></span>';
+    }).join('');
+  }
+
+  function renderOfficeWing() {
+    var host = $('#office-tiles');
+    if (!host) return;
+    var name3 = roomMeta('3').title || 'WORK';
+    var open = (state.workList || []).filter(function (it) { return !it.done; }).length;
+    var html = officeTileHtml('3', name3, PX_ICON.work, open ? ('남은 일 ' + open) : '');
+    var hid = holdingRoomId();
+    if (hid) html += officeTileHtml(hid, roomMeta(hid).title, PX_ICON.holding, '직원 ' + 18 + '명');
+    host.innerHTML = html;
+    var walk = $('#office-walkers');
+    if (walk && !walk.innerHTML) walk.innerHTML = officeWalkerHtml();
+  }
+
+  function applyWing() {
+    var w = wingNow();
+    document.body.setAttribute('data-wing', w);
+    $all('.wing-btn').forEach(function (b) {
+      var on = b.getAttribute('data-wing') === w;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    renderOfficeWing();
+    renderWorldObjects();
+    worldMeasure();
+    worldPlace();
+  }
+
+  function setWing(w) {
+    var d = diyState();
+    w = (w === 'office') ? 'office' : 'house';
+    if (d.wing === w) return;
+    d.wing = w;
+    save();
+    applyWing();
+  }
+
+  /* 직원 외형(151종)·직급 — 비어 있으면 기본 파스텔 아바타/기본 직급 */
+  function botLook(code) {
+    var d = diyState();
+    var n = Math.round(Number(d.botLooks && d.botLooks[code]));
+    return (isFinite(n) && n >= 1 && n <= 999) ? n : 0;
+  }
+  function botRankOf(code) {
+    var d = diyState();
+    var rk = String((d.botRanks && d.botRanks[code]) || '').replace(/\s+/g, ' ').trim();
+    return rk ? rk.slice(0, 10) : '';
+  }
+  function spriteStyle(n, size) {
+    var s = Math.max(8, Math.round(Number(size) || 48));
+    var CELL = 128, COLS = 13;
+    var idx = Math.max(1, Math.round(Number(n) || 1)) - 1;
+    var col = idx % COLS, row = Math.floor(idx / COLS);
+    var k = s / CELL;
+    return 'width:' + s + 'px;height:' + s + 'px;'
+      + 'background-image:url(assets/chars-151.png);'
+      + 'background-size:' + (COLS * CELL * k).toFixed(2) + 'px ' + (13 * CELL * k).toFixed(2) + 'px;'
+      + 'background-position:' + (-col * CELL * k).toFixed(2) + 'px ' + (-row * CELL * k).toFixed(2) + 'px;'
+      + 'background-repeat:no-repeat;';
+  }
+
   window.KH = {
     state: function () { return state; },
     save: save,
@@ -13999,6 +14143,9 @@
     nightExtras: nightExtras,
     renderCustomRoom: renderCustomRoom,
     currentRoom: function () { return currentRoom; },
+    /* 하우스 · 오피스 · 직원 외형 */
+    wingNow: wingNow, setWing: setWing, applyWing: applyWing, isOfficeObjId: isOfficeObjId,
+    holdingRoomId: holdingRoomId, botLook: botLook, botRankOf: botRankOf, spriteStyle: spriteStyle,
     talkLayerPush: ovPushTalk,
     talkLayerDrop: ovDropTalk,
     openBriefing: openBriefing,
@@ -14028,6 +14175,7 @@
     day();
     autoBkRun(false);
     renderHome();
+    applyWing();
     worldInit();
     paintHiddenRoomsButton();
     petStart();

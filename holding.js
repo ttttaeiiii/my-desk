@@ -13,7 +13,7 @@
   /* ---------------------------------------------------------
      0. 부서 · 직원 · 도면 좌표
   --------------------------------------------------------- */
-  var DEPT_ORDER = ['finance', 'beauty', 'daily', 'dog', 'office', 'news', 'work', 'intern'];
+  var DEPT_ORDER = ['finance', 'beauty', 'dog', 'office', 'news', 'work', 'intern'];
 
   var DEPTS = {
     finance: { name: 'CALCULATE', zone: 'CALCULATE', color: '#f3d6b6', deep: '#c99a6a', floor: '#fdf0e1' },
@@ -48,13 +48,15 @@
     ISTJ: { dept: 'finance', rank: '팀장', role: '재무 요약·결재' },
     ENTJ: { dept: 'finance', rank: '직원', role: '절약·소비 분석' },
     ISFJ: { dept: 'finance', rank: '직원', role: '고정지출·구독 관리' },
-    ESTJ: { dept: 'finance', rank: '직원', role: '소모품·쇼핑 우선순위' },
-    ESFJ: { dept: 'finance', rank: '직원', role: '구매 후 만족도' },
+    /* 2026-12-05 — 소모품·만족도는 인턴으로 옮기고, 요약은 재무부팀장(마음이)이 맡아요 */
+    ESTJ: { dept: 'intern', rank: '인턴', role: '소모품·쇼핑 우선순위' },
+    ESFJ: { dept: 'intern', rank: '인턴', role: '구매 후 만족도' },
     ENFJ: { dept: 'beauty', rank: '팀장', role: '건강체크·인바디' },
     ESTP: { dept: 'beauty', rank: '직원', role: '맨몸 운동 PT' },
     ISFP: { dept: 'beauty', rank: '직원', role: '식단 관리' },
-    ENFP: { dept: 'daily', rank: '팀장', role: '데일리 총괄' },
-    INFP: { dept: 'daily', rank: '직원', role: '일기' },
+    /* 2026-12-05 — 데일리부서를 없애고 햇살이·별빛이는 인턴으로 옮겼어요 */
+    ENFP: { dept: 'intern', rank: '인턴', role: '데일리 총괄' },
+    INFP: { dept: 'intern', rank: '인턴', role: '일기' },
     INFJ: { dept: 'dog', rank: '팀장', role: '케로베로 주치의' },
     /* 2026-12-05 — 꿀팁 사원이 NEW 부서 뉴담당으로 옮겨 오늘의 특별 브리핑을 맡아요 */
     INTP: { dept: 'news', rank: '뉴담당', role: '오늘의 특별 브리핑·꿀팁' },
@@ -70,15 +72,15 @@
   };
 
   var DEPT_MEMBERS = {
-    finance: ['ISTJ', 'ENTJ', 'ISFJ', 'ESTJ', 'ESFJ'],
+    finance: ['ISTJ', 'ENTJ', 'ISFJ'],
     beauty: ['ENFJ', 'ESTP', 'ISFP', 'COCO'],
-    daily: ['ENFP', 'INFP'],
     dog: ['INFJ'],
     office: ['ISTP', 'BUG'],
     news: ['INTP'],
     /* 인턴이던 두 마리를 그대로 워크부서로 옮겼어요 */
     work: ['ESFP', 'ENTP'],
-    intern: ['INTJ']
+    /* 2026-12-05 — 데일리(햇살이·별빛이)와 소모품·만족도(구름이·도담이)가 인턴으로 합류 */
+    intern: ['ENFP', 'INFP', 'INTJ', 'ESTJ', 'ESFJ']
   };
 
   /* 단톡방 — 회사 · 부서별 4개 · 보고서방 · 투표 */
@@ -277,7 +279,11 @@
   function deptName(key) { return H().depts[key].name; }
   function botName(code) { return K.botName(code); }
   function botRole(code) { return (BOT_META[code] && BOT_META[code].role) || ''; }
-  function botRank(code) { return (BOT_META[code] && BOT_META[code].rank) || '직원'; }
+  function botRank(code) {
+    var custom = (K.botRankOf && K.botRankOf(code)) || '';
+    if (custom) return custom;
+    return (BOT_META[code] && BOT_META[code].rank) || '직원';
+  }
   function botLevel(code) { return num(RANK_LEVEL[botRank(code)], 1); }
   function botDept(code) { return (BOT_META[code] && BOT_META[code].dept) || 'work'; }
   function botKeys(dept) { return DEPT_MEMBERS[dept] || []; }
@@ -332,9 +338,14 @@
      2. 아바타 · 공통 조각
   --------------------------------------------------------- */
   function avatar(code, size) {
+    var s = size || 30;
+    var look = (K.botLook && K.botLook(code)) || 0;
+    if (look) {
+      return '<span class="kh-av kh-av-sprite" style="width:' + s + 'px;height:' + s + 'px">'
+        + '<i class="kh-sprite" style="' + K.spriteStyle(look, s) + '"></i></span>';
+    }
     var bot = K.mbtiBot(code);
     var t = K.tone(bot);
-    var s = size || 30;
     return '<span class="kh-av" style="width:' + s + 'px;height:' + s + 'px;background:' + t.light + '">'
       + K.avatar(bot, 'kh' + code + s) + '</span>';
   }
@@ -344,7 +355,7 @@
   /* ---------------------------------------------------------
      3. 일간 보고서
   --------------------------------------------------------- */
-  var REPORT_DEPTS = ['finance', 'beauty', 'daily', 'dog', 'work', 'office', 'news', 'intern'];
+  var REPORT_DEPTS = ['finance', 'beauty', 'dog', 'work', 'office', 'news', 'intern'];
 
   function ddayText(k) {
     if (!k) return '일정 없음';
@@ -820,8 +831,16 @@
         /* 오늘 기준 가장 가까운 D-DAY 세 개 */
         nearestDdays(3).forEach(function (x) { lines.push('D-DAY ' + ddayLine(x)); });
       } else if (dept === 'intern') {
+        /* 2026-12-05 — 데일리(햇살이·별빛이)·스터디(탐구이)가 인턴 자리에서 함께 봐요 */
+        var di = (K.state().days || {})[t] || {};
+        var tk = K.state().tasks || [];
+        var dn2 = tk.filter(function (x) { return di.tasks && di.tasks[x.id]; }).length;
+        if (tk.length) lines.push('오늘 할 일 ' + dn2 + ' / ' + tk.length);
+        var dsave = H().diary.filter(function (e) { return e.date === t; })[0];
+        lines.push(dsave ? '오늘 일기 ' + dsave.text.replace(/\s+/g, ' ').slice(0, 26) + (dsave.text.length > 26 ? '…' : '') : '오늘 일기는 아직 안 적었어요');
+        nearestDdays(3).forEach(function (x) { lines.push('D-DAY ' + ddayLine(x)); });
         var st = H().study.filter(function (x) { return x.date; }).sort(function (a, b) { return a.date.localeCompare(b.date); })[0];
-        lines.push(st ? '스터디 ' + st.name + ' ' + ddayText(st.date) + ' (' + K.md(st.date) + ')' : '맡은 스터디 일정은 아직 없어요');
+        if (st) lines.push('스터디 ' + st.name + ' ' + ddayText(st.date) + ' (' + K.md(st.date) + ')');
       } else if (dept === 'dog') {
         var dw = K.dewormNextKey();
         var hw = K.heartNextKey();
@@ -856,7 +875,9 @@
   }
 
   function teamLead(dept) {
-    return DEPT_MEMBERS[dept][0];
+    if (dept === 'daily') dept = 'intern';
+    var m = DEPT_MEMBERS[dept];
+    return (m && m[0]) || 'ENFP';
   }
 
   /* 결재 전 보고서는 자료가 바뀌면 같은 날 안에서 조용히 다시 정리해요 */
@@ -3557,14 +3578,14 @@
   /* ---------------------------------------------------------
      13-3. 방 ≡ → 담당 비서봇 업무 브리핑
   --------------------------------------------------------- */
-  var ROOM_DEPT = { '1': 'daily', '2': 'beauty', '3': 'work', '5': 'news', '8': 'finance' };
+  var ROOM_DEPT = { '1': 'intern', '2': 'beauty', '3': 'work', '5': 'news', '8': 'finance' };
 
   function roomBriefDepts(rid) {
     if (ROOM_DEPT[rid]) return [ROOM_DEPT[rid]];
     if (rid && rid.indexOf('rc-') === 0) {
       var room = null;
       (K.diyState().customRooms || []).forEach(function (r) { if (r && r.id === rid) room = r; });
-      if (room && K.isHoldingName(room.name)) return ['finance', 'work', 'beauty', 'daily', 'dog', 'office', 'news', 'intern'];
+      if (room && K.isHoldingName(room.name)) return ['finance', 'work', 'beauty', 'dog', 'office', 'news', 'intern'];
     }
     return [];
   }
@@ -5341,20 +5362,426 @@
   }, true);
 
   /* ---------------------------------------------------------
+     14-3. 픽셀 오피스 (2026-12-05)
+     · 가로 직사각형 픽셀 도면 — 부서 자리 · 회의실 · 탕비실
+     · 가구 추가·드래그·삭제, 직원 배치, 출근/휴식 걷기 모션
+     · 스마트폰 모양 베로톡 버튼
+  --------------------------------------------------------- */
+  var PO_ZONE = {
+    finance: { x0: 2, y0: 13, x1: 31, y1: 36, tab: 'CALCULATE' },
+    beauty: { x0: 33, y0: 13, x1: 62, y1: 36, tab: 'BEAUTY' },
+    office: { x0: 64, y0: 13, x1: 97, y1: 36, tab: '비서실 · NEW' },
+    intern: { x0: 2, y0: 39, x1: 31, y1: 62, tab: '인턴' },
+    work: { x0: 33, y0: 39, x1: 62, y1: 62, tab: 'WORK' },
+    meeting: { x0: 64, y0: 39, x1: 97, y1: 62, tab: '회의실' }
+  };
+  var PO_PANTRY = { x0: 2, y0: 66, x1: 62, y1: 95 };
+  var PO_DOOR = { x0: 64, y0: 66, x1: 97, y1: 95 };
+  var PO_TYPES = {
+    desk: { label: '책상', w: 13.5 },
+    table: { label: '회의 테이블', w: 26 },
+    plant: { label: '화분', w: 7 },
+    sofa: { label: '소파', w: 17 },
+    bar: { label: '카페 바', w: 21 },
+    shelf: { label: '책장', w: 10 }
+  };
+  var poEdit = false;
+
+  function poZoneOf(code) {
+    var d = botDept(code);
+    if (d === 'news') return 'office';
+    if (d === 'daily') return 'intern';
+    return PO_ZONE[d] ? d : 'work';
+  }
+  function poMembersOf(zone) {
+    return allCodes().filter(function (c) { return poZoneOf(c) === zone; });
+  }
+  function poSlot(zone, idx, total) {
+    var z = PO_ZONE[zone] || PO_ZONE.work;
+    var cols = Math.min(3, Math.max(1, total));
+    var rows = Math.ceil(total / cols);
+    var cw = (z.x1 - z.x0) / cols;
+    var ch = (z.y1 - z.y0) / Math.max(1, rows);
+    var c = idx % cols, r = Math.floor(idx / cols);
+    return {
+      x: z.x0 + cw * (c + 0.5),
+      y: z.y0 + ch * (r + 0.72),
+      desk: { x: z.x0 + cw * (c + 0.5), y: z.y0 + ch * (r + 0.86) }
+    };
+  }
+  function poDefaultSeat(code) {
+    var zone = poZoneOf(code);
+    var mates = poMembersOf(zone);
+    var i = mates.indexOf(code);
+    if (i < 0) i = 0;
+    return poSlot(zone, i, mates.length);
+  }
+  function poPantrySpot(code) {
+    var codes = allCodes();
+    var i = Math.max(0, codes.indexOf(code));
+    var cols = 4, rows = Math.ceil(codes.length / cols);
+    var cw = (PO_PANTRY.x1 - PO_PANTRY.x0) / cols;
+    var ch = (PO_PANTRY.y1 - PO_PANTRY.y0) / Math.max(1, rows);
+    return {
+      x: PO_PANTRY.x0 + cw * ((i % cols) + 0.5),
+      y: PO_PANTRY.y0 + ch * (Math.floor(i / cols) + 0.62)
+    };
+  }
+
+  function officeStore() {
+    var h = H();
+    if (!h.office || typeof h.office !== 'object') h.office = null;
+    var o = h.office;
+    if (!o) {
+      o = { v: 1, mode: 'in', furn: null, staff: {} };
+      h.office = o;
+    }
+    if (o.mode !== 'out') o.mode = 'in';
+    if (!o.staff || typeof o.staff !== 'object') o.staff = {};
+    if (!Array.isArray(o.furn)) o.furn = poDefaultFurn();
+    return o;
+  }
+
+  /* 기본 가구 — 부서 자리마다 책상, 회의실 테이블, 탕비실 카페 바·소파 */
+  function poDefaultFurn() {
+    var list = [];
+    function add(type, x, y, extra) {
+      list.push(Object.assign({ id: 'f' + list.length + '-' + Math.round(x * 10) + Math.round(y * 10), type: type, x: +x.toFixed(2), y: +y.toFixed(2) }, extra || {}));
+    }
+    ['finance', 'beauty', 'office', 'intern', 'work'].forEach(function (zone) {
+      var mates = poMembersOf(zone);
+      if (!mates.length) return;
+      var books = [];
+      mates.forEach(function (code, i) {
+        var s = poSlot(zone, i, mates.length);
+        add('desk', s.desk.x, s.desk.y);
+      });
+    });
+    add('table', (PO_ZONE.meeting.x0 + PO_ZONE.meeting.x1) / 2, PO_ZONE.meeting.y0 + 16);
+    add('plant', PO_ZONE.meeting.x0 + 3.4, PO_ZONE.meeting.y1 - 3.2);
+    add('plant', 96, 10.4);
+    add('bar', (PO_PANTRY.x0 + PO_PANTRY.x1) / 2 - 12, PO_PANTRY.y0 + 8);
+    add('sofa', PO_PANTRY.x1 - 12, PO_PANTRY.y1 - 9);
+    add('shelf', PO_DOOR.x0 + 5, PO_DOOR.y0 + 10);
+    add('plant', PO_DOOR.x1 - 4, PO_DOOR.y1 - 4.5);
+    return list;
+  }
+
+  /* ---- 그림 ---- */
+  function poFurnSvg(type) {
+    if (type === 'desk') {
+      return '<svg viewBox="0 0 40 26" shape-rendering="crispEdges" aria-hidden="true">'
+        + '<rect x="6" y="2.5" width="17" height="11" rx="1.4" fill="#cfe4f8" stroke="#4c4356" stroke-width="1.6"/>'
+        + '<rect x="8.5" y="5" width="12" height="6" fill="#eef6ff"/>'
+        + '<rect x="13" y="13.5" width="3" height="2.4" fill="#8f7d90"/>'
+        + '<rect x="2" y="15.5" width="36" height="4.4" rx="1" fill="#f2dcbc" stroke="#4c4356" stroke-width="1.6"/>'
+        + '<rect x="5" y="19.9" width="3" height="5.4" fill="#dcc09b" stroke="#4c4356" stroke-width="1.2"/>'
+        + '<rect x="32" y="19.9" width="3" height="5.4" fill="#dcc09b" stroke="#4c4356" stroke-width="1.2"/>'
+        + '<rect x="23" y="11.6" width="7" height="3" rx="1" fill="#ffe6f0" stroke="#4c4356" stroke-width="1.1"/>'
+        + '</svg>';
+    }
+    if (type === 'table') {
+      return '<svg viewBox="0 0 56 30" shape-rendering="crispEdges" aria-hidden="true">'
+        + '<ellipse cx="28" cy="13" rx="24" ry="9.4" fill="#f7e6cd" stroke="#4c4356" stroke-width="1.8"/>'
+        + '<ellipse cx="28" cy="12" rx="18" ry="6.4" fill="#fff8ec"/>'
+        + '<rect x="12" y="9.4" width="6" height="4" rx="1" fill="#cfe4f8" stroke="#4c4356" stroke-width="1"/>'
+        + '<rect x="35" y="9" width="7" height="4" rx="1" fill="#ffd6e5" stroke="#4c4356" stroke-width="1"/>'
+        + '<circle cx="28" cy="8.4" r="2.4" fill="#b7e2c8" stroke="#4c4356" stroke-width="1"/>'
+        + '<rect x="25" y="21" width="3" height="6" fill="#dcc09b" stroke="#4c4356" stroke-width="1.1"/>'
+        + '<rect x="34" y="20" width="3" height="6" fill="#dcc09b" stroke="#4c4356" stroke-width="1.1"/>'
+        + '</svg>';
+    }
+    if (type === 'plant') {
+      return '<svg viewBox="0 0 26 30" shape-rendering="crispEdges" aria-hidden="true">'
+        + '<rect x="8" y="17" width="10" height="10" rx="2" fill="#f0cdb2" stroke="#4c4356" stroke-width="1.6"/>'
+        + '<path d="M13 17c0-6-4-8-7-9 3-1 6 1 7 5 1-5 5-6 7-5-3 2-6 4-6 9z" fill="#b7e2c1" stroke="#4c4356" stroke-width="1.4"/>'
+        + '<path d="M13 12c-2-4-1-7 0-9 1 2 2 5 0 9z" fill="#9fd6b0" stroke="#4c4356" stroke-width="1.2"/>'
+        + '</svg>';
+    }
+    if (type === 'sofa') {
+      return '<svg viewBox="0 0 48 26" shape-rendering="crispEdges" aria-hidden="true">'
+        + '<rect x="3" y="8" width="42" height="13" rx="3" fill="#e2d6f5" stroke="#4c4356" stroke-width="1.7"/>'
+        + '<rect x="7" y="5" width="13" height="11" rx="3" fill="#efe7fb" stroke="#4c4356" stroke-width="1.4"/>'
+        + '<rect x="22" y="5" width="13" height="11" rx="3" fill="#efe7fb" stroke="#4c4356" stroke-width="1.4"/>'
+        + '<rect x="4" y="20" width="3.4" height="4" fill="#cbbbe6" stroke="#4c4356" stroke-width="1"/>'
+        + '<rect x="40" y="20" width="3.4" height="4" fill="#cbbbe6" stroke="#4c4356" stroke-width="1"/>'
+        + '</svg>';
+    }
+    if (type === 'bar') {
+      return '<svg viewBox="0 0 60 30" shape-rendering="crispEdges" aria-hidden="true">'
+        + '<rect x="2" y="12" width="56" height="9" rx="2" fill="#f6dfc6" stroke="#4c4356" stroke-width="1.8"/>'
+        + '<rect x="2" y="21" width="56" height="4" fill="#e6c8a4" stroke="#4c4356" stroke-width="1.4"/>'
+        + '<rect x="7" y="2" width="10" height="10" rx="1.6" fill="#cfe4f8" stroke="#4c4356" stroke-width="1.5"/>'
+        + '<rect x="9.4" y="4.4" width="5" height="3" fill="#fff"/>'
+        + '<rect x="22" y="6" width="5" height="6" rx="1" fill="#ffd6e5" stroke="#4c4356" stroke-width="1.1"/>'
+        + '<rect x="30" y="6" width="5" height="6" rx="1" fill="#ffe9a8" stroke="#4c4356" stroke-width="1.1"/>'
+        + '<path d="M42 12c0-4 3-6 6-6s6 2 6 6z" fill="#b7e2c8" stroke="#4c4356" stroke-width="1.3"/>'
+        + '</svg>';
+    }
+    return '<svg viewBox="0 0 32 30" shape-rendering="crispEdges" aria-hidden="true">'
+      + '<rect x="3" y="3" width="26" height="24" rx="2" fill="#f3e2ca" stroke="#4c4356" stroke-width="1.7"/>'
+      + '<rect x="5.5" y="6" width="21" height="5.6" fill="#cfe4f8" stroke="#4c4356" stroke-width="1"/>'
+      + '<rect x="5.5" y="13" width="5" height="11" fill="#ffd6e5"/>'
+      + '<rect x="11.5" y="13" width="4" height="11" fill="#b7e2c8"/>'
+      + '<rect x="16.5" y="13" width="4" height="11" fill="#ffe9a8"/>'
+      + '<rect x="21.5" y="13" width="5" height="11" fill="#d9d0f2"/>'
+      + '</svg>';
+  }
+  function poFurnHtml(f) {
+    var w = (PO_TYPES[f.type] || PO_TYPES.desk).w;
+    return '<div class="po-furn po-f-' + esc(f.type) + '" data-id="' + esc(f.id) + '" style="left:' + f.x + '%;top:' + f.y + '%;--w:' + w + '%" aria-hidden="true">'
+      + '<span class="po-fart">' + poFurnSvg(f.type) + '</span>'
+      + (poEdit ? '<button type="button" class="po-del" data-kh="po-del" data-id="' + esc(f.id) + '" aria-label="가구 빼기">✕</button>' : '')
+      + '</div>';
+  }
+
+  function poZoneHtml(key, z) {
+    return '<div class="po-zone po-z-' + key + '" style="left:' + z.x0 + '%;top:' + z.y0 + '%;width:' + (z.x1 - z.x0) + '%;height:' + (z.y1 - z.y0) + '%">'
+      + '<span class="po-ztab">' + esc(key === 'meeting' ? '회의실' : deptName(key === 'office' ? 'office' : key)) + '</span>'
+      + '</div>';
+  }
+  function poZonesHtml() {
+    var html = '';
+    ['finance', 'beauty', 'office', 'intern', 'work', 'meeting'].forEach(function (k) {
+      html += poZoneHtml(k, PO_ZONE[k]);
+    });
+    html += '<div class="po-zone po-z-pantry" style="left:' + PO_PANTRY.x0 + '%;top:' + PO_PANTRY.y0 + '%;width:' + (PO_PANTRY.x1 - PO_PANTRY.x0) + '%;height:' + (PO_PANTRY.y1 - PO_PANTRY.y0) + '%"><span class="po-ztab">탕비실</span></div>';
+    html += '<div class="po-zone po-z-door" style="left:' + PO_DOOR.x0 + '%;top:' + PO_DOOR.y0 + '%;width:' + (PO_DOOR.x1 - PO_DOOR.x0) + '%;height:' + (PO_DOOR.y1 - PO_DOOR.y0) + '%"><span class="po-ztab">복도</span></div>';
+    return html;
+  }
+
+  function poStaffHtml(code) {
+    var o = officeStore();
+    var pos = (o.mode === 'out') ? poPantrySpot(code) : (o.staff[code] || poDefaultSeat(code));
+    var look = (K.botLook && K.botLook(code)) || 0;
+    var bot = K.mbtiBot(code);
+    var art = look
+      ? '<i class="po-sprite" style="' + K.spriteStyle(look, 40) + '"></i>'
+      : '<span class="po-av" style="--b:' + bot.base + ';--bd:' + K.tone(bot).deep + '">' + K.avatar(bot, 'po' + code) + '</span>';
+    return '<div class="po-staff" data-code="' + esc(code) + '" role="button" tabindex="0" aria-label="' + esc(botName(code) + ' ' + botRank(code)) + '"'
+      + ' style="left:' + pos.x.toFixed(2) + '%;top:' + pos.y.toFixed(2) + '%;z-index:' + (6 + Math.round(pos.y / 4)) + '">'
+      + '<span class="po-bub" aria-hidden="true"></span>'
+      + '<span class="po-tag">' + esc(botName(code)) + '</span>'
+      + '<span class="po-shadow"></span>'
+      + '<span class="po-body">' + art + '</span>'
+      + '</div>';
+  }
+
+  function poFloorHtml() {
+    var o = officeStore();
+    var html = '<div class="po-floor" id="po-floor" data-mode="' + o.mode + '" data-editing="' + (poEdit ? '1' : '0') + '">';
+    /* 벽 · 창문 · 시계 */
+    html += '<div class="po-wall" aria-hidden="true">'
+      + '<span class="po-win w1"></span><span class="po-win w2"></span><span class="po-clock"></span>'
+      + '<span class="po-board"></span></div>';
+    html += poZonesHtml();
+    /* 부서 꾹 누르면 직원 목록 */
+    ['finance', 'beauty', 'office', 'intern', 'work'].forEach(function (k) {
+      var z = PO_ZONE[k];
+      html += '<div class="po-hit" data-dept-hit="' + k + '" style="left:' + z.x0 + '%;top:' + z.y0 + '%;width:' + (z.x1 - z.x0) + '%;height:' + (z.y1 - z.y0) + '%" aria-hidden="true"></div>';
+    });
+    html += '<div class="po-furn-layer">' + o.furn.map(poFurnHtml).join('') + '</div>';
+    html += '<div class="po-staff-layer">' + allCodes().map(poStaffHtml).join('') + '</div>';
+    /* 스마트폰 모양 베로톡 */
+    var vlook = (K.botLook && K.botLook('VERO')) || 133;
+    html += '<button type="button" class="po-phone" data-kh="po-talk" aria-label="베로톡 열기">'
+      + '<span class="po-phone-notch"></span>'
+      + '<span class="po-phone-screen">'
+      + '<span class="po-phone-av" style="' + K.spriteStyle(vlook, 30) + '"></span>'
+      + '<span class="po-phone-bub"></span>'
+      + '</span><b>베로톡</b></button>';
+    html += '</div>';
+    return html;
+  }
+
+  function poTrayHtml() {
+    var html = '<div class="po-tray" id="po-tray"' + (poEdit ? '' : ' hidden') + '>';
+    Object.keys(PO_TYPES).forEach(function (t) {
+      html += '<button type="button" class="po-add" data-kh="po-add" data-type="' + t + '">'
+        + '<span class="po-add-art">' + poFurnSvg(t) + '</span><b>' + esc(PO_TYPES[t].label) + '</b></button>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  function poTopHtml() {
+    var o = officeStore();
+    var t = K.todayKey();
+    return '<div class="po-bar">'
+      + '<span class="po-date">' + K.md(t) + ' ' + weekdayOf(t) + '</span>'
+      + '<div class="po-modes" role="group" aria-label="출근 휴식">'
+      + '<button type="button" data-kh="po-mode" data-mode="in" class="' + (o.mode !== 'out' ? 'on' : '') + '">출근</button>'
+      + '<button type="button" data-kh="po-mode" data-mode="out" class="' + (o.mode === 'out' ? 'on' : '') + '">휴식</button>'
+      + '</div>'
+      + '<button type="button" class="po-edit' + (poEdit ? ' on' : '') + '" data-kh="po-edit">' + (poEdit ? '완료' : '꾸미기') + '</button>'
+      + '</div>';
+  }
+
+  function poPaintFloor() {
+    var host = document.getElementById('po-floor-host');
+    if (!host) return;
+    host.innerHTML = poFloorHtml();
+    var tray = document.getElementById('po-tray-host');
+    if (tray) tray.innerHTML = poTrayHtml();
+    var bar = document.getElementById('po-bar-host');
+    if (bar) bar.innerHTML = poTopHtml();
+  }
+
+  /* 걷기 — 지금 자리에서 목표 자리로 */
+  function poWalkTo(el, x, y, ms) {
+    if (!el) return;
+    el.style.transition = 'left ' + ms + 'ms linear, top ' + ms + 'ms linear';
+    el.classList.add('walk');
+    var sprite = el.querySelector('.po-body');
+    if (sprite) {
+      var fromX = parseFloat(el.style.left) || x;
+      sprite.style.transform = (x < fromX ? 'scaleX(-1)' : 'scaleX(1)');
+    }
+    /* 다음 프레임에 옮겨야 transition이 걸려요 */
+    window.requestAnimationFrame(function () {
+      el.style.left = x.toFixed(2) + '%';
+      el.style.top = y.toFixed(2) + '%';
+    });
+    window.setTimeout(function () {
+      el.classList.remove('walk');
+      el.style.transition = '';
+    }, ms + 60);
+  }
+
+  function poSetMode(mode, quiet) {
+    var o = officeStore();
+    mode = mode === 'out' ? 'out' : 'in';
+    var wasOut = o.mode === 'out';
+    o.mode = mode;
+    saveH();
+    var floor = document.getElementById('po-floor');
+    if (floor) floor.setAttribute('data-mode', mode);
+    if (!floor) return;
+    allCodes().forEach(function (code) {
+      var el = floor.querySelector('.po-staff[data-code="' + code + '"]');
+      if (!el) return;
+      var to = (mode === 'out') ? poPantrySpot(code) : (o.staff[code] || poDefaultSeat(code));
+      if (mode === 'in' && wasOut) {
+        /* 탕비실에서 걸어 나와요 */
+        var from = poPantrySpot(code);
+        el.style.transition = 'none';
+        el.style.left = from.x.toFixed(2) + '%';
+        el.style.top = from.y.toFixed(2) + '%';
+        window.setTimeout(function () { poWalkTo(el, to.x, to.y, 1100 + (Math.abs(from.x - to.x) * 12)); }, 80);
+      } else {
+        poWalkTo(el, to.x, to.y, 900 + (Math.abs((parseFloat(el.style.left) || 0) - to.x) * 10));
+      }
+    });
+    if (!quiet) K.toast(mode === 'out' ? '직원들이 탕비실로 가요' : '직원들이 자리로 갑니다');
+    /* 상단 버튼 상태 */
+    var bar = document.getElementById('po-bar-host');
+    if (bar) bar.innerHTML = poTopHtml();
+  }
+
+  function poBubble(code) {
+    var el = document.querySelector('.po-staff[data-code="' + code + '"]');
+    if (!el) return;
+    var b = el.querySelector('.po-bub');
+    if (!b) return;
+    b.innerHTML = '<b>' + esc(botName(code)) + ' · ' + esc(botRank(code)) + '</b><span>' + esc(bubbleLine(code)) + '</span>';
+    el.classList.add('talking');
+    window.clearTimeout(el._poT);
+    el._poT = window.setTimeout(function () { el.classList.remove('talking'); }, 3400);
+  }
+
+  function poAddFurn(type) {
+    var o = officeStore();
+    var w = (PO_TYPES[type] || PO_TYPES.desk).w;
+    o.furn.push({
+      id: 'f' + Date.now().toString(36),
+      type: PO_TYPES[type] ? type : 'desk',
+      x: 50, y: 52
+    });
+    saveH();
+    poPaintFloor();
+    K.toast('가구를 놓았어요 · 끌어서 옮겨 보세요');
+  }
+  function poDelFurn(id) {
+    var o = officeStore();
+    o.furn = o.furn.filter(function (f) { return f.id !== id; });
+    saveH();
+    poPaintFloor();
+  }
+
+  /* 가구·직원 끌어 옮기기 */
+  var poDrag = null;
+  document.addEventListener('pointerdown', function (e) {
+    var floor = document.getElementById('po-floor');
+    if (!floor || !e.target.closest) return;
+    var staffEl = e.target.closest('.po-staff');
+    var furnEl = e.target.closest('.po-furn');
+    if (e.target.closest('.po-del')) return;
+    if (!staffEl && !furnEl) return;
+    if (furnEl && !poEdit) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    var r = floor.getBoundingClientRect();
+    poDrag = {
+      el: staffEl || furnEl, staff: !!staffEl,
+      code: staffEl ? staffEl.getAttribute('data-code') : '',
+      id: furnEl ? furnEl.getAttribute('data-id') : '',
+      x0: e.clientX, y0: e.clientY, moved: false, r: r
+    };
+    poDrag.el.classList.add('grab');
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!poDrag) return;
+    var dx = e.clientX - poDrag.x0, dy = e.clientY - poDrag.y0;
+    if (!poDrag.moved && Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+    poDrag.moved = true;
+    var r = poDrag.r;
+    var x = (e.clientX - r.left) / r.width * 100;
+    var y = (e.clientY - r.top) / r.height * 100;
+    x = Math.max(1.5, Math.min(98.5, x));
+    y = Math.max(4, Math.min(98, y));
+    poDrag.el.style.left = x.toFixed(2) + '%';
+    poDrag.el.style.top = y.toFixed(2) + '%';
+  }, { passive: true });
+  function poDropSave() {
+    if (!poDrag) return;
+    var d = poDrag;
+    poDrag = null;
+    d.el.classList.remove('grab');
+    var x = parseFloat(d.el.style.left) || 50;
+    var y = parseFloat(d.el.style.top) || 50;
+    if (d.moved) {
+      if (d.staff) {
+        var o = officeStore();
+        o.staff[d.code] = { x: +x.toFixed(2), y: +y.toFixed(2) };
+        saveH();
+      } else {
+        var o2 = officeStore();
+        o2.furn.forEach(function (f) {
+          if (f.id === d.id) { f.x = +x.toFixed(2); f.y = +y.toFixed(2); }
+        });
+        saveH();
+      }
+    } else if (d.staff) {
+      poBubble(d.code);
+    }
+  }
+  document.addEventListener('pointerup', poDropSave);
+  document.addEventListener('pointercancel', function () {
+    if (poDrag) { poDrag.el.classList.remove('grab'); poDrag = null; }
+  });
+
+  /* ---------------------------------------------------------
      15. 케로홀딩스 화면 그리기
   --------------------------------------------------------- */
   function holdingHtml() {
-    initPositions();
-    var t = K.todayKey();
-    var html = '<div id="holding-root" class="kh-root">';
-    html += '<div class="kh-sec-head kh-top-date"><span>' + K.md(t) + ' ' + weekdayOf(t) + '</span></div>';
-    html += '<div class="kh-floor" id="kh-floor">'
-      + '<div class="kh-art" aria-hidden="true"></div>'
-      + '<div class="kh-hits">' + floorHitHtml() + '</div>'
-      + allCodes().map(botHtml).join('')
-      + deptLabelsHtml()
-+ '</div>';
-    html += '<div id="kh-sections" class="kh-sections">';
+    officeStore();
+    var html = '<div id="holding-root" class="kh-root po-root">';
+    html += '<div id="po-bar-host">' + poTopHtml() + '</div>';
+    html += '<div class="po-layout">';
+    html += '<div class="po-col">';
+    html += '<div id="po-floor-host">' + poFloorHtml() + '</div>';
+    html += '<div id="po-tray-host">' + poTrayHtml() + '</div>';
+    html += '</div>';
+    html += '<div id="kh-sections" class="kh-sections po-col-cards">';
     secOrder().forEach(function (key) {
       if (key === 'day') {
         html += '<section class="kh-secblock" data-khsec="day"><div id="kh-reports" class="kh-reports">' + reportsHtml() + '</div></section>';
@@ -5362,6 +5789,7 @@
         html += '<section class="kh-secblock" data-khsec="' + key + '"><div class="kh-period" id="kh-period-' + key + '">' + periodAccHtml(key) + '</div></section>';
       }
     });
+    html += '</div>';
     html += '</div>';
     html += '</div>';
     return html;
@@ -5376,7 +5804,7 @@
     }
     ensureReports();
     body.innerHTML = holdingHtml();
-    ensureFloorTimer();
+    poPaintFloor();
     /* 홀딩스 방은 블록 그리기(paintRoom)를 거치지 않아요 — 오른쪽 위 도구도 여기서 다시 그려요 */
     try { if (K.paintRoomTools) K.paintRoomTools(); } catch (e) { /* 무시 */ }
   }
@@ -5411,7 +5839,7 @@
       html += '<div class="kh-fdept"><b>' + esc(deptName(dept)) + '</b></div>';
       botKeys(dept).forEach(function (code) {
         var un = unreadOf('b:' + code);
-        html += '<button type="button" class="kh-frow" data-kh="profile" data-bot="' + code + '" title="' + esc(botName(code) + ' · 꾹 누르면 이름 바꾸기') + '">'
+        html += '<button type="button" class="kh-frow" data-kh="profile" data-bot="' + code + '" title="' + esc(botName(code) + ' · 꾹 누르면 수정') + '">'
           + avatar(code, 38)
           + '<span class="kh-frow-body"><b>' + esc(botName(code)) + '</b><em>' + esc(botRoleText(code)) + '</em></span>'
           + (un ? '<span class="kh-unread">' + un + '</span>' : '')
@@ -5966,19 +6394,47 @@
     K.toast('대화 내용을 지웠어요');
   }
 
-  /* 친구 목록에서 직원 이름 바꾸기 — 케로왕국 전체에 바로 반영 */
-  function openFriendRename(code) {
+  /* 친구 목록에서 직원 수정 — 이름 · 외형(151종) · 직급을 한 번에 */
+  var LOOK_COUNT = 152;
+  var RANK_CHIPS = ['인턴', '사원', '주임', '대리', '과장', '차장', '부장', '팀장', '실장', '이사', '상무', '전무', '부사장', '사장', '대표이사'];
+  function openFriendEdit(code) {
     var cur = botName(code);
+    var look = (K.botLook && K.botLook(code)) || 0;
+    var rank = botRank(code);
     var d = K.diyState();
-    var custom = !!(d.botNames && d.botNames[code]);
-    var html = '<form data-kh-form="friend-rename" data-bot="' + esc(code) + '">'
-      + '<div class="kh-pop-head"><b>이름 바꾸기</b><em>' + esc(code + ' · ' + botRoleText(code)) + '</em></div>'
+    var customName = !!(d.botNames && d.botNames[code]);
+    var html = '<form data-kh-form="friend-edit" data-bot="' + esc(code) + '">'
+      + '<div class="kh-pop-head"><b>수정</b><em>' + esc(code + ' · ' + deptName(botDept(code))) + '</em></div>'
+      + '<div class="kh-edit-preview">' +
+        '<span class="kh-edit-av" id="kh-edit-av">' + avatar(code, 64) + '</span>' +
+        '<span class="kh-edit-name"><b>' + esc(cur) + '</b><em>' + esc(rank) + ' · ' + esc(botRole(code)) + '</em></span>' +
+      '</div>'
       + '<label class="kh-field"><span>이름</span><input type="text" name="name" maxlength="12" value="' + esc(cur) + '" placeholder="예: ' + esc((K.botDefaultName ? K.botDefaultName(code) : '') || '이름') + '"></label>'
+      + '<div class="kh-field"><span>외형</span>'
+      + '<div class="kh-look-grid" id="kh-look-grid">'
+      + '<button type="button" class="kh-look basic' + (look ? '' : ' on') + '" data-kh="look-pick" data-look="0" aria-label="기본 외형"><span class="kh-look-basic">기본</span></button>'
+      + (function () {
+        var out = '';
+        for (var i = 1; i <= LOOK_COUNT; i++) {
+          out += '<button type="button" class="kh-look' + (look === i ? ' on' : '') + '" data-kh="look-pick" data-look="' + i + '" aria-label="외형 ' + i + '">'
+            + '<i style="' + K.spriteStyle(i, 40) + '"></i></button>';
+        }
+        return out;
+      })()
+      + '</div></div>'
+      + '<label class="kh-field"><span>직급</span><input type="text" name="rank" maxlength="10" value="' + esc(rank) + '" placeholder="예: 과장"></label>'
+      + '<div class="kh-rank-chips">'
+      + RANK_CHIPS.map(function (r) {
+        return '<button type="button" class="kh-rank-chip' + (r === rank ? ' on' : '') + '" data-kh="rank-chip" data-r="' + esc(r) + '">' + esc(r) + '</button>';
+      }).join('')
+      + '</div>'
+      + '<input type="hidden" name="look" value="' + look + '">'
       + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
-      + (custom ? '<button type="submit" name="reset" value="1" class="kh-pop-close">처음 이름</button>' : '')
+      + (customName ? '<button type="submit" name="reset" value="1" class="kh-pop-close">처음 이름</button>' : '')
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div></form>';
-    sheetOpen(html);
+    sheetOpen(html, true);
   }
+  function openFriendRename(code) { openFriendEdit(code); }
 
   /* 살 것 가격 고치기 — 이번 달 남은 예산을 함께 보여 줘요 */
   function openPriceSheet(id) {
@@ -6092,7 +6548,7 @@
       + '<b class="kh-profile-name">' + esc(botName(code)) + '</b>'
       + '<span class="kh-profile-role">' + esc(deptName(botDept(code))) + ' · ' + esc(botRoleText(code)) + '</span>'
       + '<div class="kh-pop-btns"><button type="button" class="kh-pop-edit" data-kh="bot-chat" data-bot="' + code + '">1:1 채팅</button>'
-      + '<button type="button" class="kh-pop-close" data-kh="bot-rename" data-bot="' + code + '">이름 바꾸기</button>'
+      + '<button type="button" class="kh-pop-close" data-kh="bot-rename" data-bot="' + code + '">수정</button>'
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">닫기</button></div></div>';
     sheetOpen(html);
   }
@@ -6151,6 +6607,45 @@
 
     switch (act) {
       case 'sheet-close': sheetClose(); break;
+      /* ---- 픽셀 오피스 ---- */
+      case 'po-mode': poSetMode(el.getAttribute('data-mode')); break;
+      case 'po-edit':
+        poEdit = !poEdit;
+        poPaintFloor();
+        K.toast(poEdit ? '꾸미기 — 가구를 끌어 옮기고 ✕로 빼요' : '꾸미기 끝');
+        break;
+      case 'po-add': poAddFurn(el.getAttribute('data-type')); break;
+      case 'po-del': poDelFurn(el.getAttribute('data-id')); break;
+      case 'po-talk':
+        try { if (K.openBriefing) K.openBriefing(); } catch (e) { /* 무시 */ }
+        break;
+      /* 친구 수정 창 — 외형 고르기 · 직급 칩 */
+      case 'look-pick': {
+        var lookBtn = el;
+        var grid = document.getElementById('kh-look-grid');
+        if (grid) Array.prototype.forEach.call(grid.querySelectorAll('.kh-look'), function (b) { b.classList.remove('on'); });
+        lookBtn.classList.add('on');
+        var form1 = document.querySelector('form[data-kh-form="friend-edit"]');
+        if (form1) {
+          var hidLook = form1.querySelector('input[name="look"]');
+          if (hidLook) hidLook.value = lookBtn.getAttribute('data-look') || '0';
+          var av = document.getElementById('kh-edit-av');
+          var bot = form1.getAttribute('data-bot');
+          if (av) {
+            var n = Number(lookBtn.getAttribute('data-look')) || 0;
+            av.innerHTML = n ? ('<span class="kh-av kh-av-sprite" style="width:64px;height:64px"><i class="kh-sprite" style="' + K.spriteStyle(n, 64) + '"></i></span>') : avatar(bot, 64);
+          }
+        }
+        break;
+      }
+      case 'rank-chip': {
+        var form2 = document.querySelector('form[data-kh-form="friend-edit"]');
+        if (!form2) break;
+        var inp = form2.querySelector('input[name="rank"]');
+        if (inp) inp.value = el.getAttribute('data-r') || '';
+        Array.prototype.forEach.call(form2.querySelectorAll('.kh-rank-chip'), function (b) { b.classList.toggle('on', b === el); });
+        break;
+      }
       /* 식단 끼니 칩 — 누르면 같은 폼의 hidden meal 값을 바꿔요 */
       case 'meal-pick': {
         var pickVal = mealKindValid(el.getAttribute('data-meal'));
@@ -6575,10 +7070,12 @@
       K.toast('오늘 수면을 ' + sleepDur(min) + '으로 적었어요 · 2번 방 기록과 같아요');
       return;
     }
-    if (kind === 'friend-rename') {
+    if (kind === 'friend-edit' || kind === 'friend-rename') {
       var fcode = form.getAttribute('data-bot');
       var df = K.diyState();
       if (!df.botNames || typeof df.botNames !== 'object') df.botNames = {};
+      if (!df.botLooks || typeof df.botLooks !== 'object') df.botLooks = {};
+      if (!df.botRanks || typeof df.botRanks !== 'object') df.botRanks = {};
       var wantReset = !!(e.submitter && e.submitter.getAttribute && e.submitter.getAttribute('name') === 'reset');
       if (wantReset) {
         delete df.botNames[fcode];
@@ -6588,11 +7085,21 @@
         if (fname === ((K.botDefaultName ? K.botDefaultName(fcode) : '') || '')) delete df.botNames[fcode];
         else df.botNames[fcode] = fname;
       }
+      /* 외형 — 0이면 기본 파스텔 아바타 */
+      var lookN = Math.round(Number(fd.get('look')));
+      if (isFinite(lookN) && lookN >= 1 && lookN <= LOOK_COUNT) df.botLooks[fcode] = lookN;
+      else delete df.botLooks[fcode];
+      /* 직급 — 기본 직급과 같으면 지워요 */
+      var rankIn = String(fd.get('rank') || '').replace(/\s+/g, ' ').trim().slice(0, 10);
+      var rankDefault = (BOT_META[fcode] && BOT_META[fcode].rank) || '';
+      if (rankIn && rankIn !== rankDefault) df.botRanks[fcode] = rankIn;
+      else delete df.botRanks[fcode];
       K.save();
       sheetClose();
       renderTalk();
       try { if (K.botNamesChanged) K.botNamesChanged(); } catch (e) { /* 무시 */ }
-      K.toast(df.botNames[fcode] ? fcode + ' 이름을 ' + df.botNames[fcode] + '으로 바꿨어요' : fcode + ' 이름을 처음으로 돌렸어요');
+      try { rerenderHolding(); } catch (e) { /* 무시 */ }
+      K.toast('수정했어요');
       return;
     }
     if (kind === 'dept-edit') {
@@ -6713,7 +7220,7 @@
         friendLongFired = Date.now();
         try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
         sheetClose();
-        openFriendRename(p.el.getAttribute('data-bot'));
+        openFriendEdit(p.el.getAttribute('data-bot'));
       }, 350)
     };
     row.classList.add('pressing');
