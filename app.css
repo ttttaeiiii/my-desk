@@ -4749,3 +4749,7 @@ body[data-wing="office"] .sky-stage{max-width:none}
 @media (max-width:899px){
   .ow-hall{height:56px}
 }
+/* 팝업이 열리면 높이 대신 폭을 다 써요 (PC에서 도면이 덜 작아지게) */
+@media (min-width:900px){
+  .ow-desk.with-pop{width:min(1280px,100%)}
+}

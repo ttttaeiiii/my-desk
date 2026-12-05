@@ -14377,6 +14377,8 @@
       host.root.hidden = false;
       var main = $('#ow-main');
       if (main) main.classList.add('pop-on');
+      var desk = $('#ow-desk');
+      if (desk) desk.classList.add('with-pop');
       var ov = $('#kk-pop');
       if (ov) ov.hidden = true;
       /* 좁은 화면에서는 3번 영역이 픽셀룸 밑으로 내려가니 그 칸으로 스크롤 */
@@ -14392,6 +14394,8 @@
       if (side) side.hidden = true;
       var main2 = $('#ow-main');
       if (main2) main2.classList.remove('pop-on');
+      var desk2 = $('#ow-desk');
+      if (desk2) desk2.classList.remove('with-pop');
       document.body.style.overflow = 'hidden';
     }
   }
@@ -14411,6 +14415,8 @@
     if (side) side.hidden = true;
     var main = $('#ow-main');
     if (main) main.classList.remove('pop-on');
+    var desk = $('#ow-desk');
+    if (desk) desk.classList.remove('with-pop');
     document.body.style.overflow = (sheet && !sheet.hidden) ? 'hidden' : '';
     owPaintSoon();
   }
