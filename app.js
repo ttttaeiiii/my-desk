@@ -14375,6 +14375,8 @@
     host.body.scrollTop = keep;
     if (host.inline) {
       host.root.hidden = false;
+      var ovb = $('#kk-pop-body');
+      if (ovb) ovb.innerHTML = '';
       var main = $('#ow-main');
       if (main) main.classList.add('pop-on');
       var desk = $('#ow-desk');
@@ -14390,6 +14392,8 @@
       owPaintSoon();
     } else {
       host.root.hidden = false;
+      var sb = $('#ow-side-body');
+      if (sb) sb.innerHTML = '';
       var side = $('#ow-side');
       if (side) side.hidden = true;
       var main2 = $('#ow-main');
@@ -14413,6 +14417,10 @@
     if (ov) ov.hidden = true;
     var side = $('#ow-side');
     if (side) side.hidden = true;
+    var ovb = $('#kk-pop-body');
+    if (ovb) ovb.innerHTML = '';
+    var sb = $('#ow-side-body');
+    if (sb) sb.innerHTML = '';
     var main = $('#ow-main');
     if (main) main.classList.remove('pop-on');
     var desk = $('#ow-desk');
