@@ -4247,8 +4247,8 @@ body[data-wing="office"] .home{
     radial-gradient(80% 46% at 50% 0%, rgba(255,255,255,.55), rgba(255,255,255,0) 70%),
     linear-gradient(180deg,#e8eef8 0%,#eef0fa 38%,#fdf3ec 72%,#fff9f4 100%);
 }
-body[data-wing="office"] .world{opacity:0;pointer-events:none}
-body[data-wing="office"] .sky-stage > .kero-stage{opacity:0;pointer-events:none}
+body[data-wing="office"] .world{opacity:0;pointer-events:none;visibility:hidden}
+body[data-wing="office"] .sky-stage > .kero-stage{opacity:0;pointer-events:none;visibility:hidden}
 body:not([data-wing="office"]) .office-wing{display:none}
 
 .office-wing{
