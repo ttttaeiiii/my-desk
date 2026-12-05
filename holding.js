@@ -7557,7 +7557,7 @@
   document.addEventListener('pointerup', deptPressCancel);
   document.addEventListener('pointercancel', deptPressCancel);
   document.addEventListener('contextmenu', function (e) {
-    if (e.target.closest && e.target.closest('[data-dept-hit], .kh-bot')) e.preventDefault();
+    if (e.target.closest && e.target.closest('[data-dept-hit], .kh-bot, .po-f-desk')) e.preventDefault();
   });
 
   /* 베로톡 친구 목록 — 직원을 350ms 꾹 누르면 이름 바꾸기 */
