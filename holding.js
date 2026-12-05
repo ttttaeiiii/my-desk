@@ -6974,7 +6974,7 @@
         poAssignSeat(pkDesk, pkCode);
         poSeatPickClose();
         poPaintFloor();
-        if (pkCode) K.toast(botName(pkCode) + ' 지정석에 앉았어요');
+        if (pkCode) K.toast(botName(pkCode) + (officeStore().mode === 'out' ? ' 자리를 지정했어요' : ' 지정석에 앉았어요'));
         break;
       }
       case 'po-pick-close': poSeatPickClose(); break;
