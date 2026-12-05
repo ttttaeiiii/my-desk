@@ -5610,7 +5610,8 @@
   function poCodeWing(code) {
     var d = botDept(code);
     return (d === 'finance' || d === 'beauty' || d === 'dog') ? 'house' : 'office';
-  }  function poCodesOf(wing) {
+  }
+  function poCodesOf(wing) {
     return allCodes().filter(function (c) { return poCodeWing(c) === wing; });
   }
   function poZoneDef(wing) { return PO_ZONE[wing] || PO_ZONE.house; }
