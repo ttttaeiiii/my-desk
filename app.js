@@ -14050,6 +14050,14 @@
     var n = Math.round(Number(d.botLooks && d.botLooks[code]));
     return (isFinite(n) && n >= 1 && n <= 999) ? n : 0;
   }
+  /* 외형을 고르지 않은 직원은 이름에서 정해지는 151종 캐릭터로 서요 */
+  function lookOf(code) {
+    var pick = botLook(code);
+    if (pick) return pick;
+    var s = String(code || 'KK'), h = 7;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100003;
+    return (h % 152) + 1;
+  }
   function botRankOf(code) {
     var d = diyState();
     var rk = String((d.botRanks && d.botRanks[code]) || '').replace(/\s+/g, ' ').trim();
@@ -14145,7 +14153,7 @@
     currentRoom: function () { return currentRoom; },
     /* 하우스 · 오피스 · 직원 외형 */
     wingNow: wingNow, setWing: setWing, applyWing: applyWing, isOfficeObjId: isOfficeObjId,
-    holdingRoomId: holdingRoomId, botLook: botLook, botRankOf: botRankOf, spriteStyle: spriteStyle,
+    holdingRoomId: holdingRoomId, botLook: botLook, lookOf: lookOf, botRankOf: botRankOf, spriteStyle: spriteStyle,
     talkLayerPush: ovPushTalk,
     talkLayerDrop: ovDropTalk,
     openBriefing: openBriefing,

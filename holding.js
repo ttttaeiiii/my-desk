@@ -339,7 +339,7 @@
   --------------------------------------------------------- */
   function avatar(code, size) {
     var s = size || 30;
-    var look = (K.botLook && K.botLook(code)) || 0;
+    var look = (K.lookOf ? K.lookOf(code) : 0) || 0;
     if (look) {
       return '<span class="kh-av kh-av-sprite" style="width:' + s + 'px;height:' + s + 'px">'
         + '<i class="kh-sprite" style="' + K.spriteStyle(look, s) + '"></i></span>';
@@ -443,7 +443,7 @@
     var h = H();
     var out = [];
     var reps = h.reports[t] || {};
-    var depts = ['finance', 'beauty', 'daily', 'dog', 'work'];
+    var depts = ['finance', 'beauty', 'intern', 'dog', 'work'];
     var ok = 0, wait = 0, redo = 0, miss = [];
     depts.forEach(function (d) {
       var r = reps[d];
@@ -5378,7 +5378,7 @@
   var PO_PANTRY = { x0: 2, y0: 66, x1: 62, y1: 95 };
   var PO_DOOR = { x0: 64, y0: 66, x1: 97, y1: 95 };
   var PO_TYPES = {
-    desk: { label: '책상', w: 13.5 },
+    desk: { label: '책상', w: 12.4 },
     table: { label: '회의 테이블', w: 26 },
     plant: { label: '화분', w: 7 },
     sofa: { label: '소파', w: 17 },
@@ -5553,7 +5553,7 @@
   function poStaffHtml(code) {
     var o = officeStore();
     var pos = (o.mode === 'out') ? poPantrySpot(code) : (o.staff[code] || poDefaultSeat(code));
-    var look = (K.botLook && K.botLook(code)) || 0;
+    var look = (K.lookOf ? K.lookOf(code) : 0) || 0;
     var bot = K.mbtiBot(code);
     var art = look
       ? '<i class="po-sprite" style="' + K.spriteStyle(look, 40) + '"></i>'
@@ -5583,7 +5583,7 @@
     html += '<div class="po-furn-layer">' + o.furn.map(poFurnHtml).join('') + '</div>';
     html += '<div class="po-staff-layer">' + allCodes().map(poStaffHtml).join('') + '</div>';
     /* 스마트폰 모양 베로톡 */
-    var vlook = (K.botLook && K.botLook('VERO')) || 133;
+    var vlook = (K.lookOf ? K.lookOf('VERO') : 0) || 133;
     html += '<button type="button" class="po-phone" data-kh="po-talk" aria-label="베로톡 열기">'
       + '<span class="po-phone-notch"></span>'
       + '<span class="po-phone-screen">'
@@ -6412,7 +6412,7 @@
       + '<label class="kh-field"><span>이름</span><input type="text" name="name" maxlength="12" value="' + esc(cur) + '" placeholder="예: ' + esc((K.botDefaultName ? K.botDefaultName(code) : '') || '이름') + '"></label>'
       + '<div class="kh-field"><span>외형</span>'
       + '<div class="kh-look-grid" id="kh-look-grid">'
-      + '<button type="button" class="kh-look basic' + (look ? '' : ' on') + '" data-kh="look-pick" data-look="0" aria-label="기본 외형"><span class="kh-look-basic">기본</span></button>'
+      + '<button type="button" class="kh-look basic' + (look ? '' : ' on') + '" data-kh="look-pick" data-look="0" aria-label="기본 외형"><span class="kh-look-basic">자동</span></button>'
       + (function () {
         var out = '';
         for (var i = 1; i <= LOOK_COUNT; i++) {
