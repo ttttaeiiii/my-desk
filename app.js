@@ -14525,7 +14525,7 @@
       html += '<button type="button" class="ow-cat' + (hasSubs ? ' has-subs' : '') + (on ? ' on' : (open ? ' open' : '')) + '"'
         + ' data-owcat="' + esc(c.id) + '"'
         + (hasSubs ? '' : (c.kind ? ' data-act="kk-pop" data-kind="' + esc(c.kind) + '"' : ''))
-        + ' aria-expanded="' + ((on || open) && hasSubs ? 'true' : 'false') + '"'
+        + ' aria-expanded="' + ((owCatOpen === c.id) && hasSubs ? 'true' : 'false') + '"'
         + (on ? ' aria-current="true"' : '') + '>'
         + '<b>' + esc(c.tab || c.label) + '</b>'
         + (hasSubs ? '<i aria-hidden="true">▾</i>' : '')
