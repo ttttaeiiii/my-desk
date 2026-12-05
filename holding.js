@@ -5373,10 +5373,18 @@
     office: { x0: 64, y0: 16, x1: 97, y1: 38, tab: '비서실 · NEW' },
     intern: { x0: 2, y0: 41.5, x1: 31, y1: 63.5, tab: '인턴' },
     work: { x0: 33, y0: 41.5, x1: 62, y1: 63.5, tab: 'WORK' },
-    meeting: { x0: 64, y0: 41.5, x1: 97, y1: 63.5, tab: '회의실' }
+    meeting: { x0: 64, y0: 41.5, x1: 97, y1: 63.5, tab: '회의실' },
+    pantry: { x0: 2, y0: 67, x1: 62, y1: 96 },
+    door: { x0: 64, y0: 67, x1: 97, y1: 96 }
   };
-  var PO_PANTRY = { x0: 2, y0: 67, x1: 62, y1: 96 };
-  var PO_DOOR = { x0: 64, y0: 67, x1: 97, y1: 96 };
+  var PO_PANTRY = PO_ZONE.pantry;
+  var PO_DOOR = PO_ZONE.door;
+  var PO_DEPT_ZONES = ['finance', 'beauty', 'office', 'intern', 'work'];
+  var PO_ZONE_NAMES = { meeting: '회의실', pantry: '탕비실', door: '복도' };
+  var PO_BOX_COLORS = ['#e7e0f8', '#dcefdf', '#f8e3ea', '#e2ecfa', '#fbeed9'];
+  var poSelZone = '';
+  var poTrayOn = true;
+
   var PO_TYPES = {
     desk: { label: '책상', w: 12.4 },
     table: { label: '회의 테이블', w: 26 },
@@ -5387,17 +5395,66 @@
   };
   var poEdit = false;
 
+  /* 도면 구역 — 사용자가 꾸민 값이 있으면 그대로, 없으면 기본 도면 */
+  function poRectOf(z) {
+    var r = {
+      x0: Math.max(0, Math.min(96, num(z && z.x0, 0))),
+      y0: Math.max(0, Math.min(94, num(z && z.y0, 0))),
+      x1: Math.max(4, Math.min(100, num(z && z.x1, 0))),
+      y1: Math.max(6, Math.min(100, num(z && z.y1, 0)))
+    };
+    if (r.x1 - r.x0 < 6) r.x1 = Math.min(100, r.x0 + 20);
+    if (r.y1 - r.y0 < 4) r.y1 = Math.min(100, r.y0 + 12);
+    return r;
+  }
+  function poZones() {
+    var o = officeStore();
+    if (!o.boxes || typeof o.boxes !== 'object') o.boxes = {};
+    if (!Array.isArray(o.boxAdd)) o.boxAdd = [];
+    if (!Array.isArray(o.boxDel)) o.boxDel = [];
+    var out = { order: [], rect: {}, add: {} };
+    Object.keys(PO_ZONE).forEach(function (k) {
+      if (o.boxDel.indexOf(k) >= 0) return;
+      out.order.push(k);
+      out.rect[k] = poRectOf(o.boxes[k] || PO_ZONE[k]);
+    });
+    o.boxAdd.forEach(function (b) {
+      if (!b || !b.id) return;
+      out.order.push(b.id);
+      out.rect[b.id] = poRectOf(b);
+      out.add[b.id] = b;
+    });
+    return out;
+  }
+  function poZoneRect(key) { return poZones().rect[key] || null; }
+  /* 기본 구역·직접 만든 구역 모두 한 값으로 저장해요 (기기 저장 · Gist 동기화) */
+  function poSaveRect(key, r) {
+    var o = officeStore();
+    if (!o.boxes || typeof o.boxes !== 'object') o.boxes = {};
+    var rec = { x0: +r.x0.toFixed(2), y0: +r.y0.toFixed(2), x1: +r.x1.toFixed(2), y1: +r.y1.toFixed(2) };
+    var found = false;
+    (o.boxAdd || []).forEach(function (b) {
+      if (b && b.id === key) { b.x0 = rec.x0; b.y0 = rec.y0; b.x1 = rec.x1; b.y1 = rec.y1; found = true; }
+    });
+    if (!found) o.boxes[key] = rec;
+    saveH();
+  }
+
   function poZoneOf(code) {
     var d = botDept(code);
-    if (d === 'news') return 'office';
-    if (d === 'daily') return 'intern';
-    return PO_ZONE[d] ? d : 'work';
+    var key = d === 'news' ? 'office' : (d === 'daily' ? 'intern' : d);
+    var z = poZones();
+    if (z.rect[key]) return key;
+    if (z.rect.work) return 'work';
+    for (var i = 0; i < PO_DEPT_ZONES.length; i++) if (z.rect[PO_DEPT_ZONES[i]]) return PO_DEPT_ZONES[i];
+    return 'work';
   }
   function poMembersOf(zone) {
     return allCodes().filter(function (c) { return poZoneOf(c) === zone; });
   }
   function poSlot(zone, idx, total) {
-    var z = PO_ZONE[zone] || PO_ZONE.work;
+    var all = poZones();
+    var z = all.rect[zone] || all.rect.work || { x0: 4, y0: 40, x1: 60, y1: 63 };
     var cols = Math.min(3, Math.max(1, total));
     var rows = Math.ceil(total / cols);
     var cw = (z.x1 - z.x0) / cols;
@@ -5420,12 +5477,51 @@
     var codes = allCodes();
     var i = Math.max(0, codes.indexOf(code));
     var cols = 6, rows = Math.max(1, Math.ceil(codes.length / cols));
-    var cw = (PO_PANTRY.x1 - PO_PANTRY.x0) / cols;
-    var ch = (PO_PANTRY.y1 - PO_PANTRY.y0) / rows;
+    var z = poZoneRect('pantry') || PO_PANTRY;
+    var cw = (z.x1 - z.x0) / cols;
+    var ch = (z.y1 - z.y0) / rows;
     return {
-      x: PO_PANTRY.x0 + cw * ((i % cols) + 0.5),
-      y: Math.min(93.5, PO_PANTRY.y0 + ch * (Math.floor(i / cols) + 0.5))
+      x: z.x0 + cw * ((i % cols) + 0.5),
+      y: Math.min(z.y1 - 2.5, z.y0 + ch * (Math.floor(i / cols) + 0.5))
     };
+  }
+
+  /* 책상 지정석 — 책상 하나에 직원 한 명 (출근할 때 자기 책상으로 걸어가요) */
+  function poDeskList() {
+    return officeStore().furn.filter(function (f) { return f && f.type === 'desk'; });
+  }
+  function poSeatMap() {
+    var o = officeStore();
+    if (!o.seat || typeof o.seat !== 'object') o.seat = {};
+    return o.seat;
+  }
+  function poDeskOf(code) {
+    var map = poSeatMap();
+    var list = poDeskList();
+    for (var i = 0; i < list.length; i++) {
+      if (map[list[i].id] === code) return list[i];
+    }
+    return null;
+  }
+  function poSeatPos(code) {
+    var d = poDeskOf(code);
+    if (d) return { x: d.x, y: Math.max(6, d.y + 1.4) };
+    var o = officeStore();
+    return o.staff[code] || poDefaultSeat(code);
+  }
+  function poAssignSeat(deskId, code) {
+    var map = poSeatMap();
+    var o = officeStore();
+    Object.keys(map).forEach(function (k) {
+      if (map[k] === code) delete map[k];
+    });
+    if (code) {
+      map[deskId] = code;
+      delete o.staff[code];
+    } else {
+      delete map[deskId];
+    }
+    saveH();
   }
 
   function officeStore() {
@@ -5438,6 +5534,7 @@
     }
     if (o.mode !== 'out') o.mode = 'in';
     if (!o.staff || typeof o.staff !== 'object') o.staff = {};
+    if (!o.seat || typeof o.seat !== 'object') o.seat = {};
     if (!Array.isArray(o.furn)) o.furn = poDefaultFurn();
     return o;
   }
@@ -5457,13 +5554,17 @@
         add('desk', s.desk.x, s.desk.y);
       });
     });
-    add('table', (PO_ZONE.meeting.x0 + PO_ZONE.meeting.x1) / 2, PO_ZONE.meeting.y0 + 16);
-    add('plant', PO_ZONE.meeting.x0 + 3.4, PO_ZONE.meeting.y1 - 3.2);
+    var zm = poZones().rect;
+    var meet = zm.meeting || PO_ZONE.meeting;
+    var pant = zm.pantry || PO_PANTRY;
+    var door = zm.door || PO_DOOR;
+    add('table', (meet.x0 + meet.x1) / 2, meet.y0 + 16);
+    add('plant', meet.x0 + 3.4, meet.y1 - 3.2);
     add('plant', 96, 10.4);
-    add('bar', (PO_PANTRY.x0 + PO_PANTRY.x1) / 2 - 12, PO_PANTRY.y0 + 8);
-    add('sofa', PO_PANTRY.x1 - 12, PO_PANTRY.y1 - 9);
-    add('shelf', PO_DOOR.x0 + 5, PO_DOOR.y0 + 10);
-    add('plant', PO_DOOR.x1 - 4, PO_DOOR.y1 - 4.5);
+    add('bar', (pant.x0 + pant.x1) / 2 - 12, pant.y0 + 8);
+    add('sofa', pant.x1 - 12, pant.y1 - 9);
+    add('shelf', door.x0 + 5, door.y0 + 10);
+    add('plant', door.x1 - 4, door.y1 - 4.5);
     return list;
   }
 
@@ -5535,18 +5636,33 @@
       + '</div>';
   }
 
+  function poZoneLabel(key) {
+    if (PO_ZONE_NAMES[key]) return PO_ZONE_NAMES[key];
+    var add = poZones().add[key];
+    if (add) return String(add.name || '구역').slice(0, 12);
+    return deptName(key === 'office' ? 'office' : key);
+  }
   function poZoneHtml(key, z) {
-    return '<div class="po-zone po-z-' + key + '" style="left:' + z.x0 + '%;top:' + z.y0 + '%;width:' + (z.x1 - z.x0) + '%;height:' + (z.y1 - z.y0) + '%">'
-      + '<span class="po-ztab">' + esc(key === 'meeting' ? '회의실' : deptName(key === 'office' ? 'office' : key)) + '</span>'
-      + '</div>';
+    var add = poZones().add[key];
+    var cls = 'po-zone' + (add ? ' po-z-custom' : ' po-z-' + key) + (poSelZone === key ? ' on' : '');
+    var bg = add ? ('background:' + (add.color || PO_BOX_COLORS[0]) + 'cc;') : '';
+    var html = '<div class="' + cls + '" data-zone="' + esc(key) + '" style="left:' + z.x0 + '%;top:' + z.y0 + '%;width:' + (z.x1 - z.x0) + '%;height:' + (z.y1 - z.y0) + '%;' + bg + '">'
+      + '<span class="po-ztab">' + esc(poZoneLabel(key)) + '</span>';
+    if (poEdit) {
+      ['nw', 'ne', 'sw', 'se'].forEach(function (c) {
+        html += '<button type="button" class="po-res ' + c + '" data-kh="po-res" data-zone="' + esc(key) + '" data-corner="' + c + '" aria-label="' + esc(poZoneLabel(key)) + ' 크기 조절"></button>';
+      });
+    }
+    html += '</div>';
+    return html;
   }
   function poZonesHtml() {
+    var Z = poZones();
     var html = '';
-    ['finance', 'beauty', 'office', 'intern', 'work', 'meeting'].forEach(function (k) {
-      html += poZoneHtml(k, PO_ZONE[k]);
+    Z.order.forEach(function (k) {
+      if (!k || !Z.rect[k]) return;
+      html += poZoneHtml(k, Z.rect[k]);
     });
-    html += '<div class="po-zone po-z-pantry" style="left:' + PO_PANTRY.x0 + '%;top:' + PO_PANTRY.y0 + '%;width:' + (PO_PANTRY.x1 - PO_PANTRY.x0) + '%;height:' + (PO_PANTRY.y1 - PO_PANTRY.y0) + '%"><span class="po-ztab">탕비실</span></div>';
-    html += '<div class="po-zone po-z-door" style="left:' + PO_DOOR.x0 + '%;top:' + PO_DOOR.y0 + '%;width:' + (PO_DOOR.x1 - PO_DOOR.x0) + '%;height:' + (PO_DOOR.y1 - PO_DOOR.y0) + '%"><span class="po-ztab">복도</span></div>';
     return html;
   }
 
@@ -5560,13 +5676,14 @@
   function poStaffHtml(code) {
     var o = officeStore();
     var SPR = poSpriteSize();
-    var pos = (o.mode === 'out') ? poPantrySpot(code) : (o.staff[code] || poDefaultSeat(code));
+    var pos = (o.mode === 'out') ? poPantrySpot(code) : poSeatPos(code);
     var look = (K.lookOf ? K.lookOf(code) : 0) || 0;
     var bot = K.mbtiBot(code);
+    var desk = poDeskOf(code);
     var art = look
       ? '<i class="po-sprite" style="' + K.spriteStyle(look, SPR) + '"></i>'
       : '<span class="po-av" style="--b:' + bot.base + ';--bd:' + K.tone(bot).deep + '">' + K.avatar(bot, 'po' + code) + '</span>';
-    return '<div class="po-staff" data-code="' + esc(code) + '" role="button" tabindex="0" aria-label="' + esc(botName(code) + ' ' + botRank(code)) + '"'
+    return '<div class="po-staff' + (desk ? ' seated' : '') + '" data-code="' + esc(code) + '" role="button" tabindex="0" aria-label="' + esc(botName(code) + ' ' + botRank(code)) + '"'
       + ' style="left:' + pos.x.toFixed(2) + '%;top:' + pos.y.toFixed(2) + '%;z-index:' + (6 + Math.round(pos.y / 4)) + '">'
       + '<span class="po-bub" aria-hidden="true"></span>'
       + '<span class="po-tag">' + esc(botName(code)) + '</span>'
@@ -5577,6 +5694,7 @@
 
   function poFloorHtml() {
     var o = officeStore();
+    var Z = poZones();
     var html = '<div class="po-floor" id="po-floor" data-mode="' + o.mode + '" data-editing="' + (poEdit ? '1' : '0') + '">';
     /* 벽 · 창문 · 시계 */
     html += '<div class="po-wall" aria-hidden="true">'
@@ -5584,26 +5702,25 @@
       + '<span class="po-board"></span></div>';
     html += poZonesHtml();
     /* 부서 꾹 누르면 직원 목록 */
-    ['finance', 'beauty', 'office', 'intern', 'work'].forEach(function (k) {
-      var z = PO_ZONE[k];
+    PO_DEPT_ZONES.forEach(function (k) {
+      var z = Z.rect[k];
+      if (!z) return;
       html += '<div class="po-hit" data-dept-hit="' + k + '" style="left:' + z.x0 + '%;top:' + z.y0 + '%;width:' + (z.x1 - z.x0) + '%;height:' + (z.y1 - z.y0) + '%" aria-hidden="true"></div>';
     });
     html += '<div class="po-furn-layer">' + o.furn.map(poFurnHtml).join('') + '</div>';
     html += '<div class="po-staff-layer">' + allCodes().map(poStaffHtml).join('') + '</div>';
-    /* 스마트폰 모양 베로톡 */
-    var vlook = (K.lookOf ? K.lookOf('VERO') : 0) || 133;
-    html += '<button type="button" class="po-phone" data-kh="po-talk" aria-label="베로톡 열기">'
-      + '<span class="po-phone-notch"></span>'
-      + '<span class="po-phone-screen">'
-      + '<span class="po-phone-av" style="' + K.spriteStyle(vlook, 30) + '"></span>'
-      + '<span class="po-phone-bub"></span>'
-      + '</span><b>베로톡</b></button>';
     html += '</div>';
     return html;
   }
 
   function poTrayHtml() {
-    var html = '<div class="po-tray" id="po-tray"' + (poEdit ? '' : ' hidden') + '>';
+    var html = '<div class="po-tray" id="po-tray"' + ((poEdit && poTrayOn) ? '' : ' hidden') + '>';
+    if (poEdit) {
+      html += '<button type="button" class="po-add po-add-zone" data-kh="po-box-add">'
+        + '<span class="po-add-art">＋</span><b>부서 박스</b></button>';
+      html += '<button type="button" class="po-add po-add-zone del" data-kh="po-box-del"' + (poSelZone ? '' : ' disabled') + '>'
+        + '<span class="po-add-art">🗑</span><b>박스 지우기</b></button>';
+    }
     Object.keys(PO_TYPES).forEach(function (t) {
       html += '<button type="button" class="po-add" data-kh="po-add" data-type="' + t + '">'
         + '<span class="po-add-art">' + poFurnSvg(t) + '</span><b>' + esc(PO_TYPES[t].label) + '</b></button>';
@@ -5611,6 +5728,13 @@
     html += '</div>';
     return html;
   }
+
+  var PO_PHONE_SVG = '<svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true" focusable="false">'
+    + '<rect x="6" y="2.5" width="12" height="19" rx="2.6" fill="#4c4356"/>'
+    + '<rect x="7.6" y="5" width="8.8" height="13.2" rx="1.2" fill="#fff7fb"/>'
+    + '<rect x="9.4" y="7" width="5.2" height="1.8" rx=".9" fill="#cfe0f7"/>'
+    + '<rect x="9.4" y="10.2" width="3.4" height="1.4" rx=".7" fill="#f6cfe0"/>'
+    + '<circle cx="12" cy="20" r="1.1" fill="#fff7fb"/></svg>';
 
   function poTopHtml() {
     var o = officeStore();
@@ -5621,7 +5745,8 @@
       + '<button type="button" data-kh="po-mode" data-mode="in" class="' + (o.mode !== 'out' ? 'on' : '') + '">출근</button>'
       + '<button type="button" data-kh="po-mode" data-mode="out" class="' + (o.mode === 'out' ? 'on' : '') + '">휴식</button>'
       + '</div>'
-      + '<button type="button" class="po-edit' + (poEdit ? ' on' : '') + '" data-kh="po-edit">' + (poEdit ? '완료' : '꾸미기') + '</button>'
+      + '<button type="button" class="po-phone-btn" data-kh="po-talk" aria-label="베로톡 열기" title="베로톡">' + PO_PHONE_SVG + '</button>'
+      + '<button type="button" class="po-edit po-tools-btn' + (poEdit ? ' on' : '') + '" data-kh="po-menu" aria-label="픽셀룸 메뉴" aria-haspopup="true">≡</button>'
       + '</div>';
   }
 
@@ -5668,7 +5793,7 @@
     allCodes().forEach(function (code) {
       var el = floor.querySelector('.po-staff[data-code="' + code + '"]');
       if (!el) return;
-      var to = (mode === 'out') ? poPantrySpot(code) : (o.staff[code] || poDefaultSeat(code));
+      var to = (mode === 'out') ? poPantrySpot(code) : poSeatPos(code);
       if (mode === 'in' && wasOut) {
         /* 탕비실에서 걸어 나와요 */
         var from = poPantrySpot(code);
@@ -5759,6 +5884,9 @@
     if (d.moved) {
       if (d.staff) {
         var o = officeStore();
+        /* 직접 끌어 옮긴 직원은 책상 지정석에서 벗어나요 */
+        var map = poSeatMap();
+        Object.keys(map).forEach(function (k) { if (map[k] === d.code) delete map[k]; });
         o.staff[d.code] = { x: +x.toFixed(2), y: +y.toFixed(2) };
         saveH();
       } else {
@@ -5778,17 +5906,203 @@
   });
 
   /* ---------------------------------------------------------
+     14-4. 책상 지정석 — 책상을 꾹 누르면 그 책상에 앉을 직원 한 명
+  --------------------------------------------------------- */
+  function poSeatPickHtml(deskId) {
+    var map = poSeatMap();
+    var cur = map[deskId] || '';
+    var html = '<div class="po-pick" id="po-pick"><div class="po-pick-bg" data-kh="po-pick-close"></div>'
+      + '<div class="po-pick-card" role="dialog" aria-modal="true" aria-label="책상 지정석">'
+      + '<div class="po-pick-head"><b>이 책상에 앉을 직원</b><button type="button" data-kh="po-pick-close" aria-label="닫기">✕</button></div>'
+      + '<div class="po-pick-list">';
+    allCodes().forEach(function (code) {
+      html += '<button type="button" class="po-pick-row' + (cur === code ? ' on' : '') + '" data-kh="po-seat" data-desk="' + esc(deskId) + '" data-code="' + esc(code) + '">'
+        + avatar(code, 28)
+        + '<span class="po-pick-body"><b>' + esc(botName(code)) + '</b><em>' + esc(botRank(code)) + '</em></span>'
+        + (cur === code ? '<i class="po-pick-on">지정됨</i>' : '')
+        + '</button>';
+    });
+    html += '</div>'
+      + '<button type="button" class="po-pick-clear" data-kh="po-seat" data-desk="' + esc(deskId) + '" data-code="">지정 해제</button>'
+      + '</div></div>';
+    return html;
+  }
+  function poSeatPickClose() {
+    var el = document.getElementById('po-pick');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+  function openSeatPick(deskId) {
+    if (!deskId) return;
+    poSeatPickClose();
+    var wrap = document.createElement('div');
+    wrap.innerHTML = poSeatPickHtml(deskId);
+    document.body.appendChild(wrap.firstChild);
+  }
+
+  var deskPress = null;
+  function deskPressCancel() {
+    if (!deskPress) return;
+    window.clearTimeout(deskPress.timer);
+    deskPress = null;
+  }
+  document.addEventListener('pointerdown', function (e) {
+    if (poEdit) return;
+    var desk = e.target.closest ? e.target.closest('.po-f-desk') : null;
+    if (!desk) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    deskPressCancel();
+    var id = desk.getAttribute('data-id');
+    deskPress = {
+      x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(function () {
+        deskPress = null;
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
+        openSeatPick(id);
+      }, 420)
+    };
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!deskPress) return;
+    if (Math.abs(e.clientX - deskPress.x) > 10 || Math.abs(e.clientY - deskPress.y) > 10) deskPressCancel();
+  }, { passive: true });
+  document.addEventListener('pointerup', deskPressCancel);
+  document.addEventListener('pointercancel', deskPressCancel);
+
+  /* ---------------------------------------------------------
+     14-5. 픽셀룸 ≡ 메뉴 · 부서 박스 꾸미기(크기·추가·삭제)
+  --------------------------------------------------------- */
+  function poMenuClose() {
+    var el = document.getElementById('po-tools-pop');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
+  function openPoMenu() {
+    if (document.getElementById('po-tools-pop')) { poMenuClose(); return; }
+    var html = '<div class="po-tools-pop" id="po-tools-pop">'
+      + '<div class="po-tools-bg" data-kh="po-menu-close"></div>'
+      + '<div class="po-tools-card" role="menu" aria-label="픽셀룸 메뉴">'
+      + '<button type="button" role="menuitem" data-kh="po-edit">' + (poEdit ? '꾸미기 끝' : '꾸미기') + '</button>';
+    if (poEdit) {
+      html += '<button type="button" role="menuitem" data-kh="po-tray-toggle">가구 서랍</button>'
+        + '<button type="button" role="menuitem" data-kh="po-box-add">부서 박스 추가</button>'
+        + '<button type="button" role="menuitem" data-kh="po-box-del"' + (poSelZone ? '' : ' disabled') + '>박스 지우기</button>';
+    }
+    html += '</div></div>';
+    var wrap = document.createElement('div');
+    wrap.innerHTML = html;
+    document.body.appendChild(wrap.firstChild);
+  }
+
+  function poAddBox() {
+    K.openSheet({
+      title: '부서 박스 추가',
+      fields: [{ name: 'name', label: '이름', value: '새 구역', placeholder: '예) 스터디룸' }],
+      onSubmit: function (v) {
+        var o = officeStore();
+        if (!Array.isArray(o.boxAdd)) o.boxAdd = [];
+        var n = o.boxAdd.length;
+        var id = 'bz-' + Date.now().toString(36);
+        o.boxAdd.push({
+          id: id,
+          name: String(v.name || '').trim().slice(0, 12) || '새 구역',
+          color: PO_BOX_COLORS[n % PO_BOX_COLORS.length],
+          x0: 8 + (n % 2) * 26, y0: 66, x1: 32 + (n % 2) * 26, y1: 88
+        });
+        poSelZone = id;
+        saveH();
+        poPaintFloor();
+      }
+    });
+  }
+  function poDelBoxNow(key) {
+    var o = officeStore();
+    var isAdd = (o.boxAdd || []).some(function (b) { return b && b.id === key; });
+    if (isAdd) {
+      o.boxAdd = o.boxAdd.filter(function (b) { return !b || b.id !== key; });
+    } else {
+      if (!Array.isArray(o.boxDel)) o.boxDel = [];
+      if (o.boxDel.indexOf(key) < 0) o.boxDel.push(key);
+    }
+    poSelZone = '';
+    saveH();
+    poPaintFloor();
+  }
+  function poDelBox() {
+    if (!poSelZone) { K.toast('지울 박스를 먼저 눌러 주세요'); return; }
+    var key = poSelZone;
+    K.askConfirm({
+      text: '이 박스를 지울까요?',
+      ok: '지우기', cancel: '취소', ico: '🗑',
+      onOk: function () { poDelBoxNow(key); }
+    });
+  }
+
+  /* 박스 모서리를 끌어 크기를 바꿔요 */
+  var poZoneDrag = null;
+  document.addEventListener('pointerdown', function (e) {
+    var h = e.target.closest ? e.target.closest('.po-res') : null;
+    if (!h) return;
+    var floor = document.getElementById('po-floor');
+    if (!floor) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var key = h.getAttribute('data-zone');
+    var z = poZoneRect(key);
+    if (!z) return;
+    poZoneDrag = {
+      key: key, corner: String(h.getAttribute('data-corner') || 'se'),
+      r: floor.getBoundingClientRect(),
+      z: { x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1 },
+      el: floor.querySelector('.po-zone[data-zone="' + key + '"]')
+    };
+    poSelZone = key;
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!poZoneDrag) return;
+    var d = poZoneDrag;
+    var x = Math.max(0, Math.min(100, (e.clientX - d.r.left) / d.r.width * 100));
+    var y = Math.max(0, Math.min(100, (e.clientY - d.r.top) / d.r.height * 100));
+    if (d.corner.indexOf('w') >= 0) d.z.x0 = Math.min(x, d.z.x1 - 6);
+    if (d.corner.indexOf('e') >= 0) d.z.x1 = Math.max(x, d.z.x0 + 6);
+    if (d.corner.indexOf('n') >= 0) d.z.y0 = Math.min(y, d.z.y1 - 4);
+    if (d.corner.indexOf('s') >= 0) d.z.y1 = Math.max(y, d.z.y0 + 4);
+    if (d.el) {
+      d.el.style.left = d.z.x0.toFixed(2) + '%';
+      d.el.style.top = d.z.y0.toFixed(2) + '%';
+      d.el.style.width = (d.z.x1 - d.z.x0).toFixed(2) + '%';
+      d.el.style.height = (d.z.y1 - d.z.y0).toFixed(2) + '%';
+    }
+  }, { passive: true });
+  document.addEventListener('pointerup', function () {
+    if (!poZoneDrag) return;
+    var d = poZoneDrag;
+    poZoneDrag = null;
+    poSaveRect(d.key, d.z);
+    poPaintFloor();
+  });
+  document.addEventListener('pointercancel', function () {
+    if (!poZoneDrag) return;
+    poZoneDrag = null;
+    poPaintFloor();
+  });
+
+  /* 꾸미기 중에 박스를 누르면 골라져요 (그 박스만 지우기 버튼이 열려요) */
+  document.addEventListener('click', function (e) {
+    if (!poEdit) return;
+    if (e.target.closest && e.target.closest('.po-res')) return;
+    var z = e.target.closest ? e.target.closest('.po-zone') : null;
+    if (!z) return;
+    var key = z.getAttribute('data-zone');
+    if (!key) return;
+    poSelZone = (poSelZone === key ? '' : key);
+    poPaintFloor();
+  });
+
+  /* ---------------------------------------------------------
      15. 케로홀딩스 화면 그리기
   --------------------------------------------------------- */
   function holdingHtml() {
     officeStore();
     var html = '<div id="holding-root" class="kh-root po-root">';
-    html += '<div id="po-bar-host">' + poTopHtml() + '</div>';
-    html += '<div class="po-layout">';
-    html += '<div class="po-col">';
-    html += '<div id="po-floor-host">' + poFloorHtml() + '</div>';
-    html += '<div id="po-tray-host">' + poTrayHtml() + '</div>';
-    html += '</div>';
     html += '<div id="kh-sections" class="kh-sections po-col-cards">';
     secOrder().forEach(function (key) {
       if (key === 'day') {
@@ -5813,8 +6127,6 @@
     ensureReports();
     poEdit = false;
     body.innerHTML = holdingHtml();
-    poPaintFloor();
-    /* 홀딩스 방은 블록 그리기(paintRoom)를 거치지 않아요 — 오른쪽 위 도구도 여기서 다시 그려요 */
     try { if (K.paintRoomTools) K.paintRoomTools(); } catch (e) { /* 무시 */ }
   }
 
@@ -6620,9 +6932,27 @@
       case 'po-mode': poSetMode(el.getAttribute('data-mode')); break;
       case 'po-edit':
         poEdit = !poEdit;
+        if (!poEdit) poSelZone = '';
+        poTrayOn = true;
+        poMenuClose();
         poPaintFloor();
-        K.toast(poEdit ? '꾸미기 — 가구를 끌어 옮기고 ✕로 빼요' : '꾸미기 끝');
+        K.toast(poEdit ? '꾸미기 — 박스 크기와 가구를 고쳐요' : '꾸미기 끝');
         break;
+      case 'po-menu': openPoMenu(); break;
+      case 'po-menu-close': poMenuClose(); break;
+      case 'po-tray-toggle': poMenuClose(); poTrayOn = !poTrayOn; poPaintFloor(); break;
+      case 'po-box-add': poMenuClose(); poAddBox(); break;
+      case 'po-box-del': poMenuClose(); poDelBox(); break;
+      case 'po-seat': {
+        var pkDesk = el.getAttribute('data-desk');
+        var pkCode = el.getAttribute('data-code') || '';
+        poAssignSeat(pkDesk, pkCode);
+        poSeatPickClose();
+        poPaintFloor();
+        if (pkCode) K.toast(botName(pkCode) + ' 지정석에 앉았어요');
+        break;
+      }
+      case 'po-pick-close': poSeatPickClose(); break;
       case 'po-add': poAddFurn(el.getAttribute('data-type')); break;
       case 'po-del': poDelFurn(el.getAttribute('data-id')); break;
       case 'po-talk':
@@ -7457,6 +7787,24 @@
     }, 320);
   };
   K.paintDeptPanels = paintDeptPanels;
+  /* ---- 오피스 탭 — 픽셀룸을 바로 그리고, ≡ 팝업이 쓸 내용을 넘겨요 ---- */
+  K.paintOffice = function () {
+    try { ensureReports(); } catch (e) { /* 무시 */ }
+    poPaintFloor();
+  };
+  K.officeFloorHtml = poFloorHtml;
+  K.reportsDayHtml = function () {
+    try { ensureReports(); } catch (e) { /* 무시 */ }
+    return reportsHtml();
+  };
+  K.periodHtml = function (scope) { return periodAccHtml(scope === 'y' ? 'y' : 'm'); };
+  K.briefHtml = function (depts) {
+    var list = (Array.isArray(depts) && depts.length) ? depts : REPORT_DEPTS;
+    return roomBriefHtml('', list);
+  };
+  K.reportDepts = REPORT_DEPTS.slice();
+  K.deptLabelOf = deptName;
+  K.workTallyHtml = workDrawer;
   K.isHoldingName = function (name) {
     var t = String(name || '').replace(/\s+/g, '').toLowerCase();
     return t.indexOf('홀딩스') >= 0 || t.indexOf('holding') >= 0;
