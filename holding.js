@@ -509,7 +509,7 @@
 
     var size = 0;
     try { size = JSON.stringify(K.state()).length; } catch (e) { size = 0; }
-    out.push('저장 상태 ' + Math.round(size / 1024) + 'KB · 제미나이 ' + (K.aiOn() ? '연결됨' : '미연결'));
+    out.push('저장 상태 ' + Math.round(size / 1024) + 'KB · AI ' + (K.aiOn() ? '연결됨' : '미연결'));
     out.push('팀장 전달 — ' + teamLeadNotes());
     out.push(wait ? '총평: 결재 대기 ' + wait + '건부터 확인하겠습니다' : '총평: 오늘 결재는 모두 끝났습니다');
     return out;

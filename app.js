@@ -7349,9 +7349,11 @@
   --------------------------------------------------------- */
 
   /* ---------------------------------------------------------
-     11-1. 제미나이 연결 (키는 이 폰 브라우저에만)
+     11-1. AI 연결 — 제미나이 1·2 · Groq (키는 이 폰 브라우저에만)
   --------------------------------------------------------- */
   var GEMINI_KEY_STORE = 'pastel-desk-gemini-key-v1';
+  var GEMINI_KEY2_STORE = 'pastel-desk-gemini-key-2-v1';
+  var GROQ_KEY_STORE = 'pastel-desk-groq-key-v1';
   /* 새 키는 AQ.(AI Studio 인증 키·Vertex Express) 또는 AIza...(옛 표준 키)로 시작해요.
      같은 키라도 발급 경로에 따라 연결 주소가 달라서 callGemini가 두 곳을 다 시도해요. */
   /* 2026년 12월 기준으로 무료 키에서 자주 통하는 모델부터.
@@ -7361,26 +7363,67 @@
   var GEMINI_LIST_URL = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100';
   /* 텍스트 대화에 못 쓰는 모델(임베딩·이미지·영상·음성 등)은 목록에서 걸러요 */
   var GEMINI_MODEL_SKIP = ['embedding', 'imagen', 'veo', 'tts', 'audio', 'native-audio', 'image', 'robotics', 'computer-use'];
+  /* Groq — OpenAI 호환 주소라 messages 배열을 그대로 보내요. 무료 티어에서 잘 도는 70b부터 */
+  var GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+  var GROQ_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
   /* ListModels로 찾은 목록 — 이 탭이 열려 있는 동안만 기억해요 (폰에는 저장하지 않음) */
   var geminiDiscovery = { stamp: '', models: null, pending: null, pendingStamp: '', failStamp: '', failAt: 0 };
   var geminiActiveModels = GEMINI_MODELS.slice();
   var geminiModelUsed = '';
-  var GEMINI_KEY_PLACEHOLDER = "AQ. 또는 AIza... (Copy key로 전체 복사)";
-  var GEMINI_KEY_HINT = "키 목록에 보이는 ... 축약본 말고, 키를 눌러 들어간 상세 화면의 Copy key로 전체(약 53자)를 복사해 주세요.";
-  var GEMINI_TRUNC_WARN = "목록의 ... 축약본이 아니라 상세 화면의 Copy key로 전체 키를 복사해 주세요!";
+  var aiProviderUsed = '';   /* 마지막으로 답한 키 — 제미나이 1·제미나이 2·Groq */
+  var aiModelUsed = '';
+  var GEMINI_KEY_PLACEHOLDER = "AQ. 또는 AIza...";
+  var GEMINI_TRUNC_WARN = "… 축약본 말고 Copy key로 전체를 복사해 주세요";
 
-  function getGeminiKey() {
-    try { return cleanGeminiKey(window.localStorage.getItem(GEMINI_KEY_STORE) || ''); } catch (e) { return ''; }
+  /* 키는 저장 이름만 다르고 읽고 쓰는 방식은 같아요 */
+  function readStoredKey(name) {
+    try { return cleanGeminiKey(window.localStorage.getItem(name) || ''); } catch (e) { return ''; }
   }
-  function setGeminiKey(k) {
-    try { window.localStorage.setItem(GEMINI_KEY_STORE, cleanGeminiKey(k)); } catch (e) { /* 무시 */ }
+  function writeStoredKey(name, k) {
+    try { window.localStorage.setItem(name, cleanGeminiKey(k)); } catch (e) { /* 무시 */ }
   }
-  function clearGeminiKey() {
-    try { window.localStorage.removeItem(GEMINI_KEY_STORE); } catch (e) { /* 무시 */ }
+  function removeStoredKey(name) {
+    try { window.localStorage.removeItem(name); } catch (e) { /* 무시 */ }
+  }
+  function getGeminiKey() { return readStoredKey(GEMINI_KEY_STORE); }
+  function getGeminiKey2() { return readStoredKey(GEMINI_KEY2_STORE); }
+  function getGroqKey() { return readStoredKey(GROQ_KEY_STORE); }
+  function setGeminiKey(k) { writeStoredKey(GEMINI_KEY_STORE, k); }
+  function resetAiCheck() {
     geminiCheck = { state: '', text: '' };
     geminiDiscovery = { stamp: '', models: null, pending: null, pendingStamp: '', failStamp: '', failAt: 0 };
     geminiActiveModels = GEMINI_MODELS.slice();
     geminiModelUsed = '';
+    aiProviderUsed = '';
+    aiModelUsed = '';
+  }
+  function clearGeminiKey() {
+    removeStoredKey(GEMINI_KEY_STORE);
+    resetAiCheck();
+  }
+
+  /* 🔑 팝업에 놓는 세 칸 — 시도 순서도 이 순서예요 */
+  var AI_SLOTS = [
+    { id: 'g1', store: GEMINI_KEY_STORE, kind: 'gemini', label: '제미나이 1', placeholder: GEMINI_KEY_PLACEHOLDER },
+    { id: 'g2', store: GEMINI_KEY2_STORE, kind: 'gemini', label: '제미나이 2', placeholder: '예비 구글 키 (AQ. 또는 AIza...)' },
+    { id: 'gq', store: GROQ_KEY_STORE, kind: 'groq', label: 'Groq', placeholder: 'gsk_...' }
+  ];
+  function aiSlot(id) {
+    for (var i = 0; i < AI_SLOTS.length; i++) { if (AI_SLOTS[i].id === id) return AI_SLOTS[i]; }
+    return null;
+  }
+  function aiKeyFor(id) {
+    var s = aiSlot(id);
+    return s ? readStoredKey(s.store) : '';
+  }
+  /* 등록된 키만, 제미나이 1 → 제미나이 2 → Groq 순서로 */
+  function aiKeys() {
+    var out = [];
+    AI_SLOTS.forEach(function (s) {
+      var k = readStoredKey(s.store);
+      if (k) out.push({ slot: s, key: k });
+    });
+    return out;
   }
   /* 붙여 넣은 값의 앞뒤 공백·줄바꿈·따옴표를 걷어내요 */
   function cleanGeminiKey(k) {
@@ -7404,7 +7447,15 @@
     if (s.length <= 10) return s.slice(0, 2) + '••••';
     return s.slice(0, 6) + '••••••' + s.slice(-4);
   }
-  function aiOn() { return !!getGeminiKey(); }
+  function groqKeyProblem(k) {
+    var s = cleanGeminiKey(k);
+    if (!s) return 'Groq 키를 붙여 넣어 주세요';
+    if (keyLooksTruncated(s)) return 'Groq 키 전체를 다시 복사해 주세요';
+    if (s.indexOf('gsk_') !== 0) return 'Groq 키는 gsk_로 시작해요';
+    if (s.length < 20) return 'Groq 키가 너무 짧아요 · 콘솔에서 Copy 해 주세요';
+    return '';
+  }
+  function aiOn() { return aiKeys().length > 0; }
 
   /* 저장한 키가 실제로 구글에서 통하는지 한 번 찔러 보는 상태 */
   var geminiCheck = { state: '', text: '' };
@@ -7428,79 +7479,39 @@
     saveUsage(u);
   }
 
-  /* 정원 위쪽의 접이식 키 설정 패널 */
-  function aiKeyPanel() {
-    var key = getGeminiKey();
-    var used = usageToday();
-    var html = '<div class="ai-card key-panel' + (key ? ' on' : '') + '">';
-    html += '<div class="ai-head"><span class="ai-title">🔑 제미나이 연결 설정'
-      + ' <span class="ai-badge' + (key ? ' on' : '') + '">' + (key ? '연결됨' : '연결 안 됨') + '</span></span>';
-    html += '<button class="kp-close" data-act="toggle-key" aria-label="설정 접기">✕</button></div>';
-    if (key) {
-      html += '<p class="ai-masked">' + esc(keyMask(key)) + ' <span class="ai-keylen">' + key.length + '자</span></p>';
-      if (keyLooksTruncated(key) || key.length < 20) {
-        html += '<p class="ai-warn">키가 짧아 보여요 · Copy key로 전체를 다시 복사해 주세요</p>';
-      }
-      if (geminiCheck.state === 'wait') html += '<p class="ai-check">구글에 연결해 보는 중…</p>';
-      if (geminiCheck.state === 'ok') html += '<p class="ai-ok">✓ ' + esc(geminiCheck.text) + '</p>';
-      if (geminiCheck.state === 'fail') html += '<p class="ai-warn">' + esc(geminiCheck.text) + '</p>';
-      html += '<div class="ai-actions">';
-      html += '<button class="ai-btn ghost" data-act="check-key">연결 확인</button>';
-      html += '<button class="ai-btn ghost" data-act="open-key">키 변경</button>';
-      html += '<button class="ai-btn danger" data-act="clear-key">연결 해제</button>';
-      html += '</div>';
-    } else {
-      html += '<form class="ai-form" id="ai-key-form">';
-      html += '<input id="ai-key-input" type="password" placeholder="' + esc(GEMINI_KEY_PLACEHOLDER) + '" autocomplete="off" spellcheck="false" aria-label="제미나이 API 키">';
-      html += '<button type="submit">저장</button>';
-      html += '</form>';
-      html += '<p class="ai-keyhint" id="ai-key-warn">' + esc(GEMINI_KEY_HINT) + '</p>';
-    }
-    html += '<p class="ai-note">이 키는 내 폰 브라우저(localStorage)에만 저장되고 외부에 공개되지 않아요. 서버를 거치지 않고 구글에 바로 부르는 데만 써요. 안건을 올리면 16마리의 성격 설명과 안건만 함께 전달돼요.</p>';
-    html += '<p class="ai-usage">오늘 제미나이 호출 <b>' + Number(used.calls || 0) + '회</b> · 밤 12시에 새로 세요</p>';
-    html += '<a class="ai-help" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">구글 AI 스튜디오에서 무료 키 발급받기 ↗</a>';
-    html += '</div>';
-    return html;
+  /* 베로톡 위쪽 접이식 열쇠 패널 — 제미나이 1 · 제미나이 2 · Groq 세 칸 */
+  function aiKeyRowHtml(s) {
+    var key = readStoredKey(s.store);
+    var ph = key ? keyMask(key) : s.placeholder;
+    return '<div class="ai-row">'
+      + '<span class="ai-row-lb">' + esc(s.label) + '</span>'
+      + '<input id="ai-key-' + s.id + '" type="password" placeholder="' + esc(ph) + '" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="' + esc(s.label) + ' API 키">'
+      + '<button type="button" class="ai-x' + (key ? '' : ' off') + '" data-act="clear-key" data-which="' + s.id + '" aria-label="' + esc(s.label) + ' 키 지우기">✕</button>'
+      + '</div>';
   }
 
-  function openKeySheet(warnText) {
-    var key = getGeminiKey();
-    openSheet({
-      title: '🔑 제미나이 API 키',
-      fields: [
-        {
-          name: 'key', label: key ? '새 키로 바꾸기' : 'API 키', type: 'password', value: '',
-          placeholder: key ? keyMask(key) : GEMINI_KEY_PLACEHOLDER,
-          hint: GEMINI_KEY_HINT + ' 이 키는 내 폰 브라우저(localStorage)에만 저장되며 외부에 공개되지 않아요.'
-        }
-      ],
-      onSubmit: function (v) {
-        var problem = geminiKeyProblem(v.key);
-        if (problem) {
-          /* 시트가 닫힌 뒤라 경고를 띄워 다시 열기 */
-          toast(problem);
-          openKeySheet(problem);
-          return;
-        }
-        setGeminiKey(v.key);
-        geminiCheck = { state: '', text: '' };
-        toast('제미나이 키를 연결했어요 · 이 폰에만 저장됐어요');
-        refreshAI();
-        checkGeminiKey();
-      },
-      onDelete: key ? function () {
-        clearGeminiKey();
-        toast('제미나이 연결을 해제했어요');
-        refreshAI();
-      } : null,
-      deleteLabel: '연결 해제'
-    });
-    if (warnText) {
-      var hintEl = sheetBodyEl.querySelector('.field .hint');
-      if (hintEl) { hintEl.textContent = warnText; hintEl.className = 'hint warn'; }
-      var inp = sheetBodyEl.querySelector('input');
-      if (inp) inp.blur();
-    }
+  function aiKeyPanel() {
+    var keys = aiKeys();
+    var used = usageToday();
+    var html = '<div class="ai-card key-panel' + (keys.length ? ' on' : '') + '">';
+    html += '<div class="ai-head"><span class="ai-title">🔑 AI 키'
+      + ' <span class="ai-badge' + (keys.length ? ' on' : '') + '">' + (keys.length ? keys.length + '개 연결' : '연결 안 됨') + '</span></span>';
+    html += '<button class="kp-close" data-act="toggle-key" aria-label="설정 접기">✕</button></div>';
+    html += '<form class="ai-keys" id="ai-key-form" autocomplete="off">';
+    AI_SLOTS.forEach(function (s) { html += aiKeyRowHtml(s); });
+    html += '<div class="ai-row-btns">'
+      + '<button type="submit">저장</button>'
+      + '<button type="button" class="ghost" data-act="check-key"' + (keys.length ? '' : ' disabled') + '>연결 확인</button>'
+      + '</div>';
+    html += '</form>';
+    if (geminiCheck.state === 'wait') html += '<p class="ai-check">연결해 보는 중…</p>';
+    if (geminiCheck.state === 'ok') html += '<p class="ai-ok">✓ ' + esc(geminiCheck.text) + '</p>';
+    if (geminiCheck.state === 'fail') html += '<p class="ai-warn">' + esc(geminiCheck.text) + '</p>';
+    html += '<p class="ai-usage">오늘 AI 호출 <b>' + Number(used.calls || 0) + '회</b></p>';
+    html += '<p class="ai-links"><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">구글 AI 스튜디오 ↗</a>'
+      + '<a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq 콘솔 ↗</a></p>';
+    html += '</div>';
+    return html;
   }
 
   function geminiEndpoints(model, key) {
@@ -7538,22 +7549,25 @@
     });
   }
 
-  /* 사용자에게 보일 실제 원인 요약 (예: 키가 잘렸거나 잘못됨(401)) */
+  /* 사용자에게 보일 실제 원인 요약 (예: 제미나이 1 · 무료 한도 초과(429)) */
   function geminiErrorText(err) {
     var status = err && err.status;
     var detail = String((err && err.detail) || '').replace(/\s+/g, ' ').trim();
     if (detail.length > 120) detail = detail.slice(0, 117) + '…';
+    var msg = String((err && err.message) || '');
     var why;
     if (status === 400 || status === 401) why = '키가 잘렸거나 잘못됨(' + status + ')';
     else if (status === 403) why = '권한·결제 설정 필요(403)';
     else if (status === 404) why = '이 모델을 지금은 쓸 수 없음(404)';
     else if (status === 429) why = '무료 한도 초과(429) · 잠시 뒤 다시';
-    else if (status >= 500) why = '구글 서버가 잠시 불안정(' + status + ')';
-    else if (String((err && err.message) || '') === 'no-key') why = '키가 저장되어 있지 않음';
-    else if (/^empty/.test(String((err && err.message) || ''))) why = '구글이 빈 답을 줌(안전 필터일 수 있어요)';
-    else if (/^all-failed/.test(String((err && err.message) || ''))) why = '모든 모델·주소에서 응답이 없음';
+    else if (status >= 500) why = '서버가 잠시 불안정(' + status + ')';
+    else if (msg === 'no-key') why = 'AI 키가 저장되어 있지 않음';
+    else if (/^empty/.test(msg)) why = '빈 답을 줌(안전 필터일 수 있어요)';
+    else if (/^all-failed/.test(msg)) why = '모든 모델·주소에서 응답이 없음';
     else why = '인터넷 연결이나 브라우저 차단을 확인해 주세요';
-    return why + (detail ? ' · ' + detail : '');
+    /* 어느 칸의 키가 막혔는지 앞에 붙여요 (여러 키를 쓰니 원인을 바로 알게) */
+    var who = String((err && err.provider) || '').trim();
+    return (who ? who + ' · ' : '') + why + (detail ? ' · ' + detail : '') + (err && err.allTried ? ' · ' + err.allTried + ' 모두 실패' : '');
   }
 
   /* ---------------- 쓸 수 있는 제미나이 모델 자동 찾기 (ListModels) ---------------- */
@@ -7690,35 +7704,60 @@
     return p;
   }
 
-  /* 저장한 키로 가벼운 확인 호출을 해 봐요 (사용량 카운터에는 넣지 않음) */
+  /* 등록한 키로 가벼운 확인 호출을 해 봐요 (사용량 카운터에는 넣지 않음) */
   function checkGeminiKey() {
-    var key = getGeminiKey();
-    if (!key) { geminiCheck = { state: '', text: '' }; refreshAI(); return; }
+    if (!aiOn()) { resetAiCheck(); refreshAI(); return; }
     geminiCheck = { state: 'wait', text: '' };
     refreshAI();
-    /* 1) 이 키로 쓸 수 있는 모델을 먼저 물어보고  2) 그중 첫 모델로 연결 확인 */
-    return discoverGeminiModels(key).then(function () {
-      return callGemini('연결 확인용이야. 아주 짧게 한 마디만 해.', [], '연결 확인', { quiet: true, _found: true });
-    }).then(function () {
-      geminiCheck = { state: 'ok', text: '구글 연결 확인됨 · ' + (geminiModelUsed ? geminiModelUsed + ' 모델로 ' : '') + '바로 대화할 수 있어요' };
-      refreshAI();
-      toast('제미나이 연결 확인됐어요 ✓');
-    }).catch(function (err) {
-      geminiCheck = { state: 'fail', text: geminiErrorText(err) };
-      refreshAI();
-      toast('키 확인 실패 · ' + geminiErrorText(err));
-    });
+    return callGemini('연결 확인용이야. 아주 짧게 한 마디만 해.', [], '연결 확인', { quiet: true })
+      .then(function () {
+        var who = aiProviderUsed || 'AI';
+        geminiCheck = { state: 'ok', text: who + ' 연결 확인됨' + (aiModelUsed ? ' · ' + aiModelUsed : '') };
+        refreshAI();
+        toast(who + ' 연결 확인됐어요 ✓');
+      }).catch(function (err) {
+        geminiCheck = { state: 'fail', text: geminiErrorText(err) };
+        refreshAI();
+        toast('키 확인 실패 · ' + geminiErrorText(err));
+      });
   }
 
-  /* 사용할 모델 목록은 discoverGeminiModels가 찾은 것으로 바뀔 수 있어요 */
+  /* 저장된 키를 제미나이 1 → 제미나이 2 → Groq 순서로 시도하고,
+     한도·오류·빈 답이면 다음 키로 자동으로 넘어가요. */
   function callGemini(systemText, history, userText, opts) {
-    var key = getGeminiKey();
-    if (!key) return Promise.reject(new Error('no-key'));
+    var list = aiKeys();
+    if (!list.length) return Promise.reject(new Error('no-key'));
+    opts = opts || {};
+    var firstErr = null;
+
+    function attempt(i) {
+      if (i >= list.length) {
+        var err = firstErr || new Error('all-failed');
+        if (list.length > 1) err.allTried = list.map(function (it) { return it.slot.label; }).join('·');
+        return Promise.reject(err);
+      }
+      var item = list[i];
+      var run = item.slot.kind === 'groq'
+        ? callGroq(item.key, systemText, history, userText, opts)
+        : callGeminiWithKey(item.key, systemText, history, userText, opts);
+      return run.then(function (text) {
+        aiProviderUsed = item.slot.label;
+        return text;
+      }).catch(function (err) {
+        if (err && !err.provider) err.provider = item.slot.label;
+        if (!firstErr) firstErr = err;
+        return attempt(i + 1);
+      });
+    }
+    return attempt(0);
+  }
+
+  /* 제미나이 키 하나로 호출 — 404(모델 없음)면 그 키로 쓸 수 있는 모델을 찾아 한 번 더 */
+  function callGeminiWithKey(key, systemText, history, userText, opts) {
     opts = opts || {};
     return callGeminiRun(key, systemText, history, userText, opts).catch(function (err) {
-      /* 404는 "이 모델이 지금 없음" — 아직 목록을 안 받았으면 실제 모델을 찾아 한 번 더 */
       var missing = err && (err.status === 404 || err.code === 'NOT_FOUND');
-      if (!missing || opts._found) throw err;
+      if (!missing) throw err;
       return discoverGeminiModels(key).then(function (list) {
         if (!list || !list.length) throw err;
         var again = {};
@@ -7727,6 +7766,76 @@
         return callGeminiRun(key, systemText, history, userText, again);
       });
     });
+  }
+
+  /* ---------- Groq (OpenAI 호환) ---------- */
+  function groqResponseError(res) {
+    return res.text().then(function (raw) {
+      var detail = '', code = '';
+      try {
+        var o = JSON.parse(raw || '{}');
+        if (o && o.error) {
+          detail = String(o.error.message || '').trim();
+          code = String(o.error.code || o.error.type || '').trim();
+        }
+      } catch (e) {
+        detail = String(raw || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+      }
+      var err = new Error('HTTP ' + res.status + (code ? ' ' + code : '') + (detail ? ': ' + detail : ''));
+      err.status = res.status;
+      err.code = code;
+      err.detail = detail;
+      return err;
+    });
+  }
+
+  function callGroq(key, systemText, history, userText, opts) {
+    opts = opts || {};
+    var messages = [];
+    if (String(systemText || '').trim()) messages.push({ role: 'system', content: String(systemText) });
+    (history || []).slice(-8).forEach(function (m) {
+      messages.push({ role: m.role === 'model' ? 'assistant' : 'user', content: String(m.text || '') });
+    });
+    messages.push({ role: 'user', content: String(userText || '') });
+    var temp = typeof opts.temperature === 'number' ? opts.temperature : 0.95;
+    var lastErr = null;
+
+    function post(model) {
+      var payload = {
+        model: model,
+        messages: messages,
+        temperature: Math.max(0, Math.min(2, temp)),
+        top_p: 0.95,
+        max_tokens: Math.max(16, Number(opts.maxTokens) || 300)
+      };
+      if (!opts.quiet) bumpCall();
+      return fetch(GROQ_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        body: JSON.stringify(payload)
+      }).then(function (res) {
+        if (!res.ok) return groqResponseError(res).then(function (err) { throw err; });
+        return res.json();
+      }).then(function (json) {
+        var c = json && json.choices && json.choices[0];
+        var text = String((c && c.message && c.message.content) || '').trim();
+        if (!text) throw new Error('empty');
+        aiModelUsed = model;
+        return text;
+      });
+    }
+
+    /* 모델이 내려간 경우(404·400 model_decommissioned)만 다음 모델로, 429·401은 그대로 넘겨요 */
+    function tryModel(i) {
+      if (i >= GROQ_MODELS.length) return Promise.reject(lastErr || new Error('all-failed'));
+      return post(GROQ_MODELS[i]).catch(function (err) {
+        lastErr = err;
+        var gone = err && (err.status === 404 || (err.status === 400 && /decommission|not found|does not exist|invalid model/i.test(String(err.detail || err.code || ''))));
+        if (gone) return tryModel(i + 1);
+        throw err;
+      });
+    }
+    return tryModel(0);
   }
 
   function callGeminiRun(key, systemText, history, userText, opts) {
@@ -7792,7 +7901,7 @@
       if (i >= models.length) return Promise.reject(studioErr || lastErr || new Error('all-failed'));
       var model = models[i];
       var ep = geminiEndpoints(model, key);
-      var okReply = function (json) { geminiModelUsed = model; return readReply(json); };
+      var okReply = function (json) { geminiModelUsed = model; aiModelUsed = model; return readReply(json); };
 
       if (stage === 'vertex') {
         return postKeyOnly(ep.vertex, ep.vertexQuery).then(okReply).catch(function (err) {
@@ -8701,7 +8810,7 @@
     if (!aiOn()) {
       gardenKeyOpen = true;
       openBriefing();
-      toast('제미나이 키를 연결하면 새 질문 글감을 지어 드려요');
+      toast('AI 키를 연결하면 새 질문 글감을 지어 드려요');
       return;
     }
     topicBusy = true;
@@ -8765,7 +8874,7 @@
     if (!aiOn()) {
       gardenKeyOpen = true;
       openBriefing();
-      toast('제미나이 키를 연결하면 AI가 새 아이디어를 지어 드려요');
+      toast('AI 키를 연결하면 새 아이디어를 지어 드려요');
       return;
     }
     ideaBusy = true;
@@ -8868,7 +8977,7 @@
 
     if (!key) {
       html += '<div class="tg-cta">'
-        + '<p>🔑 제미나이 키를 연결하면 16마리가 바로 답해요.</p>'
+        + '<p>🔑 AI 키를 연결하면 16마리가 바로 답해요.</p>'
         + '<div class="tg-cta-btns">'
         + '<button class="tg-cta-key" data-act="toggle-key">키 연결하기</button>'
         + '<button class="tg-cta-copy" data-act="copy-pickle">피클에게 복사하기</button>'
@@ -8932,7 +9041,7 @@
     if (!aiOn()) {
       c.messages.push({
         id: uid('m-'), role: 'sys', kind: 'fallback', topic: topic, at: nowStamp(),
-        text: '제미나이 키가 아직 연결되지 않았어요. 🔑 키를 연결하시면 16마리가 바로 답해 드려요. 지금은 이 안건을 복사해서 피클에게 보내 주세요.'
+        text: 'AI 키가 아직 연결되지 않았어요. 🔑 키를 연결하시면 16마리가 바로 답해 드려요. 지금은 이 안건을 복사해서 피클에게 보내 주세요.'
       });
       save(); renderVero(); tgScroll(false);
       return;
@@ -8955,7 +9064,7 @@
       mbtiBusy = false;
       c.messages.push({
         id: uid('m-'), role: 'sys', kind: 'error', topic: topic, at: nowStamp(),
-        text: '제미나이에 연결하지 못했어요 · ' + geminiErrorText(err)
+        text: 'AI에 연결하지 못했어요 · ' + geminiErrorText(err)
           + '\n키를 확인하시거나, 이 안건을 복사해서 피클에게 보내 주세요.'
       });
       c.updated = nowStamp();
@@ -10495,7 +10604,7 @@
       case 'retry-round': {
         var rc = mbtiChatStore();
         if (!rc.topic) { toast('다시 시도할 안건이 없어요'); break; }
-        if (!aiOn()) { gardenKeyOpen = true; renderVero(); toast('먼저 제미나이 키를 연결해 주세요'); break; }
+        if (!aiOn()) { gardenKeyOpen = true; renderVero(); toast('먼저 AI 키를 연결해 주세요'); break; }
         if (mbtiBusy) { toast('16마리가 아직 답하는 중이에요'); break; }
         rc.round = Number(rc.round || 0) + 1;
         rc.tally = { yes: 0, hold: 0, no: 0 };
@@ -10504,17 +10613,18 @@
         break;
       }
 
-      /* ---- 제미나이 키 ---- */
-      case 'open-key':
-        openKeySheet();
-        break;
-      case 'clear-key':
-        if (window.confirm('제미나이 연결을 해제할까요?')) {
-          clearGeminiKey();
-          toast('제미나이 연결을 해제했어요');
+      /* ---- AI 키 (제미나이 1 · 2 · Groq) ---- */
+      case 'clear-key': {
+        var whichSlot = aiSlot(el.getAttribute('data-which') || '');
+        if (!whichSlot) break;
+        if (window.confirm(whichSlot.label + ' 키를 지울까요?')) {
+          removeStoredKey(whichSlot.store);
+          resetAiCheck();
+          toast(whichSlot.label + ' 키를 지웠어요');
           refreshAI();
         }
         break;
+      }
       case 'check-key':
         checkGeminiKey();
         break;
@@ -10977,17 +11087,21 @@
     }
     if (form.id === 'ai-key-form') {
       e.preventDefault();
-      var keyInput = $('#ai-key-input');
-      var warnEl = $('#ai-key-warn');
-      var problem = geminiKeyProblem(keyInput ? keyInput.value : '');
-      if (problem) {
-        if (warnEl) { warnEl.textContent = problem; warnEl.className = 'ai-keyhint warn'; }
-        toast(problem);
-        return;
-      }
-      setGeminiKey(keyInput.value);
-      geminiCheck = { state: '', text: '' };
-      toast('제미나이 키를 연결했어요 · 이 폰에만 저장됐어요');
+      var picked = [];
+      var bad = '';
+      AI_SLOTS.forEach(function (s) {
+        var inp = $('#ai-key-' + s.id);
+        var v = cleanGeminiKey(inp ? inp.value : '');
+        if (!v) return;   /* 빈 칸은 지금 키를 그대로 둬요 */
+        var problem = s.kind === 'groq' ? groqKeyProblem(v) : geminiKeyProblem(v);
+        if (problem && !bad) bad = s.label + ' · ' + problem;
+        if (!problem) picked.push({ slot: s, key: v });
+      });
+      if (bad) { toast(bad); return; }
+      if (!picked.length) { toast('바뀐 키가 없어요 · 저장할 칸에 키를 붙여 넣어 주세요'); return; }
+      picked.forEach(function (it) { writeStoredKey(it.slot.store, it.key); });
+      resetAiCheck();
+      toast(picked.length + '개 키를 저장했어요 · 이 폰에만');
       refreshAI();
       checkGeminiKey();
       return;

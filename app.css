@@ -1282,6 +1282,24 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .ai-keylen{font-size:10.5px;font-weight:800;color:#9aafbf;letter-spacing:0}
 .ai-keyhint{margin-top:7px;font-size:10.6px;line-height:1.5;color:#8fa3b4}
 .ai-keyhint.warn{color:#c9586d;font-weight:800}
+/* 🔑 세 칸 — 제미나이 1 · 제미나이 2 · Groq */
+.ai-keys{display:block;margin-top:10px}
+.ai-row{display:flex;align-items:center;gap:6px;margin-top:6px}
+.ai-row:first-child{margin-top:0}
+.ai-row-lb{flex:0 0 58px;font-size:11px;font-weight:900;color:#5b7f99;letter-spacing:-.02em;white-space:nowrap}
+.ai-row input{flex:1;min-width:0;padding:9px 10px;border-radius:11px;border:1.5px solid rgba(140,180,210,.32);background:#fff;font-family:inherit;font-size:12px;color:#3d5468}
+.ai-row input::placeholder{color:#b6c6d3;font-size:11px}
+.ai-row input:focus{outline:none;border-color:#8ecdf5;box-shadow:0 0 0 3px rgba(142,205,245,.2)}
+.ai-x{flex:none;width:26px;height:26px;border-radius:9px;display:grid;place-items:center;font-size:10px;font-weight:900;color:#c9586d;background:#fff0f0}
+.ai-x.off{visibility:hidden}
+.ai-x:active{transform:scale(.94)}
+.ai-row-btns{display:flex;gap:6px;margin-top:9px}
+.ai-row-btns button{flex:1;padding:10px 12px;border-radius:12px;font-size:12px;font-weight:900;color:#fff;background:linear-gradient(120deg,#7fc3ee,#4d93c2);box-shadow:0 6px 15px rgba(90,150,190,.26)}
+.ai-row-btns button.ghost{color:#4a7fa3;background:#eef6ff;box-shadow:none}
+.ai-row-btns button[disabled]{opacity:.5;box-shadow:none}
+.ai-row-btns button:active{transform:scale(.97)}
+.ai-links{display:flex;gap:12px;margin-top:8px}
+.ai-links a{font-size:10.5px;font-weight:800;color:#5a92b8;text-decoration:none;border-bottom:1px dotted rgba(90,146,184,.5)}
 .ai-warn{margin-top:7px;font-size:11px;line-height:1.55;font-weight:800;color:#c9586d;background:#fff2f4;border-radius:10px;padding:7px 10px}
 .ai-ok{margin-top:7px;font-size:11px;line-height:1.55;font-weight:800;color:#2f7a58;background:rgba(167,220,166,.28);border-radius:10px;padding:7px 10px}
 .ai-check{margin-top:7px;font-size:11px;line-height:1.55;font-weight:800;color:#4a7fa3;background:#eef6ff;border-radius:10px;padding:7px 10px}
