@@ -6707,6 +6707,9 @@
     html += '</div>';
     html += '<form class="kh-send" data-kh-form="talk" data-key="' + esc(key) + '">'
       + '<textarea name="text" rows="1" maxlength="1200" data-kh-draft="' + esc(key) + '" placeholder="' + (key === GROUP_KEYS.vote ? '안건' : '메시지') + '" aria-label="메시지">' + esc(drafts[key] || '') + '</textarea>'
+      + (key.indexOf('b:') === 0 && K.aiOn()
+        ? '<button type="button" class="kh-send-ai" data-kh="ai-ask" data-key="' + esc(key) + '" aria-label="이 직원이 고른 AI에게 묻기" title="이 직원이 고른 AI에게 묻기">🤖</button>'
+        : '')
       + '<button type="submit">전송</button></form>';
     html += '</div>';
     return html;
@@ -7508,6 +7511,17 @@
       case 'profile':
         if (Date.now() - friendLongFired < 800) break;
         openBotProfile(el.getAttribute('data-bot')); break;
+      case 'ai-ask': {
+        var aqKey = el.getAttribute('data-key') || '';
+        var aqForm = el.closest('form');
+        var aqTa = aqForm ? aqForm.querySelector('textarea') : null;
+        var aqText = String(aqTa ? aqTa.value : '').replace(/\s+/g, ' ').trim();
+        if (!aqText) { K.toast('AI에게 물어볼 말을 적어 주세요'); break; }
+        drafts[aqKey] = '';
+        pushMsg(aqKey, { who: 'me', text: aqText });
+        aiBotReply(aqKey.slice(2), aqKey, aqText);
+        break;
+      }
       case 'bot-chat': {
         var code = el.getAttribute('data-bot');
         sheetClose();
