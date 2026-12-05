@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=118">
+<link rel="stylesheet" href="app.css?v=126">
 </head>
 <body data-view="home">
 
@@ -46,7 +46,7 @@
 
   <!-- ============ 입구: 연보라 하늘 · 초승달 · 아래 뭉게구름 ============ -->
   <section id="home" class="view home active">
-    <button type="button" class="home-search" data-act="open-gsearch" aria-label="통합 검색">🔍</button>
+    <button type="button" class="home-search home-menu" data-act="kk-menu" aria-label="메뉴"><span aria-hidden="true">≡</span></button>
     <div class="sky-art" aria-hidden="true">
       <div class="sky-grain"></div>
       <svg class="sky-moon" viewBox="0 0 120 120" focusable="false">
@@ -106,9 +106,22 @@
       </div>
       <div class="sky-stage">
         <div class="office-wing" id="office-wing">
-          <div class="ow-room">
-            <div class="ow-tiles" id="office-tiles"></div>
-            <div class="ow-hall"><div class="ow-floor" id="office-walkers"></div></div>
+          <div class="ow-desk" id="ow-desk">
+            <div class="ow-band">
+              <div class="ow-hall"><div class="ow-floor" id="office-walkers"></div></div>
+              <div class="ow-ctrls" id="po-bar-host"></div>
+            </div>
+            <div class="ow-main" id="ow-main">
+              <div class="ow-room">
+                <div id="po-floor-host"></div>
+                <div class="ow-links" id="ow-links"></div>
+                <div id="po-tray-host"></div>
+              </div>
+              <aside class="ow-side" id="ow-side" hidden>
+                <div class="kk-pop-head"><b id="ow-side-title"></b><button type="button" class="kk-pop-x" data-act="kk-pop-close" aria-label="닫기">✕</button></div>
+                <div class="kk-pop-body" id="ow-side-body"></div>
+              </aside>
+            </div>
           </div>
         </div>
         <div class="world" id="world" role="group" aria-label="방 고르기">
@@ -675,8 +688,31 @@
   </div>
 </div>
 
+<!-- ============ 우상단 ≡ 메뉴 (오른쪽에서 열리는 서랍 + 고정 검색) ============ -->
+<div id="kk-drawer" class="kk-drawer" hidden>
+  <div class="kkd-bg" data-act="kkd-close"></div>
+  <aside class="kkd-panel" role="dialog" aria-modal="true" aria-label="메뉴">
+    <div class="kkd-top">
+      <span class="kkd-ic" aria-hidden="true">🔍</span>
+      <input id="kkd-input" type="search" placeholder="방 이름이나 기록 검색" aria-label="통합 검색어" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+      <button type="button" class="kkd-x" data-act="kkd-close" aria-label="닫기">✕</button>
+    </div>
+    <div class="kkd-list" id="kkd-list" hidden></div>
+    <nav class="kkd-nav" id="kkd-nav"></nav>
+  </aside>
+</div>
+
+<!-- ============ ≡ 팝업 (오피스 밖에서는 모달) ============ -->
+<div id="kk-pop" class="kk-pop" hidden>
+  <div class="kk-pop-bg" data-act="kk-pop-close"></div>
+  <div class="kk-pop-card" role="dialog" aria-modal="true" aria-labelledby="kk-pop-title">
+    <div class="kk-pop-head"><b id="kk-pop-title"></b><button type="button" class="kk-pop-x" data-act="kk-pop-close" aria-label="닫기">✕</button></div>
+    <div class="kk-pop-body" id="kk-pop-body"></div>
+  </div>
+</div>
+
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=148"></script>
-<script src="holding.js?v=57"></script>
+<script src="app.js?v=156"></script>
+<script src="holding.js?v=65"></script>
 </body>
 </html>

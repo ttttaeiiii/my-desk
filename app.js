@@ -6576,8 +6576,9 @@
   /* '자주 쓰는 문구' · '알림' — 같은 모양의 접이식 글 목록 칸이에요 */
   function textCardHtml(opt) {
     var list = opt.list || [];
+    var openFn = opt.forceOpen ? function () { return true; } : opt.open;
     var html = '';
-    html += '<details class="phrase-acc" data-card="' + esc(opt.key) + '"' + (opt.open() ? ' open' : '') + '>';
+    html += '<details class="phrase-acc" data-card="' + esc(opt.key) + '"' + (openFn() ? ' open' : '') + '>';
     html += '<summary><span class="pa-title">' + esc(opt.title) + '</span>'
       + '<span class="pa-count">' + list.length + '</span></summary>';
     html += '<div class="pa-body">';
@@ -6600,17 +6601,17 @@
     return html;
   }
 
-  function phraseCardHtml() {
+  function phraseCardHtml(forceOpen) {
     return textCardHtml({
-      key: 'phrases', title: '자주 쓰는 문구', list: state.phrases, open: phrasesOpen,
+      key: 'phrases', title: '자주 쓰는 문구', list: state.phrases, open: phrasesOpen, forceOpen: !!forceOpen,
       addAct: 'add-phrase', copyAct: 'copy-phrase', editAct: 'edit-phrase', editLabel: '문구 수정', moveKind: 'phrase',
       empty: '저장된 문구가 없어요. ＋ 추가로 만들어 보세요.'
     });
   }
 
-  function alarmCardHtml() {
+  function alarmCardHtml(forceOpen) {
     return textCardHtml({
-      key: 'alerts', title: '알림', list: state.alarms, open: function () { return wnOpen('alerts'); },
+      key: 'alerts', title: '알림', list: state.alarms, open: function () { return wnOpen('alerts'); }, forceOpen: !!forceOpen,
       addAct: 'add-alarm', copyAct: 'copy-alarm', editAct: 'edit-alarm', editLabel: '알림 수정', moveKind: 'alarm',
       empty: '저장된 알림이 없어요. ＋ 추가로 만들어 보세요.'
     });
@@ -6633,7 +6634,7 @@
     return out;
   }
 
-  function workNoteCardHtml(note) {
+  function workNoteCardHtml(note, forceOpen) {
     /* 구분선 칸 — 4번 방처럼 선만 있는 칸 (꾹 누르면 지우기, 꾹 끌면 자리 옮기기) */
     if (note.hr) {
       return '<div class="wn-card wn-hr-card" data-wn="' + esc(note.id) + '">'
@@ -6641,7 +6642,7 @@
         + ' aria-label="구분선 · 살짝 꾹 누르면 삭제" title="살짝 꾹 누르면 삭제할 수 있어요">'
         + '</div>';
     }
-    var open = wnOpen(note.id);
+    var open = forceOpen ? true : wnOpen(note.id);
     var items = note.items || [];
     var chars = String(note.text || '').trim().length;
     var badge = items.length ? (items.length + '개') : (chars ? chars + '자' : '비어 있음');
@@ -6713,6 +6714,9 @@
     parts.list = renderWorkList();
 
     paintRoom('3', parts);
+    /* 오피스 탭의 블로그·클립·인스타 칸과 열린 ≡ 팝업도 같이 최신으로 */
+    paintOwLinks();
+    kkPopRepaint();
   }
 
   /* ---------------------------------------------------------
@@ -9134,6 +9138,8 @@
       view = document.getElementById('home');
     }
     if (!view) return;
+    /* 방을 옮기면 열려 있던 ≡ 팝업은 닫아요 */
+    if (typeof kkPopIsOpen === 'function' && kkPopIsOpen()) kkPopClose();
     /* 커스텀 방(챌린지 등)의 헤더 ≡ 는 currentRoom 을 보고 그려요 —
        방을 그리기 전에 먼저 바꿔야 ≡ 가 비어 버리지 않아요. */
     currentRoom = t;
@@ -9183,7 +9189,7 @@
     function add(rid, kind, text, meta) {
       var t = String(text || '').replace(/\s+/g, ' ').trim();
       if (!t || !rid) return;
-      if (rid !== 'pp' && isRoomHidden(rid)) return;
+      if (rid !== 'pp' && rid !== '3' && isRoomHidden(rid)) return;
       if (!titleCache[rid]) titleCache[rid] = (rid === 'pp') ? '댕댕이수첩' : roomMeta(rid).title;
       out.push({ rid: rid, room: titleCache[rid], kind: kind, text: t.slice(0, 120), meta: String(meta || '').slice(0, 60) });
     }
@@ -9218,35 +9224,36 @@
       add('8', '가계부', it.text, [it.date ? md(it.date) : '', wonText(it.amount), it.type === 'income' ? '수입' : (it.type === 'saving' ? '저금' : '지출')].filter(Boolean).join(' · '));
     });
     ledgerFixedList().forEach(function (f) { add('8', '고정지출', f.name, wonText(f.amount) + ' · ' + fixedDayText(f)); });
-    /* 케로홀딩스 — 쇼핑·소모품·일기·스터디·펫케어 */
-    var hid = gsHoldingRoomId();
+    /* 케로홀딩스 — 쇼핑·소모품·일기·스터디·펫케어 (기록은 각 담당 방에서 열려요) */
     var h = state.holding;
-    if (hid && h && typeof h === 'object') {
+    if (h && typeof h === 'object') {
+      var holdRid = { '살 것': '8', '산 것': '8', '소모품': '8', '일기': '1', '스터디': '1', '식단': '2', '펫케어': 'pp' };
+      var holdAdd = function (kind, text, meta) { add(holdRid[kind] || '1', kind, text, meta); };
       var shop = h.shop || {};
-      (shop.want || []).forEach(function (w) { add(hid, '살 것', w.text, Number(w.price) > 0 ? wonText(w.price) : '가격 미정'); });
+      (shop.want || []).forEach(function (w) { holdAdd('살 것', w.text, Number(w.price) > 0 ? wonText(w.price) : '가격 미정'); });
       (shop.bought || []).forEach(function (b) {
         var lk = (typeof b.like === 'boolean') ? b.like : ((Number(b.stars) || 3) >= 4 && !b.noRebuy);
-        add(hid, '산 것', b.text, [String(b.brand || '').trim(), Number(b.price) > 0 ? wonText(b.price) : '', lk ? '좋아' : '싫어'].filter(Boolean).join(' · '));
+        holdAdd('산 것', b.text, [String(b.brand || '').trim(), Number(b.price) > 0 ? wonText(b.price) : '', lk ? '좋아' : '싫어'].filter(Boolean).join(' · '));
       });
       (shop.consumables || []).forEach(function (c) {
         var cyc = Number(c.cycle) || 30;
         var last = String(c.last || '');
         var next = /^\d{4}-\d{2}-\d{2}$/.test(last) ? dayKey(addDays(parseKey(last), cyc)) : '';
         var gap = next ? diffDays(todayKey(), next) : null;
-        add(hid, '소모품', c.text, cyc + '일 주기 · ' + (gap === null ? '' : (gap === 0 ? '오늘 교체' : (gap > 0 ? 'D-' + gap : 'D+' + (-gap) + ' 지남'))));
+        holdAdd('소모품', c.text, cyc + '일 주기 · ' + (gap === null ? '' : (gap === 0 ? '오늘 교체' : (gap > 0 ? 'D-' + gap : 'D+' + (-gap) + ' 지남'))));
       });
-      (h.diary || []).forEach(function (d2) { add(hid, '일기', d2.text, d2.date ? md(d2.date) : ''); });
-      (h.study || []).forEach(function (s) { add(hid, '스터디', s.name, [s.type, s.date ? md(s.date) : ''].filter(Boolean).join(' · ')); });
-      (h.meals || []).forEach(function (m) { add(hid, '식단', m.text, m.date ? md(m.date) : ''); });
+      (h.diary || []).forEach(function (d2) { holdAdd('일기', d2.text, d2.date ? md(d2.date) : ''); });
+      (h.study || []).forEach(function (s) { holdAdd('스터디', s.name, [s.type, s.date ? md(s.date) : ''].filter(Boolean).join(' · ')); });
+      (h.meals || []).forEach(function (m) { holdAdd('식단', m.text, m.date ? md(m.date) : ''); });
       var dog = h.dog || {};
       (dog.weights || []).forEach(function (w) {
         var t = [];
         if (w.kero !== undefined && w.kero !== null) t.push('케로 ' + w.kero + 'kg');
         if (w.bero !== undefined && w.bero !== null) t.push('베로 ' + w.bero + 'kg');
         if (!t.length && w.kg !== undefined && w.kg !== null) t.push('케로 ' + w.kg + 'kg');
-        if (t.length) add(hid, '펫케어', '체중 ' + t.join(' · '), w.date ? md(w.date) : '');
+        if (t.length) holdAdd('펫케어', '체중 ' + t.join(' · '), w.date ? md(w.date) : '');
       });
-      (dog.checks || []).forEach(function (c) { add(hid, '펫케어', '건강 체크 ' + c.state, c.date ? md(c.date) : ''); });
+      (dog.checks || []).forEach(function (c) { holdAdd('펫케어', '건강 체크 ' + c.state, c.date ? md(c.date) : ''); });
     }
     /* 댕댕이수첩 */
     var pp = state.petPassport || {};
@@ -11393,7 +11400,7 @@
     'quads', 'ddays', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
     'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo',
-    'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder'];
+    'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder', 'officeV2'];
 
   var gist = {
     token: '', id: '', login: '', stamp: '', at: '', base: '', checkedAt: 0,
@@ -11498,6 +11505,8 @@
     }
     currentDay = todayKey();
     day();
+    /* 다른 기기에서 올린 동기화본에 아직 오피스 합치기가 없으면 한 번 더 */
+    if (!(data['officeV2'])) officeTabMigrate(true);
     rerender();
     /* 가계부·CALCULATE 서랍처럼 방 안에서 따로 그리는 화면도 바로 새 값으로 */
     try { if (window.KH && KH.paintDeptPanels) KH.paintDeptPanels(); } catch (e) { /* 무시 */ }
@@ -13518,24 +13527,16 @@
       var target = rid === 'custom' ? currentRoom : rid;
       if (!target || target === 'home') { el.innerHTML = ''; return; }
       var dept = roomToolDept(target);
-      /* 3번 방만 — N(실시간 인기 검색어) · AI(블로그 글감 추천)는 ≡ 왼쪽에 */
-      var ai = String(target) === '3'
-        ? '<button type="button" class="rh-edit rh-n" data-act="open-trends" aria-label="N · 실시간 인기 검색어"><span aria-hidden="true">N</span></button>'
-          + '<button type="button" class="rh-edit rh-ai" data-act="open-topics" aria-label="AI · 블로그 글감 추천">AI</button>'
-        : '';
       if (diyMode.on) {
         /* 방을 고치는 동안 — 기능 추가 · 이름 · 숨긴 칸 · 편집 끝내기 */
         el.innerHTML = '<button type="button" class="rh-edit" data-act="diy-add-block" data-room="' + esc(target) + '" aria-label="기능 추가">＋</button>'
           + '<button type="button" class="rh-edit" data-act="diy-room-meta" data-room="' + esc(target) + '" aria-label="방 이름·색">✎</button>'
           + '<button type="button" class="rh-edit" data-act="diy-hidden-blocks" data-room="' + esc(target) + '" aria-label="숨긴 블록">👁</button>'
-          + ai
           + '<button type="button" class="rh-edit rh-menu on" data-act="room-edit-toggle" data-room="' + esc(target) + '" aria-pressed="true" aria-label="편집 끝내기">✓</button>';
         return;
       }
-      /* 담당 비서봇이 없는 방(메모·챌린지·새로 만든 방)은 ≡ 없이 깔끔하게 */
-      if (!dept) { el.innerHTML = ai; return; }
-      el.innerHTML = ai + '<button type="button" class="rh-edit rh-menu" data-act="room-brief" data-room="' + esc(target) + '"'
-        + ' aria-label="업무 브리핑 보기" title="' + esc((((window.KH && KH.roomBriefDepts ? KH.roomBriefDepts(target).length : 1) > 1) ? '회사' : '담당 비서봇') + ' 업무 브리핑') + '">≡</button>';
+      /* 모든 방 오른쪽 위에는 ≡ 메뉴 (업무 브리핑 · 보고서 · 워크) */
+      el.innerHTML = '<button type="button" class="rh-edit rh-menu" data-act="kk-menu" aria-label="메뉴" title="메뉴">≡</button>';
     });
   }
 
@@ -14009,16 +14010,27 @@
   }
 
   function renderOfficeWing() {
-    var host = $('#office-tiles');
-    if (!host) return;
-    var name3 = roomMeta('3').title || 'WORK';
-    var open = (state.workList || []).filter(function (it) { return !it.done; }).length;
-    var html = officeTileHtml('3', name3, PX_ICON.work, open ? ('남은 일 ' + open) : '');
-    var hid = holdingRoomId();
-    if (hid) html += officeTileHtml(hid, roomMeta(hid).title, PX_ICON.holding, '직원 ' + 18 + '명');
-    host.innerHTML = html;
     var walk = $('#office-walkers');
     if (walk && !walk.innerHTML) walk.innerHTML = officeWalkerHtml();
+    /* 오피스 탭을 누르면 허브 없이 바로 픽셀룸이 열려요 */
+    try { if (window.KH && KH.paintOffice) KH.paintOffice(); } catch (e) { /* 무시 */ }
+    paintOwLinks();
+  }
+
+  /* 픽셀룸 바로 아래 — 블로그 · 클립 · 인스타 작은 칸 */
+  function paintOwLinks() {
+    var host = $('#ow-links');
+    if (!host) return;
+    var d = day();
+    if (!('sns' in d) || !d.sns) d.sns = {};
+    var html = '';
+    SNS_ITEMS.forEach(function (s) {
+      var on = !!d.sns[s.id];
+      html += '<button type="button" class="ow-link' + (on ? ' on' : '') + '" data-act="toggle-sns" data-id="' + s.id + '" aria-pressed="' + on + '">'
+        + '<span aria-hidden="true">' + s.emoji + '</span><b>' + esc(s.label) + '</b>'
+        + '<i aria-hidden="true">' + (on ? '✓' : '') + '</i></button>';
+    });
+    host.innerHTML = html;
   }
 
   function applyWing() {
@@ -14033,6 +14045,7 @@
     renderWorldObjects();
     worldMeasure();
     worldPlace();
+    try { kkPopFollow(); } catch (e) { /* 무시 */ }
   }
 
   function setWing(w) {
@@ -14166,6 +14179,323 @@
   };
 
   /* ---------------------------------------------------------
+     18-9. 우상단 ≡ 메뉴 — 통합 검색 · 업무 브리핑 · 보고서 · 워크
+     · 오피스 탭에서는 3번 영역(오른쪽 팝업칸)에, 다른 화면에서는 모달로 떠요
+  --------------------------------------------------------- */
+  var kkMenuEl = null;
+  var kkdQuery = '';
+  var kkPopKind = '';
+
+  var KK_POP_TITLES = {
+    brief: '업무 브리핑',
+    'report-day': '일간보고서', 'report-m': '월간보고서', 'report-y': '년간보고서',
+    'work-tally': '집계', 'work-alerts': '알림', 'work-phrases': '자주 쓰는 문구',
+    'work-dog': '반려견 글감', 'work-src': '소스', 'work-list': '리스트'
+  };
+
+  function kkPopTitleOf(kind) {
+    if (KK_POP_TITLES[kind]) return KK_POP_TITLES[kind];
+    if (String(kind).indexOf('wn:') === 0) {
+      var n = findById(state.workNotes || [], String(kind).slice(3));
+      return n ? (n.title || '메모') : '메모';
+    }
+    return '메뉴';
+  }
+
+  /* 워크 칸 찾기 — 없을 때만 '반려견 글감' / '글감 소재' 칸을 하나 만들어요 */
+  function kkWorkNoteByWords(words) {
+    var list = state.workNotes || [];
+    for (var i = 0; i < list.length; i++) {
+      var n = list[i];
+      if (!n || n.hr) continue;
+      var t = String(n.title || '');
+      for (var j = 0; j < words.length; j++) if (t.indexOf(words[j]) >= 0) return n;
+    }
+    return null;
+  }
+  function kkEnsureNote(kind) {
+    var title = kind === 'work-dog' ? '반려견 글감' : '글감 소재';
+    var n = kind === 'work-dog' ? kkWorkNoteByWords(['반려견']) : kkWorkNoteByWords(['소스', '소재']);
+    if (n) return n;
+    n = { id: uid('wn-'), title: title, type: 'note', text: '', items: [] };
+    if (!Array.isArray(state.workNotes)) state.workNotes = [];
+    state.workNotes.push(n);
+    save();
+    return n;
+  }
+  function kkExtraNotes() {
+    var out = [];
+    var dog = kkWorkNoteByWords(['반려견']);
+    var src = kkWorkNoteByWords(['소스', '소재']);
+    (state.workNotes || []).forEach(function (n) {
+      if (!n || n.hr) return;
+      if (dog && n.id === dog.id) return;
+      if (src && n.id === src.id) return;
+      out.push(n);
+    });
+    return out;
+  }
+
+  function kkPopBody(kind) {
+    var KH = window.KH || {};
+    if (kind === 'brief') {
+      var depts = null;
+      try {
+        if (KH.roomBriefDepts) {
+          var l = KH.roomBriefDepts(currentRoom);
+          if (l && l.length) depts = l;
+        }
+      } catch (e) { /* 무시 */ }
+      return KH.briefHtml ? KH.briefHtml(depts) : '';
+    }
+    if (kind === 'report-day') {
+      return '<div id="kh-reports">' + (KH.reportsDayHtml ? KH.reportsDayHtml() : '') + '</div>';
+    }
+    if (kind === 'report-m') return '<div class="kh-period" id="kh-period-m">' + (KH.periodHtml ? KH.periodHtml('m') : '') + '</div>';
+    if (kind === 'report-y') return '<div class="kh-period" id="kh-period-y">' + (KH.periodHtml ? KH.periodHtml('y') : '') + '</div>';
+    if (kind === 'work-tally') return '<div class="kh-work-drawer">' + (KH.workTallyHtml ? KH.workTallyHtml() : '') + '</div>';
+    if (kind === 'work-alerts') return alarmCardHtml(true);
+    if (kind === 'work-phrases') return phraseCardHtml(true);
+    if (kind === 'work-dog') return workNoteCardHtml(kkEnsureNote('work-dog'), true);
+    if (kind === 'work-src') return workNoteCardHtml(kkEnsureNote('work-src'), true);
+    if (kind === 'work-list') {
+      return renderWorkList();
+    }
+    if (String(kind).indexOf('wn:') === 0) {
+      var n = findById(state.workNotes || [], String(kind).slice(3));
+      return n ? workNoteCardHtml(n, true) : '';
+    }
+    return '';
+  }
+
+  function kkMenuNavHtml() {
+    var html = '';
+    html += '<button type="button" class="kkd-item kkd-big" data-act="kk-pop" data-kind="brief"><b>업무 브리핑</b></button>';
+    html += '<div class="kkd-sec"><h3>보고서</h3>'
+      + '<button type="button" class="kkd-item sub" data-act="kk-pop" data-kind="report-day">일간보고서</button>'
+      + '<button type="button" class="kkd-item sub" data-act="kk-pop" data-kind="report-m">월간보고서</button>'
+      + '<button type="button" class="kkd-item sub" data-act="kk-pop" data-kind="report-y">년간보고서</button></div>';
+    html += '<div class="kkd-sec"><h3>워크(업무)</h3>'
+      + '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="work-tally">집계</button>'
+      + '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="work-alerts">알림</button>'
+      + '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="work-phrases">자주 쓰는 문구</button>'
+      + '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="work-dog">반려견 글감</button>'
+      + '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="work-src">소스</button>'
+      + '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="work-list">리스트</button>';
+    kkExtraNotes().forEach(function (n) {
+      html += '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="wn:' + esc(n.id) + '">' + esc(n.title || '메모') + '</button>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  function kkdPaint() {
+    var listEl = $('#kkd-list');
+    var navEl = $('#kkd-nav');
+    if (!listEl || !navEl) return;
+    var q = String(kkdQuery || '').trim();
+    if (!q) {
+      listEl.hidden = true;
+      listEl.innerHTML = '';
+      navEl.hidden = false;
+      navEl.innerHTML = kkMenuNavHtml();
+      return;
+    }
+    navEl.hidden = true;
+    listEl.hidden = false;
+    var rows = gsRows(q);
+    var html = '';
+    if (!rows.length) html = '<p class="gs-empty">찾는 기록이 없어요</p>';
+    rows.forEach(function (r) {
+      html += '<button type="button" class="gs-row" data-act="kkd-go" data-rid="' + esc(r.rid) + '" data-kind="' + esc(r.kind) + '"' + (r.open ? ' data-open="' + esc(r.open) + '"' : '') + '>'
+        + '<span class="gs-room">' + esc(r.room) + '</span>'
+        + '<span class="gs-main"><b>' + esc(r.text) + '</b>'
+        + '<em>' + esc(r.kind) + (r.meta ? ' · ' + esc(r.meta) : '') + '</em></span>'
+        + '<span class="gs-go" aria-hidden="true">›</span></button>';
+    });
+    listEl.innerHTML = html;
+  }
+
+  function kkMenuOpen() {
+    if (!kkMenuEl) kkMenuEl = $('#kk-drawer');
+    if (!kkMenuEl) return;
+    kkMenuEl.hidden = false;
+    document.body.style.overflow = 'hidden';
+    kkdQuery = '';
+    var inp = $('#kkd-input');
+    if (inp) inp.value = '';
+    kkdPaint();
+    window.setTimeout(function () {
+      var el = $('#kkd-input');
+      if (el) { try { el.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } }
+    }, 80);
+  }
+  function kkMenuClose() {
+    if (!kkMenuEl) kkMenuEl = $('#kk-drawer');
+    if (kkMenuEl) kkMenuEl.hidden = true;
+    document.body.style.overflow = (sheet && !sheet.hidden) ? 'hidden' : '';
+  }
+  function kkMenuToggle() {
+    if (!kkMenuEl) kkMenuEl = $('#kk-drawer');
+    if (kkMenuEl && !kkMenuEl.hidden) kkMenuClose();
+    else kkMenuOpen();
+  }
+
+  /* 팝업이 들어갈 자리 — 오피스 탭이면 3번 영역, 아니면 모달 */
+  function kkPopHost() {
+    var inOffice = (document.body.getAttribute('data-view') === 'home' && wingNow() === 'office');
+    if (inOffice) {
+      var side = $('#ow-side');
+      if (side) return { root: side, title: $('#ow-side-title'), body: $('#ow-side-body'), inline: true };
+    }
+    var ov = $('#kk-pop');
+    if (ov) return { root: ov, title: $('#kk-pop-title'), body: $('#kk-pop-body'), inline: false };
+    return null;
+  }
+
+  /* 팝업·창 크기가 바뀌면 픽셀 도면도 새 폭에 맞춰 다시 그려요 */
+  var owPaintTimer = null;
+  function owPaintSoon() {
+    if (owPaintTimer) window.clearTimeout(owPaintTimer);
+    owPaintTimer = window.setTimeout(function () {
+      owPaintTimer = null;
+      try { if (window.KH && KH.paintOfficeFloor) KH.paintOfficeFloor(); } catch (e) { /* 무시 */ }
+    }, 140);
+  }
+  window.addEventListener('resize', owPaintSoon);
+  document.addEventListener('orientationchange', owPaintSoon);
+
+  function kkPopRender() {
+    if (!kkPopKind) return;
+    var host = kkPopHost();
+    if (!host || !host.body) return;
+    if (host.title) host.title.textContent = kkPopTitleOf(kkPopKind);
+    var keep = host.body.scrollTop || 0;
+    host.body.innerHTML = kkPopBody(kkPopKind);
+    host.body.scrollTop = keep;
+    if (host.inline) {
+      host.root.hidden = false;
+      var main = $('#ow-main');
+      if (main) main.classList.add('pop-on');
+      var desk = $('#ow-desk');
+      if (desk) desk.classList.add('with-pop');
+      var ov = $('#kk-pop');
+      if (ov) ov.hidden = true;
+      /* 좁은 화면에서는 3번 영역이 픽셀룸 밑으로 내려가니 그 칸으로 스크롤 */
+      if ((window.innerWidth || 0) < 900) {
+        window.setTimeout(function () {
+          try { host.root.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* 무시 */ }
+        }, 60);
+      }
+      owPaintSoon();
+    } else {
+      host.root.hidden = false;
+      var side = $('#ow-side');
+      if (side) side.hidden = true;
+      var main2 = $('#ow-main');
+      if (main2) main2.classList.remove('pop-on');
+      var desk2 = $('#ow-desk');
+      if (desk2) desk2.classList.remove('with-pop');
+      document.body.style.overflow = 'hidden';
+    }
+  }
+
+  function kkPopOpen(kind) {
+    if (!kind) return;
+    kkPopKind = String(kind);
+    kkMenuClose();
+    kkPopRender();
+  }
+
+  function kkPopClose() {
+    kkPopKind = '';
+    var ov = $('#kk-pop');
+    if (ov) ov.hidden = true;
+    var side = $('#ow-side');
+    if (side) side.hidden = true;
+    var main = $('#ow-main');
+    if (main) main.classList.remove('pop-on');
+    var desk = $('#ow-desk');
+    if (desk) desk.classList.remove('with-pop');
+    document.body.style.overflow = (sheet && !sheet.hidden) ? 'hidden' : '';
+    owPaintSoon();
+  }
+  function kkPopIsOpen() { return !!kkPopKind; }
+  function kkPopRepaint() { if (kkPopKind) kkPopRender(); }
+
+  function kkdGo(rid, open, kind) {
+    kkMenuClose();
+    if (open === 'passport') { openPassport(); return; }
+    if (!rid) return;
+    /* 워크 기록은 방이 없어졌으니 ≡ 팝업에서 그 칸을 바로 열어요 */
+    if (String(rid) === '3') {
+      var map = { '알림': 'work-alerts', '자주 쓰는 문구': 'work-phrases', '리스트': 'work-list' };
+      kkPopOpen(map[kind] || 'work-src');
+      return;
+    }
+    go(rid);
+    var tabMap = { '살 것': 'want', '산 것': 'bought', '소모품': 'cons' };
+    if (tabMap[kind]) {
+      window.setTimeout(function () {
+        try { if (KH.openHoldingDrawer) KH.openHoldingDrawer('finance', tabMap[kind]); } catch (e) { /* 무시 */ }
+      }, 120);
+    }
+  }
+
+  /* ≡ 메뉴 · 팝업 이벤트 */
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!el) return;
+    var act = el.getAttribute('data-act');
+    if (act === 'kk-menu') { e.preventDefault(); kkMenuToggle(); return; }
+    if (act === 'kkd-close') { kkMenuClose(); return; }
+    if (act === 'kk-pop') { kkPopOpen(el.getAttribute('data-kind')); return; }
+    if (act === 'kk-pop-close') { kkPopClose(); return; }
+    if (act === 'kkd-go') {
+      kkdGo(el.getAttribute('data-rid'), el.getAttribute('data-open'), el.getAttribute('data-kind'));
+      return;
+    }
+  });
+
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'kkd-input') return;
+    kkdQuery = el.value;
+    if (e.isComposing) return;
+    kkdPaint();
+  });
+  document.addEventListener('compositionend', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'kkd-input') return;
+    kkdQuery = el.value;
+    kkdPaint();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (kkMenuEl && !kkMenuEl.hidden) { kkMenuClose(); return; }
+    if (kkPopIsOpen()) kkPopClose();
+  });
+
+  /* 오피스 탭으로 바꾸거나 방을 옮기면 팝업도 제자리로 */
+  function kkPopFollow() {
+    if (!kkPopIsOpen()) return;
+    var host = kkPopHost();
+    if (!host) { kkPopClose(); return; }
+    kkPopRender();
+  }
+
+  /* 예전 워크·케로홀딩스 방은 메인에서 한 번만 감춰요 (기록은 그대로 두고 ≡ 메뉴로 열어요) */
+  function officeTabMigrate(force) {
+    if (state.officeV2 && !force) return;
+    state.officeV2 = true;
+    var d = diyState();
+    var hid = holdingRoomId();
+    if (hid && d.hiddenRooms.indexOf(hid) < 0) d.hiddenRooms.push(hid);
+    if (d.hiddenRooms.indexOf('3') < 0) d.hiddenRooms.push('3');
+    save();
+  }
+
+  /* ---------------------------------------------------------
      19. PWA (설치 배너 없이, 브라우저 메뉴의 '홈 화면에 추가'로만 설치)
   --------------------------------------------------------- */
   if ('serviceWorker' in navigator) {
@@ -14182,6 +14512,7 @@
     gistLoadCfg();
     day();
     autoBkRun(false);
+    officeTabMigrate();
     renderHome();
     applyWing();
     worldInit();
