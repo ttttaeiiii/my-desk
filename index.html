@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=132">
+<link rel="stylesheet" href="app.css?v=133">
 </head>
 <body data-view="home">
 
@@ -46,7 +46,39 @@
 
   <!-- ============ 입구: 연보라 하늘 · 초승달 · 아래 뭉게구름 ============ -->
   <section id="home" class="view home active">
-    <button type="button" class="home-search home-menu" data-act="kk-menu" aria-label="메뉴"><span aria-hidden="true">≡</span></button>
+    <!-- ===== 상단 바 한 줄 — 복도 띠 · 하우스/오피스 · 날짜·출근·휴식·📱 · ≡ ===== -->
+    <div class="kk-topbar" id="kk-topbar">
+      <div class="ow-hall"><div class="ow-floor" id="office-walkers"></div></div>
+      <div class="wing-bar" role="tablist" aria-label="하우스 오피스">
+        <button type="button" class="wing-btn on" data-act="wing" data-wing="house" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M3 11l9-7 9 7v9H3z" fill="#ffe3ee" stroke="#4c4356" stroke-width="1.7"/><path d="M10 20v-5h4v5z" fill="#f8c9dd" stroke="#4c4356" stroke-width="1.4"/><path d="M3 11l9-7 9 7" fill="none" stroke="#4c4356" stroke-width="1.9"/></svg>
+          <b>하우스</b>
+        </button>
+        <button type="button" class="wing-btn" data-act="wing" data-wing="office" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M4 20V6h10v14z" fill="#dfe9fb" stroke="#4c4356" stroke-width="1.7"/><path d="M14 20V10h6v10z" fill="#f6e3c9" stroke="#4c4356" stroke-width="1.7"/><path d="M7 9h2v2H7zM11 9h2v2h-2zM7 13h2v2H7zM11 13h2v2h-2zM17 13h1.6v2H17zM17 17h1.6v2H17z" fill="#bcd8f2"/></svg>
+          <b>오피스</b>
+        </button>
+      </div>
+      <div class="ow-ctrls" id="po-bar-host"></div>
+      <button type="button" class="top-menu-btn" data-act="kk-menu" aria-label="메뉴" aria-haspopup="true"><span aria-hidden="true">≡</span></button>
+    </div>
+
+    <div class="office-wing" id="office-wing">
+      <div class="ow-desk" id="ow-desk">
+        <div class="ow-main" id="ow-main">
+          <div class="ow-room">
+            <div id="po-floor-host"></div>
+            <div class="ow-links" id="ow-links"></div>
+            <div id="po-tray-host"></div>
+          </div>
+          <aside class="ow-side" id="ow-side">
+            <div class="kk-pop-head"><b id="ow-side-title"></b><button type="button" class="kk-pop-x" data-act="kk-pop-close" aria-label="닫기">✕</button></div>
+            <div class="kk-pop-body" id="ow-side-body"></div>
+          </aside>
+        </div>
+      </div>
+    </div>
+
     <div class="sky-art" aria-hidden="true">
       <div class="sky-grain"></div>
       <svg class="sky-moon" viewBox="0 0 120 120" focusable="false">
@@ -94,36 +126,7 @@
       </svg>
     </div>
     <div class="sky">
-      <div class="wing-bar" role="tablist" aria-label="하우스 오피스">
-        <button type="button" class="wing-btn on" data-act="wing" data-wing="house" role="tab" aria-selected="true">
-          <svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M3 11l9-7 9 7v9H3z" fill="#ffe3ee" stroke="#4c4356" stroke-width="1.7"/><path d="M10 20v-5h4v5z" fill="#f8c9dd" stroke="#4c4356" stroke-width="1.4"/><path d="M3 11l9-7 9 7" fill="none" stroke="#4c4356" stroke-width="1.9"/></svg>
-          <b>하우스</b>
-        </button>
-        <button type="button" class="wing-btn" data-act="wing" data-wing="office" role="tab" aria-selected="false">
-          <svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M4 20V6h10v14z" fill="#dfe9fb" stroke="#4c4356" stroke-width="1.7"/><path d="M14 20V10h6v10z" fill="#f6e3c9" stroke="#4c4356" stroke-width="1.7"/><path d="M7 9h2v2H7zM11 9h2v2h-2zM7 13h2v2H7zM11 13h2v2h-2zM17 13h1.6v2H17zM17 17h1.6v2H17z" fill="#bcd8f2"/></svg>
-          <b>오피스</b>
-        </button>
-      </div>
       <div class="sky-stage">
-        <div class="office-wing" id="office-wing">
-          <div class="ow-desk" id="ow-desk">
-            <div class="ow-band">
-              <div class="ow-hall"><div class="ow-floor" id="office-walkers"></div></div>
-              <div class="ow-ctrls" id="po-bar-host"></div>
-            </div>
-            <div class="ow-main" id="ow-main">
-              <div class="ow-room">
-                <div id="po-floor-host"></div>
-                <div class="ow-links" id="ow-links"></div>
-                <div id="po-tray-host"></div>
-              </div>
-              <aside class="ow-side" id="ow-side" hidden>
-                <div class="kk-pop-head"><b id="ow-side-title"></b><button type="button" class="kk-pop-x" data-act="kk-pop-close" aria-label="닫기">✕</button></div>
-                <div class="kk-pop-body" id="ow-side-body"></div>
-              </aside>
-            </div>
-          </div>
-        </div>
         <div class="world" id="world" role="group" aria-label="방 고르기">
           <div class="world-items" id="world-items"></div>
         <!-- 하늘을 둥둥 나는 케로 — 통통한 손그림 별 캐릭터 · 14가지 표정 · 말풍선 -->
@@ -712,7 +715,7 @@
 </div>
 
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=162"></script>
-<script src="holding.js?v=71"></script>
+<script src="app.js?v=163"></script>
+<script src="holding.js?v=72"></script>
 </body>
 </html>

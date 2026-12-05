@@ -3227,7 +3227,7 @@
     return html;
   }
 
-  function ledgerInnerHtml() {
+  function ledgerInnerHtml(skipBudget) {
     var ym = ledgerMonth;
     var sum = ledgerSum(ym);
     var items = ledgerItemsOf(ym);
@@ -3255,13 +3255,15 @@
     var budget = ledgerBudgetOf();
     var bbase = budget || sum.income;
     var bleft = bbase - sum.expense;
-    html += '<button type="button" class="ld-budget' + (budget ? '' : ' auto') + '" data-act="ledger-budget" aria-label="이번 달 예산 고치기">'
-      + '<span class="ldb-k">이번 달 예산</span>'
-      + '<b class="ldb-v">' + (bbase > 0 ? wonText(bbase) : '정해 주세요') + '</b>'
-      + (bbase > 0
-        ? '<span class="ldb-sub">' + esc(budget ? '지출 ' + wonText(sum.expense) + ' · 남은 ' + wonText(bleft) : '수입 기준 · 남은 ' + wonText(bleft)) + '</span>'
-        : '<span class="ldb-sub">눌러서 예산을 정하면 남은 돈을 바로 알려 드려요</span>')
-      + '<i class="ldb-edit" aria-hidden="true">✎</i></button>';
+    if (!skipBudget) {
+      html += '<button type="button" class="ld-budget' + (budget ? '' : ' auto') + '" data-act="ledger-budget" aria-label="이번 달 예산 고치기">'
+        + '<span class="ldb-k">이번 달 예산</span>'
+        + '<b class="ldb-v">' + (bbase > 0 ? wonText(bbase) : '정해 주세요') + '</b>'
+        + (bbase > 0
+          ? '<span class="ldb-sub">' + esc(budget ? '지출 ' + wonText(sum.expense) + ' · 남은 ' + wonText(bleft) : '수입 기준 · 남은 ' + wonText(bleft)) + '</span>'
+          : '<span class="ldb-sub">눌러서 예산을 정하면 남은 돈을 바로 알려 드려요</span>')
+        + '<i class="ldb-edit" aria-hidden="true">✎</i></button>';
+    }
 
     html += '<div class="ld-month">'
       + '<button type="button" data-act="ledger-prev" aria-label="이전 달">‹</button>'
@@ -12279,7 +12281,8 @@
     });
     return {
       v: 5, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {}, hiddenRooms: [],
-      pets: pets, botNames: {}, botLooks: {}, botRanks: {}, wing: 'house'
+      pets: pets, botNames: {}, botLooks: {}, botRanks: {}, wing: 'house',
+      menuOrder: { office: [], house: [] }
     };
   }
 
@@ -12345,6 +12348,11 @@
     /* 2026-12-05 — 직원 외형(151종 스프라이트 번호)과 직급 */
     if (!d.botLooks || typeof d.botLooks !== 'object') d.botLooks = {};
     if (!d.botRanks || typeof d.botRanks !== 'object') d.botRanks = {};
+    /* ≡ 메뉴 카테고리 순서 (하우스·오피스 따로) */
+    if (!d.menuOrder || typeof d.menuOrder !== 'object') d.menuOrder = {};
+    ['office', 'house'].forEach(function (k) {
+      if (!Array.isArray(d.menuOrder[k])) d.menuOrder[k] = [];
+    });
     if (d.wing !== 'office') d.wing = 'house';
     return d;
   }
@@ -12478,6 +12486,15 @@
       Object.keys(src.botRanks).forEach(function (code) {
         var rk = String(src.botRanks[code] || '').replace(/\s+/g, ' ').trim().slice(0, 10);
         if (rk) base.botRanks[code] = rk;
+      });
+    }
+    if (src.menuOrder && typeof src.menuOrder === 'object') {
+      ['office', 'house'].forEach(function (k) {
+        var arr = src.menuOrder[k];
+        if (!Array.isArray(arr)) return;
+        arr.forEach(function (id) {
+          if (typeof id === 'string' && id && base.menuOrder[k].indexOf(id) < 0) base.menuOrder[k].push(id.slice(0, 24));
+        });
       });
     }
     if (src.wing === 'office') base.wing = 'office';
@@ -12728,14 +12745,20 @@
       + '</div>';
   }
 
+  /* ≡ 팝업이 열려 있으면 방 내용은 팝업칸에 그려요 (방 화면은 그대로 저장본) */
+  var popRoomHost = null;
+  var popRoomKeys = null;
   function paintRoom(roomId, parts) {
     var isCustom = roomId.indexOf('rc-') === 0;
-    var body = document.getElementById(isCustom ? 'room-custom-body' : 'room-' + roomId + '-body');
+    var host = (popRoomHost && popRoomHost.isConnected && popRoomHost.getAttribute('data-room') === String(roomId)) ? popRoomHost : null;
+    var body = host || document.getElementById(isCustom ? 'room-custom-body' : 'room-' + roomId + '-body');
     if (!body) return;
+    var only = host ? popRoomKeys : null;
     var meta = diyRoom(roomId);
     var html = '<div class="diy-stack">';
     var shown = 0;
     meta.seq.forEach(function (key) {
+      if (only && only.length && only.indexOf(key) < 0) return;
       var b = null;
       meta.blocks.forEach(function (x) { if (x.key === key) b = x; });
       if (b) {
@@ -14021,14 +14044,29 @@
   function paintOwLinks() {
     var host = $('#ow-links');
     if (!host) return;
-    var d = day();
-    if (!('sns' in d) || !d.sns) d.sns = {};
+    if (wingNow() === 'office') {
+      var d = day();
+      if (!('sns' in d) || !d.sns) d.sns = {};
+      var sns = '';
+      SNS_ITEMS.forEach(function (s) {
+        var on = !!d.sns[s.id];
+        sns += '<button type="button" class="ow-link' + (on ? ' on' : '') + '" data-act="toggle-sns" data-id="' + s.id + '" aria-pressed="' + on + '">'
+          + '<span aria-hidden="true">' + s.emoji + '</span><b>' + esc(s.label) + '</b>'
+          + '<i aria-hidden="true">' + (on ? '✓' : '') + '</i></button>';
+      });
+      host.innerHTML = sns;
+      return;
+    }
+    /* 하우스 픽셀룸 아래 — D-DAY 작은 칸 */
     var html = '';
-    SNS_ITEMS.forEach(function (s) {
-      var on = !!d.sns[s.id];
-      html += '<button type="button" class="ow-link' + (on ? ' on' : '') + '" data-act="toggle-sns" data-id="' + s.id + '" aria-pressed="' + on + '">'
-        + '<span aria-hidden="true">' + s.emoji + '</span><b>' + esc(s.label) + '</b>'
-        + '<i aria-hidden="true">' + (on ? '✓' : '') + '</i></button>';
+    ddayVisible().forEach(function (i) {
+      var dd = state.ddays[i] || { title: '', date: '' };
+      var on = !!(dd.title || dd.date);
+      var txt = dd.date ? ddayText(dd.date) : '＋';
+      html += '<button type="button" class="ow-link ow-dday' + (on ? ' on' : '') + '" data-act="edit-dday" data-index="' + i + '"'
+        + ' aria-label="' + esc((dd.title || 'D-DAY ' + (i + 1)) + ' ' + txt + ' 수정') + '">'
+        + '<span class="ow-dday-k">' + esc(dd.title || 'D-DAY') + '</span>'
+        + '<b class="ow-dday-v">' + esc(txt) + '</b></button>';
     });
     host.innerHTML = html;
   }
@@ -14052,6 +14090,8 @@
     var d = diyState();
     w = (w === 'office') ? 'office' : 'house';
     if (d.wing === w) return;
+    /* 다른 픽셀룸으로 넘어가면 열려 있던 팝업 내용은 비워요 (오른쪽 칸 틀은 그대로) */
+    try { if (typeof kkPopIsOpen === 'function' && kkPopIsOpen()) kkPopClose(); } catch (e) { /* 무시 */ }
     d.wing = w;
     save();
     applyWing();
@@ -14190,8 +14230,70 @@
     brief: '업무 브리핑',
     'report-day': '일간보고서', 'report-m': '월간보고서', 'report-y': '년간보고서',
     'work-tally': '집계', 'work-alerts': '알림', 'work-phrases': '자주 쓰는 문구',
-    'work-dog': '반려견 글감', 'work-src': '소스', 'work-list': '리스트'
+    'work-dog': '반려견 글감', 'work-src': '소스', 'work-list': '리스트',
+    'room:1': 'DAILY', 'room:4': '메모', 'room:5': 'NEW',
+    'daily-memo': '데일리 메모장', 'daily-cal': '달력', 'daily-list': '리스트',
+    ledger: '가계부', 'shop-want': '살 것', 'shop-bought': '산 것', 'shop-cons': '소모품',
+    pt: 'PT', beauty: '뷰티', challenge: '챌린지', passport: '댕댕이수첩'
   };
+
+  /* ≡ 메뉴 — 오피스와 하우스가 서로 다른 차례를 써요 */
+  var KK_CATS = {
+    office: [
+      { id: 'brief', label: '업무 브리핑', kind: 'brief', big: true },
+      { id: 'report', label: '보고서', subs: [
+        { k: 'report-day', t: '일간보고서' }, { k: 'report-m', t: '월간보고서' }, { k: 'report-y', t: '년간보고서' }
+      ] },
+      { id: 'work', label: '워크(업무)', subs: [
+        { k: 'work-tally', t: '집계' }, { k: 'work-alerts', t: '알림' }, { k: 'work-phrases', t: '자주 쓰는 문구' },
+        { k: 'work-dog', t: '반려견 글감' }, { k: 'work-src', t: '소스' }, { k: 'work-list', t: '리스트' }
+      ] },
+      { id: 'settings', label: '설정', settings: true }
+    ],
+    house: [
+      { id: 'daily', label: '데일리', subs: [
+        { k: 'room:1', t: 'DAILY' }, { k: 'daily-memo', t: '데일리 메모장' }, { k: 'daily-cal', t: '달력' }, { k: 'daily-list', t: '리스트' }
+      ] },
+      { id: 'ledger', label: '가계부', kind: 'ledger', subs: [
+        { k: 'shop-want', t: '살 것' }, { k: 'shop-bought', t: '산 것' }, { k: 'shop-cons', t: '소모품' }
+      ] },
+      { id: 'pt', label: 'PT', kind: 'pt' },
+      { id: 'beauty', label: '뷰티', kind: 'beauty' },
+      { id: 'challenge', label: '챌린지', kind: 'challenge' },
+      { id: 'memo', label: '메모', kind: 'room:4' },
+      { id: 'new', label: 'NEW', kind: 'room:5' },
+      { id: 'passport', label: '댕댕이수첩', kind: 'passport' },
+      { id: 'settings', label: '설정', settings: true }
+    ]
+  };
+
+  function kkCats(wing) {
+    var list = KK_CATS[wing === 'office' ? 'office' : 'house'].map(function (c) { return c; });
+    /* 워크(업무)에는 사용자가 만든 메모 칸도 함께 */
+    if (wing !== 'office') return list;
+    list.forEach(function (c) {
+      if (c.id !== 'work') return;
+      kkExtraNotes().forEach(function (n) {
+        c.subs.push({ k: 'wn:' + n.id, t: n.title || '메모' });
+      });
+    });
+    return list;
+  }
+  function kkMenuOrder(wing, cats) {
+    var d = diyState();
+    if (!d.menuOrder || typeof d.menuOrder !== 'object') d.menuOrder = {};
+    var key = wing === 'office' ? 'office' : 'house';
+    var ids = cats.map(function (c) { return c.id; });
+    var cur = Array.isArray(d.menuOrder[key]) ? d.menuOrder[key].filter(function (id) { return ids.indexOf(id) >= 0; }) : [];
+    ids.forEach(function (id) { if (cur.indexOf(id) < 0) cur.push(id); });
+    return cur;
+  }
+  function kkMenuSaveOrder(wing, ids) {
+    var d = diyState();
+    if (!d.menuOrder || typeof d.menuOrder !== 'object') d.menuOrder = {};
+    d.menuOrder[wing === 'office' ? 'office' : 'house'] = ids;
+    save();
+  }
 
   function kkPopTitleOf(kind) {
     if (KK_POP_TITLES[kind]) return KK_POP_TITLES[kind];
@@ -14236,8 +14338,41 @@
     return out;
   }
 
+  /* 방 내용을 팝업칸에 그리는 종류 — room · parts */
+  function kkRoomKind(kind) {
+    if (kind === 'room:1') return { room: '1' };
+    if (kind === 'daily-cal') return { room: '1', keys: ['calendar'] };
+    if (kind === 'daily-list') return { room: '1', keys: ['tasks', 'routines', 'specials'] };
+    if (kind === 'room:4') return { room: '4' };
+    if (kind === 'room:5') return { room: '5' };
+    if (kind === 'pt') return { room: '2', keys: ['sleep', 'diet'] };
+    if (kind === 'beauty') return { room: '2', keys: ['routine', 'products'] };
+    return null;
+  }
+
+  function passportPopHtml() {
+    var doctor = '';
+    try { if (window.KH && KH.passportDoctorHtml) doctor = KH.passportDoctorHtml(); } catch (e) { /* 무시 */ }
+    return (doctor ? '<div class="pp-pop-doctor">' + doctor + '</div>' : '')
+      + passportCardHtml('kero') + passportCardHtml('vero') + peanutCardHtml();
+  }
+
   function kkPopBody(kind) {
     var KH = window.KH || {};
+    /* 하우스 메뉴 */
+    if (kind === 'daily-memo') return '<div class="kh-root kk-kh">' + (KH.dailyDrawerHtml ? KH.dailyDrawerHtml() : '') + '</div>';
+    if (kind === 'ledger') {
+      return '<div class="kk-ledger">'
+        + (KH.financeTopHtml ? KH.financeTopHtml() : '')
+        + '<div class="kk-ledger-body">' + ledgerInnerHtml(true) + '</div></div>';
+    }
+    if (kind === 'shop-want' || kind === 'shop-bought' || kind === 'shop-cons') {
+      var tab = kind === 'shop-cons' ? 'cons' : (kind === 'shop-bought' ? 'bought' : 'want');
+      return '<div class="kh-root kk-kh">' + (KH.shopPopHtml ? KH.shopPopHtml(tab) : '') + '</div>';
+    }
+    if (kind === 'challenge') return '<div class="ch-root kk-challenge">' + challengeInnerHtml() + '</div>';
+    if (kind === 'passport') return '<div class="kk-passport">' + passportPopHtml() + '</div>';
+    if (kkRoomKind(kind)) return '<div class="kk-room-slot" data-room="' + kkRoomKind(kind).room + '"></div>';
     if (kind === 'brief') {
       var depts = null;
       try {
@@ -14270,24 +14405,47 @@
   }
 
   function kkMenuNavHtml() {
+    var wing = wingNow();
+    var cats = kkCats(wing);
+    var byId = {};
+    cats.forEach(function (c) { byId[c.id] = c; });
     var html = '';
-    html += '<button type="button" class="kkd-item kkd-big" data-act="kk-pop" data-kind="brief"><b>업무 브리핑</b></button>';
-    html += '<div class="kkd-sec"><h3>보고서</h3>'
-      + '<button type="button" class="kkd-item sub" data-act="kk-pop" data-kind="report-day">일간보고서</button>'
-      + '<button type="button" class="kkd-item sub" data-act="kk-pop" data-kind="report-m">월간보고서</button>'
-      + '<button type="button" class="kkd-item sub" data-act="kk-pop" data-kind="report-y">년간보고서</button></div>';
-    html += '<div class="kkd-sec"><h3>워크(업무)</h3>'
-      + '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="work-tally">집계</button>'
-      + '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="work-alerts">알림</button>'
-      + '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="work-phrases">자주 쓰는 문구</button>'
-      + '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="work-dog">반려견 글감</button>'
-      + '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="work-src">소스</button>'
-      + '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="work-list">리스트</button>';
-    kkExtraNotes().forEach(function (n) {
-      html += '<button type="button" class="kkd-item" data-act="kk-pop" data-kind="wn:' + esc(n.id) + '">' + esc(n.title || '메모') + '</button>';
+    kkMenuOrder(wing, cats).forEach(function (id) {
+      var c = byId[id];
+      if (!c) return;
+      html += '<div class="kkd-cat" data-cat="' + esc(c.id) + '">';
+      if (c.big) {
+        html += '<button type="button" class="kkd-item kkd-big" data-act="kk-pop" data-kind="' + esc(c.kind) + '"><b>' + esc(c.label) + '</b></button>';
+      } else if (c.settings) {
+        html += '<div class="kkd-cathead"><span>' + esc(c.label) + '</span></div>';
+        html += '<div class="kkd-subs">';
+        html += '<button type="button" class="kkd-item sub" data-act="set-decor">' + (KHdecor() ? '픽셀룸 꾸미기 끝' : '픽셀룸 꾸미기') + '</button>';
+        if (KHdecor()) {
+          html += '<button type="button" class="kkd-item sub" data-kh="po-tray-toggle">가구 서랍</button>'
+            + '<button type="button" class="kkd-item sub" data-kh="po-box-add">부서 박스 추가</button>'
+            + '<button type="button" class="kkd-item sub" data-kh="po-box-del">박스 지우기</button>';
+        }
+        html += '</div>';
+      } else {
+        if (c.kind) {
+          html += '<button type="button" class="kkd-item kkd-cathead press" data-act="kk-pop" data-kind="' + esc(c.kind) + '"><span>' + esc(c.label) + '</span><i aria-hidden="true">›</i></button>';
+        } else {
+          html += '<div class="kkd-cathead"><span>' + esc(c.label) + '</span></div>';
+        }
+        if (c.subs && c.subs.length) {
+          html += '<div class="kkd-subs">';
+          c.subs.forEach(function (sub) {
+            html += '<button type="button" class="kkd-item sub" data-act="kk-pop" data-kind="' + esc(sub.k) + '">' + esc(sub.t) + '</button>';
+          });
+          html += '</div>';
+        }
+      }
+      html += '</div>';
     });
-    html += '</div>';
     return html;
+  }
+  function KHdecor() {
+    try { return !!(window.KH && KH.decorOn && KH.decorOn()); } catch (e) { return false; }
   }
 
   function kkdPaint() {
@@ -14317,6 +14475,73 @@
     listEl.innerHTML = html;
   }
 
+  /* 카테고리를 꾹 눌러 순서를 바꿔요 (≡ 메뉴 안 · 저장은 Gist까지) */
+  var kkCatDrag = null, kkCatMoved = false;
+  document.addEventListener('pointerdown', function (e) {
+    if (!kkMenuEl || kkMenuEl.hidden) return;
+    if (!e.target.closest) return;
+    if (e.target.closest('.kkd-top') || e.target.closest('.kkd-list')) return;
+    var cat = e.target.closest('.kkd-cat');
+    if (!cat) return;
+    kkCatMoved = false;
+    kkCatDrag = {
+      el: cat, x: e.clientX, y: e.clientY, active: false,
+      timer: window.setTimeout(function () {
+        if (!kkCatDrag) return;
+        kkCatDrag.active = true;
+        cat.classList.add('dragging');
+        try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) { /* 무시 */ }
+      }, 350)
+    };
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!kkCatDrag) return;
+    var d = kkCatDrag;
+    if (!d.active) {
+      if (Math.abs(e.clientY - d.y) > 9 || Math.abs(e.clientX - d.x) > 9) {
+        window.clearTimeout(d.timer);
+        kkCatDrag = null;
+      }
+      return;
+    }
+    if (e.cancelable) e.preventDefault();
+    kkCatMoved = true;
+    var nav = d.el.parentNode;
+    if (!nav) return;
+    var cats = Array.prototype.slice.call(nav.querySelectorAll('.kkd-cat'));
+    var target = null;
+    cats.forEach(function (c) {
+      if (c === d.el) return;
+      var r = c.getBoundingClientRect();
+      if (e.clientY >= r.top && e.clientY <= r.bottom) target = { el: c, after: e.clientY > r.top + r.height / 2 };
+    });
+    if (target) {
+      if (target.after) nav.insertBefore(d.el, target.el.nextSibling);
+      else nav.insertBefore(d.el, target.el);
+    }
+  }, { passive: false });
+  function kkCatDragEnd() {
+    if (!kkCatDrag) return;
+    var d = kkCatDrag;
+    window.clearTimeout(d.timer);
+    kkCatDrag = null;
+    d.el.classList.remove('dragging');
+    if (!d.active) return;
+    var nav = d.el.parentNode;
+    if (!nav) return;
+    var ids = Array.prototype.slice.call(nav.querySelectorAll('.kkd-cat')).map(function (c) { return c.getAttribute('data-cat'); });
+    kkMenuSaveOrder(wingNow(), ids);
+  }
+  document.addEventListener('pointerup', kkCatDragEnd);
+  document.addEventListener('pointercancel', kkCatDragEnd);
+  /* 끌어 옮긴 뒤에는 누르기를 삼켜요 */
+  document.addEventListener('click', function (e) {
+    if (!kkCatMoved) return;
+    kkCatMoved = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
   function kkMenuOpen() {
     if (!kkMenuEl) kkMenuEl = $('#kk-drawer');
     if (!kkMenuEl) return;
@@ -14340,7 +14565,8 @@
 
   /* 팝업이 들어갈 자리 — 오피스 탭이면 3번 영역, 아니면 모달 */
   function kkPopHost() {
-    var inOffice = (document.body.getAttribute('data-view') === 'home' && wingNow() === 'office');
+    /* 하우스·오피스 모두 오른쪽 고정 팝업칸(3번 영역)을 써요 */
+    var inOffice = (document.body.getAttribute('data-view') === 'home');
     if (inOffice) {
       var side = $('#ow-side');
       if (side) return { root: side, title: $('#ow-side-title'), body: $('#ow-side-body'), inline: true };
@@ -14368,7 +14594,21 @@
     if (!host || !host.body) return;
     if (host.title) host.title.textContent = kkPopTitleOf(kkPopKind);
     var keep = host.body.scrollTop || 0;
+    popRoomHost = null;
+    popRoomKeys = null;
     host.body.innerHTML = kkPopBody(kkPopKind);
+    var rk = kkRoomKind(kkPopKind);
+    if (rk) {
+      var slot = host.body.querySelector('.kk-room-slot');
+      if (slot) {
+        /* 같은 내용이 숨은 방에도 있으면 id가 겹쳐요 — 숨은 방은 비워 둬요 */
+        var rb = $('#room-' + rk.room + '-body');
+        if (rb) rb.innerHTML = '';
+        popRoomHost = slot;
+        popRoomKeys = rk.keys || null;
+        try { paintRoomById(rk.room); } catch (e) { /* 무시 */ }
+      }
+    }
     /* 팝업 안에서는 접힌 보고서 칸도 펼쳐서 보여 줘요 */
     Array.prototype.forEach.call(host.body.querySelectorAll('details'), function (d) {
       try { d.open = true; } catch (e) { /* 무시 */ }
@@ -14414,14 +14654,19 @@
 
   function kkPopClose() {
     kkPopKind = '';
+    popRoomHost = null;
+    popRoomKeys = null;
     var ov = $('#kk-pop');
     if (ov) ov.hidden = true;
+    /* 오른쪽 칸 틀은 그대로 두고 내용만 비워요 */
     var side = $('#ow-side');
-    if (side) side.hidden = true;
+    if (side) side.hidden = false;
     var ovb = $('#kk-pop-body');
     if (ovb) ovb.innerHTML = '';
     var sb = $('#ow-side-body');
     if (sb) sb.innerHTML = '';
+    var st = $('#ow-side-title');
+    if (st) st.textContent = '';
     var main = $('#ow-main');
     if (main) main.classList.remove('pop-on');
     var desk = $('#ow-desk');
@@ -14460,6 +14705,14 @@
     if (act === 'kkd-close') { kkMenuClose(); return; }
     if (act === 'kk-pop') { kkPopOpen(el.getAttribute('data-kind')); return; }
     if (act === 'kk-pop-close') { kkPopClose(); return; }
+    if (act === 'set-decor') {
+      var on = false;
+      try { on = !!(window.KH && KH.decorOn && KH.decorOn()); } catch (err) { on = false; }
+      try { if (window.KH && KH.setDecor) KH.setDecor(!on); } catch (err2) { /* 무시 */ }
+      kkMenuClose();
+      toast(!on ? '픽셀룸 꾸미기 · 박스를 끌어 옮기고 가구 모서리로 크기를 바꿔요' : '꾸미기를 마쳤어요');
+      return;
+    }
     if (act === 'kkd-go') {
       kkdGo(el.getAttribute('data-rid'), el.getAttribute('data-open'), el.getAttribute('data-kind'));
       return;

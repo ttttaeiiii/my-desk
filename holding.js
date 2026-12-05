@@ -4299,7 +4299,7 @@
      (검색 입력칸은 그대로 두어 글자를 치는 중에 키패드와 조합이 끊기지 않게) */
   function paintShopList() {
     var tab = shopTabNow();
-    var listEl = document.getElementById('kh-shop-list');
+    var listEl = document.getElementById('kh-shop-pop-list') || document.getElementById('kh-shop-list');
     if (!listEl) { paintDrawer(); return; }
     listEl.innerHTML = shopListHtml(tab);
     var body = listEl.parentNode;
@@ -4516,6 +4516,82 @@
     paintDrawer();
     refreshPendingReports(['finance']);
     K.toast(item.name + ' ' + won(item.amount) + ' 완납했어요' + (asExpense ? ' · 오늘 지출에 기록했어요' : ''));
+  }
+
+  /* 고정지출·구독 카드 (미납·채무와 같은 모양) */
+  function fixedCardHtml() {
+    var list = [];
+    try { list = K.ledgerFixedActiveList ? K.ledgerFixedActiveList() : []; } catch (e) { list = []; }
+    var total = 0;
+    list.forEach(function (f) { total += num(f && f.amount); });
+    var html = '<div class="kh-card kh-fixed" id="kh-fixed">';
+    html += '<div class="kh-card-h"><b>고정지출·구독</b><span class="kh-card-side"><em>'
+      + (list.length ? (list.length + '개 · 한 달 ' + won(total)) : '아직 없어요') + '</em>'
+      + '<button type="button" class="kh-mini" data-act="ledger-fixed-open">＋ 추가</button></span></div>';
+    if (list.length) {
+      html += '<ul class="kh-rows">';
+      list.slice(0, 6).forEach(function (f) {
+        var sub = '';
+        try { sub = K.ledgerFixedDayText ? K.ledgerFixedDayText(f) : ''; } catch (e) { sub = ''; }
+        html += '<li class="kh-row"><span class="kh-row-main"><span class="kh-row-t">' + esc(f.name || '') + '</span>'
+          + (sub ? '<span class="kh-row-sub">' + esc(sub) + '</span>' : '') + '</span>'
+          + '<b class="kh-num">' + won(f.amount) + '</b></li>';
+      });
+      if (list.length > 6) html += '<li class="kh-row"><span class="kh-row-main"><span class="kh-row-sub">외 ' + (list.length - 6) + '개</span></span></li>';
+      html += '</ul>';
+    } else {
+      html += '<p class="kh-empty-row">월세·구독·보험처럼 매달 나가는 돈을 적어 두면 여기서 같이 봐요</p>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  /* 이번 달 예산 카드 — 미납·채무 카드와 같은 모양 */
+  function budgetCardHtml() {
+    var ym = K.todayKey().slice(0, 7);
+    var st = K.state();
+    var items = (st.ledger && Array.isArray(st.ledger.items)) ? st.ledger.items : [];
+    var exp = 0;
+    items.forEach(function (it) {
+      if (!it || String(it.date || '').slice(0, 7) !== ym) return;
+      if (it.type === 'income' || it.type === 'saving') return;
+      exp += num(it.amount);
+    });
+    var budget = 0;
+    try { budget = K.ledgerBudgetOf ? num(K.ledgerBudgetOf()) : 0; } catch (e) { budget = 0; }
+    var base = budget || 0;
+    var left = base - exp;
+    var html = '<div class="kh-card kh-budget" id="kh-budget">';
+    html += '<div class="kh-card-h"><b>이번 달 예산</b><span class="kh-card-side"><em>'
+      + (base ? ('지출 ' + won(exp) + ' · 남은 ' + won(left)) : '정해 주세요')
+      + '</em><button type="button" class="kh-mini" data-act="ledger-budget">✎ 예산</button></span></div>';
+    html += '<div class="kh-budget-big"><b class="' + (base && left < 0 ? 'over' : '') + '">'
+      + (base ? won(base) : '예산 없음') + '</b>'
+      + '<span>' + (base ? ('남은 돈 ' + won(left)) : '눌러서 이번 달 예산을 정해요') + '</span></div>';
+    html += '</div>';
+    return html;
+  }
+
+  /* 가계부 팝업 위쪽 — 고정지출구독 → 미납·채무 → 이번 달 예산 */
+  function financeTopHtml() {
+    var html = '';
+    try { html += fixedCardHtml(); } catch (e) { /* 무시 */ }
+    try { html += debtCardHtml(); } catch (e) { /* 무시 */ }
+    try { html += budgetCardHtml(); } catch (e) { /* 무시 */ }
+    return html;
+  }
+
+  /* 살 것 · 산 것 · 소모품 — 각각 팝업으로 열려요 */
+  function shopPopHtml(tab) {
+    tab = (tab === 'bought' || tab === 'cons') ? tab : 'want';
+    H().shopTab = tab;
+    var html = '<div class="kh-shop-pop" data-tab="' + tab + '">';
+    try { html += dueBannerIfAny(); } catch (e) { /* 무시 */ }
+    html += shopToolsHtml(tab);
+    html += '<div id="kh-shop-pop-list">' + shopListHtml(tab) + '</div>';
+    html += shopAddFormHtml(tab);
+    html += '</div>';
+    return html;
   }
 
   function financeDrawer() {
@@ -5367,20 +5443,35 @@
      · 가구 추가·드래그·삭제, 직원 배치, 출근/휴식 걷기 모션
      · 스마트폰 모양 베로톡 버튼
   --------------------------------------------------------- */
+  /* ---------- 두 픽셀룸 — 하우스(재무·뷰티·펫케어) · 오피스(비서실·워크·인턴) ---------- */
   var PO_ZONE = {
-    finance: { x0: 2, y0: 16, x1: 31, y1: 38, tab: 'CALCULATE' },
-    beauty: { x0: 33, y0: 16, x1: 62, y1: 38, tab: 'BEAUTY' },
-    office: { x0: 64, y0: 16, x1: 97, y1: 38, tab: '비서실 · NEW' },
-    intern: { x0: 2, y0: 41.5, x1: 31, y1: 63.5, tab: '인턴' },
-    work: { x0: 33, y0: 41.5, x1: 62, y1: 63.5, tab: 'WORK' },
-    meeting: { x0: 64, y0: 41.5, x1: 97, y1: 63.5, tab: '회의실' },
-    pantry: { x0: 2, y0: 67, x1: 62, y1: 96 },
-    door: { x0: 64, y0: 67, x1: 97, y1: 96 }
+    office: {
+      office: { x0: 2, y0: 16, x1: 31, y1: 38, tab: '비서실' },
+      work: { x0: 33, y0: 16, x1: 62, y1: 38, tab: 'WORK' },
+      intern: { x0: 64, y0: 16, x1: 97, y1: 38, tab: '인턴' },
+      meeting: { x0: 2, y0: 41.5, x1: 46, y1: 63.5, tab: '회의실' },
+      pantry: { x0: 48, y0: 41.5, x1: 97, y1: 63.5 },
+      door: { x0: 2, y0: 67, x1: 97, y1: 96 }
+    },
+    house: {
+      finance: { x0: 2, y0: 16, x1: 31, y1: 38 },
+      beauty: { x0: 33, y0: 16, x1: 62, y1: 38 },
+      dog: { x0: 64, y0: 16, x1: 97, y1: 38 },
+      meeting: { x0: 2, y0: 41.5, x1: 46, y1: 63.5 },
+      pantry: { x0: 48, y0: 41.5, x1: 97, y1: 63.5 },
+      door: { x0: 2, y0: 67, x1: 97, y1: 96 }
+    }
   };
-  var PO_PANTRY = PO_ZONE.pantry;
-  var PO_DOOR = PO_ZONE.door;
-  var PO_DEPT_ZONES = ['finance', 'beauty', 'office', 'intern', 'work'];
-  var PO_ZONE_NAMES = { meeting: '회의실', pantry: '탕비실', door: '복도' };
+  /* 예전 오피스 도면에서 재무·뷰티가 있던 자리 — 하우스로 책상을 옮길 때 써요 */
+  var PO_LEGACY = {
+    finance: { x0: 2, y0: 16, x1: 31, y1: 38 },
+    beauty: { x0: 33, y0: 16, x1: 62, y1: 38 }
+  };
+  var PO_DEPT_ZONES = { office: ['office', 'work', 'intern'], house: ['finance', 'beauty', 'dog'] };
+  var PO_ZONE_NAMES = {
+    office: { meeting: '회의실', pantry: '탕비실', door: '복도' },
+    house: { meeting: '거실', pantry: '주방', door: '현관' }
+  };
   var PO_BOX_COLORS = ['#e7e0f8', '#dcefdf', '#f8e3ea', '#e2ecfa', '#fbeed9'];
   var poSelZone = '';
   var poTrayOn = true;
@@ -5395,7 +5486,88 @@
   };
   var poEdit = false;
 
-  /* 도면 구역 — 사용자가 꾸민 값이 있으면 그대로, 없으면 기본 도면 */
+  /* 지금 보고 있는 픽셀룸 — 하우스 / 오피스 */
+  function poWing() { return (K.wingNow && K.wingNow() === 'office') ? 'office' : 'house'; }
+  /* 이 직원이 어느 픽셀룸에 사는지 (재무·뷰티·펫케어 = 하우스, 나머지 = 오피스) */
+  function poCodeWing(code) {
+    var d = botDept(code);
+    return (d === 'finance' || d === 'beauty' || d === 'dog') ? 'house' : 'office';
+  }
+  function poCodesOf(wing) {
+    return allCodes().filter(function (c) { return poCodeWing(c) === wing; });
+  }
+  function poZoneDef(wing) { return PO_ZONE[wing] || PO_ZONE.house; }
+
+  function poBlankStore() {
+    return { v: 1, mode: 'in', furn: null, staff: {}, seat: {}, boxes: {}, boxAdd: [], boxDel: [] };
+  }
+  function poNormalizeStore(o) {
+    if (!o || typeof o !== 'object') o = poBlankStore();
+    if (o.mode !== 'out') o.mode = 'in';
+    if (!o.staff || typeof o.staff !== 'object') o.staff = {};
+    if (!o.seat || typeof o.seat !== 'object') o.seat = {};
+    if (!o.boxes || typeof o.boxes !== 'object') o.boxes = {};
+    if (!Array.isArray(o.boxAdd)) o.boxAdd = [];
+    if (!Array.isArray(o.boxDel)) o.boxDel = [];
+    return o;
+  }
+  /* 저장된 그대로(가구 기본값은 아직 안 채움) — 도면 계산이 스스로를 부르지 않게 */
+  function poRawStore(wing) {
+    var h = H();
+    var key = (wing === 'office') ? 'office' : 'house';
+    if (!h[key] || typeof h[key] !== 'object') {
+      h[key] = poBlankStore();
+      if (key === 'house') poMigrateHouse(h);
+    }
+    return poNormalizeStore(h[key]);
+  }
+  function poStoreNow() { return poRawStore(poWing()); }
+  /* 가구까지 채운 저장본 (그리기·꾸미기에서 써요) */
+  function poStoreFurn(wing) {
+    var o = poRawStore(wing || poWing());
+    if (!Array.isArray(o.furn)) o.furn = poDefaultFurn(wing || poWing());
+    return o;
+  }
+  function officeStore() { return poRawStore('office'); }
+  function houseStore() { return poRawStore('house'); }
+
+  /* 하우스 픽셀룸이 처음 열릴 때 — 오피스에 있던 재무·뷰티 책상·지정석을 그대로 옮겨 와요 */
+  function poMigrateHouse(h) {
+    var src = h.office, hh = h.house;
+    if (!src || typeof src !== 'object' || !hh) return;
+    var boxes = (src.boxes && typeof src.boxes === 'object') ? src.boxes : {};
+    var fin = boxes.finance || PO_LEGACY.finance;
+    var bea = boxes.beauty || PO_LEGACY.beauty;
+    function inRect(r, x, y) {
+      if (!r || !isFinite(x) || !isFinite(y)) return false;
+      return x >= (r.x0 - 4) && x <= (r.x1 + 4) && y >= (r.y0 - 4) && y <= (r.y1 + 8);
+    }
+    var moved = [];
+    if (Array.isArray(src.furn)) {
+      var keep = [];
+      src.furn.forEach(function (f) {
+        if (!f || typeof f !== 'object') { keep.push(f); return; }
+        var seatCode = (src.seat && typeof src.seat === 'object') ? src.seat[f.id] : '';
+        var seatHouse = !!seatCode && poCodeWing(seatCode) === 'house';
+        if (f.type === 'desk' && (seatHouse || inRect(fin, num(f.x), num(f.y)) || inRect(bea, num(f.x), num(f.y)))) moved.push(f);
+        else keep.push(f);
+      });
+      src.furn = keep;
+    }
+    hh.furn = moved.length ? moved : null;
+    if (src.seat && typeof src.seat === 'object') {
+      Object.keys(src.seat).forEach(function (k) {
+        if (poCodeWing(src.seat[k]) === 'house') { hh.seat[k] = src.seat[k]; delete src.seat[k]; }
+      });
+    }
+    if (src.staff && typeof src.staff === 'object') {
+      Object.keys(src.staff).forEach(function (code) {
+        if (poCodeWing(code) === 'house') { hh.staff[code] = src.staff[code]; delete src.staff[code]; }
+      });
+    }
+  }
+
+  /* 도면 구역 — 사용자가 꾸민 값이 있으면 그대로, 없으면 그 픽셀룸의 기본 도면 */
   function poRectOf(z) {
     var r = {
       x0: Math.max(0, Math.min(96, num(z && z.x0, 0))),
@@ -5407,21 +5579,15 @@
     if (r.y1 - r.y0 < 4) r.y1 = Math.min(100, r.y0 + 12);
     return r;
   }
-  function poZones() {
-    var h = (typeof H === 'function') ? H() : null;
-    var o = (h && h.office && typeof h.office === 'object') ? h.office : null;
-    if (o) {
-      if (!o.boxes || typeof o.boxes !== 'object') o.boxes = {};
-      if (!Array.isArray(o.boxAdd)) o.boxAdd = [];
-      if (!Array.isArray(o.boxDel)) o.boxDel = [];
-    } else {
-      o = { boxes: {}, boxAdd: [], boxDel: [] };
-    }
+  function poZones(wing) {
+    wing = wing || poWing();
+    var o = poRawStore(wing);
+    var defs = poZoneDef(wing);
     var out = { order: [], rect: {}, add: {} };
-    Object.keys(PO_ZONE).forEach(function (k) {
+    Object.keys(defs).forEach(function (k) {
       if (o.boxDel.indexOf(k) >= 0) return;
       out.order.push(k);
-      out.rect[k] = poRectOf(o.boxes[k] || PO_ZONE[k]);
+      out.rect[k] = poRectOf(o.boxes[k] || defs[k]);
     });
     o.boxAdd.forEach(function (b) {
       if (!b || !b.id) return;
@@ -5434,7 +5600,7 @@
   function poZoneRect(key) { return poZones().rect[key] || null; }
   /* 기본 구역·직접 만든 구역 모두 한 값으로 저장해요 (기기 저장 · Gist 동기화) */
   function poSaveRect(key, r) {
-    var o = officeStore();
+    var o = poStoreNow();
     if (!o.boxes || typeof o.boxes !== 'object') o.boxes = {};
     var rec = { x0: +r.x0.toFixed(2), y0: +r.y0.toFixed(2), x1: +r.x1.toFixed(2), y1: +r.y1.toFixed(2) };
     var found = false;
@@ -5445,21 +5611,23 @@
     saveH();
   }
 
-  function poZoneOf(code) {
+  function poZoneOf(code, wing) {
+    wing = wing || poWing();
     var d = botDept(code);
     var key = d === 'news' ? 'office' : (d === 'daily' ? 'intern' : d);
-    var z = poZones();
+    var z = poZones(wing);
     if (z.rect[key]) return key;
-    if (z.rect.work) return 'work';
-    for (var i = 0; i < PO_DEPT_ZONES.length; i++) if (z.rect[PO_DEPT_ZONES[i]]) return PO_DEPT_ZONES[i];
-    return 'work';
+    var list = PO_DEPT_ZONES[wing] || [];
+    for (var i = 0; i < list.length; i++) if (z.rect[list[i]]) return list[i];
+    return list[0] || 'work';
   }
-  function poMembersOf(zone) {
-    return allCodes().filter(function (c) { return poZoneOf(c) === zone; });
+  function poMembersOf(zone, wing) {
+    wing = wing || poWing();
+    return poCodesOf(wing).filter(function (c) { return poZoneOf(c, wing) === zone; });
   }
-  function poSlot(zone, idx, total) {
-    var all = poZones();
-    var z = all.rect[zone] || all.rect.work || { x0: 4, y0: 40, x1: 60, y1: 63 };
+  function poSlot(zone, idx, total, wing) {
+    var all = poZones(wing);
+    var z = all.rect[zone] || { x0: 4, y0: 40, x1: 60, y1: 63 };
     var cols = Math.min(3, Math.max(1, total));
     var rows = Math.ceil(total / cols);
     var cw = (z.x1 - z.x0) / cols;
@@ -5479,10 +5647,11 @@
     return poSlot(zone, i, mates.length);
   }
   function poPantrySpot(code) {
-    var codes = allCodes();
+    var wing = poWing();
+    var codes = poCodesOf(wing);
     var i = Math.max(0, codes.indexOf(code));
     var cols = 6, rows = Math.max(1, Math.ceil(codes.length / cols));
-    var z = poZoneRect('pantry') || PO_PANTRY;
+    var z = poZoneRect('pantry') || poZoneDef(wing).pantry;
     var cw = (z.x1 - z.x0) / cols;
     var ch = (z.y1 - z.y0) / rows;
     return {
@@ -5493,10 +5662,10 @@
 
   /* 책상 지정석 — 책상 하나에 직원 한 명 (출근할 때 자기 책상으로 걸어가요) */
   function poDeskList() {
-    return officeStore().furn.filter(function (f) { return f && f.type === 'desk'; });
+    return poStoreFurn(poWing()).furn.filter(function (f) { return f && f.type === 'desk'; });
   }
   function poSeatMap() {
-    var o = officeStore();
+    var o = poStoreNow();
     if (!o.seat || typeof o.seat !== 'object') o.seat = {};
     return o.seat;
   }
@@ -5511,12 +5680,12 @@
   function poSeatPos(code) {
     var d = poDeskOf(code);
     if (d) return { x: d.x, y: Math.max(6, d.y + 1.4) };
-    var o = officeStore();
+    var o = poStoreNow();
     return o.staff[code] || poDefaultSeat(code);
   }
   function poAssignSeat(deskId, code) {
     var map = poSeatMap();
-    var o = officeStore();
+    var o = poStoreNow();
     Object.keys(map).forEach(function (k) {
       if (map[k] === code) delete map[k];
     });
@@ -5529,40 +5698,26 @@
     saveH();
   }
 
-  function officeStore() {
-    var h = H();
-    if (!h.office || typeof h.office !== 'object') h.office = null;
-    var o = h.office;
-    if (!o) {
-      o = { v: 1, mode: 'in', furn: null, staff: {} };
-      h.office = o;
-    }
-    if (o.mode !== 'out') o.mode = 'in';
-    if (!o.staff || typeof o.staff !== 'object') o.staff = {};
-    if (!o.seat || typeof o.seat !== 'object') o.seat = {};
-    if (!Array.isArray(o.furn)) o.furn = poDefaultFurn();
-    return o;
-  }
-
-  /* 기본 가구 — 부서 자리마다 책상, 회의실 테이블, 탕비실 카페 바·소파 */
-  function poDefaultFurn() {
+  /* 기본 가구 — 부서 자리마다 책상, 회의실(거실) 테이블, 탕비실(주방) 카페 바·소파 */
+  function poDefaultFurn(wing) {
+    wing = wing || poWing();
     var list = [];
     function add(type, x, y, extra) {
-      list.push(Object.assign({ id: 'f' + list.length + '-' + Math.round(x * 10) + Math.round(y * 10), type: type, x: +x.toFixed(2), y: +y.toFixed(2) }, extra || {}));
+      list.push(Object.assign({ id: 'f' + wing + list.length + '-' + Math.round(x * 10) + Math.round(y * 10), type: type, x: +x.toFixed(2), y: +y.toFixed(2) }, extra || {}));
     }
-    ['finance', 'beauty', 'office', 'intern', 'work'].forEach(function (zone) {
-      var mates = poMembersOf(zone);
+    (PO_DEPT_ZONES[wing] || []).forEach(function (zone) {
+      var mates = poMembersOf(zone, wing);
       if (!mates.length) return;
-      var books = [];
       mates.forEach(function (code, i) {
-        var s = poSlot(zone, i, mates.length);
+        var s = poSlot(zone, i, mates.length, wing);
         add('desk', s.desk.x, s.desk.y);
       });
     });
-    var zm = poZones().rect;
-    var meet = zm.meeting || PO_ZONE.meeting;
-    var pant = zm.pantry || PO_PANTRY;
-    var door = zm.door || PO_DOOR;
+    var defs = poZoneDef(wing);
+    var zm = poZones(wing).rect;
+    var meet = zm.meeting || defs.meeting;
+    var pant = zm.pantry || defs.pantry;
+    var door = zm.door || defs.door;
     add('table', (meet.x0 + meet.x1) / 2, meet.y0 + 16);
     add('plant', meet.x0 + 3.4, meet.y1 - 3.2);
     add('plant', 96, 10.4);
@@ -5633,16 +5788,22 @@
       + '<rect x="21.5" y="13" width="5" height="11" fill="#d9d0f2"/>'
       + '</svg>';
   }
+  function poFurnScale(f) {
+    var k = num(f && f.s, 1);
+    return Math.max(0.45, Math.min(2.6, k || 1));
+  }
   function poFurnHtml(f) {
-    var w = (PO_TYPES[f.type] || PO_TYPES.desk).w;
-    return '<div class="po-furn po-f-' + esc(f.type) + '" data-id="' + esc(f.id) + '" style="left:' + f.x + '%;top:' + f.y + '%;--w:' + w + '%" aria-hidden="true">'
+    var w = (PO_TYPES[f.type] || PO_TYPES.desk).w * poFurnScale(f);
+    return '<div class="po-furn po-f-' + esc(f.type) + '" data-id="' + esc(f.id) + '" data-s="' + poFurnScale(f) + '" style="left:' + f.x + '%;top:' + f.y + '%;--w:' + w.toFixed(2) + '%" aria-hidden="true">'
       + '<span class="po-fart">' + poFurnSvg(f.type) + '</span>'
       + (poEdit ? '<button type="button" class="po-del" data-kh="po-del" data-id="' + esc(f.id) + '" aria-label="가구 빼기">✕</button>' : '')
+      + (poEdit ? '<button type="button" class="po-rs" data-kh="po-f-res" data-id="' + esc(f.id) + '" aria-label="가구 크기 조절">⤡</button>' : '')
       + '</div>';
   }
 
   function poZoneLabel(key) {
-    if (PO_ZONE_NAMES[key]) return PO_ZONE_NAMES[key];
+    var names = PO_ZONE_NAMES[poWing()] || PO_ZONE_NAMES.house;
+    if (names[key]) return names[key];
     var add = poZones().add[key];
     if (add) return String(add.name || '구역').slice(0, 12);
     return deptName(key === 'office' ? 'office' : key);
@@ -5683,7 +5844,7 @@
   }
 
   function poStaffHtml(code) {
-    var o = officeStore();
+    var o = poStoreNow();
     var SPR = poSpriteSize();
     var pos = (o.mode === 'out') ? poPantrySpot(code) : poSeatPos(code);
     var look = (K.lookOf ? K.lookOf(code) : 0) || 0;
@@ -5702,8 +5863,9 @@
   }
 
   function poFloorHtml() {
-    var o = officeStore();
-    var Z = poZones();
+    var wing = poWing();
+    var o = poStoreFurn(wing);
+    var Z = poZones(wing);
     var html = '<div class="po-floor" id="po-floor" data-mode="' + o.mode + '" data-editing="' + (poEdit ? '1' : '0') + '">';
     /* 벽 · 창문 · 시계 */
     html += '<div class="po-wall" aria-hidden="true">'
@@ -5711,13 +5873,13 @@
       + '<span class="po-board"></span></div>';
     html += poZonesHtml();
     /* 부서 꾹 누르면 직원 목록 */
-    PO_DEPT_ZONES.forEach(function (k) {
+    (PO_DEPT_ZONES[wing] || []).forEach(function (k) {
       var z = Z.rect[k];
       if (!z) return;
       html += '<div class="po-hit" data-dept-hit="' + k + '" style="left:' + z.x0 + '%;top:' + z.y0 + '%;width:' + (z.x1 - z.x0) + '%;height:' + (z.y1 - z.y0) + '%" aria-hidden="true"></div>';
     });
     html += '<div class="po-furn-layer">' + o.furn.map(poFurnHtml).join('') + '</div>';
-    html += '<div class="po-staff-layer">' + allCodes().map(poStaffHtml).join('') + '</div>';
+    html += '<div class="po-staff-layer">' + poCodesOf(wing).map(poStaffHtml).join('') + '</div>';
     html += '</div>';
     return html;
   }
@@ -5746,7 +5908,7 @@
     + '<circle cx="12" cy="20" r="1.1" fill="#fff7fb"/></svg>';
 
   function poTopHtml() {
-    var o = officeStore();
+    var o = poStoreNow();
     var t = K.todayKey();
     return '<div class="po-bar">'
       + '<span class="po-date">' + K.md(t) + ' ' + weekdayOf(t) + '</span>'
@@ -5755,7 +5917,6 @@
       + '<button type="button" data-kh="po-mode" data-mode="out" class="' + (o.mode === 'out' ? 'on' : '') + '">휴식</button>'
       + '</div>'
       + '<button type="button" class="po-phone-btn" data-kh="po-talk" aria-label="베로톡 열기" title="베로톡">' + PO_PHONE_SVG + '</button>'
-      + '<button type="button" class="po-edit po-tools-btn' + (poEdit ? ' on' : '') + '" data-kh="po-menu" aria-label="픽셀룸 메뉴" aria-haspopup="true">≡</button>'
       + '</div>';
   }
 
@@ -5791,7 +5952,7 @@
   }
 
   function poSetMode(mode, quiet) {
-    var o = officeStore();
+    var o = poStoreNow();
     mode = mode === 'out' ? 'out' : 'in';
     var wasOut = o.mode === 'out';
     o.mode = mode;
@@ -5799,7 +5960,7 @@
     var floor = document.getElementById('po-floor');
     if (floor) floor.setAttribute('data-mode', mode);
     if (!floor) return;
-    allCodes().forEach(function (code) {
+    poCodesOf(poWing()).forEach(function (code) {
       var el = floor.querySelector('.po-staff[data-code="' + code + '"]');
       if (!el) return;
       var to = (mode === 'out') ? poPantrySpot(code) : poSeatPos(code);
@@ -5832,7 +5993,7 @@
   }
 
   function poAddFurn(type) {
-    var o = officeStore();
+    var o = poStoreFurn(poWing());
     var w = (PO_TYPES[type] || PO_TYPES.desk).w;
     o.furn.push({
       id: 'f' + Date.now().toString(36),
@@ -5844,7 +6005,7 @@
     K.toast('가구를 놓았어요 · 끌어서 옮겨 보세요');
   }
   function poDelFurn(id) {
-    var o = officeStore();
+    var o = poStoreFurn(poWing());
     o.furn = o.furn.filter(function (f) { return f.id !== id; });
     var map = poSeatMap();
     if (map[id]) delete map[id];
@@ -5894,14 +6055,14 @@
     var y = parseFloat(d.el.style.top) || 50;
     if (d.moved) {
       if (d.staff) {
-        var o = officeStore();
+        var o = poStoreNow();
         /* 직접 끌어 옮긴 직원은 책상 지정석에서 벗어나요 */
         var map = poSeatMap();
         Object.keys(map).forEach(function (k) { if (map[k] === d.code) delete map[k]; });
         o.staff[d.code] = { x: +x.toFixed(2), y: +y.toFixed(2) };
         saveH();
       } else {
-        var o2 = officeStore();
+        var o2 = poStoreFurn(poWing());
         o2.furn.forEach(function (f) {
           if (f.id === d.id) { f.x = +x.toFixed(2); f.y = +y.toFixed(2); }
         });
@@ -6022,7 +6183,7 @@
       title: '부서 박스 추가',
       fields: [{ name: 'name', label: '이름', value: '새 구역', placeholder: '예) 스터디룸' }],
       onSubmit: function (v) {
-        var o = officeStore();
+        var o = poStoreNow();
         if (!Array.isArray(o.boxAdd)) o.boxAdd = [];
         var n = o.boxAdd.length;
         var id = 'bz-' + Date.now().toString(36);
@@ -6039,7 +6200,7 @@
     });
   }
   function poDelBoxNow(key) {
-    var o = officeStore();
+    var o = poStoreNow();
     var isAdd = (o.boxAdd || []).some(function (b) { return b && b.id === key; });
     if (isAdd) {
       o.boxAdd = o.boxAdd.filter(function (b) { return !b || b.id !== key; });
@@ -6110,6 +6271,94 @@
     poPaintFloor();
   });
 
+  /* 박스를 끌어 옮겨요 — 꾸미기에서 구역 자체를 이동 */
+  var poZoneMove = null;
+  document.addEventListener('pointerdown', function (e) {
+    if (!poEdit) return;
+    if (!e.target.closest) return;
+    if (e.target.closest('.po-res') || e.target.closest('.po-del') || e.target.closest('.po-rs')) return;
+    var zEl = e.target.closest('.po-zone');
+    if (!zEl) return;
+    var floor = document.getElementById('po-floor');
+    if (!floor) return;
+    var key = zEl.getAttribute('data-zone');
+    var z = poZoneRect(key);
+    if (!z) return;
+    poZoneMove = {
+      key: key, el: zEl, r: floor.getBoundingClientRect(),
+      x0: e.clientX, y0: e.clientY, moved: false,
+      z: { x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1 }
+    };
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!poZoneMove) return;
+    var d = poZoneMove;
+    var dx = e.clientX - d.x0, dy = e.clientY - d.y0;
+    if (!d.moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+    d.moved = true;
+    var px = dx / d.r.width * 100, py = dy / d.r.height * 100;
+    var w = d.z.x1 - d.z.x0, h = d.z.y1 - d.z.y0;
+    var nx = Math.max(0, Math.min(100 - w, d.z.x0 + px));
+    var ny = Math.max(12, Math.min(100 - h, d.z.y0 + py));
+    d.el.style.left = nx.toFixed(2) + '%';
+    d.el.style.top = ny.toFixed(2) + '%';
+    d.now = { x0: nx, x1: nx + w, y0: ny, y1: ny + h };
+  }, { passive: true });
+  function poZoneMoveEnd() {
+    if (!poZoneMove) return;
+    var d = poZoneMove;
+    poZoneMove = null;
+    if (d.moved && d.now) {
+      poSelZone = d.key;
+      poSaveRect(d.key, d.now);
+      poPaintFloor();
+    }
+  }
+  document.addEventListener('pointerup', poZoneMoveEnd);
+  document.addEventListener('pointercancel', poZoneMoveEnd);
+
+  /* 가구 크기 — ⤡ 손잡이를 끌어 키우고 줄여요 */
+  var poFurnRes = null;
+  document.addEventListener('pointerdown', function (e) {
+    if (!poEdit) return;
+    var h = e.target.closest ? e.target.closest('.po-rs') : null;
+    if (!h) return;
+    var floor = document.getElementById('po-floor');
+    if (!floor) return;
+    e.preventDefault();
+    e.stopPropagation();
+    var id = h.getAttribute('data-id');
+    var el = h.closest('.po-furn');
+    var f = null;
+    poStoreFurn(poWing()).furn.forEach(function (x) { if (x.id === id) f = x; });
+    if (!el || !f) return;
+    poFurnRes = {
+      id: id, el: el, f: f, r: floor.getBoundingClientRect(),
+      x0: e.clientX, s0: poFurnScale(f)
+    };
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!poFurnRes) return;
+    var d = poFurnRes;
+    var dx = (e.clientX - d.x0) / Math.max(40, d.r.width) * 100;
+    var s = Math.max(0.45, Math.min(2.6, d.s0 + dx / Math.max(4, (PO_TYPES[d.f.type] || PO_TYPES.desk).w)));
+    d.now = s;
+    var w = (PO_TYPES[d.f.type] || PO_TYPES.desk).w * s;
+    d.el.style.setProperty('--w', w.toFixed(2) + '%');
+  }, { passive: true });
+  function poFurnResEnd() {
+    if (!poFurnRes) return;
+    var d = poFurnRes;
+    poFurnRes = null;
+    if (d.now) {
+      d.f.s = Math.round(d.now * 100) / 100;
+      saveH();
+    }
+    poPaintFloor();
+  }
+  document.addEventListener('pointerup', poFurnResEnd);
+  document.addEventListener('pointercancel', poFurnResEnd);
+
   /* 꾸미기 중에 박스를 누르면 골라져요 (그 박스만 지우기 버튼이 열려요) */
   document.addEventListener('click', function (e) {
     if (!poEdit) return;
@@ -6126,7 +6375,7 @@
      15. 케로홀딩스 화면 그리기
   --------------------------------------------------------- */
   function holdingHtml() {
-    officeStore();
+    poStoreNow();
     var html = '<div id="holding-root" class="kh-root po-root">';
     html += '<div id="kh-sections" class="kh-sections po-col-cards">';
     secOrder().forEach(function (key) {
@@ -6742,7 +6991,7 @@
 
   /* 친구 목록에서 직원 수정 — 이름 · 외형(151종) · 직급을 한 번에 */
   var LOOK_COUNT = 152;
-  var RANK_CHIPS = ['인턴', '사원', '주임', '대리', '과장', '차장', '부장', '팀장', '실장', '이사', '상무', '전무', '부사장', '사장', '대표이사'];
+  var RANK_CHIPS = ['인턴', '사원', '대리', '과장', '차장', '부장', '실장'];
   function openFriendEdit(code) {
     var cur = botName(code);
     var look = (K.botLook && K.botLook(code)) || 0;
@@ -6974,7 +7223,7 @@
         poAssignSeat(pkDesk, pkCode);
         poSeatPickClose();
         poPaintFloor();
-        if (pkCode) K.toast(botName(pkCode) + (officeStore().mode === 'out' ? ' 자리를 지정했어요' : ' 지정석에 앉았어요'));
+        if (pkCode) K.toast(botName(pkCode) + (poStoreNow().mode === 'out' ? ' 자리를 지정했어요' : ' 지정석에 앉았어요'));
         break;
       }
       case 'po-pick-close': poSeatPickClose(); break;
@@ -7818,6 +8067,18 @@
     poPaintFloor();
   };
   K.paintOfficeFloor = poPaintFloor;
+  /* 픽셀룸 꾸미기 켜고 끄기 — ≡ 메뉴 설정에서 불러요 */
+  K.setDecor = function (on) {
+    poEdit = !!on;
+    if (poEdit) poTrayOn = true;
+    poSelZone = '';
+    poPaintFloor();
+  };
+  K.decorOn = function () { return !!poEdit; };
+  K.pixelWing = poWing;
+  K.financeTopHtml = financeTopHtml;
+  K.shopPopHtml = shopPopHtml;
+  K.dailyDrawerHtml = dailyDrawer;
   K.officeFloorHtml = poFloorHtml;
   K.reportsDayHtml = function () {
     try { ensureReports(); } catch (e) { /* 무시 */ }
