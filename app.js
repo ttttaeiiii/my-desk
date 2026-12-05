@@ -9189,7 +9189,7 @@
     function add(rid, kind, text, meta) {
       var t = String(text || '').replace(/\s+/g, ' ').trim();
       if (!t || !rid) return;
-      if (rid !== 'pp' && isRoomHidden(rid)) return;
+      if (rid !== 'pp' && rid !== '3' && isRoomHidden(rid)) return;
       if (!titleCache[rid]) titleCache[rid] = (rid === 'pp') ? '댕댕이수첩' : roomMeta(rid).title;
       out.push({ rid: rid, room: titleCache[rid], kind: kind, text: t.slice(0, 120), meta: String(meta || '').slice(0, 60) });
     }
@@ -14379,6 +14379,12 @@
       if (main) main.classList.add('pop-on');
       var ov = $('#kk-pop');
       if (ov) ov.hidden = true;
+      /* 좁은 화면에서는 3번 영역이 픽셀룸 밑으로 내려가니 그 칸으로 스크롤 */
+      if ((window.innerWidth || 0) < 900) {
+        window.setTimeout(function () {
+          try { host.root.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* 무시 */ }
+        }, 60);
+      }
       owPaintSoon();
     } else {
       host.root.hidden = false;
