@@ -4524,3 +4524,9 @@ body:not([data-wing="office"]) .office-wing{display:none}
 .rh-edit.rh-menu.on{background:linear-gradient(180deg,#ffe9f2,#ffd6e6)}
 .sec-title b,.sec-title{letter-spacing:-.02em}
 .sec-add{border:1.8px solid var(--px-ink);box-shadow:0 2px 0 var(--px-ink);background:#fffdfb}
+
+@media (max-width:520px){
+  .po-staff .po-tag{display:none}
+  .po-ztab{font-size:7.5px;padding:1px 4px;top:-8px}
+  .po-staff.talking .po-tag{display:block}
+}

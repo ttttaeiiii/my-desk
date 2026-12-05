@@ -5405,7 +5405,7 @@
     var c = idx % cols, r = Math.floor(idx / cols);
     return {
       x: z.x0 + cw * (c + 0.5),
-      y: z.y0 + ch * (r + 0.72),
+      y: z.y0 + ch * (r + 0.8),
       desk: { x: z.x0 + cw * (c + 0.5), y: z.y0 + ch * (r + 0.86) }
     };
   }
@@ -5550,9 +5550,16 @@
     return html;
   }
 
+  /* 도면 폭에 맞춰 캐릭터 크기를 정해요 (폰에서는 작게) */
+  function poSpriteSize() {
+    var w = (typeof window !== 'undefined' && window.innerWidth) || 390;
+    var floorW = w >= 900 ? Math.min(1180, w) * 0.52 : Math.min(900, w - 36);
+    return Math.max(22, Math.min(40, Math.round(floorW * 0.075)));
+  }
+
   function poStaffHtml(code) {
     var o = officeStore();
-    var SPR = (typeof window !== 'undefined' && window.innerWidth < 520) ? 32 : 40;
+    var SPR = poSpriteSize();
     var pos = (o.mode === 'out') ? poPantrySpot(code) : (o.staff[code] || poDefaultSeat(code));
     var look = (K.lookOf ? K.lookOf(code) : 0) || 0;
     var bot = K.mbtiBot(code);
