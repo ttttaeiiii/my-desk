@@ -5534,6 +5534,19 @@
   function poHouseRepair(o) {
     if (!o || o.v === 2) return;
     o.v = 2;
+    /* 예전 오피스에서 끌어다 둔 자리가 이 집 구역 밖이면 지워요 (한 번만) */
+    try {
+      var zs = poZones('house').rect;
+      Object.keys(o.staff || {}).forEach(function (code) {
+        var p = o.staff[code];
+        var ok = false;
+        Object.keys(zs).forEach(function (k) {
+          var r = zs[k];
+          if (p && num(p.x) >= r.x0 - 4 && num(p.x) <= r.x1 + 4 && num(p.y) >= r.y0 - 4 && num(p.y) <= r.y1 + 6) ok = true;
+        });
+        if (!ok) delete o.staff[code];
+      });
+    } catch (e) { /* 무시 */ }
     if (!Array.isArray(o.furn)) return;
     var types = {};
     o.furn.forEach(function (f) { if (f && f.type) types[f.type] = true; });
@@ -6045,7 +6058,7 @@
     if (!floor || !e.target.closest) return;
     var staffEl = e.target.closest('.po-staff');
     var furnEl = e.target.closest('.po-furn');
-    if (e.target.closest('.po-del')) return;
+    if (e.target.closest('.po-del') || e.target.closest('.po-rs')) return;
     if (!staffEl && !furnEl) return;
     if (furnEl && !poEdit) return;
     if (e.pointerType === 'mouse' && e.button > 0) return;

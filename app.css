@@ -4905,3 +4905,10 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .kk-challenge{padding:0}
 .kk-passport .pp-card{margin-bottom:10px}
 .pp-pop-doctor{margin-bottom:10px}
+
+/* 좁은 화면 — 픽셀룸 아래 작은 칸은 넘치지 않게 줄바꿈 */
+@media (max-width:899px){
+  .ow-room .ow-links{flex-wrap:wrap}
+  .ow-room .ow-link{flex:1 1 31%;min-width:0}
+  .ow-dday-k,.ow-dday-v{overflow:hidden;text-overflow:ellipsis}
+}
