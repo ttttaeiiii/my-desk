@@ -14351,6 +14351,18 @@
     return null;
   }
 
+  /* 팝업·창 크기가 바뀌면 픽셀 도면도 새 폭에 맞춰 다시 그려요 */
+  var owPaintTimer = null;
+  function owPaintSoon() {
+    if (owPaintTimer) window.clearTimeout(owPaintTimer);
+    owPaintTimer = window.setTimeout(function () {
+      owPaintTimer = null;
+      try { if (window.KH && KH.paintOfficeFloor) KH.paintOfficeFloor(); } catch (e) { /* 무시 */ }
+    }, 140);
+  }
+  window.addEventListener('resize', owPaintSoon);
+  document.addEventListener('orientationchange', owPaintSoon);
+
   function kkPopRender() {
     if (!kkPopKind) return;
     var host = kkPopHost();
@@ -14365,6 +14377,7 @@
       if (main) main.classList.add('pop-on');
       var ov = $('#kk-pop');
       if (ov) ov.hidden = true;
+      owPaintSoon();
     } else {
       host.root.hidden = false;
       var side = $('#ow-side');
@@ -14391,6 +14404,7 @@
     var main = $('#ow-main');
     if (main) main.classList.remove('pop-on');
     document.body.style.overflow = (sheet && !sheet.hidden) ? 'hidden' : '';
+    owPaintSoon();
   }
   function kkPopIsOpen() { return !!kkPopKind; }
   function kkPopRepaint() { if (kkPopKind) kkPopRender(); }

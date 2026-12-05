@@ -7801,6 +7801,7 @@
     try { ensureReports(); } catch (e) { /* 무시 */ }
     poPaintFloor();
   };
+  K.paintOfficeFloor = poPaintFloor;
   K.officeFloorHtml = poFloorHtml;
   K.reportsDayHtml = function () {
     try { ensureReports(); } catch (e) { /* 무시 */ }
