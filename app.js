@@ -14259,7 +14259,8 @@
     if (kind === 'work-dog') return workNoteCardHtml(kkEnsureNote('work-dog'), true);
     if (kind === 'work-src') return workNoteCardHtml(kkEnsureNote('work-src'), true);
     if (kind === 'work-list') {
-      return renderWorkList();
+      /* 팝업 제목이 이미 '리스트'라 안의 제목 줄은 빼요 */
+      return String(renderWorkList()).replace(/^<h2 class="sec-title">리스트<\/h2>/, '');
     }
     if (String(kind).indexOf('wn:') === 0) {
       var n = findById(state.workNotes || [], String(kind).slice(3));
@@ -14325,10 +14326,6 @@
     var inp = $('#kkd-input');
     if (inp) inp.value = '';
     kkdPaint();
-    window.setTimeout(function () {
-      var el = $('#kkd-input');
-      if (el) { try { el.focus({ preventScroll: true }); } catch (e) { /* 무시 */ } }
-    }, 80);
   }
   function kkMenuClose() {
     if (!kkMenuEl) kkMenuEl = $('#kk-drawer');

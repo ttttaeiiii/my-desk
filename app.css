@@ -4753,3 +4753,7 @@ body[data-wing="office"] .sky-stage{max-width:none}
 @media (min-width:900px){
   .ow-desk.with-pop{width:min(1280px,100%)}
 }
+/* 팝업·3번 영역에서는 리스트 입력줄이 좁아도 겹치지 않게 두 줄로 */
+.ow-side .wl-frow,.kk-pop-body .wl-frow{flex-wrap:wrap;gap:6px 8px}
+.ow-side .wl-datepick,.kk-pop-body .wl-datepick{flex:1 1 44%}
+.ow-side .wl-add,.kk-pop-body .wl-add{flex:0 0 auto}
