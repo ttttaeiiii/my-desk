@@ -5016,3 +5016,4 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 }
 .po-zedit-save{background:linear-gradient(180deg,#f1eaff,#e3d7fb);color:#5a4380}
 .po-zedit-del{background:#fdf2f5;color:#a5576c;border-color:rgba(76,67,86,.4)!important;box-shadow:none}
+.po-furn.on{outline:2.5px solid #8a6fb8;outline-offset:2px;border-radius:8px}

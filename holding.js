@@ -5624,6 +5624,7 @@
     toy: { label: '장난감', w: 6.2 }
   };
   var poEdit = false;
+  var poSelFurn = '';
 
   /* 지금 보고 있는 픽셀룸 — 하우스 / 오피스 */
   function poWing() { return (K.wingNow && K.wingNow() === 'office') ? 'office' : 'house'; }
@@ -6178,7 +6179,7 @@
   function poFurnHtml(f) {
     var t = PO_TYPES[f.type] || PO_TYPES.desk;
     var w = t.w * poFurnScale(f);
-    var cls = 'po-furn po-f-' + esc(f.type) + (t.b ? ' po-anchor-b' : '') + (t.flat ? ' po-flat' : '');
+    var cls = 'po-furn po-f-' + esc(f.type) + (t.b ? ' po-anchor-b' : '') + (t.flat ? ' po-flat' : '') + (poSelFurn === f.id ? ' on' : '');
     return '<div class="' + cls + '" data-id="' + esc(f.id) + '" data-s="' + poFurnScale(f) + '" style="left:' + f.x + '%;top:' + f.y + '%;--w:' + w.toFixed(2) + '%" aria-hidden="true">'
       + '<span class="po-fart">' + poFurnSvg(f.type) + '</span>'
       + (poEdit ? '<button type="button" class="po-del" data-kh="po-del" data-id="' + esc(f.id) + '" aria-label="가구 빼기">✕</button>' : '')
@@ -6314,6 +6315,10 @@
       html += '<button type="button" class="po-decor-item del" data-kh="po-box-del">'
         + '<span class="po-decor-art">🗑</span><b>지우기</b></button>';
     }
+    if (poSelFurn) {
+      html += '<button type="button" class="po-decor-item del" data-kh="po-f-del">'
+        + '<span class="po-decor-art">🗑</span><b>빼기</b></button>';
+    }
     Object.keys(PO_TYPES).forEach(function (t) {
       html += '<button type="button" class="po-decor-item" data-kh="po-add" data-type="' + t + '">'
         + '<span class="po-decor-art">' + poFurnSvg(t) + '</span><b>' + esc(PO_TYPES[t].label) + '</b></button>';
@@ -6358,6 +6363,11 @@
   function poPaintFloor() {
     var host = document.getElementById('po-floor-host');
     if (!host) return;
+    if (poSelFurn) {
+      var hasSel = false;
+      poStoreFurn(poWing()).furn.forEach(function (f) { if (f && f.id === poSelFurn) hasSel = true; });
+      if (!hasSel) poSelFurn = '';
+    }
     host.innerHTML = poFloorHtml();
     var tray = document.getElementById('po-tray-host');
     if (tray) tray.innerHTML = poTrayHtml();
@@ -6448,6 +6458,7 @@
     o.furn = o.furn.filter(function (f) { return f.id !== id; });
     var map = poSeatMap();
     if (map[id]) delete map[id];
+    if (poSelFurn === id) poSelFurn = '';
     saveH();
     poPaintFloor();
   }
@@ -6512,6 +6523,10 @@
     } else if (d.el.classList.contains('po-f-desk')) {
       /* 꾸미기 중에 책상을 톡 누르면 그 책상 지정석을 골라요 */
       openSeatPick(d.id);
+    } else {
+      /* 가구를 톡 누르면 골라져요 — 상단 바의 ‘빼기’로 지워요 */
+      poSelFurn = (poSelFurn === d.id) ? '' : d.id;
+      poPaintFloor();
     }
   }
   document.addEventListener('pointerup', poDropSave);
@@ -7801,7 +7816,7 @@
       case 'po-mode': poSetMode(el.getAttribute('data-mode')); break;
       case 'po-edit':
         poEdit = !poEdit;
-        if (!poEdit) poSelZone = '';
+        if (!poEdit) { poSelZone = ''; poSelFurn = ''; }
         poTrayOn = false;
         poMenuClose();
         poPaintFloor();
@@ -7844,6 +7859,7 @@
       }
       case 'po-add': poAddFurn(el.getAttribute('data-type')); break;
       case 'po-del': poDelFurn(el.getAttribute('data-id')); break;
+      case 'po-f-del': if (poSelFurn) poDelFurn(poSelFurn); break;
       case 'po-talk':
         try { if (K.openBriefing) K.openBriefing(); } catch (e) { /* 무시 */ }
         break;
@@ -8730,6 +8746,7 @@
     poEdit = !!on;
     poTrayOn = false;
     poSelZone = '';
+    poSelFurn = '';
     poPaintFloor();
   };
   K.decorOn = function () { return !!poEdit; };
