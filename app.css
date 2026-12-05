@@ -4510,3 +4510,17 @@ body:not([data-wing="office"]) .office-wing{display:none}
 @media (prefers-reduced-motion:reduce){
   .po-staff .po-body,.po-staff.walk .po-body{animation:none}
 }
+
+/* =========================================================
+   2026-12-05 — 방 헤더 버튼도 픽셀 테두리로 (기능은 그대로)
+   ========================================================= */
+.back,.rh-edit{
+  border:2px solid var(--px-ink);
+  background:linear-gradient(180deg,#fffdfb,#f8f2fb);
+  box-shadow:0 2.5px 0 var(--px-ink);
+  border-radius:12px;
+}
+.back:active,.rh-edit:active{transform:translateY(2px);box-shadow:0 0 0 var(--px-ink)}
+.rh-edit.rh-menu.on{background:linear-gradient(180deg,#ffe9f2,#ffd6e6)}
+.sec-title b,.sec-title{letter-spacing:-.02em}
+.sec-add{border:1.8px solid var(--px-ink);box-shadow:0 2px 0 var(--px-ink);background:#fffdfb}

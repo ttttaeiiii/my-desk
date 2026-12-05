@@ -5419,12 +5419,12 @@
   function poPantrySpot(code) {
     var codes = allCodes();
     var i = Math.max(0, codes.indexOf(code));
-    var cols = 4, rows = Math.ceil(codes.length / cols);
+    var cols = 6, rows = Math.max(1, Math.ceil(codes.length / cols));
     var cw = (PO_PANTRY.x1 - PO_PANTRY.x0) / cols;
-    var ch = (PO_PANTRY.y1 - PO_PANTRY.y0) / Math.max(1, rows);
+    var ch = (PO_PANTRY.y1 - PO_PANTRY.y0) / rows;
     return {
       x: PO_PANTRY.x0 + cw * ((i % cols) + 0.5),
-      y: PO_PANTRY.y0 + ch * (Math.floor(i / cols) + 0.62)
+      y: Math.min(93.5, PO_PANTRY.y0 + ch * (Math.floor(i / cols) + 0.5))
     };
   }
 
@@ -5552,11 +5552,12 @@
 
   function poStaffHtml(code) {
     var o = officeStore();
+    var SPR = (typeof window !== 'undefined' && window.innerWidth < 520) ? 32 : 40;
     var pos = (o.mode === 'out') ? poPantrySpot(code) : (o.staff[code] || poDefaultSeat(code));
     var look = (K.lookOf ? K.lookOf(code) : 0) || 0;
     var bot = K.mbtiBot(code);
     var art = look
-      ? '<i class="po-sprite" style="' + K.spriteStyle(look, 40) + '"></i>'
+      ? '<i class="po-sprite" style="' + K.spriteStyle(look, SPR) + '"></i>'
       : '<span class="po-av" style="--b:' + bot.base + ';--bd:' + K.tone(bot).deep + '">' + K.avatar(bot, 'po' + code) + '</span>';
     return '<div class="po-staff" data-code="' + esc(code) + '" role="button" tabindex="0" aria-label="' + esc(botName(code) + ' ' + botRank(code)) + '"'
       + ' style="left:' + pos.x.toFixed(2) + '%;top:' + pos.y.toFixed(2) + '%;z-index:' + (6 + Math.round(pos.y / 4)) + '">'
@@ -5803,6 +5804,7 @@
       if (titleEl) titleEl.textContent = room.name;
     }
     ensureReports();
+    poEdit = false;
     body.innerHTML = holdingHtml();
     poPaintFloor();
     /* 홀딩스 방은 블록 그리기(paintRoom)를 거치지 않아요 — 오른쪽 위 도구도 여기서 다시 그려요 */
