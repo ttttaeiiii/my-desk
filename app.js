@@ -11965,6 +11965,13 @@
     if (!gist.at) return true;
     return remote !== gist.at;
   }
+  /* 이 기기에 아직 안 올라간, Gist보다 새 수정이 있는지 (앱을 다시 열어도 지키도록 시각으로 비교) */
+  function gistLocalIsNewer(out) {
+    var local = String(gist.stamp || '');
+    var remote = String((out && out.payload && out.payload.updatedAt) || '');
+    if (!local || !remote) return false;
+    return local > remote;
+  }
 
   /* Gist 한 번 읽기 — 내용과 서버 revision을 같이 돌려줘요 (캐시는 무조건 건너뜀) */
   function gistFetchMeta() {
@@ -12324,6 +12331,8 @@
     if (!gistOn()) return;
     gistFetchMeta().then(function (out) {
       if (gistRemoteIsNew(out)) {
+        /* 이 기기에 Gist보다 새 수정이 남아 있으면 내 것을 먼저 올려요 */
+        if (gist.dirty || gistLocalIsNewer(out)) { gistPush(true); return; }
         gistApplyRemote(out.payload, out.rev);
         gist.state = 'ok';
         gist.text = 'Gist의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
@@ -12355,7 +12364,7 @@
     gist.checkedAt = now;
     gistFetchMeta().then(function (out) {
       if (!gistRemoteIsNew(out)) { gist.base = String(out.rev || gist.base || ''); gistSaveCfg(); return; }
-      if (gist.dirty) { gistAutoPush(); return; }
+      if (gist.dirty || gistLocalIsNewer(out)) { gistAutoPush(); return; }
       gistApplyRemote(out.payload, out.rev);
       gist.state = 'ok';
       gist.text = 'Gist의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
