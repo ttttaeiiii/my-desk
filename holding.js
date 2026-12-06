@@ -10511,11 +10511,21 @@
     if (st === 'rework') return '보완요청';
     return '결재 대기';
   }
+  /* 검수 상태 배지 색 — 저장된 배지색이 없어도 상태 글자로 다시 정해요 */
+  function giQTone(q) {
+    if (!q) return 'none';
+    if (q.badgeTone) return q.badgeTone;
+    var st = String(q.status || '');
+    if (/발행|가능|통과/.test(st)) return 'good';
+    if (/권장/.test(st)) return 'warn';
+    if (/필요|반려/.test(st)) return 'bad';
+    return q.tone || wkQTone(q.total);
+  }
   /* 검수 결과 카드의 상태 배지 — 발행 가능 / 수정 권장 / 수정 필요 */
   function giQualityChip(d) {
     var q = d && d.quality;
     if (!q) return '';
-    return '<span class="rv-mini ' + esc(q.badgeTone || q.tone) + '">검수 ' + esc(String(q.total)) + '점 · ' + esc(q.status) + '</span>';
+    return '<span class="rv-mini ' + esc(giQTone(q)) + '">검수 ' + esc(String(q.total)) + '점 · ' + esc(q.status) + '</span>';
   }
   function workApprovalHtml() {
     var list = giPending();
@@ -10573,7 +10583,7 @@
     var q = d.quality || null;
     var html = '<details class="rv-card' + (open ? ' open' : '') + '">'
       + '<summary><b class="rv-name">' + esc(d.title) + '</b>'
-      + (q ? '<span class="rv-badge ' + esc(q.badgeTone || q.tone) + '">' + esc(q.status) + '</span>' : '<span class="rv-badge none">점수표 없음</span>')
+      + (q ? '<span class="rv-badge ' + esc(giQTone(q)) + '">' + esc(q.status) + '</span>' : '<span class="rv-badge none">점수표 없음</span>')
       + '</summary>'
       + '<div class="rv-body">';
     if (q) {
@@ -10630,7 +10640,7 @@
         + '<summary><b>' + esc(d.title) + '</b><em>' + esc(fileTime(d.acceptedAt || d.at) + ' 수락') + '</em></summary>'
         + '<div class="gi-body">'
         + '<div class="gi-meta"><span class="gi-ok-chip">승인 ' + esc(fileTime(d.acceptedAt || d.at)) + '</span>'
-        + (q ? '<span class="rv-mini ' + esc(q.badgeTone || q.tone) + '">검수 ' + esc(String(q.total)) + '점 · ' + esc(q.status) + '</span>' : '')
+        + (q ? '<span class="rv-mini ' + esc(giQTone(q)) + '">검수 ' + esc(String(q.total)) + '점 · ' + esc(q.status) + '</span>' : '')
         + (d.rounds > 1 ? '<span class="gi-round">재작업 ' + (d.rounds - 1) + '번</span>' : '') + '</div>';
       if (d.final) html += '<pre class="gi-out">' + esc(d.final) + '</pre>';
       else html += '<p class="kh-empty-row">최종 본문이 비었어요</p>';
