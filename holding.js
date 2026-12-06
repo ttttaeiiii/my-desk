@@ -6499,7 +6499,7 @@
       + '<button type="button" data-kh="po-mode" data-mode="in" class="' + (o.mode !== 'out' ? 'on' : '') + '">출근</button>'
       + '<button type="button" data-kh="po-mode" data-mode="out" class="' + (o.mode === 'out' ? 'on' : '') + '">휴식</button>'
       + '</div>'
-      + '<button type="button" class="po-add-staff" data-kh="po-staff-add" aria-label="사원 추가" title="사원 추가">＋</button>'
+      + '<button type="button" class="po-save-btn" data-kh="po-save" aria-label="지금 저장" title="지금 저장">저장</button>'
       + '<button type="button" class="po-phone-btn" data-kh="po-talk" aria-label="케톡 열기" title="케톡">' + PO_PHONE_SVG + '</button>'
       + '</div>';
   }
@@ -8241,6 +8241,7 @@
         openPoZoneEdit(el.getAttribute('data-zone'));
         break;
       case 'po-staff-add': openStaffAdd(); break;
+      case 'po-save': if (K.saveNow) K.saveNow(); break;
       case 'staff-add': openStaffAdd(); break;
       case 'friends-edit':
         friendDragMode = !friendDragMode;
@@ -9847,9 +9848,12 @@
       + '<button type="button" class="wk-search-x' + (wkQueryNorm() ? ' on' : '') + '" id="wk-list-clear" data-kh="wk-q-clear" aria-label="검색어 지우기">✕</button>'
       + '</div>'
       + (running
-        ? '<button type="button" class="wk-stop" data-kh="wk-stop" aria-label="작업 중지">중지</button>'
+        ? '<button type="button" class="wk-order' + (wkSel && !wkBusy ? ' on' : '') + '" data-kh="wk-order"'
+          + (wkSel && !wkBusy ? '' : ' disabled aria-disabled="true"') + '>업무지시</button>'
+          + '<button type="button" class="wk-stop on" data-kh="wk-stop" aria-label="작업 중지">업무중지</button>'
         : '<button type="button" class="wk-order' + (wkSel && !wkBusy ? ' on' : '') + '" data-kh="wk-order"'
-          + (wkSel && !wkBusy ? '' : ' disabled aria-disabled="true"') + '>업무지시</button>')
+          + (wkSel && !wkBusy ? '' : ' disabled aria-disabled="true"') + '>업무지시</button>'
+          + '<button type="button" class="wk-stop" data-kh="wk-stop" aria-label="작업 중지" disabled aria-disabled="true">업무중지</button>')
       + '</div>';
     html += '<div id="wk-list-results">' + wkListResultsHtml(list) + '</div>';
     html += '</div>';

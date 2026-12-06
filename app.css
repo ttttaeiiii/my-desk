@@ -5442,3 +5442,16 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .wk-halted{margin-top:7px;padding:7px 10px;border-radius:10px;background:#fff3f6;
   border:1.2px dashed rgba(201,88,109,.42);font-size:10.5px;font-weight:800;color:#a5576c}
 .gi-btns .gi-copy[disabled]{opacity:.55;cursor:default}
+
+/* 상단 바 수동 저장 버튼 (사원 추가 ＋는 케톡 안으로만) */
+.po-save-btn{height:26px;padding:0 10px;border-radius:8px;border:2px solid rgba(76,67,86,.5);
+  background:#fffdf8;color:#5b4c58;font-size:10.5px;font-weight:900;line-height:1;cursor:pointer;letter-spacing:-.02em}
+.po-save-btn:active{transform:translateY(1px)}
+/* 업무중지 — 실행 중이 아닐 땐 비활성 */
+.wk-search-row .wk-stop{opacity:1}
+.wk-stop[disabled]{border-color:rgba(201,88,109,.35);background:#f7eef0;color:#c0909c;
+  box-shadow:none;cursor:default;opacity:.85}
+.wk-stop.on{box-shadow:0 2px 0 rgba(180,70,95,.25)}
+@media (max-width:480px){
+  .wk-search-row .wk-order,.wk-search-row .wk-stop{padding:8px 8px;font-size:11px}
+}
