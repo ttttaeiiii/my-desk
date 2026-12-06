@@ -69,6 +69,8 @@
     ENTP: { dept: 'work', rank: '직원', role: '금액 집계' },
     /* 2026-12-05 — 뷰티 부서 화장품 담당 신입 (18번째 직원) */
     COCO: { dept: 'beauty', rank: '신입', role: '화장품 담당' },
+    /* 2026-12-06 — 블로그 부서 사진→텍스트 변환 사원 (글빛이) */
+    GLOW: { dept: 'blog', rank: '사원', role: '사진 → 텍스트 변환' },
     /* 2026-12-05 — 데일리의 스터디 담당을 인턴으로 옮겼어요 */
     INTJ: { dept: 'intern', rank: '인턴', role: '스터디' }
   };
@@ -80,7 +82,7 @@
     dog: ['INFJ'],
     office: ['ISTP', 'BUG'],
     news: ['INTP'],
-    blog: [],
+    blog: ['GLOW'],
     /* 인턴이던 두 마리를 그대로 워크부서로 옮겼어요 */
     work: ['ESFP', 'ENTP'],
     /* 2026-12-05 — 데일리(햇살이·별빛이)와 소모품·만족도(구름이·도담이)가 인턴으로 합류 */
@@ -95,12 +97,14 @@
     var d = null;
     try { d = K.diyState(); } catch (e) { d = null; }
     var map = (d && d.botDepts && typeof d.botDepts === 'object') ? d.botDepts : {};
+    var extra = (d && d.customBots && typeof d.customBots === 'object') ? Object.keys(d.customBots) : [];
+    var gone = (d && d.botGone && typeof d.botGone === 'object') ? Object.keys(d.botGone) : [];
     var keys = Object.keys(map).sort();
-    var sig = keys.map(function (k) { return k + ':' + map[k]; }).join(',');
+    var sig = keys.map(function (k) { return k + ':' + map[k]; }).join(',') + '|' + extra.join(',') + '|' + gone.join(',');
     if (sig === deptMemberSig) return;
     deptMemberSig = sig;
     Object.keys(DEPTS).forEach(function (k) { DEPT_MEMBERS[k] = []; });
-    Object.keys(BOT_META).forEach(function (code) {
+    allCodes().forEach(function (code) {
       var dept = botDept(code);
       if (!DEPT_MEMBERS[dept]) DEPT_MEMBERS[dept] = [];
       DEPT_MEMBERS[dept].push(code);
@@ -305,11 +309,32 @@
 
   function deptName(key) { return H().depts[key].name; }
   function botName(code) { return K.botName(code); }
-  function botRole(code) { return (BOT_META[code] && BOT_META[code].role) || ''; }
+  /* 사용자가 새로 만든 사원(diy.customBots)도 같은 자리에서 씨요 */
+  function customBots() {
+    var d = null;
+    try { d = K.diyState(); } catch (e) { d = null; }
+    if (!d) return {};
+    if (!d.customBots || typeof d.customBots !== 'object') d.customBots = {};
+    return d.customBots;
+  }
+  function botGone() {
+    var d = null;
+    try { d = K.diyState(); } catch (e) { d = null; }
+    if (!d) return {};
+    if (!d.botGone || typeof d.botGone !== 'object') d.botGone = {};
+    return d.botGone;
+  }
+  function botMetaOf(code) {
+    var c = customBots()[code];
+    if (c) return { dept: c.dept || 'work', rank: c.rank || '사원', role: c.role || '' };
+    return BOT_META[code] || null;
+  }
+  function botRole(code) { var mine = (K.botRoleMine && K.botRoleMine(code)) || ''; if (mine) return mine; var m = botMetaOf(code); return (m && m.role) || ''; }
   function botRank(code) {
     var custom = (K.botRankOf && K.botRankOf(code)) || '';
     if (custom) return custom;
-    return (BOT_META[code] && BOT_META[code].rank) || '직원';
+    var m = botMetaOf(code);
+    return (m && m.rank) || '직원';
   }
   function botLevel(code) { return num(RANK_LEVEL[botRank(code)], 1); }
   /* 부서 — 사용자가 '수정' 창에서 정한 부서(diy.botDepts)가 있으면 그것부터 */
@@ -318,10 +343,17 @@
     try { d = K.diyState(); } catch (e) { d = null; }
     var v = (d && d.botDepts) ? d.botDepts[code] : '';
     if (v && DEPTS[v]) return v;
-    return (BOT_META[code] && BOT_META[code].dept) || 'work';
+    var m = botMetaOf(code);
+    return (m && m.dept) || 'work';
   }
   function botKeys(dept) { ensureDeptMembers(); return DEPT_MEMBERS[dept] || []; }
-  function allCodes() { return Object.keys(BOT_META); }
+  function allCodes() {
+    var gone = botGone();
+    var list = Object.keys(BOT_META).concat(Object.keys(customBots()));
+    var out = [];
+    list.forEach(function (c) { if (c && !gone[c] && out.indexOf(c) < 0) out.push(c); });
+    return out;
+  }
   /* 이름 옆에 붙는 '팀장 · 재무 요약·결재' */
   function botRoleText(code) { return botRank(code) + ' · ' + botRole(code); }
   function rankBadge(code) {
@@ -819,6 +851,10 @@
   function buildReport(dept, version) {
     var t = K.todayKey();
     var lines = [];
+    /* WORK·블로그 부서는 업무지시를 기다리는 상태로 비워 둡니다 (워크집계는 그대로) */
+    if (dept === 'work' || dept === 'blog') {
+      return { v: version || 1, at: nowMs(), lines: ['업무지시를 기다리고 있어요'], status: 'pending' };
+    }
     try {
       if (dept === 'finance') {
         var ym = t.slice(0, 7);
@@ -1006,6 +1042,8 @@
   }
 
   function pushDailyGroup(dept, rep) {
+    /* WORK·블로그는 단톡방 선톡도 쉬어요 */
+    if (dept === 'work' || dept === 'blog') return;
     var key = GROUP_KEYS.report;
     var mark = 'r:' + K.todayKey() + ':' + dept;
     var chat = chatOf(key, true);
@@ -1335,6 +1373,8 @@
 
   /* 하루 한 번 — 팀장 개인톡과 리스트머니 개인톡으로 브리핑 */
   function ensureWorkBrief() {
+    /* 2026-12-06 — WORK 사원들은 이제 업무지시 파이프라인으로만 일해요 (옛 브리핑은 쉬어요) */
+    return false;
     var h = H();
     var t = K.todayKey();
     if (h.workBriefAt === t) return false;
@@ -4531,9 +4571,10 @@
   function debtCardHtml() {
     var open = debtOpenList(), done = debtDoneList().slice(0, 3);
     var total = debtTotal(open);
-    var html = '<div class="kh-card kh-debt" id="kh-debt">';
-    html += '<div class="kh-card-h"><b>미납 · 채무</b><span class="kh-card-side"><em>' + (open.length ? (open.length + '건 · ' + won(total)) : '남은 게 없어요') + '</em>'
-      + '<button type="button" class="kh-mini" data-kh="debt-add">＋ 추가</button></span></div>';
+    var html = '<details class="kh-card kh-fold kh-debt" id="kh-debt">';
+    html += '<summary class="kh-card-h"><b>미납 · 채무</b><span class="kh-card-side"><em>' + (open.length ? (open.length + '건 · ' + won(total)) : '남은 게 없어요') + '</em>'
+      + '<button type="button" class="kh-mini" data-kh="debt-add">＋ 추가</button></span></summary>';
+    html += '<div class="kh-fold-body">';
     if (open.length) {
       html += '<ul class="kh-rows">';
       open.forEach(function (d) { html += debtRowHtml(d); });
@@ -4546,7 +4587,7 @@
       done.forEach(function (d) { html += debtRowHtml(d); });
       html += '</ul>';
     }
-    html += '</div>';
+    html += '</div></details>';
     return html;
   }
   function debtSummaryLine() {
@@ -4637,10 +4678,11 @@
     try { list = K.ledgerFixedActiveList ? K.ledgerFixedActiveList() : []; } catch (e) { list = []; }
     var total = 0;
     list.forEach(function (f) { total += num(f && f.amount); });
-    var html = '<div class="kh-card kh-fixed" id="kh-fixed">';
-    html += '<div class="kh-card-h"><b>고정지출·구독</b><span class="kh-card-side"><em>'
+    var html = '<details class="kh-card kh-fold kh-fixed" id="kh-fixed">';
+    html += '<summary class="kh-card-h"><b>고정지출·구독</b><span class="kh-card-side"><em>'
       + (list.length ? (list.length + '개 · 한 달 ' + won(total)) : '아직 없어요') + '</em>'
-      + '<button type="button" class="kh-mini" data-act="ledger-fixed-open">＋ 추가</button></span></div>';
+      + '<button type="button" class="kh-mini" data-act="ledger-fixed-open">＋ 추가</button></span></summary>';
+    html += '<div class="kh-fold-body">';
     if (list.length) {
       html += '<ul class="kh-rows">';
       list.slice(0, 6).forEach(function (f) {
@@ -4655,7 +4697,7 @@
     } else {
       html += '<p class="kh-empty-row">월세·구독·보험처럼 매달 나가는 돈을 적어 두면 여기서 같이 봐요</p>';
     }
-    html += '</div>';
+    html += '</div></details>';
     return html;
   }
 
@@ -4699,10 +4741,11 @@
     tab = (tab === 'bought' || tab === 'cons') ? tab : 'want';
     H().shopTab = tab;
     var html = '<div class="kh-shop-pop" data-tab="' + tab + '">';
+    /* 입력칸을 맨 위에 — 적고 바로 쌓이게 */
+    html += shopAddFormHtml(tab);
     try { html += dueBannerIfAny(); } catch (e) { /* 무시 */ }
     html += shopToolsHtml(tab);
     html += '<div id="kh-shop-pop-list">' + shopListHtml(tab) + '</div>';
-    html += shopAddFormHtml(tab);
     html += '</div>';
     return html;
   }
@@ -5630,8 +5673,12 @@
   function poWing() { return (K.wingNow && K.wingNow() === 'office') ? 'office' : 'house'; }
   /* 이 직원이 어느 픽셀룸에 사는지 (재무·뷰티·펫케어 = 하우스, 나머지 = 오피스) */
   function poCodeWing(code) {
-    var d = botDept(code);
-    return (d === 'finance' || d === 'beauty' || d === 'dog') ? 'house' : 'office';
+    var d = null;
+    try { d = K.diyState(); } catch (e) { d = null; }
+    var w = (d && d.botWings) ? d.botWings[code] : '';
+    if (w === 'house' || w === 'office') return w;
+    var dept = botDept(code);
+    return (dept === 'finance' || dept === 'beauty' || dept === 'dog') ? 'house' : 'office';
   }
   function poCodesOf(wing) {
     return allCodes().filter(function (c) { return poCodeWing(c) === wing; });
@@ -5761,17 +5808,49 @@
     wing = wing || poWing();
     var o = poRawStore(wing);
     var defs = poZoneDef(wing);
-    var out = { order: [], rect: {}, add: {} };
-    Object.keys(defs).forEach(function (k) {
-      if (o.boxDel.indexOf(k) >= 0) return;
-      out.order.push(k);
-      out.rect[k] = poRectOf(o.boxes[k] || defs[k]);
+    var out = { order: [], rect: {}, add: {}, addId: {} };
+    function norm(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
+    function labelOf(k) {
+      var nm = String((o.zoneNames && o.zoneNames[k]) || '').trim();
+      if (nm) return nm;
+      var names = PO_ZONE_NAMES[wing] || PO_ZONE_NAMES.house;
+      if (names[k]) return names[k];
+      try { return deptName(k); } catch (e) { return k; }
+    }
+    Object.keys(defs).forEach(function (k) { if (o.boxDel.indexOf(k) >= 0) return; out.order.push(k); });
+    /* 내가 만든 구역 이름이 기존 부서 이름과 같으면 그 부서 방으로 합쳐요
+       (같은 WORK 방이 둘로 보이던 것 — 내가 만든 방만 남기고 기본 방은 걷어요) */
+    var byName = {};
+    out.order.forEach(function (k) {
+      var nm = norm(labelOf(k));
+      if (!nm) return;
+      if (!byName[nm]) byName[nm] = [];
+      byName[nm].push(k);
     });
-    o.boxAdd.forEach(function (b) {
+    var mergeOf = {}, taken = {};
+    (o.boxAdd || []).forEach(function (b) {
       if (!b || !b.id) return;
+      var nm = norm(b.name);
+      var cands = nm ? (byName[nm] || []) : [];
+      if (cands.length === 1 && !mergeOf[cands[0]]) {
+        mergeOf[cands[0]] = b;
+        taken[b.id] = true;
+      }
+    });
+    var order = out.order.slice();
+    out.order = [];
+    order.forEach(function (k) {
+      var mb = mergeOf[k];
+      out.order.push(k);
+      out.rect[k] = poRectOf(mb || o.boxes[k] || defs[k]);
+      if (mb) { out.add[k] = mb; out.addId[k] = mb.id; }
+    });
+    (o.boxAdd || []).forEach(function (b) {
+      if (!b || !b.id || taken[b.id]) return;
       out.order.push(b.id);
       out.rect[b.id] = poRectOf(b);
       out.add[b.id] = b;
+      out.addId[b.id] = b.id;
     });
     return out;
   }
@@ -5782,8 +5861,14 @@
     if (!o.boxes || typeof o.boxes !== 'object') o.boxes = {};
     var rec = { x0: +r.x0.toFixed(2), y0: +r.y0.toFixed(2), x1: +r.x1.toFixed(2), y1: +r.y1.toFixed(2) };
     var found = false;
+    /* 부서 방으로 합쳐진 내 구역은 그 박스를 고쳐요 */
+    var ids = [key];
+    try {
+      var z = poZones(poWing());
+      if (z.addId[key] && z.addId[key] !== key) ids.push(z.addId[key]);
+    } catch (e) { /* 무시 */ }
     (o.boxAdd || []).forEach(function (b) {
-      if (b && b.id === key) { b.x0 = rec.x0; b.y0 = rec.y0; b.x1 = rec.x1; b.y1 = rec.y1; found = true; }
+      if (b && ids.indexOf(b.id) >= 0) { b.x0 = rec.x0; b.y0 = rec.y0; b.x1 = rec.x1; b.y1 = rec.y1; found = true; }
     });
     if (!found) o.boxes[key] = rec;
     saveH();
@@ -5797,6 +5882,11 @@
     if (z.rect[key]) return key;
     var list = PO_DEPT_ZONES[wing] || [];
     for (var i = 0; i < list.length; i++) if (z.rect[list[i]]) return list[i];
+    /* 하우스에는 부서 자리가 셋뿐 — 다른 부서 사원은 거실에 서 있어요 (지정석은 책상을 꾹 눌러 정해요) */
+    if (wing === 'house') {
+      if (z.rect.meeting) return 'meeting';
+    }
+    if (z.rect.work) return 'work';
     return list[0] || 'work';
   }
   function poMembersOf(zone, wing) {
@@ -6191,6 +6281,10 @@
     var o = poStoreNow();
     var nm = String((o.zoneNames && o.zoneNames[key]) || '').replace(/\s+/g, ' ').trim();
     if (nm) return nm.slice(0, 12);
+    /* 기본 부서 방은 부서 이름을 그대로 (내가 만든 구역을 합쳐 두었어도) */
+    if ((PO_DEPT_ZONES[poWing()] || []).indexOf(key) >= 0) {
+      try { return deptName(key).slice(0, 12); } catch (e) { /* 무시 */ }
+    }
     var add = poZones().add[key];
     if (add) return String(add.name || '구역').slice(0, 12);
     var names = PO_ZONE_NAMES[poWing()] || PO_ZONE_NAMES.house;
@@ -6260,7 +6354,10 @@
       : '<span class="po-av" style="--b:' + bot.base + ';--bd:' + K.tone(bot).deep + '">' + K.avatar(bot, 'po' + code) + '</span>';
     return '<div class="po-staff' + (desk ? ' seated' : '') + '" data-code="' + esc(code) + '" role="button" tabindex="0" aria-label="' + esc(botName(code) + ' ' + botRank(code)) + '"'
       + ' style="left:' + pos.x.toFixed(2) + '%;top:' + pos.y.toFixed(2) + '%;z-index:' + (6 + Math.round(pos.y / 4)) + '">'
-      + '<span class="po-bub" aria-hidden="true"></span>'
+      + (function () {
+        var sy = poSayOf(code);
+        return '<span class="po-bub' + (sy ? ' on' : '') + '" aria-hidden="true">' + (sy ? '<span class="po-say">' + esc(sy) + '</span>' : '') + '</span>';
+      })()
       + '<span class="po-tag">' + esc(botName(code)) + '</span>'
       + '<span class="po-shadow"></span>'
       + '<span class="po-body">' + art + '</span>'
@@ -6272,13 +6369,17 @@
     var o = poStoreFurn(wing);
     var Z = poZones(wing);
     var html = '<div class="po-floor" id="po-floor" data-mode="' + o.mode + '" data-editing="' + (poEdit ? '1' : '0') + '">';
-    /* 벽 · 창문 · 시계 */
+    /* 벽 · 창문 · 시계 — 창문 두 칸에 제미나이 1·2 사용량 */
     html += '<div class="po-wall" aria-hidden="true">'
-      + '<span class="po-win w1"></span><span class="po-win w2"></span><span class="po-clock"></span>'
+      + '<span class="po-win w1 po-usage"><b>사용량1</b><i>' + esc(K.aiUsageText ? K.aiUsageText('g1') : '00%') + '</i></span>'
+      + '<span class="po-win w2 po-usage"><b>사용량2</b><i>' + esc(K.aiUsageText ? K.aiUsageText('g2') : '00%') + '</i></span>'
+      + '<span class="po-clock"></span>'
       + '<span class="po-board"></span></div>';
     html += poZonesHtml();
-    /* 부서 꾹 누르면 직원 목록 */
-    (PO_DEPT_ZONES[wing] || []).forEach(function (k) {
+    /* 부서 꾹 누르면 직원 목록 — 기본 부서 + 내가 만든 구역 모두 */
+    var hitKeys = (PO_DEPT_ZONES[wing] || []).slice();
+    Z.order.forEach(function (k) { if (Z.add[k] && hitKeys.indexOf(k) < 0) hitKeys.push(k); });
+    hitKeys.forEach(function (k) {
       var z = Z.rect[k];
       if (!z) return;
       html += '<div class="po-hit" data-dept-hit="' + k + '" style="left:' + z.x0 + '%;top:' + z.y0 + '%;width:' + (z.x1 - z.x0) + '%;height:' + (z.y1 - z.y0) + '%" aria-hidden="true"></div>';
@@ -6356,6 +6457,7 @@
       + '<button type="button" data-kh="po-mode" data-mode="in" class="' + (o.mode !== 'out' ? 'on' : '') + '">출근</button>'
       + '<button type="button" data-kh="po-mode" data-mode="out" class="' + (o.mode === 'out' ? 'on' : '') + '">휴식</button>'
       + '</div>'
+      + '<button type="button" class="po-add-staff" data-kh="po-staff-add" aria-label="사원 추가" title="사원 추가">＋</button>'
       + '<button type="button" class="po-phone-btn" data-kh="po-talk" aria-label="케톡 열기" title="케톡">' + PO_PHONE_SVG + '</button>'
       + '</div>';
   }
@@ -6776,9 +6878,14 @@
   }
   function poDelBoxNow(key) {
     var o = poStoreNow();
-    var isAdd = (o.boxAdd || []).some(function (b) { return b && b.id === key; });
+    var boxIds = [key];
+    try {
+      var z = poZones(poWing());
+      if (z.addId[key] && z.addId[key] !== key) boxIds.push(z.addId[key]);
+    } catch (e) { /* 무시 */ }
+    var isAdd = (o.boxAdd || []).some(function (b) { return b && boxIds.indexOf(b.id) >= 0; });
     if (isAdd) {
-      o.boxAdd = o.boxAdd.filter(function (b) { return !b || b.id !== key; });
+      o.boxAdd = o.boxAdd.filter(function (b) { return !b || boxIds.indexOf(b.id) < 0; });
     } else {
       if (!Array.isArray(o.boxDel)) o.boxDel = [];
       if (o.boxDel.indexOf(key) < 0) o.boxDel.push(key);
@@ -7004,11 +7111,17 @@
   }
 
   function friendsHtml() {
-    var html = '<div class="kh-talk-head"><b>친구</b><span>' + allCodes().length + '</span></div>';
-    html += '<div class="kh-friends">';
+    ensureDeptMembers();
+    var html = '<div class="kh-talk-head"><b>친구 ' + allCodes().length + '</b>'
+      + '<span class="kh-head-btns">'
+      + '<button type="button" class="kh-head-b" data-kh="staff-add" aria-label="사원 추가" title="사원 추가">＋</button>'
+      + '<button type="button" class="kh-head-b' + (friendDragMode ? ' on' : '') + '" data-kh="friends-edit" aria-label="친구 순서 변경" title="순서 변경"' + (friendDragMode ? ' aria-pressed="true"' : '') + '>···</button>'
+      + '</span></div>';
+    html += '<div class="kh-friends' + (friendDragMode ? ' editing' : '') + '">';
     DEPT_ORDER.forEach(function (dept) {
-      html += '<div class="kh-fdept"><b>' + esc(deptName(dept)) + '</b></div>';
-      botKeys(dept).forEach(function (code) {
+      if (!DEPT_MEMBERS[dept]) return;
+      html += '<div class="kh-fdept" data-botdept="' + esc(dept) + '"><b>' + esc(deptName(dept)) + '</b></div>';
+      botOrderOf(dept).forEach(function (code) {
         var un = unreadOf('b:' + code);
         html += '<button type="button" class="kh-frow" data-kh="profile" data-bot="' + code + '" title="' + esc(botName(code) + ' · 꾹 누르면 수정') + '">'
           + avatar(code, 38)
@@ -7019,6 +7132,96 @@
     });
     html += '</div>';
     return html;
+  }
+
+  /* 친구 순서 — 지금 화면의 부서별 차례를 그대로 저장해요 */
+  function saveFriendOrder() {
+    var box = document.querySelector('.kh-friends');
+    if (!box) return;
+    var h = H();
+    if (!h.botOrder || typeof h.botOrder !== 'object') h.botOrder = {};
+    var dept = '';
+    var map = {};
+    Array.prototype.forEach.call(box.children, function (el) {
+      if (!el.classList) return;
+      if (el.classList.contains('kh-fdept')) { dept = el.getAttribute('data-botdept') || ''; if (dept && !map[dept]) map[dept] = []; return; }
+      var code = el.getAttribute ? el.getAttribute('data-bot') : '';
+      if (!dept || !code) return;
+      if (!map[dept]) map[dept] = [];
+      map[dept].push(code);
+    });
+    Object.keys(map).forEach(function (k) {
+      var rest = (DEPT_MEMBERS[k] || []).filter(function (c) { return map[k].indexOf(c) < 0; });
+      h.botOrder[k] = map[k].concat(rest);
+    });
+    saveH();
+  }
+  function frowDept(row) {
+    var el = row ? row.previousElementSibling : null;
+    while (el && !(el.classList && el.classList.contains('kh-fdept'))) el = el.previousElementSibling;
+    return el ? String(el.getAttribute('data-botdept') || '') : '';
+  }
+
+  /* 사원 추가 · 뻘기 — 케톡 친구 목록과 픽셀룸에서 같이 씨요 */
+  function openStaffAdd() {
+    var depts = DEPT_ORDER.filter(function (k) { return !!DEPTS[k]; });
+    var wing = poWing();
+    var firstDept = wing === 'house' ? 'beauty' : 'work';
+    K.openSheet({
+      title: '사원 추가',
+      fields: [
+        { name: 'name', label: '이름', value: '', placeholder: '예) 글빛이' },
+        {
+          name: 'dept', label: '부서', type: 'select', value: firstDept,
+          options: depts.map(function (k) { return { value: k, label: deptName(k) }; })
+        },
+        {
+          name: 'rank', label: '직급', type: 'select', value: '사원',
+          options: RANK_CHIPS.map(function (r) { return { value: r, label: r }; })
+        },
+        { name: 'role', label: '맡은 업무', value: '', placeholder: '예) 사진 → 텍스트 변환' }
+      ],
+      onSubmit: function (v) {
+        var nm = String(v.name || '').replace(/\s+/g, ' ').trim().slice(0, 12);
+        if (!nm) { K.toast('이름을 적어 주세요'); openStaffAdd(); return; }
+        var dept = DEPTS[v.dept] ? v.dept : 'work';
+        var rank = String(v.rank || '사원').slice(0, 10);
+        var role = String(v.role || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+        var code = 'U' + Date.now().toString(36).toUpperCase().slice(-5);
+        while (BOT_META[code] || customBots()[code]) code = 'U' + (Date.now() + Math.floor(Math.random() * 999)).toString(36).toUpperCase().slice(-5);
+        var d = K.diyState();
+        if (!d.customBots || typeof d.customBots !== 'object') d.customBots = {};
+        d.customBots[code] = { name: nm, base: '#dce8f8', dept: dept, rank: rank, role: role || '새 사원' };
+        if (!d.botDepts || typeof d.botDepts !== 'object') d.botDepts = {};
+        d.botDepts[code] = dept;
+        if (!d.botRanks || typeof d.botRanks !== 'object') d.botRanks = {};
+        d.botRanks[code] = rank;
+        if (role) {
+          if (!d.botRoles || typeof d.botRoles !== 'object') d.botRoles = {};
+          d.botRoles[code] = role;
+        }
+        if (d.botGone && d.botGone[code]) delete d.botGone[code];
+        if (!d.botWings || typeof d.botWings !== 'object') d.botWings = {};
+        d.botWings[code] = wing;
+        deptMemberSig = '';
+        saveH();
+        K.toast(nm + ' 사원을 채었어요');
+        renderTalk();
+        poPaintFloor();
+      }
+    });
+  }
+  function removeStaff(code) {
+    if (!code) return;
+    var d = K.diyState();
+    if (!d.botGone || typeof d.botGone !== 'object') d.botGone = {};
+    d.botGone[code] = 1;
+    deptMemberSig = '';
+    saveH();
+    sheetClose();
+    K.toast(botName(code) + ' 사원을 뻐어요');
+    renderTalk();
+    poPaintFloor();
   }
 
   function chatRowsHtml() {
@@ -7515,18 +7718,22 @@
 
   function openDeptPop(key) {
     var h = H();
-    var zone = DEPTS[key].zone;
-    var headName = h.depts[key].name;
+    var isDept = !!(DEPTS[key] && (PO_DEPT_ZONES[poWing()] || []).indexOf(key) >= 0);
+    var headName = isDept ? h.depts[key].name : poZoneLabel(key);
+    var codes = isDept ? botKeys(key) : poMembersOf(key);
     var html = '<div class="kh-pop-head"><b>' + esc(headName) + '</b>'
-      + '<em>' + botKeys(key).length + '명</em></div>';
+      + '<em>' + codes.length + '명</em></div>';
     html += '<ul class="kh-pop-list">';
-    botKeys(key).forEach(function (code) {
+    codes.forEach(function (code) {
       html += '<li>' + avatar(code, 34)
         + '<div><b>' + esc(botName(code)) + '</b><span>' + esc(botRole(code)) + '</span></div>'
         + '<button type="button" class="kh-mini" data-kh="profile" data-bot="' + code + '">톡</button></li>';
     });
     html += '</ul>';
-    html += '<div class="kh-pop-btns"><button type="button" class="kh-pop-edit" data-kh="dept-edit" data-dept="' + key + '">수정</button>'
+    html += '<div class="kh-pop-btns">'
+      + (isDept
+        ? '<button type="button" class="kh-pop-edit" data-kh="dept-edit" data-dept="' + key + '">수정</button>'
+        : '<button type="button" class="kh-pop-edit" data-kh="po-zone-open-edit" data-zone="' + esc(key) + '">수정</button>')
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">닫기</button></div>';
     sheetOpen(html);
   }
@@ -7602,25 +7809,34 @@
     var rank = botRank(code);
     var d = K.diyState();
     var customName = !!(d.botNames && d.botNames[code]);
-    var html = '<form data-kh-form="friend-edit" data-bot="' + esc(code) + '">'
+      var html = '<form data-kh-form="friend-edit" data-bot="' + esc(code) + '">'
       + '<div class="kh-pop-head"><b>수정</b><em>' + esc(code + ' · ' + deptName(botDept(code))) + '</em></div>'
       + '<div class="kh-edit-preview">' +
         '<span class="kh-edit-av" id="kh-edit-av">' + avatar(code, 64) + '</span>' +
         '<span class="kh-edit-name"><b>' + esc(cur) + '</b><em>' + esc(rank) + ' · ' + esc(botRole(code)) + '</em></span>' +
       '</div>'
       + '<label class="kh-field"><span>이름</span><input type="text" name="name" maxlength="12" value="' + esc(cur) + '" placeholder="예: ' + esc((K.botDefaultName ? K.botDefaultName(code) : '') || '이름') + '"></label>'
+      + '<label class="kh-field"><span>맡은 업무</span><input type="text" name="role" maxlength="30" value="' + esc((K.botRoleMine && K.botRoleMine(code)) || botRole(code)) + '" placeholder="예) 사진 → 텍스트 변환"></label>'
       + '<div class="kh-field"><span>외형</span>'
       + '<div class="kh-look-grid" id="kh-look-grid">'
       + '<button type="button" class="kh-look basic' + (look ? '' : ' on') + '" data-kh="look-pick" data-look="0" aria-label="기본 외형"><span class="kh-look-basic">자동</span></button>'
       + (function () {
+        var hid = (d.hiddenLooks && typeof d.hiddenLooks === 'object') ? d.hiddenLooks : {};
         var out = '';
         for (var i = 1; i <= LOOK_COUNT; i++) {
-          out += '<button type="button" class="kh-look' + (look === i ? ' on' : '') + '" data-kh="look-pick" data-look="' + i + '" aria-label="외형 ' + i + '">'
+          if (hid[i]) continue;
+          out += '<button type="button" class="kh-look' + (look === i ? ' on' : '') + '" data-kh="look-pick" data-look="' + i + '" aria-label="외형 ' + i + ' · 꾹 누르면 숨기기">'
             + '<i style="' + K.spriteStyle(i, 40) + '"></i></button>';
         }
         return out;
       })()
-      + '</div></div>'
+      + '</div>'
+      + (function () {
+        var hid = (d.hiddenLooks && typeof d.hiddenLooks === 'object') ? d.hiddenLooks : {};
+        var n = Object.keys(hid).filter(function (k) { return hid[k]; }).length;
+        return n ? '<button type="button" class="kh-look-restore" data-kh="look-restore">숨긴 외형 ' + n + '개 되살리기</button>' : '';
+      })()
+      + '</div>'
       + '<label class="kh-field"><span>직급</span><input type="text" name="rank" maxlength="10" value="' + esc(rank) + '" placeholder="예: 과장"></label>'
       + '<div class="kh-rank-chips">'
       + RANK_CHIPS.map(function (r) {
@@ -7636,6 +7852,7 @@
       + '<input type="hidden" name="look" value="' + look + '">'
       + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
       + (customName ? '<button type="submit" name="reset" value="1" class="kh-pop-close">처음 이름</button>' : '')
+      + '<button type="button" class="kh-pop-close danger" data-kh="friend-del" data-bot="' + esc(code) + '">삭제</button>'
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div></form>';
     sheetOpen(html, true);
   }
@@ -7863,6 +8080,36 @@
       case 'po-talk':
         try { if (K.openBriefing) K.openBriefing(); } catch (e) { /* 무시 */ }
         break;
+      case 'po-zone-open-edit':
+        sheetClose();
+        openPoZoneEdit(el.getAttribute('data-zone'));
+        break;
+      case 'po-staff-add': openStaffAdd(); break;
+      case 'staff-add': openStaffAdd(); break;
+      case 'friends-edit':
+        friendDragMode = !friendDragMode;
+        renderTalk();
+        break;
+      case 'look-restore': {
+        var rform = document.querySelector('form[data-kh-form="friend-edit"]');
+        var rcode = rform ? rform.getAttribute('data-bot') : '';
+        var rd = K.diyState();
+        rd.hiddenLooks = {};
+        K.save();
+        sheetClose();
+        if (rcode) openFriendEdit(rcode);
+        break;
+      }
+      case 'friend-del': {
+        var delCode = el.getAttribute('data-bot');
+        if (!delCode) break;
+        K.askConfirm({
+          text: botName(delCode) + ' 사원을 목록에서 뻘까요?',
+          ok: '뻘기', cancel: '취소', ico: '🗑',
+          onOk: function () { removeStaff(delCode); }
+        });
+        break;
+      }
       /* 친구 수정 창 — 외형 고르기 · 직급 칩 */
       case 'look-pick': {
         var lookBtn = el;
@@ -8365,6 +8612,12 @@
       var rankDefault = (BOT_META[fcode] && BOT_META[fcode].rank) || '';
       if (rankIn && rankIn !== rankDefault) df.botRanks[fcode] = rankIn;
       else delete df.botRanks[fcode];
+      /* 맡은 업무 — 비어 있으면 기본 업무로 */
+      if (!df.botRoles || typeof df.botRoles !== 'object') df.botRoles = {};
+      var roleIn = String(fd.get('role') || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      var roleDefault = (BOT_ROLES[fcode] || (BOT_META[fcode] && BOT_META[fcode].role) || '').trim();
+      if (roleIn && roleIn !== roleDefault) df.botRoles[fcode] = roleIn;
+      else delete df.botRoles[fcode];
       /* 부서 — 기본 부서와 같으면 지워요 (diy.botDepts는 Gist 동기화에 함께 실려요) */
       if (!df.botDepts || typeof df.botDepts !== 'object') df.botDepts = {};
       var deptIn = String(fd.get('dept') || '');
@@ -8484,6 +8737,7 @@
   });
 
   /* 케톡 친구 목록 — 직원을 350ms 꾹 누르면 이름 바꾸기 */
+  var friendDragMode = false;
   var friendPress = null;
   var friendLongFired = 0;
   function friendPressCancel() {
@@ -8521,6 +8775,95 @@
   document.addEventListener('contextmenu', function (e) {
     if (e.target.closest && e.target.closest('.kh-frow[data-bot]')) e.preventDefault();
   });
+
+  /* 외형 그리드 — 마음에 안 드는 외형을 500ms 꾹 누르면 숨기기 */
+  var lookPress = null;
+  function lookPressCancel() {
+    if (!lookPress) return;
+    window.clearTimeout(lookPress.timer);
+    if (lookPress.el) lookPress.el.classList.remove('pressing');
+    lookPress = null;
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var el = e.target.closest ? e.target.closest('.kh-look[data-look]') : null;
+    if (!el) return;
+    var n = Math.round(Number(el.getAttribute('data-look')));
+    if (!n) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    lookPressCancel();
+    lookPress = {
+      el: el, n: n, x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(function () {
+        var p = lookPress;
+        lookPress = null;
+        if (!p) return;
+        p.el.classList.remove('pressing');
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
+        var form = document.querySelector('form[data-kh-form="friend-edit"]');
+        var code = form ? form.getAttribute('data-bot') : '';
+        K.askConfirm({
+          text: '외형 ' + p.n + '을(를) 목록에서 숨길까요?',
+          ok: '숨기기', cancel: '취소', ico: '🗑',
+          onOk: function () {
+            var d = K.diyState();
+            if (!d.hiddenLooks || typeof d.hiddenLooks !== 'object') d.hiddenLooks = {};
+            d.hiddenLooks[p.n] = 1;
+            K.save();
+            sheetClose();
+            if (code) openFriendEdit(code);
+          }
+        });
+      }, 500)
+    };
+    el.classList.add('pressing');
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!lookPress) return;
+    if (Math.abs(e.clientX - lookPress.x) > 10 || Math.abs(e.clientY - lookPress.y) > 10) lookPressCancel();
+  }, { passive: true });
+  document.addEventListener('pointerup', lookPressCancel);
+  document.addEventListener('pointercancel', lookPressCancel);
+
+  /* 친구 순서 바꾸기 — 오른쪽 위 ···를 누르면 핸들이 없어도 카드를 끌어 옮겨요 */
+  var friendDrag = null;
+  var friendDragMoved = false;
+  document.addEventListener('pointerdown', function (e) {
+    if (!friendDragMode) return;
+    var row = e.target.closest ? e.target.closest('.kh-frow[data-bot]') : null;
+    if (!row) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    friendDrag = { el: row, x: e.clientX, y: e.clientY };
+    friendDragMoved = false;
+    row.classList.add('dragging');
+    if (e.cancelable) e.preventDefault();
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!friendDrag) return;
+    if (!friendDragMoved && Math.abs(e.clientX - friendDrag.x) < 4 && Math.abs(e.clientY - friendDrag.y) < 4) return;
+    friendDragMoved = true;
+    if (e.cancelable) e.preventDefault();
+    var box = document.querySelector('.kh-friends');
+    if (!box) return;
+    var over = document.elementFromPoint(e.clientX, e.clientY);
+    var row = over && over.closest ? over.closest('.kh-frow[data-bot]') : null;
+    if (!row || row === friendDrag.el) return;
+    if (frowDept(row) !== frowDept(friendDrag.el)) return;
+    var r = row.getBoundingClientRect();
+    if (e.clientY > r.top + r.height / 2) box.insertBefore(friendDrag.el, row.nextSibling);
+    else box.insertBefore(friendDrag.el, row);
+  }, { passive: false });
+  function friendDragEnd() {
+    if (!friendDrag) return;
+    var d = friendDrag;
+    friendDrag = null;
+    d.el.classList.remove('dragging');
+    if (!friendDragMoved) return;
+    saveFriendOrder();
+    friendDragMoved = false;
+    renderTalk();
+  }
+  document.addEventListener('pointerup', friendDragEnd);
+  document.addEventListener('pointercancel', friendDragEnd);
 
   /* 채팅 목록을 350ms 꾹 누르면 대화 내용 지우기 */
   var chatPress = null;
@@ -8820,6 +9163,689 @@
       if (document.getElementById('briefing') && !document.getElementById('briefing').hidden) renderTalk();
     } catch (e) { /* 무시 */ }
   }, 500);
+
+  /* ---------------------------------------------------------
+     21. WORK — 워크부장 · 업무지시 파이프라인 · 완성한 작업물 · 설정
+     · 기획서(플랫폼·금액·인스타·기간은 빼고) + 사진 + 주의사항으로
+       WORK 사원들이 단계별로 이어서 일해요
+     · 사원 머리 위 말풍선: 시작할게요! → 진행중... → 완료했습니다!
+     · 단계별 결과물과 최종본은 '완성한 작업물'에 남아요
+  --------------------------------------------------------- */
+  /* WORK 단계 — 워크부장이 지시하면 이 차례대로 사원들이 이어서 일해요 */
+  var WK_STAGES = [
+    { key: 'product', label: '제품 및 브랜드 분석', tokens: 1500 },
+    { key: 'seo', label: 'SEO 및 키워드 분석', tokens: 1500 },
+    { key: 'direction', label: '콘텐츠 방향 기획', tokens: 1800 },
+    { key: 'title', label: '제목 및 문단 작성', tokens: 2600 },
+    { key: 'draft', label: '본문구성 및 초안 작성', tokens: 4096 },
+    { key: 'review', label: '검수', tokens: 4096 }
+  ];
+  function wkWantedStage(key) {
+    for (var i = 0; i < WK_STAGES.length; i++) if (WK_STAGES[i].key === key) return WK_STAGES[i];
+    return null;
+  }
+  function workDesk() {
+    var h = H();
+    if (!h.workDesk || typeof h.workDesk !== 'object') h.workDesk = {};
+    var w = h.workDesk;
+    if (!Array.isArray(w.orders)) w.orders = [];
+    if (!Array.isArray(w.bossNotes)) w.bossNotes = [];
+    if (!Array.isArray(w.teamNotes)) w.teamNotes = [];
+    if (!w.stageNotes || typeof w.stageNotes !== 'object') w.stageNotes = {};
+    if (!w.stageStaff || typeof w.stageStaff !== 'object') w.stageStaff = {};
+    WK_STAGES.forEach(function (st) {
+      if (!Array.isArray(w.stageNotes[st.key])) w.stageNotes[st.key] = [];
+    });
+    w.orders = w.orders.filter(function (o) { return o && typeof o === 'object' && o.id; });
+    return w;
+  }
+  /* 단계별 담은 사원 — 정해 두지 않았으면 WORK 사원 차례대로 나눠 맡아요 */
+  function wkWorkStaff() {
+    ensureDeptMembers();
+    var list = botOrderOf('work').slice();
+    return list.length ? list : ['ESFP'];
+  }
+  function wkStageStaff(key) {
+    var w = workDesk();
+    var code = String(w.stageStaff[key] || '');
+    if (code) return code;
+    var staff = wkWorkStaff();
+    var i = 0;
+    WK_STAGES.forEach(function (st, idx) { if (st.key === key) i = idx; });
+    return staff[i % staff.length];
+  }
+  function wkStageNotes(key) {
+    var w = workDesk();
+    if (!Array.isArray(w.stageNotes[key])) w.stageNotes[key] = [];
+    return w.stageNotes[key];
+  }
+  var wkPhoto = null;     /* 지금 첨부한 사진 — { data, mime, thumb, name } (사진 원본은 이 화면에만) */
+  var wkSel = '';
+  var wkBusy = false;
+  var wkRunId = '';
+  var wkPasting = false;
+
+  function wkList() {
+    var st = K.state();
+    if (!Array.isArray(st.workList)) st.workList = [];
+    return st.workList;
+  }
+  function wkItem(id) {
+    var list = wkList();
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+    return null;
+  }
+  function wkOrderOf(id) {
+    var w = workDesk();
+    for (var i = 0; i < w.orders.length; i++) if (w.orders[i].id === id) return w.orders[i];
+    return null;
+  }
+  /* 기획서에서 AI에게 넘기는 부분 — 플랫폼 · 금액 · 인스타 · 기간은 빼요 */
+  function wkFormText(it) {
+    if (!it) return '';
+    var lines = [];
+    function add(label, v) { var s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); if (s) lines.push(label + ': ' + s); }
+    add('제품 카테고리 / 제품명', it.title);
+    add('브랜드명', it.brand);
+    add('메인 키워드', it.kwMain);
+    add('서브 키워드', it.kwSub);
+    add('콘텐츠 유형', it.ctype);
+    add('글의 말투', it.tone);
+    add('원고 분량', it.length);
+    if (it.brief) lines.push('광고주 요청사항 및 제품 특징: ' + String(it.brief).trim());
+    if (it.guideline) lines.push('가이드라인: ' + String(it.guideline).trim());
+    return '[블로그 콘텐츠 기획서]\n' + lines.join('\n');
+  }
+  /* 워크부장 설정 + WORK 전체 설정 + 그 단계 설정을 모두 모아요 */
+  function wkCautionText(stageKey) {
+    var w = workDesk();
+    var out = [];
+    var boss = w.bossNotes.map(function (n) { return String((n && n.text) || '').trim(); }).filter(Boolean);
+    var team = w.teamNotes.map(function (n) { return String((n && n.text) || '').trim(); }).filter(Boolean);
+    var mine = wkStageNotes(stageKey || '').map(function (n) { return String((n && n.text) || '').trim(); }).filter(Boolean);
+    if (boss.length) out.push('[워크부장 주의사항 — 절대 하지 말 것]\n' + boss.map(function (t) { return '- ' + t; }).join('\n'));
+    if (team.length) out.push('[WORK 공통 주의사항]\n' + team.map(function (t) { return '- ' + t; }).join('\n'));
+    if (mine.length) out.push('[이 단계 주의사항]\n' + mine.map(function (t) { return '- ' + t; }).join('\n'));
+    return out.join('\n\n');
+  }
+  function wkPlanSteps(hasPhoto) {
+    var out = [];
+    if (hasPhoto) out.push({ code: 'GLOW', key: 'photo', label: '사진 → 텍스트', stage: '', maxTokens: 2200 });
+    WK_STAGES.forEach(function (st) {
+      out.push({ code: wkStageStaff(st.key), key: st.key, stage: st.key, label: st.label, maxTokens: st.tokens });
+    });
+    return out;
+  }
+  function wkStepName(code) {
+    try { return botName(code); } catch (e) { return code; }
+  }
+  function wkStepRole(code) {
+    try { return botRole(code); } catch (e) { return ''; }
+  }
+
+  /* 사원 머리 위 말풍선 — 글자만 크게 (도면을 다시 그려도 살아 있게 기억해 둬요) */
+  var poSays = {};
+  function poSayOf(code) {
+    var s2 = poSays[code];
+    if (!s2) return '';
+    if (s2.until < Date.now()) { delete poSays[code]; return ''; }
+    return s2.text;
+  }
+  function poSayText(code, text, holdMs) {
+    if (!code) return;
+    poSays[code] = { text: text, until: Date.now() + (holdMs || 3000) };
+    var el = document.querySelector('.po-staff[data-code="' + code + '"]');
+    if (!el) return;
+    var b = el.querySelector('.po-bub');
+    if (!b) return;
+    b.innerHTML = '<span class="po-say">' + esc(text) + '</span>';
+    b.classList.add('on');
+    el.classList.add('talking', 'wk-talking');
+    window.clearTimeout(el._wkT);
+    el._wkT = window.setTimeout(function () {
+      el.classList.remove('talking', 'wk-talking');
+      delete poSays[code];
+    }, holdMs || 3000);
+  }
+  K.poSay = poSayText;
+
+  /* 사진 — 브라우저에서 자동 압축 (긴 쪽 1,100px · JPEG) */
+  function wkCompressImage(file, cb) {
+    if (!file || !/^image\//.test(String(file.type || ''))) { K.toast('사진 파일만 올릴 수 있어요'); return; }
+    var url = URL.createObjectURL(file);
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var max = 1100;
+        var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        if (w > max || h > max) {
+          var k = Math.min(max / w, max / h);
+          w = Math.max(1, Math.round(w * k));
+          h = Math.max(1, Math.round(h * k));
+        }
+        var c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        var dataUrl = c.toDataURL('image/jpeg', 0.72);
+        var tw = 320, th = Math.max(1, Math.round(h * (tw / w)));
+        var c2 = document.createElement('canvas');
+        c2.width = tw; c2.height = th;
+        c2.getContext('2d').drawImage(img, 0, 0, tw, th);
+        var thumb = c2.toDataURL('image/jpeg', 0.6);
+        URL.revokeObjectURL(url);
+        var b64 = String(dataUrl.split(',')[1] || '');
+        if (!b64) { K.toast('사진을 읽지 못했어요'); return; }
+        wkPhoto = { data: b64, mime: 'image/jpeg', thumb: thumb, name: String(file.name || '사진').slice(0, 40) };
+        wkRender();
+        K.toast('사진을 첨부했어요');
+      } catch (e) {
+        try { URL.revokeObjectURL(url); } catch (e2) { /* 무시 */ }
+        K.toast('사진을 읽지 못했어요');
+      }
+    };
+    img.onerror = function () {
+      try { URL.revokeObjectURL(url); } catch (e) { /* 무시 */ }
+      K.toast('사진을 읽지 못했어요');
+    };
+    img.src = url;
+  }
+
+  /* 붙여넣기(Ctrl+V) — 워크부장 페이지가 열려 있을 때 첫 사진을 첨부 */
+  document.addEventListener('paste', function (e) {
+    if (!wkBossOn()) return;
+    var items = (e.clipboardData && e.clipboardData.items) || [];
+    for (var i = 0; i < items.length; i++) {
+      if (String(items[i].type || '').indexOf('image/') !== 0) continue;
+      var f = items[i].getAsFile();
+      if (!f) continue;
+      e.preventDefault();
+      wkCompressImage(f, null);
+      return;
+    }
+  });
+  function wkBossOn() {
+    var title = document.getElementById('ow-side-title');
+    return !!(title && /워크부장/.test(String(title.textContent || '')));
+  }
+
+  function wkRender() {
+    try { if (K.refreshPop) K.refreshPop(); } catch (e) { /* 무시 */ }
+    try {
+      var body = document.getElementById('ow-side-body');
+      if (body && wkBusy) {
+        var bar = body.querySelector('.wk-run');
+        if (bar) bar.scrollIntoView({ block: 'nearest' });
+      }
+    } catch (e2) { /* 무시 */ }
+  }
+
+  function workBossHtml() {
+    var list = wkList().filter(function (it) { return it && !it.done; });
+    if (!wkSel && list.length) wkSel = list[0].id;
+    if (wkSel && !wkItem(wkSel)) wkSel = '';
+    var html = '<div class="wk">';
+    html += '<input type="file" id="wk-file-input" accept="image/*" hidden>';
+    /* 사진 */
+    html += '<div class="wk-photo' + (wkPhoto ? ' on' : '') + '">';
+    if (wkPhoto) {
+      html += '<img class="wk-photo-img" src="' + wkPhoto.thumb + '" alt="' + esc(wkPhoto.name) + '">'
+        + '<button type="button" class="wk-photo-x" data-kh="wk-photo-clear" aria-label="사진 빼기">✕</button>';
+    } else {
+      html += '<button type="button" class="wk-photo-add" data-kh="wk-pick-file">사진 첨부</button>';
+    }
+    html += '</div>';
+    /* 리스트 */
+    html += '<div class="wk-list"><div class="wk-list-h"><b>리스트</b>'
+      + '<button type="button" class="wk-new" data-kh="wk-new">＋ 리스트</button></div>';
+    if (!list.length) html += '<p class="kh-empty-row">리스트가 비었어요 · ＋ 리스트로 하나 만들어요</p>';
+    list.forEach(function (it) {
+      var parts = K.workItemParts ? K.workItemParts(it) : { title: it.title || '', platform: it.platform || '', amount: it.amount || 0 };
+      html += '<div class="wk-row' + (wkSel === it.id ? ' on' : '') + '">'
+        + '<button type="button" class="wk-pick" data-kh="wk-sel" data-id="' + esc(it.id) + '">'
+        + '<i class="wk-radio" aria-hidden="true"></i>'
+        + '<span class="wk-row-t"><b>' + esc(parts.title || '제목 없음') + '</b>'
+        + '<em>' + esc([it.brand, it.ctype ? String(it.ctype).replace('실사용 후기형', '후기형') : '', it.due ? K.md(it.due) : ''].filter(Boolean).join(' · ')) + '</em></span>'
+        + '</button>'
+        + '<button type="button" class="wk-row-e" data-kh="wk-edit" data-id="' + esc(it.id) + '" aria-label="기획서 고치기">✎</button>'
+        + '</div>';
+    });
+    html += '</div>';
+    /* 업무지시 */
+    var run = wkRunId ? wkOrderOf(wkRunId) : null;
+    html += '<div class="wk-go"><button type="button" class="wk-order' + (wkSel && !wkBusy ? ' on' : '') + '" data-kh="wk-order"'
+      + (wkSel && !wkBusy ? '' : ' disabled aria-disabled="true"') + '>업무지시</button></div>';
+    if (run) {
+      html += '<div class="wk-run">';
+      run.steps.forEach(function (s, i) {
+        var st = s.status || 'wait';
+        html += '<div class="wk-step ' + esc(st) + '">'
+          + '<span class="wk-step-n">' + (i + 1) + '</span>'
+          + '<span class="wk-step-w"><b>' + esc(s.name || wkStepName(s.code)) + '</b><em>' + esc(s.label) + '</em></span>'
+          + '<span class="wk-step-s">' + (st === 'done' ? '완료' : (st === 'run' ? '진행중…' : (st === 'fail' ? '실패' : '대기'))) + '</span>'
+          + '</div>';
+      });
+      if (run.status === 'done') {
+        html += '<button type="button" class="wk-open-done" data-kh="wk-go-done">완성한 작업물에서 보기</button>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  /* 완성한 작업물 — scope: 'boss' 전체 단계 · 단계 키('product'…)는 그 단계 결과만 */
+  function workDoneHtml(scope) {
+    var w = workDesk();
+    scope = String(scope || 'boss');
+    var isBoss = scope === 'boss';
+    var stage = isBoss ? null : wkWantedStage(scope);
+    if (!isBoss && !stage) isBoss = true;
+    var list = w.orders.slice();
+    if (!isBoss) {
+      list = list.filter(function (o) {
+        return (o.steps || []).some(function (st) { return st.stage === scope && st.status === 'done' && st.text; });
+      });
+    }
+    if (!list.length) return '<p class="kh-empty-row">아직 완성한 작업물이 없어요</p>';
+    var html = '<div class="wk-done">';
+    if (!isBoss) {
+      html += '<div class="wk-scope"><b>' + esc(stage.label) + '</b>'
+        + '<em>' + esc(wkStepName(wkStageStaff(scope))) + '</em></div>';
+    }
+    list.forEach(function (o) {
+      var label = o.status === 'done' ? '완성' : (o.status === 'run' ? '진행 중' : '미완성');
+      var idx = list.indexOf(o);
+      html += '<details class="wk-done-card"' + (o.id === wkRunId || (!wkRunId && idx === 0) ? ' open' : '') + '>'
+        + '<summary><b>' + esc(o.title || '제목 없음') + '</b><em>' + esc(hm(o.at) + ' · ' + label) + '</em></summary>'
+        + '<div class="wk-done-body">';
+      if (o.thumb) html += '<img class="wk-thumb" src="' + o.thumb + '" alt="">';
+      (o.steps || []).forEach(function (s, i) {
+        if (!isBoss && s.stage !== scope) return;
+        html += '<div class="wk-step-out">'
+          + '<div class="wk-step-h"><b>' + (isBoss ? (i + 1) + '. ' : '') + esc(s.name || wkStepName(s.code)) + '</b><em>' + esc(s.label) + '</em>'
+          + (s.status === 'done' && s.text ? '<button type="button" class="wk-copy" data-kh="wk-copy" data-oid="' + esc(o.id) + '" data-i="' + i + '">복사</button>' : '<span>' + (s.status === 'fail' ? '실패' : (s.status === 'run' ? '진행중' : '대기')) + '</span>')
+          + '</div>'
+          + (s.err ? '<p class="wk-err">' + esc(s.err) + '</p>' : '')
+          + (s.text ? '<pre class="wk-out">' + esc(s.text) + '</pre>' : '')
+          + '</div>';
+      });
+      if (isBoss && o.final) {
+        html += '<div class="wk-final"><div class="wk-step-h"><b>최종 완성본</b>'
+          + '<button type="button" class="wk-copy" data-kh="wk-copy" data-oid="' + esc(o.id) + '" data-i="final">복사</button></div>'
+          + '<pre class="wk-out">' + esc(o.final) + '</pre></div>';
+      }
+      html += '</div></details>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  /* 설정 — kind: 'boss' · 'team' · 단계 키 */
+  function workSetHtml(kind) {
+    var w = workDesk();
+    kind = String(kind || 'boss');
+    var notes = kind === 'team' ? w.teamNotes : (kind === 'boss' ? w.bossNotes : wkStageNotes(kind));
+    var stage = wkWantedStage(kind);
+    var html = '<div class="wk-set">';
+    if (stage) {
+      /* 이 단계를 맡은 사원 고르기 */
+      var staff = wkWorkStaff();
+      var cur = wkStageStaff(kind);
+      html += '<div class="wk-staff-pick"><b>맡은 사원</b><div class="wk-staff-chips">';
+      staff.forEach(function (code) {
+        html += '<button type="button" class="wk-staff-chip' + (code === cur ? ' on' : '') + '" data-kh="wk-stage-staff" data-stage="' + esc(kind) + '" data-code="' + esc(code) + '">'
+          + esc(botName(code)) + '</button>';
+      });
+      html += '</div></div>';
+    }
+    html += '<div class="wk-set-list">';
+    if (!notes.length) html += '<p class="kh-empty-row">아직 주의사항 카드가 없어요</p>';
+    notes.forEach(function (n) {
+      html += '<div class="wk-note" data-note="' + esc(n.id) + '">'
+        + '<span class="wk-note-t">' + esc(n.text) + '</span>'
+        + '<button type="button" class="wk-note-e" data-kh="wk-note-edit" data-kind="' + esc(kind) + '" data-id="' + esc(n.id) + '" aria-label="고치기">✎</button>'
+        + '<button type="button" class="wk-note-x" data-kh="wk-note-del" data-kind="' + esc(kind) + '" data-id="' + esc(n.id) + '" aria-label="지우기">✕</button>'
+        + '</div>';
+    });
+    html += '</div>';
+    html += '<button type="button" class="wk-note-add" data-kh="wk-note-add" data-kind="' + esc(kind) + '">＋ 주의사항 카드</button>';
+    html += '</div>';
+    return html;
+  }
+
+  /* 체중 상태 — PT 팝업 맨 위 카드 (현재·목표·BMI·남은 kg) */
+  function weightStatusHtml() {
+    var cur = curWeightKg();
+    var goal = goalWeightKg();
+    var ib = latestInbody();
+    var kg = cur ? num(cur.kg) : (ib ? num(ib.weight) : 0);
+    var bmi = ib && num(ib.bmi) ? num(ib.bmi) : 0;
+    var remain = (kg && goal) ? Math.round((kg - goal) * 10) / 10 : 0;
+    var html = '<div class="pt-weight"><div class="pt-w-head"><b>체중 상태</b>'
+      + '<span>' + (cur ? K.shortDate(cur.date) : '기록 없음') + '</span></div>';
+    html += '<div class="pt-w-grid">';
+    html += '<div class="pt-w-cell"><span>현재 체중</span><b>' + (kg ? f1(kg) + '<i>kg</i>' : '—') + '</b></div>';
+    html += '<div class="pt-w-cell"><span>목표 체중</span><b>' + (goal ? f1(goal) + '<i>kg</i>' : '—') + '</b></div>';
+    html += '<div class="pt-w-cell"><span>BMI</span><b>' + (bmi ? f1(bmi) : '—') + '<i>' + (bmi ? esc(bmiVerdict(bmi)) : '') + '</i></b></div>';
+    html += '<div class="pt-w-cell"><span>남은 kg</span><b>' + (kg && goal ? (remain > 0 ? f1(remain) + '<i>kg</i>' : '목표') : '—') + '</b></div>';
+    html += '</div>';
+    if (ib && num(ib.bodyFat)) {
+      html += '<div class="pt-w-sub">체지방률 ' + f1(ib.bodyFat) + '% · ' + esc(ib.verdicts && ib.verdicts.bodyFat ? ib.verdicts.bodyFat : '') + '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  /* 픽셀룸 창문 두 칸의 사용량 글자만 새로고침 */
+  function paintUsageWins() {
+    var wins = document.querySelectorAll('.po-usage');
+    if (!wins.length) return;
+    Array.prototype.forEach.call(wins, function (el) {
+      var i = el.querySelector('i');
+      if (!i) return;
+      var id = /w1/.test(el.className) ? 'g1' : 'g2';
+      i.textContent = K.aiUsageText ? K.aiUsageText(id) : '00%';
+    });
+  }
+  K.paintUsageWins = paintUsageWins;
+
+  /* 버그봇 — 사용량이 90%를 넘거나 429가 나면 개인톡으로 보고 */
+  K.aiUsageReport = function (label, pct, over) {
+    try {
+      var b = bugStore();
+      if (!b.aiSeen || typeof b.aiSeen !== 'object') b.aiSeen = {};
+      var key = String(label) + ':' + K.todayKey();
+      var level = over ? 'over' : (pct >= 90 ? 'near' : '');
+      if (!level) return;
+      if (b.aiSeen[key] === level) return;
+      b.aiSeen[key] = level;
+      var text = '[사용량 보고] ' + label + '\n'
+        + '· 오늘 ' + pct + '%' + (over ? ' · 한도 초과(429)를 받았어요' : ' · 한도에 가까워요') + '\n'
+        + (over ? '· 내일까지는 제미나이 2나 다른 칸으로 넘겨서 답할게요' : '· 남은 호출이 얼마 없으니 긴 작업은 나눠서 할게요');
+      pushMsg(BUG_KEY, { who: 'bot', code: 'BUG', text: text }, true);
+      saveH();
+      bumpUnread(BUG_KEY);
+      if (openKey === BUG_KEY) renderTalk();
+      else paintVeroBadge();
+    } catch (e) { /* 무시 */ }
+  };
+
+  /* 앱(app.js) 팝업이 그리는 창구 */
+  K.workBossHtml = workBossHtml;
+  K.workDoneHtml = workDoneHtml;
+  K.workSetHtml = workSetHtml;
+  K.weightStatusHtml = weightStatusHtml;
+
+  /* 업무지시 — 단계별로 이어서 */
+  function wkStartOrder() {
+    var it = wkItem(wkSel);
+    if (!it) { K.toast('리스트를 먼저 골라 주세요'); return; }
+    if (wkBusy) { K.toast('지금 작업하고 있어요'); return; }
+    if (!(K.aiOn && K.aiOn())) { K.toast('제미나이 키를 먼저 등록해 주세요'); return; }
+    var w = workDesk();
+    var steps = wkPlanSteps(!!wkPhoto).map(function (s) {
+      return {
+        code: s.code, name: wkStepName(s.code), role: wkStepRole(s.code),
+        label: s.label, key: s.key, stage: s.stage || '', maxTokens: s.maxTokens, status: 'wait', text: '', err: ''
+      };
+    });
+    var order = {
+      id: K.uid('wo-'), at: Date.now(), listId: it.id,
+      title: (it.title || '') + (it.brand ? '' : ''), brand: it.brand || '',
+      form: {
+        title: it.title || '', brand: it.brand || '', kwMain: it.kwMain || '', kwSub: it.kwSub || '',
+        ctype: it.ctype || '', tone: it.tone || '', length: it.length || '', brief: it.brief || '',
+        guideline: it.guideline || ''
+      },
+      thumb: wkPhoto ? wkPhoto.thumb : '',
+      steps: steps, final: '', status: 'run'
+    };
+    w.orders.unshift(order);
+    if (w.orders.length > 20) w.orders = w.orders.slice(0, 20);
+    saveH();
+    wkBusy = true;
+    wkRunId = order.id;
+    wkRender();
+    var photo = wkPhoto;
+    wkRunOrder(order, photo, function () {
+      wkBusy = false;
+      saveH();
+    });
+  }
+
+  function wkSystemPrompt(st) {
+    var lines = [];
+    lines.push('너는 케로홀딩스 WORK 부서의 ' + (st.name || st.code) + '(' + (st.role || '사원') + ')다.');
+    lines.push('워크부장이 내린 업무지시를 받아 네가 맡은 한 단계만 정확히 끝낸다. 앞 단계 사원이 넘긴 결과를 이어받아 일한다.');
+    var caut = wkCautionText(st.stage || '');
+    if (caut) lines.push('아래 주의사항은 반드시 지킨다.\n' + caut);
+    lines.push('한국어로, 다른 인사말이나 설명 없이 결과만 답한다.');
+    return lines.join('\n\n');
+  }
+  var WK_TASK = {
+    photo: '첨부한 사진에 적힌 글자와 상품 정보(제품명·브랜드·키워드·특징·요청사항·가격·주의사항)를 빠짐없이 읽어 정리해. 사진에 없는 건 지어내지 마.',
+    product: '제품과 브랜드를 분석해. (1) 제품 특징·성분·사양 (2) 타깃 고객 (3) 장점과 단점 (4) 비슷한 제품과 다른 점 (5) 블로그에서 강조할 포인트를 정리해.',
+    seo: 'SEO와 키워드를 분석해. (1) 메인 키워드 (2) 서브 키워드와 연관 키워드 (3) 검색 의도 (4) 키워드를 넣을 자리 (5) 제목·소제목에 쓸 키워드 조합을 정리해.',
+    direction: '콘텐츠 방향을 기획해. (1) 글의 목적과 한 줄 컨셉 (2) 독자가 얻어 갈 것 (3) 소제목 순서와 각 소제목에서 다룰 내용 (4) 첫 문단 후킹 방향 (5) 빼야 할 말을 정리해.',
+    title: '제목 후보 5개와 첫 문단을 써. 제목에는 메인 키워드를 넣고, 말투는 기획서를 따라. 첫 문단은 3~5문장으로 후킹하게, 소제목 첫 두 개의 문단도 함께 써.',
+    draft: '기획서의 콘텐츠 유형·글의 말투·원고 분량에 맞춰 블로그 본문을 완성해. 소제목을 넣고 분량 기준을 채워. 마크다운 기호 없이 본문만.',
+    review: '초안을 주의사항과 기획서(키워드·분량·말투·필수 문구)에 맞춰 고쳐서 최종본만 내놔. 고친 곳 설명은 빼고 완성된 본문만.'
+  };
+  function wkUserPrompt(st, order) {
+    var form = wkFormText(order.form);
+    var prev = [];
+    (order.steps || []).forEach(function (s) {
+      if (s === st) return;
+      if (s.status === 'done' && s.text) prev.push('[' + s.label + ' · ' + (s.name || s.code) + ']\n' + s.text);
+    });
+    var task = WK_TASK[st.key] || WK_TASK.product;
+    return form + (prev.length ? '\n\n[앞 단계 결과]\n' + prev.join('\n\n') : '') + '\n\n[네가 할 일]\n' + task;
+  }
+
+  function wkRunOrder(order, photo, done) {
+    var i = 0;
+    function step() {
+      if (i >= order.steps.length) {
+        var ok = order.steps.filter(function (s) { return s.status === 'done' && s.text; });
+        var last = ok.length ? ok[ok.length - 1] : null;
+        order.final = last ? last.text : '';
+        order.status = ok.length ? 'done' : 'fail';
+        saveH();
+        wkRender();
+        if (done) done();
+        K.toast(order.status === 'done' ? '업무지시를 마쳤어요 · 완성한 작업물에서 봐요' : '작업을 끝내지 못했어요 · 키와 한도를 확인해 주세요');
+        return;
+      }
+      var st = order.steps[i];
+      st.status = 'run';
+      saveH();
+      wkRender();
+      poSayText(st.code, '시작할게요!', 1600);
+      window.setTimeout(function () {
+        poSayText(st.code, '진행중...', 120000);
+        var opts = { maxTokens: st.maxTokens || 2000, temperature: st.key === 'draft' ? 0.9 : 0.7 };
+        if (st.key === 'photo' && photo && photo.data) opts.image = { mime: photo.mime, data: photo.data };
+        var run = null;
+        try {
+          run = K.callGemini(wkSystemPrompt(st), [], wkUserPrompt(st, order), opts);
+        } catch (e) {
+          run = null;
+        }
+        (run || Promise.reject(new Error('no-key'))).then(function (text) {
+          st.text = String(text || '').trim();
+          st.status = st.text ? 'done' : 'fail';
+          st.at = Date.now();
+          if (!st.text) st.err = '빈 답을 받았어요';
+          saveH();
+          poSayText(st.code, '완료했습니다!', 2800);
+          wkRender();
+          i++;
+          window.setTimeout(step, 900);
+        }).catch(function (err) {
+          st.status = 'fail';
+          st.err = K.geminiErrorText ? K.geminiErrorText(err) : String(err && err.message || err);
+          saveH();
+          poSayText(st.code, '잠시 막혔어요', 2200);
+          wkRender();
+          i++;
+          window.setTimeout(step, 700);
+        });
+      }, 800);
+    }
+    step();
+  }
+
+  /* 리스트 새로 만들기 — 제품명만 먼저 받고 기획서를 열어요 */
+  function wkNewItem() {
+    K.openSheet({
+      title: '리스트 추가',
+      fields: [{ name: 'title', label: '제품 카테고리 / 제품명', value: '', placeholder: '예) 강아지 이동장' }],
+      onSubmit: function (v) {
+        var t = String(v.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        if (!t) { K.toast('제품명을 적어 주세요'); wkNewItem(); return; }
+        var list = wkList();
+        var it = {
+          id: K.uid('wl-'), title: t, platform: '', amount: 0, brand: '', kwMain: '', kwSub: '',
+          ctype: '실사용 후기형', tone: '친근하고 편안한 후기형', length: '2,000자 이상', brief: '',
+          created: Date.now(), text: ''
+        };
+        list.push(it);
+        it.text = K.workTextOf ? K.workTextOf(it) : t;
+        wkSel = it.id;
+        K.save();
+        if (K.openWorkEdit) K.openWorkEdit(it.id);
+        wkRender();
+      }
+    });
+  }
+
+  /* 설정 카드 추가·고치기 */
+  function wkNoteSheet(kind, id) {
+    var w = workDesk();
+    var notes = kind === 'team' ? w.teamNotes : (kind === 'boss' ? w.bossNotes : wkStageNotes(kind));
+    var cur = null;
+    notes.forEach(function (n) { if (n && n.id === id) cur = n; });
+    K.openSheet({
+      title: (cur ? '주의사항 고치기' : '주의사항 카드'),
+      fields: [{ name: 'text', label: '주의사항', type: 'textarea', value: cur ? cur.text : '', placeholder: '예) 없는 성분은 절대 쓰지 않기' }],
+      onSubmit: function (v) {
+        var t = String(v.text || '').replace(/\r/g, '').trim().slice(0, 300);
+        var desk = workDesk();
+        var arr = kind === 'team' ? desk.teamNotes : (kind === 'boss' ? desk.bossNotes : null);
+        if (!arr) { if (!Array.isArray(desk.stageNotes[kind])) desk.stageNotes[kind] = []; arr = desk.stageNotes[kind]; }
+        if (!t) { K.toast('내용을 적어 주세요'); return; }
+        if (cur) { cur.text = t; }
+        else arr.push({ id: K.uid('wn-'), text: t, at: Date.now() });
+        saveH();
+        wkRender();
+      }
+    });
+  }
+  function wkNoteDel(kind, id) {
+    var desk = workDesk();
+    if (kind === 'team') desk.teamNotes = desk.teamNotes.filter(function (n) { return !n || n.id !== id; });
+    else if (kind === 'boss') desk.bossNotes = desk.bossNotes.filter(function (n) { return !n || n.id !== id; });
+    else desk.stageNotes[kind] = wkStageNotes(kind).filter(function (n) { return !n || n.id !== id; });
+    saveH();
+    wkRender();
+  }
+
+  /* ---------------------------------------------------------
+     22. 이벤트 — WORK · 사원 추가 · 픽셀룸 직원
+  --------------------------------------------------------- */
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('[data-kh]') : null;
+    if (!el) return;
+    var act = el.getAttribute('data-kh');
+    if (act === 'wk-pick-file') {
+      var inp = document.getElementById('wk-file-input');
+      if (inp) inp.click();
+      return;
+    }
+    if (act === 'wk-photo-clear') { wkPhoto = null; wkRender(); return; }
+    if (act === 'wk-sel') { wkSel = el.getAttribute('data-id') || ''; wkRender(); return; }
+    if (act === 'wk-edit') { if (K.openWorkEdit) K.openWorkEdit(el.getAttribute('data-id')); return; }
+    if (act === 'wk-new') { wkNewItem(); return; }
+    if (act === 'wk-order') { wkStartOrder(); return; }
+    if (act === 'wk-go-done') { if (K.kkPopOpen) K.kkPopOpen('wk-done:boss'); return; }
+    if (act === 'wk-copy') {
+      var o = wkOrderOf(el.getAttribute('data-oid'));
+      if (!o) return;
+      var idx = el.getAttribute('data-i');
+      var text = idx === 'final' ? o.final : (o.steps[Number(idx)] || {}).text || '';
+      if (text && K.copyText) K.copyText(text, '복사했어요');
+      return;
+    }
+    if (act === 'wk-stage-staff') {
+      var dk = workDesk();
+      dk.stageStaff[el.getAttribute('data-stage')] = el.getAttribute('data-code') || '';
+      saveH();
+      wkRender();
+      return;
+    }
+    if (act === 'wk-note-add') { wkNoteSheet(el.getAttribute('data-kind'), ''); return; }
+    if (act === 'wk-note-edit') { wkNoteSheet(el.getAttribute('data-kind'), el.getAttribute('data-id')); return; }
+    if (act === 'wk-note-del') {
+      var kd = el.getAttribute('data-kind');
+      var nid = el.getAttribute('data-id');
+      K.askConfirm({
+        text: '이 주의사항 카드를 지울까요?', ok: '지우기', cancel: '취소', ico: '🗑',
+        onOk: function () { wkNoteDel(kd, nid); }
+      });
+      return;
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'wk-file-input') return;
+    var f = el.files && el.files[0];
+    if (f) wkCompressImage(f, null);
+    try { el.value = ''; } catch (e2) { /* 무시 */ }
+  });
+
+  /* 픽셀룸 직원 — 350ms 꾹 누르면 수정(맡은 업무·삭제) */
+  var poStaffPress = null;
+  function poStaffPressCancel() {
+    if (!poStaffPress) return;
+    window.clearTimeout(poStaffPress.timer);
+    poStaffPress = null;
+  }
+  document.addEventListener('pointerdown', function (e) {
+    if (poEdit) return;
+    var el = e.target.closest ? e.target.closest('.po-staff') : null;
+    if (!el) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    poStaffPressCancel();
+    poStaffPress = {
+      code: el.getAttribute('data-code'), x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(function () {
+        var p = poStaffPress;
+        poStaffPress = null;
+        if (!p || !p.code) return;
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
+        openFriendEdit(p.code);
+      }, 350)
+    };
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!poStaffPress) return;
+    if (Math.abs(e.clientX - poStaffPress.x) > 10 || Math.abs(e.clientY - poStaffPress.y) > 10) poStaffPressCancel();
+  }, { passive: true });
+  document.addEventListener('pointerup', poStaffPressCancel);
+  document.addEventListener('pointercancel', poStaffPressCancel);
+
+  /* 숟가락 사원 이동 — 한 번만: 오피스에 있던 탐구이를 하우스로 */
+  (function moveTipStaffOnce() {
+    try {
+      var d = K.diyState();
+      if (d.wingMoveV1) return;
+      d.wingMoveV1 = true;
+      if (!d.botWings || typeof d.botWings !== 'object') d.botWings = {};
+      if (!d.botWings.INTP) d.botWings.INTP = 'house';
+      K.save();
+    } catch (e) { /* 무시 */ }
+  })();
+
 
   /* ---------------------------------------------------------
      오류 감시 — 실제로 난 오류만 전담 인턴(BUG) 개인톡으로 보내요

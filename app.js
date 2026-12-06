@@ -3227,7 +3227,7 @@
     return html;
   }
 
-  function ledgerInnerHtml(skipBudget) {
+  function ledgerInnerHtml(skipBudget, skipCal) {
     var ym = ledgerMonth;
     var sum = ledgerSum(ym);
     var items = ledgerItemsOf(ym);
@@ -3236,7 +3236,7 @@
     /* 비서봇(꼼꼼이·추진이·알뜰이…) 인사는 오른쪽 위 ≡ 업무 브리핑으로 옮겼어요 */
 
     /* 이번 달 지출 달력 (월별 합계 카드 위) */
-    html += ledgerCalHtml(ym);
+    if (!skipCal) html += ledgerCalHtml(ym);
 
     /* 달력 바로 아래 — 장바구니 (4번 방 메모장에서 이사해 왔어요. 내용은 그대로) */
     var basket = basketMemo();
@@ -3480,21 +3480,24 @@
     var otherOn = isOtherWeekOn(now);
     var parts = {};
 
-    /* 달력 + 달력 바로 아래 D-DAY 세 칸 (제목 + 남은 날만) */
+    /* 달력 + 달력 바로 아래 D-DAY 세 칸 (제목 + 남은 날만) — 팝업창에서는 D-DAY 없이 달력만 */
+    var inPop = !!(popRoomHost && popRoomHost.getAttribute && popRoomHost.getAttribute('data-room') === '1');
     var cal = renderCalendar();
-    cal += '<div class="dday-grid" aria-label="D-DAY 세 칸">';
-    ddayVisible().forEach(function (i) {
-      var dd = state.ddays[i] || { title: '', date: '' };
-      var on = !!(dd.title || dd.date);
-      var txt = dd.date ? ddayText(dd.date) : 'D-DAY';
-      var cls = 'dday-chip' + (on ? ' on' : '') + (dd.date && txt === 'D-DAY' ? ' today' : '');
-      cal += '<button class="' + cls + '" data-act="edit-dday" data-index="' + i + '"'
-        + ' aria-label="' + esc((dd.title || 'D-DAY ' + (i + 1)) + ' ' + txt + ' 수정') + '">';
-      cal += '<span class="dd-title">' + esc(dd.title || 'D-DAY') + '</span>';
-      cal += '<span class="dd-badge">' + esc(dd.date ? txt : '＋') + '</span>';
-      cal += '</button>';
-    });
-    cal += '</div>';
+    if (!inPop) {
+      cal += '<div class="dday-grid" aria-label="D-DAY 세 칸">';
+      ddayVisible().forEach(function (i) {
+        var dd = state.ddays[i] || { title: '', date: '' };
+        var on = !!(dd.title || dd.date);
+        var txt = dd.date ? ddayText(dd.date) : 'D-DAY';
+        var cls = 'dday-chip' + (on ? ' on' : '') + (dd.date && txt === 'D-DAY' ? ' today' : '');
+        cal += '<button class="' + cls + '" data-act="edit-dday" data-index="' + i + '"'
+          + ' aria-label="' + esc((dd.title || 'D-DAY ' + (i + 1)) + ' ' + txt + ' 수정') + '">';
+        cal += '<span class="dd-title">' + esc(dd.title || 'D-DAY') + '</span>';
+        cal += '<span class="dd-badge">' + esc(dd.date ? txt : '＋') + '</span>';
+        cal += '</button>';
+      });
+      cal += '</div>';
+    }
     parts.calendar = cal;
 
     /* 매일 할 일 */
@@ -6234,6 +6237,8 @@
     /* 2줄 — 플랫폼 · 금액 · 날짜 */
     html += '<div class="wl-line2">';
     if (parts.platform) html += '<em class="wl-plat">' + esc(parts.platform) + '</em>';
+    if (it.brand) html += '<em class="wl-brand">' + esc(it.brand) + '</em>';
+    if (it.ctype) html += '<em class="wl-type">' + esc(String(it.ctype).replace('실사용 후기형', '후기형')) + '</em>';
     if (it.insta) html += '<em class="wl-insta-chip">인스타</em>';
     if (parts.amount) html += '<b class="wl-amt">' + esc(wonText(parts.amount)) + '</b>';
     html += '<button class="wl-due" data-act="wl-due" data-id="' + esc(it.id) + '" aria-label="' + esc(label) + ' 기한 바꾸기" title="기한 바꾸기">';
@@ -6248,13 +6253,29 @@
     return html;
   }
 
-  /* 리스트 한 줄 고치기 — 브랜드명+물품명 · 플랫폼·금액(가로) · 날짜 · 가이드라인, 인스타는 오른쪽 위 */
+  /* 리스트 한 장 — 블로그 콘텐츠 기획서 양식 (제품·브랜드·키워드·유형·말투·분량·요청사항)
+     · 플랫폼 · 금액 · 인스타 · 기간은 내가 보는 용도로만 저장하고 AI 업무지시에는 넘기지 않아요 */
+  var PLAN_CTYPES = ['실사용 후기형', '정보 전달형', '문제 해결형', '비교 분석형', '구매 가이드형'];
+  var PLAN_TONES = ['전문적이면서 자연스러운 구어체', '정보 전달 중심의 전문가형', '친근하고 편안한 후기형', '깔끔하고 객관적인 설명형'];
+  var PLAN_LENGTHS = ['1,500자 이상', '2,000자 이상', '3,000자 이상'];
+  function planChips(name, list, cur) {
+    return '<div class="plan-chips" data-plan-group="' + esc(name) + '">' + list.map(function (v) {
+      return '<button type="button" class="plan-chip' + (String(v) === String(cur) ? ' on' : '') + '" data-act="plan-pick" data-name="' + esc(name) + '" data-v="' + esc(v) + '" aria-pressed="' + (String(v) === String(cur)) + '">' + esc(v) + '</button>';
+    }).join('') + '</div>';
+  }
   function openWorkEdit(id, prefill) {
     var it = findById(state.workList || [], id);
     if (!it) return;
     var parts = workItemParts(it);
     var v = prefill || {
       title: parts.title,
+      brand: String(it.brand || ''),
+      kwMain: String(it.kwMain || ''),
+      kwSub: String(it.kwSub || ''),
+      ctype: String(it.ctype || ''),
+      tone: String(it.tone || PLAN_TONES[0]),
+      length: String(it.length || PLAN_LENGTHS[1]),
+      brief: String(it.brief || ''),
       platform: parts.platform,
       amount: parts.amount ? String(parts.amount) : '',
       due: it.due || '',
@@ -6262,34 +6283,64 @@
       guideline: String(it.guideline || '')
     };
     openSheet({
-      title: '리스트 고치기',
+      title: '블로그 콘텐츠 기획서',
       topAction: '<label class="wl-insta-pick sheet-insta"><input type="checkbox" name="insta"' + (v.insta ? ' checked' : '')
         + '><span>인스타</span></label>',
-      body: '<div class="field"><label>브랜드명 + 물품명</label>'
-        + '<input type="text" name="title" maxlength="60" value="' + esc(v.title) + '" placeholder="예) 테스트 제품"></div>'
+      body: '<div class="field"><label>제품 카테고리 / 제품명</label>'
+        + '<input type="text" name="title" maxlength="60" value="' + esc(v.title) + '" placeholder="예) 강아지 이동장"></div>'
+        + '<div class="field"><label>브랜드명</label>'
+        + '<input type="text" name="brand" maxlength="30" value="' + esc(v.brand) + '" placeholder="브랜드명 입력"></div>'
+        + '<div class="field"><label>메인 키워드</label>'
+        + '<input type="text" name="kwMain" maxlength="40" value="' + esc(v.kwMain) + '" placeholder="가장 중요한 키워드"></div>'
+        + '<div class="field"><label>서브 키워드</label>'
+        + '<input type="text" name="kwSub" maxlength="60" value="' + esc(v.kwSub) + '" placeholder="연관 키워드 입력"></div>'
+        + '<div class="field"><label>콘텐츠 유형</label>' + planChips('ctype', PLAN_CTYPES, v.ctype || PLAN_CTYPES[0])
+        + '<input type="hidden" name="ctype" value="' + esc(v.ctype || PLAN_CTYPES[0]) + '"></div>'
+        + '<div class="field"><label>글의 말투</label><select name="tone">' + PLAN_TONES.map(function (t) {
+          return '<option value="' + esc(t) + '"' + (t === v.tone ? ' selected' : '') + '>' + esc(t) + '</option>';
+        }).join('') + '</select></div>'
+        + '<div class="field"><label>원고 분량</label>' + planChips('length', PLAN_LENGTHS, v.length)
+        + '<input type="hidden" name="length" value="' + esc(v.length) + '"></div>'
+        + '<div class="field"><label>광고주 요청사항 및 제품 특징</label><textarea name="brief" rows="4" placeholder="필수 문구, 제품 특징, 성분, 가격, 주의사항, 실제 사용 내용 등을 입력하세요.">'
+        + esc(v.brief) + '</textarea></div>'
+        + '<div class="plan-mine"><span>내가 보는 용도</span></div>'
         + '<div class="wl-duo">'
         + '<div class="field"><label>플랫폼</label><input type="text" name="platform" maxlength="14" value="' + esc(v.platform)
         + '" placeholder="예) 네이버" data-plat-pick="1" autocomplete="off" spellcheck="false"></div>'
         + '<div class="field"><label>금액</label><input type="text" name="amount" inputmode="numeric" maxlength="12" value="'
         + esc(v.amount) + '" placeholder="예) 50000"></div>'
         + '</div>'
-        + '<div class="field"><label>날짜</label><input type="date" name="due" value="' + esc(v.due) + '"></div>'
-        + '<div class="field"><label>가이드라인</label><textarea name="guideline" rows="5" placeholder="가이드라인">'
+        + '<div class="field"><label>기간</label><input type="date" name="due" value="' + esc(v.due) + '"></div>'
+        + '<div class="field"><label>가이드라인</label><textarea name="guideline" rows="3" placeholder="가이드라인">'
         + esc(v.guideline) + '</textarea></div>',
       onSubmit: function (val) {
         var plat = String(val.platform || '').replace(/\s+/g, ' ').trim().slice(0, 14);
         var title = String(val.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
         var amount = workAmountValue(val.amount);
         var dueV = String(val.due || '');
+        var keep = {
+          title: title, brand: String(val.brand || '').slice(0, 30), kwMain: String(val.kwMain || '').slice(0, 40),
+          kwSub: String(val.kwSub || '').slice(0, 60), ctype: String(val.ctype || ''), tone: String(val.tone || ''),
+          length: String(val.length || ''), brief: String(val.brief || '').replace(/\r/g, '').trim().slice(0, 2000),
+          platform: plat, amount: String(val.amount || ''), due: dueV, insta: !!val.insta,
+          guideline: String(val.guideline || '')
+        };
         if (!title) {
-          toast('브랜드명 + 물품명을 적어 주세요');
-          openWorkEdit(id, { title: title, platform: plat, amount: String(val.amount || ''), due: dueV, insta: !!val.insta, guideline: String(val.guideline || '') });
+          toast('제품 카테고리 / 제품명을 적어 주세요');
+          openWorkEdit(id, keep);
           return;
         }
         var target = findById(state.workList || [], id);
         if (!target) return;
         target.platform = plat;
         target.title = title;
+        target.brand = String(val.brand || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+        target.kwMain = String(val.kwMain || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+        target.kwSub = String(val.kwSub || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+        target.ctype = String(val.ctype || '').slice(0, 20);
+        target.tone = String(val.tone || '').slice(0, 40);
+        target.length = String(val.length || '').slice(0, 20);
+        target.brief = String(val.brief || '').replace(/\r/g, '').trim().slice(0, 2000);
         target.amount = amount;
         target.insta = !!val.insta;
         target.guideline = String(val.guideline || '').replace(/\r/g, '').trim().slice(0, 2000);
@@ -6297,6 +6348,7 @@
         target.text = workTextOf(target);
         save(); renderWork();
         try { if (window.KH && KH.refreshHoldingReports) KH.refreshHoldingReports(); } catch (e) { /* 무시 */ }
+        try { if (window.KH && KH.refreshPop) KH.refreshPop(); } catch (e) { /* 무시 */ }
         toast('리스트를 고쳤어요');
       }
     });
@@ -7402,11 +7454,10 @@
     resetAiCheck();
   }
 
-  /* 🔑 팝업에 놓는 세 칸 — 시도 순서도 이 순서예요 */
+  /* 🔑 팝업에 놓는 두 칸 — 시도 순서도 이 순서예요 */
   var AI_SLOTS = [
     { id: 'g1', store: GEMINI_KEY_STORE, kind: 'gemini', label: '제미나이 1', placeholder: GEMINI_KEY_PLACEHOLDER },
-    { id: 'g2', store: GEMINI_KEY2_STORE, kind: 'gemini', label: '제미나이 2', placeholder: '예비 구글 키 (AQ. 또는 AIza...)' },
-    { id: 'gq', store: GROQ_KEY_STORE, kind: 'groq', label: 'Groq', placeholder: 'gsk_...' }
+    { id: 'g2', store: GEMINI_KEY2_STORE, kind: 'gemini', label: '제미나이 2', placeholder: '예비 구글 키 (AQ. 또는 AIza...)' }
   ];
   function aiSlot(id) {
     for (var i = 0; i < AI_SLOTS.length; i++) { if (AI_SLOTS[i].id === id) return AI_SLOTS[i]; }
@@ -7493,26 +7544,63 @@
   /* 저장한 키가 실제로 구글에서 통하는지 한 번 찔러 보는 상태 */
   var geminiCheck = { state: '', text: '' };
 
-  /* ---- 오늘 사용량 (이 폰 브라우저에서만, 자정에 세로 시작) ---- */
+  /* ---- 오늘 사용량 (이 폰 브라우저에서만, 자정에 세로 시작) ----
+     · calls — 오늘 전체 호출 수
+     · slots — 제미나이 1·2 칸별 호출 수 (픽셀룸 창문 사용량1·2에 써요)
+     · over  — 그 칸이 429(한도 초과)를 받은 날 → 100% */
   var USAGE_KEY = 'pastel-desk-ai-usage-v1';
+  var GEMINI_DAY_CAP = 200;   /* 칸 하나당 하루 기준치(추정) — 넘으면 100% */
   function usageToday() {
     var raw = null;
     try { raw = JSON.parse(window.localStorage.getItem(USAGE_KEY) || 'null'); } catch (e) { raw = null; }
     var t = todayKey();
-    if (!raw || raw.date !== t) raw = { date: t, calls: 0, bots: {} };
+    if (!raw || raw.date !== t) raw = { date: t, calls: 0, bots: {}, slots: {}, over: {} };
     if (!raw.bots || typeof raw.bots !== 'object') raw.bots = {};
+    if (!raw.slots || typeof raw.slots !== 'object') raw.slots = {};
+    if (!raw.over || typeof raw.over !== 'object') raw.over = {};
     return raw;
   }
   function saveUsage(u) {
     try { window.localStorage.setItem(USAGE_KEY, JSON.stringify(u)); } catch (e) { /* 무시 */ }
   }
-  function bumpCall() {
+  function bumpCall(slotId) {
     var u = usageToday();
     u.calls = Number(u.calls || 0) + 1;
+    if (slotId) u.slots[slotId] = Number(u.slots[slotId] || 0) + 1;
     saveUsage(u);
+    try { aiUsageWatch(slotId); } catch (e) { /* 무시 */ }
+    try { if (window.KH && KH.paintUsageWins) KH.paintUsageWins(); } catch (e) { /* 무시 */ }
+  }
+  /* 429를 받은 칸은 오늘 100%로 */
+  function markSlotOver(slotId) {
+    if (!slotId) return;
+    var u = usageToday();
+    u.over[slotId] = 1;
+    saveUsage(u);
+    try { aiUsageWatch(slotId, true); } catch (e) { /* 무시 */ }
+    try { if (window.KH && KH.paintUsageWins) KH.paintUsageWins(); } catch (e) { /* 무시 */ }
+  }
+  function aiUsagePct(slotId) {
+    var u = usageToday();
+    if (u.over[slotId]) return 100;
+    var n = Number(u.slots[slotId] || 0);
+    if (!n) return 0;
+    return Math.max(1, Math.min(100, Math.round((n / GEMINI_DAY_CAP) * 100)));
+  }
+  function aiUsageText(slotId) {
+    var p = aiUsagePct(slotId);
+    return (p < 10 ? '0' : '') + p + '%';
+  }
+  /* 90%를 넘거나 429가 나면 버그봇이 개인톡으로 보고 */
+  function aiUsageWatch(slotId, over) {
+    if (!slotId) return;
+    var pct = aiUsagePct(slotId);
+    if (!over && pct < 90) return;
+    var label = slotId === 'g1' ? '사용량1 (제미나이 1)' : (slotId === 'g2' ? '사용량2 (제미나이 2)' : slotId);
+    try { if (window.KH && KH.aiUsageReport) KH.aiUsageReport(label, pct, !!over); } catch (e) { /* 무시 */ }
   }
 
-  /* 케톡 위쪽 접이식 열쇠 패널 — 제미나이 1 · 제미나이 2 · Groq 세 칸 */
+  /* 🔑 팝업 — 제미나이 1 · 제미나이 2 두 칸 */
   function aiKeyRowHtml(s) {
     var key = readStoredKey(s.store);
     var ph = key ? keyMask(key) : s.placeholder;
@@ -7541,8 +7629,7 @@
     if (geminiCheck.state === 'ok') html += '<p class="ai-ok">✓ ' + esc(geminiCheck.text) + '</p>';
     if (geminiCheck.state === 'fail') html += '<p class="ai-warn">' + esc(geminiCheck.text) + '</p>';
     html += '<p class="ai-usage">오늘 AI 호출 <b>' + Number(used.calls || 0) + '회</b></p>';
-    html += '<p class="ai-links"><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">구글 AI 스튜디오 ↗</a>'
-      + '<a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq 콘솔 ↗</a></p>';
+    html += '<p class="ai-links"><a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">구글 AI 스튜디오 ↗</a></p>';
     html += '</div>';
     return html;
   }
@@ -7770,9 +7857,12 @@
         return Promise.reject(err);
       }
       var item = list[i];
+      var o2 = {};
+      for (var k0 in opts) { if (Object.prototype.hasOwnProperty.call(opts, k0)) o2[k0] = opts[k0]; }
+      o2.slot = item.slot.id;
       var run = item.slot.kind === 'groq'
-        ? callGroq(item.key, systemText, history, userText, opts)
-        : callGeminiWithKey(item.key, systemText, history, userText, opts);
+        ? callGroq(item.key, systemText, history, userText, o2)
+        : callGeminiWithKey(item.key, systemText, history, userText, o2);
       return run.then(function (text) {
         aiProviderUsed = item.slot.label;
         return text;
@@ -7877,6 +7967,12 @@
       return { role: m.role === 'model' ? 'model' : 'user', parts: [{ text: String(m.text || '') }] };
     });
     contents.push({ role: 'user', parts: [{ text: String(userText || '') }] });
+    /* 사진(블로그 기획서·상품 사진)을 함께 보낼 때 — 제미나이 Vision(inlineData) */
+    if (opts.image && opts.image.data) {
+      contents[contents.length - 1].parts.push({
+        inlineData: { mimeType: String(opts.image.mime || 'image/jpeg'), data: String(opts.image.data) }
+      });
+    }
     var payload = {
       systemInstruction: { parts: [{ text: String(systemText || '') }] },
       contents: contents,
@@ -7896,7 +7992,7 @@
     function post(url, mode) {
       var headers = { 'Content-Type': 'application/json' };
       if (mode === 'header') headers['x-goog-api-key'] = key;
-      if (!opts.quiet) bumpCall();
+      if (!opts.quiet) bumpCall(opts.slot);
       return fetch(url, { method: 'POST', headers: headers, body: body }).then(function (res) {
         if (!res.ok) {
           return geminiResponseError(res).then(function (err) { throw err; });
@@ -7922,6 +8018,7 @@
     function postKeyOnly(url, urlQuery) {
       return post(url, 'header').catch(function (err) {
         lastErr = err;
+        if (err && err.status === 429) markSlotOver(opts.slot);
         /* 한도 초과(429)·서버 오류(5xx)는 키 방식 문제가 아니라 쿼리로 다시 해도 같아요 */
         if (err && (err.status === 429 || err.status >= 500)) throw err;
         return post(urlQuery, 'query');
@@ -8002,9 +8099,23 @@
 
   function mbtiBot(code) {
     var c = String(code || '').toUpperCase();
-    /* MBTI 16마리 밖의 직원 — 시스템 오류 감시 인턴 · 화장품 담당 신입 */
+    /* MBTI 16마리 밖의 직원 — 시스템 오류 감시 인턴 · 화장품 담당 신입 · 사진→텍스트 사원 · 사용자가 만든 사원 */
     if (EXTRA_BOTS[c]) return EXTRA_BOTS[c];
+    var cb = customBots()[c];
+    if (cb) {
+      return {
+        mbti: c, name: cb.name || c, base: cb.base || '#cfe0f2',
+        trait: cb.trait || '사용자가 새로 채운 사원입니다.'
+      };
+    }
     return (Mbti && Mbti.byMbti(c)) || { mbti: String(code || ''), name: '', base: '#cccccc', trait: '' };
+  }
+
+  /* 사용자가 새로 채운 사원(diy.customBots) — 코드 → { name, base, dept, rank, role } */
+  function customBots() {
+    var d = diyState();
+    if (!d.customBots || typeof d.customBots !== 'object') d.customBots = {};
+    return d.customBots;
   }
 
   var EXTRA_BOTS = {
@@ -8016,12 +8127,17 @@
     COCO: {
       mbti: 'COCO', name: '코코', base: '#f2b9c8',
       trait: '뷰티 부서에 새로 온 화장품 담당 신입입니다. 보유 화장품의 종류와 성분을 하나하나 살펴 매일 피부 상태에 맞는 모닝·나이트 루틴을 골라 드립니다. 화장품을 새로 사 오시면 종류·성분까지 같이 적어 두는 걸 좋아합니다.'
+    },
+    /* 블로그 부서 — 사진·기획서 캐처를 글자로 넘기는 사원 */
+    GLOW: {
+      mbti: 'GLOW', name: '글빛이', base: '#cfe4f7',
+      trait: '블로그 부서에서 사진을 글로 바꾸는 사원입니다. 상품 사진·기획서 캐처를 받으면 글자·상품 정보·특징을 빠짐없이 읽어 정리해 다음 사원에게 넘깁니다. "사진에서 읽은 내용은" 같은 말투로 차분하게 짚어 줍니다.'
     }
   };
 
   /* 비서봇 이름 — 사용자가 꾹 눌러 바꾼 이름(diy.botNames)을 먼저 써요.
      ISFJ는 고정지출·구독 담당이라 기본 이름을 '알뜰이'로 불러요. */
-  var BOT_NAME_DEFAULT = { ISFJ: '알뜰이', ENTP: '리스트머니', BUG: '버그봇', COCO: '코코' };
+  var BOT_NAME_DEFAULT = { ISFJ: '알뜰이', ENTP: '리스트머니', BUG: '버그봇', COCO: '코코', GLOW: '글빛이' };
   function botDefaultName(code) {
     return BOT_NAME_DEFAULT[code] || mbtiBot(code).name || String(code || '');
   }
@@ -8041,7 +8157,8 @@
     ENTJ: '절약·소비 분석',
     ESFP: 'WORK 팀장',
     ENTP: '금액 집계',
-    COCO: '화장품 담당 (신입)'
+    COCO: '화장품 담당 (신입)',
+    GLOW: '사진 → 텍스트 변환'
   };
   function ideaBotRoles() {
     var store = ideaStore();
@@ -8053,7 +8170,16 @@
     });
     return out;
   }
+  function botRoleMine(code) {
+    var d = diyState();
+    var mine = String((d.botRoles && d.botRoles[code]) || '').replace(/\s+/g, ' ').trim();
+    return mine ? mine.slice(0, 30) : '';
+  }
   function botRole(code) {
+    var mine = botRoleMine(code);
+    if (mine) return mine;
+    var cb = customBots()[code];
+    if (cb && cb.role) return String(cb.role).slice(0, 30);
     if (BOT_ROLES[code]) return BOT_ROLES[code];
     var idea = ideaBotRoles()[code];
     return idea || '백수';
@@ -9185,6 +9311,50 @@
   var ovStack = [];
   var pendingPop = 0;
 
+  /* ---------------------------------------------------------
+     뒤로가기 가드 — 앱 밖으로 바로 나가지 않게
+     · 기본 칸(guard)을 하나 쌓아 둔 뒤로가기를 가로채요
+     · 열린 것(≡ 메뉴 · 팝업 · 창)이 있으면 그것만 닫고 다시 쌓아요
+     · 아무것도 없을 때: 휴데이면 '한 번 더 누르면 종료' 안내, 2초 안에 한 번 더면 나가요
+       PC(넓은 화면·마우스)는 항상 칸을 다시 쌓아 창이 꺼지지 않게 해요
+  --------------------------------------------------------- */
+  var BACK_GUARD = { kkGuard: 1 };
+  var backGuardAt = 0;
+  function backGuardArm() {
+    try { window.history.pushState(BACK_GUARD, ''); } catch (e) { /* file:// 등 */ }
+  }
+  function backGuardIsPopped() {
+    /* 뒤로가기로 내려온 자리가 우리 바닥(base)이면 앱 밖으로 나갈 자리예요 */
+    var s = window.history.state;
+    return !s || !!s.kkBase;
+  }
+  function backGuardRe(popped) {
+    if (popped) backGuardArm();
+  }
+  /* PC·마우스 환경이면 앱을 끄지 않고 칸만 다시 쌓아요 */
+  function backGuardKeepAlive() {
+    var wide = (window.innerWidth || 0) >= 900;
+    var fine = false;
+    try { fine = !!(window.matchMedia && window.matchMedia('(pointer:fine)').matches); } catch (e) { fine = false; }
+    return wide || fine;
+  }
+  function kkMenuIsOpen() {
+    try { if (!kkMenuEl) kkMenuEl = document.getElementById('kk-drawer'); } catch (e) { /* 무시 */ }
+    return !!(kkMenuEl && !kkMenuEl.hidden);
+  }
+  /* 뒤로가기로 창만 닫았을 때는 화면(방)을 그대로 두고 주소만 되돌려요 */
+  var hashSuppress = 0;
+  function routeHashNow() {
+    var t = currentRoom || 'home';
+    return t === 'home' ? '#/' : '#/room/' + t;
+  }
+  function keepRouteUrl() {
+    var want = routeHashNow();
+    if (window.location.hash === want) return;
+    try { window.history.replaceState({ kkBase: 1 }, '', want); } catch (e) { return; }
+    hashSuppress = 1;
+  }
+
   function ovPush(kind) {
     ovSeq++;
     ovStack.push({ id: ovSeq, kind: kind });
@@ -9234,9 +9404,25 @@
 
   function handlePopState() {
     if (pendingPop > 0) { pendingPop--; return; }
+    var guardPopped = backGuardIsPopped();
+    /* ≡ 메뉴이 열려 있으면 메뉴만 닫아요 (메뉴를 열 때도 칸을 쌓아 두지만, 없으면 여기서 받아요) */
+    if (kkMenuIsOpen()) {
+      kkMenuClose();
+      keepRouteUrl();
+      backGuardRe(guardPopped);
+      return;
+    }
+    /* 오른쪽 팝업칸이 열려 있으면 팝업만 닫아요 */
+    if (kkPopIsOpen()) {
+      kkPopClose();
+      keepRouteUrl();
+      backGuardRe(guardPopped);
+      return;
+    }
     var top = ovStack[ovStack.length - 1];
     var brief = document.getElementById('briefing');
     var briefOpen = !!(brief && !brief.hidden);
+    if (top) keepRouteUrl();
     /* 케톡이 열려 있으면, 밑에 깔린 방·해시 라우터보다 케톡 안쪽 층을 먼저 닫아요
        (창 → 대화방 → 목록 → 케톡 순서) */
     if (briefOpen && window.KH && KH.talkBackInner) {
@@ -9266,7 +9452,25 @@
       return;
     }
     /* 스택이 어긋난 채 케톡이 남아 있으면 방을 건드리지 않고 케톡부터 닫아요 */
-    if (briefOpen) { hideBriefing(); return; }
+    if (briefOpen) { hideBriefing(); keepRouteUrl(); backGuardRe(guardPopped); return; }
+    /* 쌓아 둔 칸이 사라졌어요 — 여기가 앱 밖인지 가르는 자리 */
+    if (guardPopped) {
+      if (currentRoom !== 'home') {
+        go('home', false);
+        backGuardArm();
+        return;
+      }
+      var nowMsPop = Date.now();
+      if (!backGuardKeepAlive() && nowMsPop - backGuardAt < 2000) {
+        /* 2초 안의 두 번째 뒤로가기 — 그대로 나가요 */
+        backGuardAt = 0;
+        return;
+      }
+      backGuardAt = nowMsPop;
+      toast('한 번 더 누르면 종료돼요');
+      backGuardArm();
+      return;
+    }
     routeFromHash();
   }
 
@@ -10443,6 +10647,23 @@
         openWorkEdit(id);
         break;
       }
+      /* 기획서 고르기 칩 — 콘텐츠 유형 · 원고 분량 */
+      case 'plan-pick': {
+        var pName = el.getAttribute('data-name');
+        var pVal = el.getAttribute('data-v') || '';
+        var pForm = el.closest ? el.closest('form') : null;
+        var group = el.parentNode;
+        if (group) Array.prototype.forEach.call(group.querySelectorAll('.plan-chip'), function (b) {
+          var on = b === el;
+          b.classList.toggle('on', on);
+          if (b.setAttribute) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        if (pForm) {
+          var hid = pForm.querySelector('input[name="' + pName + '"]');
+          if (hid) hid.value = pVal;
+        }
+        break;
+      }
       /* 리스트 등록 폼의 가이드라인 메모장 접기·펴기 */
       case 'wl-guide-toggle': {
         workDraft.guideOpen = !workDraft.guideOpen;
@@ -10646,7 +10867,7 @@
         break;
       }
 
-      /* ---- AI 키 (제미나이 1 · 2 · Groq) ---- */
+      /* ---- AI 키 (제미나이 1 · 2) ---- */
       case 'clear-key': {
         var whichSlot = aiSlot(el.getAttribute('data-which') || '');
         if (!whichSlot) break;
@@ -11420,6 +11641,7 @@
   window.addEventListener('popstate', handlePopState);
   window.addEventListener('hashchange', function () {
     if (pendingPop > 0) return;
+    if (hashSuppress) { hashSuppress = 0; return; }
     routeFromHash();
   });
 
@@ -13420,10 +13642,10 @@
     if (!cbMemoOpenMap || typeof cbMemoOpenMap !== 'object') cbMemoOpenMap = {};
     return cbMemoOpenMap;
   }
-  /* 메모 칸은 처음엔 펼쳐 두고, 접은 상태를 기억해요 */
+  /* 메모 칸은 처음엔 접어 두고, 펼친 상태를 기억해요 */
   function cbMemoOpen(id) {
     var m = cbMemoOpenAll();
-    return m[id] === undefined ? true : !!m[id];
+    return m[id] === undefined ? false : !!m[id];
   }
   function setCbMemoOpen(id, on) {
     var m = cbMemoOpenAll();
@@ -14307,7 +14529,10 @@
     addDays: addDays, diffDays: diffDays, parseKey: parseKey,
     todayLabel: todayLabel, shortDate: shortDate, md: md, wonText: wonText, compactWon: compactWon,
     toast: toast, openSheet: openSheet, askConfirm: askConfirm, rerender: rerender,
+    copyText: copyText, kkPopOpen: function (k) { kkPopOpen(k); },
+    openWorkEdit: openWorkEdit, workItemParts: workItemParts, workTextOf: workTextOf,
     aiOn: aiOn, callGemini: callGemini, geminiErrorText: geminiErrorText,
+    aiUsageText: aiUsageText, aiUsagePct: aiUsagePct, aiUsageToday: usageToday,
     botAiOf: botAiOf, aiSlotInfo: aiSlotInfo, aiMajority: aiMajority,
     gardenPanelsHtml: function () {
       var out = '';
@@ -14315,7 +14540,7 @@
       if (gist.panelOpen) out += '<div class="garden-top-panel" id="gist-panel-host">' + gistPanelHtml() + '</div>';
       return out;
     },
-    botName: botName, botDefaultName: botDefaultName, botRole: botRole, mbtiBot: mbtiBot, avatar: mbtiAvatar,
+    botName: botName, botDefaultName: botDefaultName, botRole: botRole, botRoleMine: botRoleMine, mbtiBot: mbtiBot, avatar: mbtiAvatar,
     botNamesChanged: botNamesChanged, openBotRename: openBotRename,
     /* 5번 방(NEW) 새 소식 — 뉴담당 탐구이의 특별 브리핑이 읽어요 */
     newRoomData: newRoomData,
@@ -14398,8 +14623,19 @@
     'report-day': '일간보고서', 'report-m': '월간보고서', 'report-y': '년간보고서',
     'work-tally': '집계', 'work-alerts': '알림', 'work-phrases': '자주 쓰는 문구',
     'work-dog': '반려견 글감', 'work-src': '소스', 'work-list': '리스트',
+    'work-boss': '워크부장', 'work-set': 'WORK 설정',
+    'wk-done:boss': '완성한 작업물', 'wk-set:boss': '설정',
+    'wk-stage:product': '제품 및 브랜드 분석', 'wk-done:product': '완성한 작업물',
+    'wk-set:product': '설정', 'wk-stage:seo': 'SEO 및 키워드 분석',
+    'wk-done:seo': '완성한 작업물', 'wk-set:seo': '설정',
+    'wk-stage:direction': '콘텐츠 방향 기획', 'wk-done:direction': '완성한 작업물',
+    'wk-set:direction': '설정', 'wk-stage:title': '제목 및 문단 작성',
+    'wk-done:title': '완성한 작업물', 'wk-set:title': '설정',
+    'wk-stage:draft': '본문구성 및 초안 작성', 'wk-done:draft': '완성한 작업물',
+    'wk-set:draft': '설정', 'wk-stage:review': '검수',
+    'wk-done:review': '완성한 작업물', 'wk-set:review': '설정',
     'room:1': 'DAILY', 'room:4': '메모', 'room:5': 'NEW',
-    'daily-memo': '데일리 메모장', 'daily-cal': '달력', 'daily-list': '리스트',
+    'daily-memo': '일기장', 'daily-cal': '달력', 'daily-list': '리스트',
     ledger: '가계부', 'shop-want': '살 것', 'shop-bought': '산 것', 'shop-cons': '소모품',
     pt: 'PT', beauty: '뷰티', challenge: '챌린지', passport: '댕댕이수첩'
   };
@@ -14411,15 +14647,38 @@
       { id: 'report', label: '보고서', subs: [
         { k: 'report-day', t: '일간보고서' }, { k: 'report-m', t: '월간보고서' }, { k: 'report-y', t: '년간보고서' }
       ] },
-      { id: 'work', label: '워크(업무)', tab: '워크', subs: [
-        { k: 'work-tally', t: '집계' }, { k: 'work-alerts', t: '알림' }, { k: 'work-phrases', t: '자주 쓰는 문구' },
-        { k: 'work-dog', t: '반려견 글감' }, { k: 'work-src', t: '소스' }, { k: 'work-list', t: '리스트' }
+      { id: 'work', label: 'WORK', tab: 'WORK', subs: [
+        { k: 'work-boss', t: '워크부장', kids: [
+          { k: 'work-boss', t: '리스트' }, { k: 'wk-done:boss', t: '완성한 작업물' }, { k: 'wk-set:boss', t: '설정' }
+        ] },
+        { k: 'wk-stage:product', t: '제품 및 브랜드 분석', kids: [
+          { k: 'wk-done:product', t: '완성한 작업물' }, { k: 'wk-set:product', t: '설정' }
+        ] },
+        { k: 'wk-stage:seo', t: 'SEO 및 키워드 분석', kids: [
+          { k: 'wk-done:seo', t: '완성한 작업물' }, { k: 'wk-set:seo', t: '설정' }
+        ] },
+        { k: 'wk-stage:direction', t: '콘텐츠 방향 기획', kids: [
+          { k: 'wk-done:direction', t: '완성한 작업물' }, { k: 'wk-set:direction', t: '설정' }
+        ] },
+        { k: 'wk-stage:title', t: '제목 및 문단 작성', kids: [
+          { k: 'wk-done:title', t: '완성한 작업물' }, { k: 'wk-set:title', t: '설정' }
+        ] },
+        { k: 'wk-stage:draft', t: '본문구성 및 초안 작성', kids: [
+          { k: 'wk-done:draft', t: '완성한 작업물' }, { k: 'wk-set:draft', t: '설정' }
+        ] },
+        { k: 'wk-stage:review', t: '검수', kids: [
+          { k: 'wk-done:review', t: '완성한 작업물' }, { k: 'wk-set:review', t: '설정' }
+        ] },
+        { k: 'work-tally', t: '워크집계' },
+        { k: 'work-set', t: '설정' },
+        { k: 'work-alerts', t: '알림' }, { k: 'work-phrases', t: '자주 쓰는 문구' },
+        { k: 'work-dog', t: '반려견 글감' }, { k: 'work-src', t: '소스' }
       ] },
       { id: 'settings', label: '설정', settings: true }
     ],
     house: [
       { id: 'daily', label: '데일리', subs: [
-        { k: 'room:1', t: 'DAILY' }, { k: 'daily-memo', t: '데일리 메모장' }, { k: 'daily-cal', t: '달력' }, { k: 'daily-list', t: '리스트' }
+        { k: 'room:1', t: 'DAILY' }, { k: 'daily-memo', t: '일기장' }
       ] },
       { id: 'ledger', label: '가계부', kind: 'ledger', subs: [
         { k: 'shop-want', t: '살 것' }, { k: 'shop-bought', t: '산 것' }, { k: 'shop-cons', t: '소모품' }
@@ -14499,20 +14758,27 @@
   }
   /* 지금 열린 팝업이 어느 큰 제목(·부제) 것인지 */
   function owCatActiveOf(kind) {
-    if (!kind) return { id: '', sub: '' };
+    if (!kind) return { id: '', sub: '', kid: '' };
     var k = String(kind);
     var list = owCatsList();
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
-      if (c.kind === k) return { id: c.id, sub: '' };
+      if (c.kind === k) return { id: c.id, sub: '', kid: '' };
       if (c.subs) {
         for (var j = 0; j < c.subs.length; j++) {
-          if (c.subs[j] && c.subs[j].k === k) return { id: c.id, sub: k };
+          var sub = c.subs[j];
+          if (!sub) continue;
+          if (sub.k === k) return { id: c.id, sub: sub.k, kid: '' };
+          if (sub.kids) {
+            for (var m = 0; m < sub.kids.length; m++) {
+              if (sub.kids[m] && sub.kids[m].k === k) return { id: c.id, sub: sub.k, kid: k };
+            }
+          }
         }
       }
     }
-    if (k.indexOf('wn:') === 0) return { id: 'work', sub: k };
-    return { id: '', sub: '' };
+    if (k.indexOf('wn:') === 0) return { id: 'work', sub: k, kid: '' };
+    return { id: '', sub: '', kid: '' };
   }
   function owCatsHtml() {
     var list = owCatsList();
@@ -14540,9 +14806,23 @@
         html += '<button type="button" class="ow-cats-sub main' + (act.id === open.id && !act.sub ? ' on' : '') + '" data-act="kk-pop" data-kind="' + esc(open.kind) + '">' + esc(open.tab || open.label) + '</button>';
       }
       open.subs.forEach(function (sub) {
-        html += '<button type="button" class="ow-cats-sub' + (act.id === open.id && act.sub === sub.k ? ' on' : '') + '" data-act="kk-pop" data-kind="' + esc(sub.k) + '">' + esc(sub.t) + '</button>';
+        var on2 = (act.id === open.id && act.sub === sub.k && !act.kid);
+        var open2 = !!(act.id === open.id && act.sub === sub.k);
+        html += '<button type="button" class="ow-cats-sub' + (on2 ? ' on' : (open2 ? ' open' : '')) + '" data-act="kk-pop" data-kind="' + esc(sub.k) + '">' + esc(sub.t) + '</button>';
       });
       html += '</div>';
+      /* 두 번째 줄 — 워크부장·단계별 하위 페이지 (리스트 · 완성한 작업물 · 설정) */
+      var parent = null;
+      open.subs.forEach(function (sub) {
+        if (sub && sub.kids && sub.k === act.sub) parent = sub;
+      });
+      if (parent) {
+        html += '<div class="ow-cats-kids">';
+        parent.kids.forEach(function (kid) {
+          html += '<button type="button" class="ow-cats-kid' + (act.kid === kid.k ? ' on' : '') + '" data-act="kk-pop" data-kind="' + esc(kid.k) + '">' + esc(kid.t) + '</button>';
+        });
+        html += '</div>';
+      }
     }
     return html;
   }
@@ -14736,9 +15016,11 @@
     /* 하우스 메뉴 */
     if (kind === 'daily-memo') return '<div class="kh-root kk-kh">' + (KH.dailyDrawerHtml ? KH.dailyDrawerHtml() : '') + '</div>';
     if (kind === 'ledger') {
+      /* 달력이 맨 위, 그 아래 접힌 고정지출·미납·예산, 그다음 합계·내역 */
       return '<div class="kk-ledger">'
+        + ledgerCalHtml(ledgerMonth)
         + (KH.financeTopHtml ? KH.financeTopHtml() : '')
-        + '<div class="kk-ledger-body">' + ledgerInnerHtml(true) + '</div></div>';
+        + '<div class="kk-ledger-body">' + ledgerInnerHtml(true, true) + '</div></div>';
     }
     if (kind === 'shop-want' || kind === 'shop-bought' || kind === 'shop-cons') {
       var tab = kind === 'shop-cons' ? 'cons' : (kind === 'shop-bought' ? 'bought' : 'want');
@@ -14746,6 +15028,10 @@
     }
     if (kind === 'challenge') return '<div class="ch-root kk-challenge">' + challengeInnerHtml() + '</div>';
     if (kind === 'passport') return '<div class="kk-passport">' + passportPopHtml() + '</div>';
+    if (kind === 'pt') {
+      return '<div class="kk-pt">' + (KH.weightStatusHtml ? KH.weightStatusHtml() : '')
+        + '<div class="kk-room-slot" data-room="2"></div></div>';
+    }
     if (kkRoomKind(kind)) return '<div class="kk-room-slot" data-room="' + kkRoomKind(kind).room + '"></div>';
     if (kind === 'brief') {
       var depts = null;
@@ -14763,6 +15049,11 @@
     if (kind === 'report-m') return '<div class="kh-period" id="kh-period-m">' + (KH.periodHtml ? KH.periodHtml('m') : '') + '</div>';
     if (kind === 'report-y') return '<div class="kh-period" id="kh-period-y">' + (KH.periodHtml ? KH.periodHtml('y') : '') + '</div>';
     if (kind === 'work-tally') return '<div class="kh-work-drawer">' + (KH.workTallyHtml ? KH.workTallyHtml() : '') + '</div>';
+    if (kind === 'work-boss') return (KH.workBossHtml ? KH.workBossHtml() : '');
+    if (kind.indexOf('wk-done:') === 0) return (KH.workDoneHtml ? KH.workDoneHtml(kind.slice(8)) : '');
+    if (kind.indexOf('wk-set:') === 0) return (KH.workSetHtml ? KH.workSetHtml(kind.slice(7)) : '');
+    if (kind.indexOf('wk-stage:') === 0) return (KH.workDoneHtml ? KH.workDoneHtml(kind.slice(9)) : '');
+    if (kind === 'work-set') return (KH.workSetHtml ? KH.workSetHtml('team') : '');
     if (kind === 'work-alerts') return alarmCardHtml(true);
     if (kind === 'work-phrases') return phraseCardHtml(true);
     if (kind === 'work-dog') return workNoteCardHtml(kkEnsureNote('work-dog'), true);
@@ -14986,8 +15277,10 @@
         try { paintRoomById(rk.room); } catch (e) { /* 무시 */ }
       }
     }
-    /* 팝업 안에서는 접힌 보고서 칸도 펼쳐서 보여 줘요 */
+    /* 팝업 안에서는 접힌 보고서 칸도 펼쳐서 보여 줘요 — 메모장 칸과 접이 카드는 접은 그대로 둡니다 */
+    var keepMemo = (kkPopKind === 'room:4' || kkPopKind === 'room:1' || kkPopKind === 'daily-memo');
     Array.prototype.forEach.call(host.body.querySelectorAll('details'), function (d) {
+      if (keepMemo || (d.classList && (d.classList.contains('memo-board') || d.classList.contains('kh-fold') || d.classList.contains('wk-done-card')))) return;
       try { d.open = true; } catch (e) { /* 무시 */ }
     });
     host.body.scrollTop = keep;
@@ -15172,6 +15465,9 @@
     scheduleMidnight();
     fastLoopEnsure();
     routeFromHash();
+    /* 뒤로가기 가드 — 앱을 열 때 칸 하나를 쌓아 두어 첫 뒤로가기가 앱을 끄지 않게 */
+    try { window.history.replaceState({ kkBase: 1 }, ''); } catch (e) { /* 무시 */ }
+    backGuardArm();
     gistBoot();
   }
 
