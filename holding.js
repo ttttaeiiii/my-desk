@@ -9440,10 +9440,28 @@
     if (!Array.isArray(w.stageNotes[key])) w.stageNotes[key] = [];
     return w.stageNotes[key];
   }
+  /* 워크부장 — 리스트 설정에서 고른 사원이 있으면 그 사원,
+     없으면 이름을 '워크부장'으로 바꾼 사원, 그것도 없으면 WORK 팀장(ESFP) */
+  function wkBossStaff() {
+    var w = workDesk();
+    var gone = botGone();
+    var picked = String(w.stageStaff.boss || '');
+    if (picked && !gone[picked]) return picked;
+    if (picked && gone[picked]) { delete w.stageStaff.boss; }
+    var staff = wkWorkStaff();
+    for (var i = 0; i < staff.length; i++) {
+      if (!gone[staff[i]] && wkNormName(botName(staff[i])) === '워크부장') return staff[i];
+    }
+    if (!gone.ESFP) return 'ESFP';
+    var pick = wkPickStaff();
+    return pick.length ? pick[0] : '';
+  }
+  function wkBossCode() { return wkBossStaff(); }
   var wkPhoto = null;     /* 지금 첨부한 사진 — { data, mime, thumb, name } (사진 원본은 이 화면에만) */
   var wkSel = '';
   var wkQuery = '';       /* 리스트 검색어 — 다시 그려도 남아 있게 */
   var wkPlanOpen = '';    /* 페이지 안에서 기획서를 펼쳐 고치는 리스트 id */
+  var wkStaffOpen = '';   /* 설정에서 '직원' 목록을 펼쳐 둔 칸 ('' 이면 접힘) */
 
   /* 기획서 값 — 앱(app.js)이 넘겨주는 필드 양식에 그대로 넣어요 */
   function wkPlanValuesOf(it) {
@@ -9525,15 +9543,21 @@
     if (mine.length) out.push('[이 단계 주의사항]\n' + mine.map(function (t) { return '- ' + t; }).join('\n'));
     return out.join('\n\n');
   }
-  /* 사진은 워크부장이 직접 받아 첫 단계(제품 및 브랜드 분석)에서 바로 읽어요.
-     · 사진 속 글자·상품 정보를 글로 뽑아 두면 그 글이 2~6단계로 이어져요 (사진을 다시 안 보내도 돼요) */
+  /* 업무지시 — 워크부장이 사진·지시를 먼저 정리해 1~6단계로 넘겨요
+     · 사진이 있으면 워크부장이 사진 → 글자로 뽑아 두고, 그 글이 다음 단계로 이어져요 */
   function wkPlanSteps(hasPhoto) {
-    return WK_STAGES.map(function (st, i) {
-      return {
+    var out = [{
+      code: wkBossCode(), key: 'boss', stage: 'boss',
+      label: hasPhoto ? '사진 확인 · 업무 전달' : '업무 전달',
+      maxTokens: 1500, photo: !!hasPhoto
+    }];
+    WK_STAGES.forEach(function (st) {
+      out.push({
         code: wkStageStaff(st.key), key: st.key, stage: st.key, label: st.label, maxTokens: st.tokens,
-        photo: !!(hasPhoto && i === 0)
-      };
+        photo: false
+      });
     });
+    return out;
   }
   function wkStepName(code) {
     try { return botName(code); } catch (e) { return code; }
@@ -9767,6 +9791,15 @@
     if (btn) btn.classList.toggle('on', !!wkQueryNorm());
   }
 
+  /* 단계 상태 글자 — 완료 · 진행중 · 실패 · 중지됨 · 대기 */
+  function wkStatusText(st) {
+    if (st === 'done') return '완료';
+    if (st === 'run') return '진행중…';
+    if (st === 'fail') return '실패';
+    if (st === 'stop') return '중지됨';
+    return '대기';
+  }
+
   function workBossHtml() {
     var list = wkList().filter(function (it) { return it && !it.done; });
     if (!wkSel && list.length) wkSel = list[0].id;
@@ -9805,30 +9838,36 @@
       + (K.workPlanExtraHtml ? K.workPlanExtraHtml({}) : '')
       + '</details>'
       + '</form></details>';
-    /* 검색 — 글자만 치면 바로 걸러요 */
-    html += '<div class="wk-search">'
+    /* 검색 + 업무지시(돌고 있을 땐 중지) — 검색창 바로 오른쪽 */
+    var run = wkRunId ? wkOrderOf(wkRunId) : null;
+    var running = !!wkBusy && !!run && run.status === 'run';
+    html += '<div class="wk-search-row"><div class="wk-search">'
       + '<input class="wk-search-in" id="wk-list-search" type="text" value="' + esc(wkQuery) + '"'
       + ' placeholder="🔍 제품명·브랜드·키워드 검색" aria-label="리스트 검색" autocomplete="off" spellcheck="false" enterkeyhint="search">'
       + '<button type="button" class="wk-search-x' + (wkQueryNorm() ? ' on' : '') + '" id="wk-list-clear" data-kh="wk-q-clear" aria-label="검색어 지우기">✕</button>'
+      + '</div>'
+      + (running
+        ? '<button type="button" class="wk-stop" data-kh="wk-stop" aria-label="작업 중지">중지</button>'
+        : '<button type="button" class="wk-order' + (wkSel && !wkBusy ? ' on' : '') + '" data-kh="wk-order"'
+          + (wkSel && !wkBusy ? '' : ' disabled aria-disabled="true"') + '>업무지시</button>')
       + '</div>';
     html += '<div id="wk-list-results">' + wkListResultsHtml(list) + '</div>';
     html += '</div>';
-    /* 업무지시 */
-    var run = wkRunId ? wkOrderOf(wkRunId) : null;
-    html += '<div class="wk-go"><button type="button" class="wk-order' + (wkSel && !wkBusy ? ' on' : '') + '" data-kh="wk-order"'
-      + (wkSel && !wkBusy ? '' : ' disabled aria-disabled="true"') + '>업무지시</button></div>';
     if (run) {
       html += '<div class="wk-run">';
       run.steps.forEach(function (s, i) {
         var st = s.status || 'wait';
-        html += '<div class="wk-step ' + esc(st) + '">'
-          + '<span class="wk-step-n">' + (i + 1) + '</span>'
+        html += '<div class="wk-step ' + esc(st) + (s.stage === 'boss' ? ' wk-step-boss' : '') + '">'
+          + '<span class="wk-step-n">' + (s.stage === 'boss' ? '★' : (i + 1)) + '</span>'
           + '<span class="wk-step-w"><b>' + esc(s.name || wkStepName(s.code)) + '</b><em>' + esc(s.label) + '</em></span>'
-          + '<span class="wk-step-s">' + (st === 'done' ? '완료' : (st === 'run' ? '진행중…' : (st === 'fail' ? '실패' : '대기'))) + '</span>'
+          + '<span class="wk-step-s">' + esc(wkStatusText(st)) + '</span>'
           + '</div>';
       });
       if (run.status === 'done') {
         html += '<button type="button" class="wk-open-done" data-kh="wk-go-done">완성한 작업물에서 보기</button>';
+      }
+      if (run.status === 'stopped') {
+        html += '<div class="wk-halted">중지했어요 · 다시 하려면 위의 업무지시를 눌러 주세요</div>';
       }
       html += '</div>';
     }
@@ -9856,7 +9895,8 @@
         + '<em>' + esc(wkStepName(wkStageStaff(scope))) + '</em></div>';
     }
     list.forEach(function (o) {
-      var label = o.status === 'done' ? ((o.issues && o.issues.length) ? '기안서 · 보완 필요' : '완성') : (o.status === 'run' ? '진행 중' : '미완성');
+      var label = o.status === 'done' ? ((o.issues && o.issues.length) ? '기안서 · 보완 필요' : '완성')
+        : (o.status === 'run' ? '진행 중' : (o.status === 'stopped' ? '중지됨' : '미완성'));
       var idx = list.indexOf(o);
       html += '<details class="wk-done-card"' + (o.id === wkRunId || (!wkRunId && idx === 0) ? ' open' : '') + '>'
         + '<summary><b>' + esc(o.title || '제목 없음') + '</b><em>' + esc(hm(o.at) + ' · ' + label) + '</em></summary>'
@@ -9865,8 +9905,8 @@
       (o.steps || []).forEach(function (s, i) {
         if (!isBoss && s.stage !== scope) return;
         html += '<div class="wk-step-out">'
-          + '<div class="wk-step-h"><b>' + (isBoss ? (i + 1) + '. ' : '') + esc(s.name || wkStepName(s.code)) + '</b><em>' + esc(s.label) + '</em>'
-          + (s.status === 'done' && s.text ? '<button type="button" class="wk-copy" data-kh="wk-copy" data-oid="' + esc(o.id) + '" data-i="' + i + '">복사</button>' : '<span>' + (s.status === 'fail' ? '실패' : (s.status === 'run' ? '진행중' : '대기')) + '</span>')
+          + '<div class="wk-step-h"><b>' + (isBoss && s.stage !== 'boss' ? (i + 1) + '. ' : '') + esc(s.name || wkStepName(s.code)) + '</b><em>' + esc(s.label) + '</em>'
+          + (s.status === 'done' && s.text ? '<button type="button" class="wk-copy" data-kh="wk-copy" data-oid="' + esc(o.id) + '" data-i="' + i + '">복사</button>' : '<span>' + esc(wkStatusText(s.status === 'run' ? 'run' : (s.status || 'wait'))) + '</span>')
           + '</div>'
           + (s.err ? '<p class="wk-err">' + esc(s.err) + '</p>' : '')
           + (s.text ? '<pre class="wk-out">' + esc(s.text) + '</pre>' : '')
@@ -9889,21 +9929,29 @@
     kind = String(kind || 'boss');
     var notes = kind === 'team' ? w.teamNotes : (kind === 'boss' ? w.bossNotes : wkStageNotes(kind));
     var stage = wkWantedStage(kind);
+    /* 직원 고르기 — 6단계 설정과 '리스트' 설정 모두 (리스트 기본은 워크부장) */
+    var staffKey = stage ? kind : (kind === 'boss' ? 'boss' : '');
     var html = '<div class="wk-set">';
-    /* 상단 고정 바 — 입력 · 직원 */
+    /* 상단 고정 바 — 입력 · 직원(누르면 목록이 접었다 펴저요) */
     html += '<div class="wk-set-bar">'
       + '<button type="button" class="wk-bar-in" data-kh="wk-note-add" data-kind="' + esc(kind) + '">입력</button>';
-    if (stage) {
-      var staff = wkPickStaff();
-      var cur = wkStageStaff(kind);
-      html += '<div class="wk-bar-staff"><b>직원</b><div class="wk-staff-chips">';
-      staff.forEach(function (code) {
-        html += '<button type="button" class="wk-staff-chip' + (code === cur ? ' on' : '') + '" data-kh="wk-stage-staff" data-stage="' + esc(kind) + '" data-code="' + esc(code) + '">'
-          + esc(botName(code)) + '</button>';
-      });
-      html += '</div></div>';
+    var staff = staffKey ? wkPickStaff() : [];
+    var cur = staffKey ? (staffKey === 'boss' ? wkBossStaff() : wkStageStaff(staffKey)) : '';
+    if (staffKey) {
+      html += '<button type="button" class="wk-staff-toggle' + (wkStaffOpen === staffKey ? ' on' : '') + '"'
+        + ' data-kh="wk-staff-toggle" data-kind="' + esc(staffKey) + '" aria-expanded="' + (wkStaffOpen === staffKey ? 'true' : 'false') + '">'
+        + '직원 <b>' + esc(botName(cur) || '—') + '</b> <i>▾</i></button>';
     }
     html += '</div>';
+    if (staffKey && wkStaffOpen === staffKey) {
+      html += '<div class="wk-staff-list">';
+      staff.forEach(function (code) {
+        html += '<button type="button" class="wk-staff-chip' + (code === cur ? ' on' : '') + '"'
+          + ' data-kh="wk-stage-staff" data-stage="' + esc(staffKey) + '" data-code="' + esc(code) + '">'
+          + esc(botName(code)) + '</button>';
+      });
+      html += '</div>';
+    }
     html += '<div class="wk-set-list">';
     if (!notes.length) html += '<p class="kh-empty-row">아직 주의사항 카드가 없어요</p>';
     notes.forEach(function (n) {
@@ -9979,6 +10027,8 @@
   K.workBossHtml = workBossHtml;
   K.workDoneHtml = workDoneHtml;
   K.workSetHtml = workSetHtml;
+  K.workBusy = wkIsBusy;      /* 파이프라인이 돌고 있나 (Gist 자동 불러오기를 마룰 때) */
+  K.workStop = wkStopOrder;   /* 다른 화면에서도 부를 수 있게 */
   K.weightStatusHtml = weightStatusHtml;
 
   /* 업무지시 — 단계별로 이어서 */
@@ -9996,7 +10046,7 @@
     var steps = wkPlanSteps(usePhoto).map(function (s) {
       return {
         code: s.code, name: wkStepName(s.code), role: wkStepRole(s.code),
-        label: s.photo ? ('사진 → ' + s.label) : s.label, key: s.key, stage: s.stage || '', maxTokens: s.maxTokens,
+        label: s.label, key: s.key, stage: s.stage || '', maxTokens: s.maxTokens,
         photo: !!s.photo, status: 'wait', text: '', err: '', round: 1
       };
     });
@@ -10016,15 +10066,17 @@
     w.orders.unshift(order);
     if (w.orders.length > 20) w.orders = w.orders.slice(0, 20);
     saveH();
-    wkBusy = true;
+    wkSetBusy(true);
     wkRunId = order.id;
     wkRender();
     var photo = usePhoto ? wkPhoto : null;
     wkRunOrder(order, photo, function () {
-      wkBusy = false;
+      wkSetBusy(false);
       saveH();
       /* 끝난 뒤에 한 번 더 그려야 '업무지시' 버튼이 잠김에서 풀려요 */
       wkRender();
+      /* 실을 동안 미뤄 둔 Gist 자동 불러오기가 있으면 이제 한 번 해 봐요 */
+      try { if (K.gistNudge) K.gistNudge(); } catch (e) { /* 무시 */ }
     });
   }
 
@@ -10076,7 +10128,9 @@
   function wkSystemPrompt(st) {
     var lines = [];
     lines.push('너는 케로홀딩스 WORK 부서의 ' + (st.name || st.code) + '(' + (st.role || '사원') + ')다.');
-    if (st.stage === 'review') {
+    if (st.stage === 'boss') {
+      lines.push('너는 WORK 부서를 이끄는 워크부장이다. 내려온 기획서와 사진을 먼저 확인해, 화원들이 바로 일할 수 있게 업무지시를 정리해 전달한다.');
+    } else if (st.stage === 'review') {
       lines.push('너는 검수 실장이다. 앞 단계 사원들이 넘긴 결과물이 기획서와 설정에 맞는지 대조해 문제가 있는지 판정한다.');
       lines.push('판정과 함께 원고 품질 점수표(quality: 종합 점수·항목 9개 점수·주요 수정 권장 사항)도 매긴다.');
       lines.push('답은 반드시 JSON 하나만 쓴다. 인사말·설명·코드블록 표시(```)를 붙이지 않는다.');
@@ -10121,6 +10175,7 @@
   ].join('\n');
 
   function wkUserPrompt(st, order) {
+    if (st.stage === 'boss') return wkBossPrompt(order, !!st.photo);
     var form = wkFormText(order.form);
     var prev = [];
     (order.steps || []).forEach(function (s) {
@@ -10136,6 +10191,28 @@
     }
     var note = order.reworkNote ? ('\n\n[워크부장 보완요청]\n' + order.reworkNote) : '';
     return form + note + (prev.length ? '\n\n[앞 단계 결과]\n' + prev.join('\n\n') : '') + '\n\n[네가 할 일]\n' + task;
+  }
+  /* 워크부장이 화원들에게 넘기는 지시 한 장 (사진이 없을 때는 기획서를 그대로 정리) */
+  function wkBossNote(order) {
+    var lines = ['[업무지시]'];
+    lines.push(wkFormText(order.form));
+    if (order.reworkNote) lines.push('[보완요청]\n' + order.reworkNote);
+    var caut = wkCautionText('');
+    if (caut) lines.push(caut);
+    lines.push('화원들은 이 지시대로 제품 및 브랜드 분석부터 검수까지 차례대로 해 주세요.');
+    return lines.join('\n\n');
+  }
+  /* 워크부장 프롬프트 — 사진이 있으면 사진부터 읽어 정리해요 */
+  function wkBossPrompt(order, hasPhoto) {
+    var parts = [wkFormText(order.form)];
+    if (order.reworkNote) parts.push('[보완요청]\n' + order.reworkNote);
+    var caut = wkCautionText('');
+    if (caut) parts.push(caut);
+    parts.push('[네가 할 일]\n' + (hasPhoto
+      ? '첨부한 사진은 광고주가 보낸 상품 사진·기획서다. 사진에 적힌 글자와 상품 정보(제품명·브랜드·키워드·특징·성분·요청사항·가격·주의사항)를 빠짐없이 읽어 정리해. 사진에 없는 건 지어내지 마.'
+      : '기획서를 화원들이 바로 일할 수 있게 한 장으로 정리해.'));
+    parts.push('정리한 내용은 그대로 다음 단계(제품 및 브랜드 분석)로 넘어간다. 인사말이나 설명 없이 정리한 내용만 답해.');
+    return parts.join('\n\n');
   }
   /* 검수 프롬프트 — 기획서 · WORK 설정 · 단계 설정 · 단계별 결과 한 번에 */
   function wkReviewPrompt(order) {
@@ -10409,84 +10486,207 @@
     });
   }
 
+  /* 파이프라인 실행 세대 — '중지'를 누르면 늘어나서, 늦게 도착한 답은 무시해요 */
+  var wkRunToken = 0;
+  var wkRunStopped = false;
+  var wkAbort = null;              /* 지금 돌고 있는 AI 호출을 끊는 장치 */
+  var WK_CALL_TIMEOUT_MS = 45000;  /* 한 단계는 45초까지만 기다려요 */
+
+  /* WORK가 돌고 있는지 — app.js가 Gist 자동 불러오기를 미룰 때 봐요 */
+  function wkIsBusy() { return !!wkBusy; }
+  function wkSetBusy(v) {
+    wkBusy = !!v;
+    try { window._wkBusy = !!v; } catch (e) { /* 무시 */ }
+  }
+
+  /* 중지 — 늦게 오는 답은 버리고 바로 '중지됨'으로 정리해요 */
+  function wkStopOrder() {
+    var order = wkRunId ? wkOrderOf(wkRunId) : null;
+    if (!wkBusy && !(order && order.status === 'run')) { K.toast('지금은 멈출 작업이 없어요'); return; }
+    wkRunStopped = true;
+    wkRunToken += 1;
+    try { if (wkAbort && wkAbort.abort) wkAbort.abort(); } catch (e) { /* 무시 */ }
+    wkAbort = null;
+    if (order) {
+      (order.steps || []).forEach(function (s) {
+        if (!s) return;
+        if (s.status === 'run' || s.status === 'wait') s.status = 'stop';
+      });
+      order.status = 'stopped';
+      order.stoppedAt = Date.now();
+      saveH();
+      var boss = (order.steps || [])[0];
+      if (boss && boss.code) poSayText(boss.code, '멈췄어요', 2400);
+    }
+    wkSetBusy(false);
+    wkRender();
+    try { if (K.gistNudge) K.gistNudge(); } catch (e) { /* 무시 */ }
+    K.toast('작업을 중지했어요');
+  }
+
   function wkRunOrder(order, photo, done) {
+    wkRunStopped = false;
+    var token = ++wkRunToken;
+    function alive() { return token === wkRunToken && !wkRunStopped; }
     var i = 0;
+
+    function after(gapMs) {
+      window.setTimeout(function () {
+        if (!alive()) return;
+        i += 1;
+        step();
+      }, gapMs == null ? 900 : gapMs);
+    }
+
     function step() {
+      if (!alive()) return;
       if (i >= order.steps.length) { wkFinishOrder(order, done); return; }
       var st = order.steps[i];
-      if (st.status && st.status !== 'wait') { i++; step(); return; }
+      if (!st) { i += 1; step(); return; }
+      if (st.status && st.status !== 'wait') { i += 1; step(); return; }
       st.status = 'run';
+      st.startedAt = Date.now();
       saveH();
       wkRender();
       poSayText(st.code, '시작할게요!', 1600);
-      window.setTimeout(function () {
-        poSayText(st.code, '진행중...', 120000);
-        var opts = { maxTokens: st.maxTokens || 2000, temperature: st.key === 'draft' ? 0.9 : 0.7 };
-        if (st.photo && photo && photo.data) opts.image = { mime: photo.mime, data: photo.data };
-        var run = null;
-        try {
-          run = K.callGemini(wkSystemPrompt(st), [], st.stage === 'review' ? wkReviewPrompt(order) : wkUserPrompt(st, order), opts);
-        } catch (e) {
-          run = null;
-        }
-        (run || Promise.reject(new Error('no-key'))).then(function (text) {
-          var got = String(text || '').trim();
-          st.at = Date.now();
-          if (st.stage === 'review') {
-            var rev = wkParseReview(got);
-            if (!rev) rev = { pass: true, stage: '', reason: '', final: got };
-            st.review = rev;
-            if (!rev.pass) {
-              /* 검수에서 걸렸어요 — 그 단계 사원에게 1번 돌려보내고, 두 번째에도 걸리면 기안서로 올려요 */
-              st.status = 'fail';
-              st.err = rev.reason ? ('검수에서 걸린 곳 · ' + rev.reason) : '검수에서 걸린 곳이 있어요';
-              wkCountDone(st.code);
-              wkCountMistake(rev.stage);
-              var again = wkQueueRework(order, rev);
-              saveH();
-              poSayText(st.code, again ? '돌려보낼게요' : '문제가 남았어요', 2800);
-              wkRender();
-              i++;
-              window.setTimeout(step, 900);
-              return;
-            }
-            st.status = 'done';
-            st.text = rev.final || wkLatestStageText(order, 'draft') || '';
-            if (!st.text) { st.status = 'fail'; st.err = '최종 본문이 비었어요'; }
-            else wkCountDone(st.code);
-            saveH();
-            poSayText(st.code, '검수 끝냈습니다!', 2800);
-            wkRender();
-            i++;
-            window.setTimeout(step, 900);
-            return;
-          }
-          st.text = got;
-          st.status = st.text ? 'done' : 'fail';
-          if (!st.text) {
-            st.err = '빈 답을 받았어요';
-            wkBugOnce(order, st);
-          }
-          else wkCountDone(st.code);
-          saveH();
-          poSayText(st.code, '완료했습니다!', 2800);
-          wkRender();
-          i++;
-          window.setTimeout(step, 900);
-        }).catch(function (err) {
-          st.status = 'fail';
-          st.err = K.geminiErrorText ? K.geminiErrorText(err) : String(err && err.message || err);
-          saveH();
-          poSayText(st.code, '잠시 막혔어요', 2200);
-          /* 파이프라인이 막혔어요 — 버그봇이 케톡 개인톡 + 픽셀룸 말풍선으로 알려요 (한 번에 한 번만) */
-          wkBugOnce(order, st);
-          wkRender();
-          i++;
-          window.setTimeout(step, 700);
-        });
-      }, 800);
+      window.setTimeout(function () { wkRunStep(order, st, photo, alive, after, done); }, 800);
     }
     step();
+  }
+
+  /* 한 단계 실행 — 워크부장은 사진/지시 확인, 나머지는 자기 일 */
+  function wkRunStep(order, st, photo, alive, after, done) {
+    if (!alive()) return;
+    var isBoss = st.stage === 'boss';
+    var hasPhoto = !!(isBoss && st.photo && photo && photo.data);
+
+    /* 워크부장 · 사진 없음 — AI를 부르지 않고 지시만 정리해 바로 넘겨요 */
+    if (isBoss && !hasPhoto) {
+      poSayText(st.code, '업무 전달 중...', 1700);
+      st.text = wkBossNote(order);
+      st.status = st.text ? 'done' : 'fail';
+      st.at = Date.now();
+      if (st.status === 'done') wkCountDone(st.code);
+      saveH();
+      wkRender();
+      window.setTimeout(function () {
+        if (!alive()) return;
+        poSayText(st.code, '완료했습니다!', 2400);
+        after(700);
+      }, 1000);
+      return;
+    }
+
+    poSayText(st.code, isBoss ? '사진 확인 중...' : '진행중...', 120000);
+    var opts = {
+      maxTokens: st.maxTokens || 2000,
+      temperature: st.key === 'draft' ? 0.9 : 0.7,
+      timeoutMs: WK_CALL_TIMEOUT_MS
+    };
+    if (hasPhoto) opts.image = { mime: photo.mime || 'image/jpeg', data: photo.data };
+    try {
+      if (typeof AbortController !== 'undefined') {
+        wkAbort = new AbortController();
+        opts.signal = wkAbort.signal;
+      }
+    } catch (e) { wkAbort = null; }
+    var run = null;
+    try {
+      run = K.callGemini(wkSystemPrompt(st), [], st.stage === 'review' ? wkReviewPrompt(order) : wkUserPrompt(st, order), opts);
+    } catch (e) {
+      run = null;
+    }
+    (run || Promise.reject(new Error('no-key'))).then(function (text) {
+      wkAbort = null;
+      if (!alive()) return;
+      var got = String(text || '').trim();
+      st.at = Date.now();
+      /* 워크부장 — 사진에서 읽은 내용을 저장하고 1단계로 넘겨요 */
+      if (isBoss) {
+        st.text = got;
+        st.status = st.text ? 'done' : 'fail';
+        if (!st.text) { st.err = '사진에서 읽은 내용이 비었어요'; wkBugOnce(order, st); }
+        else wkCountDone(st.code);
+        saveH();
+        wkRender();
+        poSayText(st.code, '업무 전달 중...', 1800);
+        window.setTimeout(function () {
+          if (!alive()) return;
+          poSayText(st.code, st.status === 'done' ? '완료했습니다!' : '사진을 못 읽었어요', 2600);
+          if (st.status === 'done') { after(900); return; }
+          /* 사진을 못 읽었으면 1단계부터 빈손으로 돌리지 않고 여기서 멈춰요 */
+          wkHaltOrder(order, done);
+        }, 1500);
+        return;
+      }
+      if (st.stage === 'review') {
+        var rev = wkParseReview(got);
+        if (!rev) rev = { pass: true, stage: '', reason: '', final: got };
+        st.review = rev;
+        if (!rev.pass) {
+          /* 검수에서 걸렸어요 — 그 단계 사원에게 1번 돌려보내고, 두 번째에도 걸리면 기안서로 올려요 */
+          st.status = 'fail';
+          st.err = rev.reason ? ('검수에서 걸린 곳 · ' + rev.reason) : '검수에서 걸린 곳이 있어요';
+          wkCountDone(st.code);
+          wkCountMistake(rev.stage);
+          var again = wkQueueRework(order, rev);
+          saveH();
+          poSayText(st.code, again ? '돌려보낼게요' : '문제가 남았어요', 2800);
+          wkRender();
+          after(900);
+          return;
+        }
+        st.status = 'done';
+        st.text = rev.final || wkLatestStageText(order, 'draft') || '';
+        if (!st.text) { st.status = 'fail'; st.err = '최종 본문이 비었어요'; }
+        else wkCountDone(st.code);
+        saveH();
+        poSayText(st.code, '검수 끝냈습니다!', 2800);
+        wkRender();
+        after(900);
+        return;
+      }
+      st.text = got;
+      st.status = st.text ? 'done' : 'fail';
+      if (!st.text) {
+        st.err = '빈 답을 받았어요';
+        wkBugOnce(order, st);
+      } else wkCountDone(st.code);
+      saveH();
+      poSayText(st.code, '완료했습니다!', 2800);
+      wkRender();
+      after(900);
+    }).catch(function (err) {
+      wkAbort = null;
+      if (!alive()) return;
+      st.status = 'fail';
+      st.err = K.geminiErrorText ? K.geminiErrorText(err) : String((err && err.message) || err);
+      st.at = Date.now();
+      saveH();
+      poSayText(st.code, '잠시 막혔어요', 2400);
+      /* 파이프라인이 막혔어요 — 버그봇이 케톡 개인톡 + 픽셀룸 말풍선으로 알려요 (한 번에 한 번만) */
+      wkBugOnce(order, st);
+      wkRender();
+      /* 워크부장이 사진을 못 읽었거나 응답이 없으면 1단계로 넘기지 않고 멈춰요 */
+      if (isBoss) { wkHaltOrder(order, done); return; }
+      after(700);
+    });
+  }
+
+  /* 워크부장 단계에서 막혔을 때 — 남은 단계는 '중지됨'으로 두고 버튼을 풀어요 */
+  function wkHaltOrder(order, done) {
+    if (!order) return;
+    (order.steps || []).forEach(function (s) {
+      if (s && (s.status === 'run' || s.status === 'wait')) s.status = 'stop';
+    });
+    order.status = 'stopped';
+    order.haltedAt = Date.now();
+    saveH();
+    wkSetBusy(false);
+    wkRender();
+    try { if (K.gistNudge) K.gistNudge(); } catch (e) { /* 무시 */ }
+    if (done) done();
+    K.toast('워크부장이 사진을 읽지 못해 멈췄어요 · 다시 업무지시를 눌러 주세요');
   }
 
   /* 검수에서 걸린 단계부터 초안까지 다시 — 기회는 한 번만 */
@@ -10674,6 +10874,8 @@
       if (d.reworkNote) html += '<div class="gi-note"><b>보완요청</b><p>' + esc(d.reworkNote) + '</p></div>';
       if (d.asked) html += '<div class="gi-note"><b>보완요청 반영해서 다시 올라왔어요</b><p>' + esc(d.asked) + '</p></div>';
       html += '<div class="gi-btns">'
+        + '<button type="button" class="gi-copy" data-kh="gi-copy" data-id="' + esc(d.id) + '"'
+        + (d.final ? '' : ' disabled aria-disabled="true"') + '>원고 복사</button>'
         + '<button type="button" class="gi-ok" data-kh="gi-ok" data-id="' + esc(d.id) + '">수락</button>'
         + '<button type="button" class="gi-no" data-kh="gi-no" data-id="' + esc(d.id) + '">보완요청</button></div>';
       if (giNoteOpen === d.id) {
@@ -10905,6 +11107,7 @@
     }
     if (act === 'wk-new') { wkNewItem(); return; }
     if (act === 'wk-order') { wkStartOrder(); return; }
+    if (act === 'wk-stop') { wkStopOrder(); return; }
     /* 기안서 결재 */
     if (act === 'gi-ok') { giAccept(el.getAttribute('data-id')); return; }
     if (act === 'gi-no') {
@@ -10939,7 +11142,14 @@
     if (act === 'wk-stage-staff') {
       var dk = workDesk();
       dk.stageStaff[el.getAttribute('data-stage')] = el.getAttribute('data-code') || '';
+      wkStaffOpen = '';
       saveH();
+      wkRender();
+      return;
+    }
+    if (act === 'wk-staff-toggle') {
+      var sk = el.getAttribute('data-kind') || '';
+      wkStaffOpen = (sk && wkStaffOpen === sk) ? '' : sk;
       wkRender();
       return;
     }
@@ -11114,5 +11324,18 @@
     });
   }
   installBugWatch();
+
+  /* 앱을 다시 열었을 때 — 저번에 끝나지 못한(창을 닫은) 실행은 '중지됨'으로 정리해요 */
+  try {
+    var wStale = workDesk();
+    var staleChanged = false;
+    wStale.orders.forEach(function (o) {
+      if (!o || o.status !== 'run') return;
+      (o.steps || []).forEach(function (s) { if (s && (s.status === 'run' || s.status === 'wait')) s.status = 'stop'; });
+      o.status = 'stopped';
+      staleChanged = true;
+    });
+    if (staleChanged) saveH();
+  } catch (eStale) { /* 무시 */ }
 
 })();

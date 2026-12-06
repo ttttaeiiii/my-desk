@@ -7764,6 +7764,7 @@
     else if (status === 404) why = '이 모델을 지금은 쓸 수 없음(404)';
     else if (status === 429) why = '무료 한도 초과(429) · 잠시 뒤 다시';
     else if (status >= 500) why = '서버가 잠시 불안정(' + status + ')';
+    else if (err && err.timeout) why = '응답이 없어 그만 기다렸어요(시간 초과)';
     else if (msg === 'no-key') why = 'AI 키가 저장되어 있지 않음';
     else if (/^empty/.test(msg)) why = '빈 답을 줌(안전 필터일 수 있어요)';
     else if (/^all-failed/.test(msg)) why = '모든 모델·주소에서 응답이 없음';
@@ -7925,10 +7926,55 @@
       });
   }
 
+  /* 응답이 오지 않을 때 그만 기다리기 — opts.timeoutMs(예: 45초)를 주면
+     그 시간이 지나면 요청을 끊고 'timeout' 오류로 끝내요 (진행중...에서 멈추지 않게) */
+  function withCallTimeout(make, ms) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var ctl = null;
+      try { if (typeof AbortController !== 'undefined') ctl = new AbortController(); } catch (e) { ctl = null; }
+      var timer = window.setTimeout(function () {
+        if (done) return;
+        done = true;
+        try { if (ctl && ctl.abort) ctl.abort(); } catch (e2) { /* 무시 */ }
+        var err = new Error('timeout');
+        err.timeout = true;
+        reject(err);
+      }, ms);
+      var p;
+      try { p = make(ctl ? ctl.signal : null); } catch (e3) { p = Promise.reject(e3); }
+      (p || Promise.reject(new Error('all-failed'))).then(function (v) {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        resolve(v);
+      }, function (err) {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timer);
+        reject(err);
+      });
+    });
+  }
+
   /* 저장된 키를 제미나이 1 → 제미나이 2 → Groq 순서로 시도하고,
      한도·오류·빈 답이면 다음 키로 자동으로 넘어가요. */
   function callGemini(systemText, history, userText, opts) {
     opts = opts || {};
+    var ms = Number(opts.timeoutMs) || 0;
+    if (ms > 0) {
+      return withCallTimeout(function (signal) {
+        var o = {};
+        for (var k0 in opts) { if (Object.prototype.hasOwnProperty.call(opts, k0)) o[k0] = opts[k0]; }
+        delete o.timeoutMs;
+        if (signal) o._signal = signal;
+        return callGeminiEachKey(systemText, history, userText, o);
+      }, ms);
+    }
+    return callGeminiEachKey(systemText, history, userText, opts);
+  }
+
+  function callGeminiEachKey(systemText, history, userText, opts) {
     var list = aiKeysFor(opts.ai);
     if (!list.length) return Promise.reject(new Error('no-key'));
     var firstErr = null;
@@ -8018,7 +8064,8 @@
       return fetch(GROQ_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: opts._signal || undefined
       }).then(function (res) {
         if (!res.ok) return groqResponseError(res).then(function (err) { throw err; });
         return res.json();
@@ -8076,7 +8123,7 @@
       var headers = { 'Content-Type': 'application/json' };
       if (mode === 'header') headers['x-goog-api-key'] = key;
       if (!opts.quiet) bumpCall(opts.slot);
-      return fetch(url, { method: 'POST', headers: headers, body: body }).then(function (res) {
+      return fetch(url, { method: 'POST', headers: headers, body: body, signal: opts._signal || undefined }).then(function (res) {
         if (!res.ok) {
           return geminiResponseError(res).then(function (err) { throw err; });
         }
@@ -12144,8 +12191,33 @@
   });
   window.addEventListener('online', function () { gistResume(); });
 
+  /* 돌고 있는 작업(워크 파이프라인)이 있으면 Gist 내용으로 화면·상태를 갈아 끼우지 않아요
+     — 갈아 끼우면 진행 중인 단계 결과가 사라져요 */
+  function gistWorkBusy() {
+    try {
+      if (window._wkBusy) return true;
+      if (window.KH && KH.workBusy && KH.workBusy()) return true;
+    } catch (e) { /* 무시 */ }
+    return false;
+  }
+  /* 글자를 치고 있으면 화면을 다시 그리지 않아요 (입력하던 값이 날아가요) */
+  function gistUserTyping() {
+    try {
+      var el = document.activeElement;
+      if (!el || !el.tagName) return false;
+      var tag = String(el.tagName).toUpperCase();
+      if (tag === 'INPUT') {
+        var t = String(el.type || 'text').toLowerCase();
+        return t !== 'checkbox' && t !== 'radio' && t !== 'button' && t !== 'submit' && t !== 'file' && t !== 'range';
+      }
+      return tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable === true;
+    } catch (e) { return false; }
+  }
+  function gistHoldOff() { return gistWorkBusy() || gistUserTyping(); }
+
   /* 자동 저장 — 올리기 전에 Gist부터 확인해요.
-     · 다른 기기에서 더 새 내용을 올렸으면 내 것을 덮어쓰지 않고 그 내용을 받아요. */
+     · 다른 기기에서 더 새 내용을 올렸으면 내 것을 덮어쓰지 않고 그 내용을 받아요.
+     · 작업 중·입력 중이면 받아 오지 않고 조용히 미뤄요 (알림도 띄우지 않아요). */
   function gistAutoPush(tryNo) {
     if (!gistOn() || gist.pushing || gist.applying) return;
     var attempt = Number(tryNo) || 0;
@@ -12156,11 +12228,16 @@
       if (gistRemoteIsNew(out)) {
         /* 이 기기에서 방금 고친 게 아직 안 올라갔으면 덮어쓰지 않고 올려요 */
         if (gist.dirty) { gistPush(true); return; }
+        if (gistHoldOff()) {
+          gist.waiting = true;
+          gist.text = '다른 기기의 새 내용이 있어요 · 작업이 끝나면 불러올게요';
+          renderGistPanel();
+          return;
+        }
         gistApplyRemote(out.payload, out.rev);
         gist.state = 'ok';
         gist.text = '다른 기기의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
         renderGistPanel();
-        toast('☁️ 다른 기기에서 바뀐 내용을 불러왔어요');
         return;
       }
       gistPush(true);
@@ -12396,12 +12473,12 @@
     gistFetchMeta().then(function (out) {
       if (!gistRemoteIsNew(out)) { gist.base = String(out.rev || gist.base || ''); gistSaveCfg(); return; }
       if (gist.dirty || gistLocalIsNewer(out)) { gistAutoPush(); return; }
+      if (gistHoldOff()) { gist.waiting = true; return; }
       gistApplyRemote(out.payload, out.rev);
       gist.state = 'ok';
       gist.text = 'Gist의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
       renderGistPanel();
       if (veroOpen()) renderVero();
-      toast('☁️ Gist의 최신 내용을 불러왔어요');
     }).catch(function () { /* 다음에 다시 */ });
   });
 
@@ -14811,6 +14888,7 @@
     copyText: copyText, kkPopOpen: function (k) { kkPopOpen(k); },
     openWorkEdit: openWorkEdit, workItemParts: workItemParts, workTextOf: workTextOf,
     aiOn: aiOn, callGemini: callGemini, geminiErrorText: geminiErrorText,
+    gistNudge: function () { if (!gistOn() || gist.busy || gist.pushing || gist.applying) return; gistAutoPush(); },
     aiUsageText: aiUsageText, aiUsagePct: aiUsagePct, aiUsageToday: usageToday,
     botAiOf: botAiOf, aiSlotInfo: aiSlotInfo, aiMajority: aiMajority,
     gardenPanelsHtml: function () {
@@ -14910,7 +14988,7 @@
     'report-day': '일간보고서', 'report-m': '월간보고서', 'report-y': '년간보고서',
     'work-tally': '워크집계', 'work-alerts': '알림', 'work-phrases': '자주 쓰는 문구',
     'work-dog': '반려견 글감', 'work-src': '소스', 'work-list': '리스트',
-    'work-boss': '워크부장', 'work-set': 'WORK 설정',
+    'work-boss': '리스트', 'work-set': 'WORK 설정',
     'wk-done:boss': '완성한 작업물', 'wk-set:boss': '설정',
     'wk-stage:product': '제품 및 브랜드 분석', 'wk-done:product': '완성한 작업물',
     'wk-set:product': '설정', 'wk-stage:seo': 'SEO 및 키워드 분석',
@@ -14942,8 +15020,8 @@
       { id: 'work-src', label: '소스', kind: 'work-src' },
       { id: 'work-tally', label: '워크집계', kind: 'work-tally' },
       { id: 'work', label: 'WORK', tab: 'WORK', subs: [
-        { k: 'work-boss', t: '워크부장', kids: [
-          { k: 'work-boss', t: '리스트' }, { k: 'wk-done:boss', t: '완성한 작업물' }, { k: 'wk-set:boss', t: '설정' }
+        { k: 'work-boss', t: '리스트', kids: [
+          { k: 'wk-done:boss', t: '완성한 작업물' }, { k: 'wk-set:boss', t: '설정' }
         ] },
         { k: 'wk-stage:product', t: '제품 및 브랜드 분석', kids: [
           { k: 'wk-done:product', t: '완성한 작업물' }, { k: 'wk-set:product', t: '설정' }
