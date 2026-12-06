@@ -15724,7 +15724,8 @@
     var keepMemo = (kkPopKind === 'room:4' || kkPopKind === 'room:1' || kkPopKind === 'daily-memo');
     Array.prototype.forEach.call(host.body.querySelectorAll('details'), function (d) {
       if (keepMemo || (d.classList && (d.classList.contains('memo-board') || d.classList.contains('kh-fold') || d.classList.contains('wk-done-card')
-        || d.classList.contains('wk-more') || d.classList.contains('wk-plan-more') || d.classList.contains('wk-plan') || d.classList.contains('gi-card')))) return;
+        || d.classList.contains('wk-more') || d.classList.contains('wk-plan-more') || d.classList.contains('wk-plan') || d.classList.contains('gi-card')
+        || d.classList.contains('rv-card')))) return;
       try { d.open = true; } catch (e) { /* 무시 */ }
     });
     host.body.scrollTop = keep;

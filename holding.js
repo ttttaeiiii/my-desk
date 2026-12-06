@@ -10846,14 +10846,58 @@
     if (!q) return '';
     return '<span class="rv-mini ' + esc(giQTone(q)) + '">검수 ' + esc(String(q.total)) + '점 · ' + esc(q.status) + '</span>';
   }
+  /* 기안서 탭 검색 — 제품명·브랜드·본문·검수 사유로 찾아요 */
+  var giQuery = { pending: '', review: '', approved: '' };
+  function giQueryNorm(tab) { return String(giQuery[tab] || '').trim().toLowerCase(); }
+  function giMatch(d, tab) {
+    var q = giQueryNorm(tab);
+    if (!q) return true;
+    var hay = [d && d.title, d && d.category, d && d.brand, d && d.final,
+      (d && d.issues || []).map(function (x) { return (x.label || '') + ' ' + (x.reason || ''); }).join(' '),
+      (d && d.quality && d.quality.status) || '', d && d.reworkNote, d && d.asked
+    ].filter(Boolean).join(' ').toLowerCase();
+    var words = q.split(/\s+/);
+    for (var i = 0; i < words.length; i++) { if (words[i] && hay.indexOf(words[i]) < 0) return false; }
+    return true;
+  }
+  /* 탭 오른쪽 위 작은 검색창 */
+  function giSearchHtml(tab, ph) {
+    var q = String(giQuery[tab] || '');
+    return '<div class="gi-search-row"><div class="gi-search">'
+      + '<input class="gi-search-in" type="text" value="' + esc(q) + '" data-gi-search="' + esc(tab) + '"'
+      + ' placeholder="' + esc(ph) + '" aria-label="기안서 검색" autocomplete="off" spellcheck="false" enterkeyhint="search">'
+      + '<button type="button" class="gi-search-x' + (q ? ' on' : '') + '" data-kh="gi-q-clear" data-tab="' + esc(tab) + '" aria-label="검색어 지우기">✕</button>'
+      + '</div></div>';
+  }
+  function giSearchEmpty(tab) {
+    return giQueryNorm(tab) ? '<p class="kh-empty-row">맞는 기안서가 없어요 · 다른 글자로 찾아보세요</p>' : '';
+  }
+  /* 검색 글자를 칠 때 그 탭 목록만 다시 그려요 (입력칸 포커스가 안 날아가게) */
+  function giPaint(tab) {
+    var host = document.getElementById('gi-list-' + tab);
+    if (!host) return;
+    host.innerHTML = tab === 'pending' ? giPendingListHtml() : (tab === 'review' ? giReviewListHtml() : giApprovedListHtml());
+    var inp = document.querySelector('[data-gi-search="' + tab + '"]');
+    var x = inp && inp.parentNode ? inp.parentNode.querySelector('.gi-search-x') : null;
+    if (x) x.classList.toggle('on', !!giQueryNorm(tab));
+  }
+
   function workApprovalHtml() {
-    var list = giPending();
-    var html = '<div class="gi">';
-    if (!list.length) return html + '<p class="kh-empty-row">아직 결재할 기안서가 없어요 · 검수를 마치면 여기로 올라와요</p></div>';
+    var html = '<div class="gi">' + giSearchHtml('pending', '🔍 제품명·내용 검색')
+      + '<div id="gi-list-pending">' + giPendingListHtml() + '</div></div>';
+    return html;
+  }
+  function giPendingListHtml() {
+    var tab = 'pending';
+    var all = giPending();
+    var list = all.filter(function (d) { return giMatch(d, tab); });
+    var html = '';
+    if (!all.length) return '<p class="kh-empty-row">아직 결재할 기안서가 없어요 · 검수를 마치면 여기로 올라와요</p>';
+    if (!list.length) return giSearchEmpty(tab);
     list.forEach(function (d) {
       var st = d.status || 'pending';
       var who = d.owner || '';
-      html += '<details class="gi-card ' + esc(st) + '" open>'
+      html += '<details class="gi-card ' + esc(st) + '">'
         + '<summary><b>' + esc(d.title) + '</b><em>' + esc((d.category ? d.category + ' · ' : '') + fileTime(d.at) + ' · ' + giStatusText(st)) + '</em></summary>'
         + '<div class="gi-body">';
       if (who || d.quality) {
@@ -10890,7 +10934,6 @@
       }
       html += '</div></details>';
     });
-    html += '</div>';
     return html;
   }
   K.workApprovalHtml = workApprovalHtml;
@@ -10942,22 +10985,34 @@
     return html;
   }
   function workReviewResultHtml() {
-    var list = workDesk().drafts.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
-    if (!list.length) return '<div class="rv"><p class="kh-empty-row">아직 검수 결과가 없어요 · 검수를 마치면 기안서와 함께 올라와요</p></div>';
-    var html = '<div class="rv">';
-    list.forEach(function (d, i) { html += rvCardHtml(d, i < 3); });
-    return html + '</div>';
+    return '<div class="rv">' + giSearchHtml('review', '🔍 제품명·점수·내용 검색')
+      + '<div id="gi-list-review">' + giReviewListHtml() + '</div></div>';
+  }
+  function giReviewListHtml() {
+    var all = workDesk().drafts.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    if (!all.length) return '<p class="kh-empty-row">아직 검수 결과가 없어요 · 검수를 마치면 기안서와 함께 올라와요</p>';
+    var list = all.filter(function (d) { return giMatch(d, 'review'); });
+    if (!list.length) return giSearchEmpty('review');
+    var html = '';
+    list.forEach(function (d) { html += rvCardHtml(d, false); });
+    return html;
   }
   K.workReviewResultHtml = workReviewResultHtml;
 
   /* ---- 완료건 — 수락한 기안서가 쌓이는 곳 ---- */
   function workApprovedHtml() {
-    var list = giAccepted();
-    if (!list.length) return '<div class="gi"><p class="kh-empty-row">아직 수락한 기안서가 없어요 · 결재대기건에서 수락을 누르면 여기로 와요</p></div>';
-    var html = '<div class="gi">';
+    return '<div class="gi">' + giSearchHtml('approved', '🔍 제품명·내용 검색')
+      + '<div id="gi-list-approved">' + giApprovedListHtml() + '</div></div>';
+  }
+  function giApprovedListHtml() {
+    var all = giAccepted();
+    if (!all.length) return '<p class="kh-empty-row">아직 수락한 기안서가 없어요 · 결재대기건에서 수락을 누르면 여기로 와요</p>';
+    var list = all.filter(function (d) { return giMatch(d, 'approved'); });
+    if (!list.length) return giSearchEmpty('approved');
+    var html = '';
     list.forEach(function (d) {
       var q = d.quality;
-      html += '<details class="gi-card accepted" open>'
+      html += '<details class="gi-card accepted">'
         + '<summary><b>' + esc(d.title) + '</b><em>' + esc(fileTime(d.acceptedAt || d.at) + ' 수락') + '</em></summary>'
         + '<div class="gi-body">'
         + '<div class="gi-meta"><span class="gi-ok-chip">승인 ' + esc(fileTime(d.acceptedAt || d.at)) + '</span>'
@@ -10968,7 +11023,6 @@
       html += '<div class="gi-btns"><button type="button" class="gi-copy" data-kh="gi-copy" data-id="' + esc(d.id) + '">원고 복사</button></div>';
       html += '</div></details>';
     });
-    html += '</div>';
     return html;
   }
   K.workApprovedHtml = workApprovedHtml;
@@ -11127,6 +11181,14 @@
       return;
     }
     if (act === 'gi-no-cancel') { giNoteOpen = ''; wkRender(); return; }
+    if (act === 'gi-q-clear') {
+      var gtb = el.getAttribute('data-tab') || '';
+      giQuery[gtb] = '';
+      var gin = document.querySelector('[data-gi-search="' + gtb + '"]');
+      if (gin) gin.value = '';
+      giPaint(gtb);
+      return;
+    }
     if (act === 'gi-copy') {
       var gd = null;
       workDesk().drafts.forEach(function (x) { if (x && x.id === el.getAttribute('data-id')) gd = x; });
@@ -11179,14 +11241,25 @@
   /* 리스트 검색 — 글자를 칠 때마다 결과 칸만 다시 그려요 (한글 조합·포커스 유지) */
   document.addEventListener('input', function (e) {
     var el = e.target;
-    if (!el || el.id !== 'wk-list-search') return;
+    if (!el) return;
+    var gt = el.getAttribute ? el.getAttribute('data-gi-search') : '';
+    if (gt) {
+      giQuery[gt] = el.value;
+      if (e.isComposing) return;
+      giPaint(gt);
+      return;
+    }
+    if (el.id !== 'wk-list-search') return;
     wkQuery = el.value;
     if (e.isComposing) return;
     wkPaintResults();
   });
   document.addEventListener('compositionend', function (e) {
     var el = e.target;
-    if (!el || el.id !== 'wk-list-search') return;
+    if (!el) return;
+    var gt2 = el.getAttribute ? el.getAttribute('data-gi-search') : '';
+    if (gt2) { giQuery[gt2] = el.value; giPaint(gt2); return; }
+    if (el.id !== 'wk-list-search') return;
     wkQuery = el.value;
     wkPaintResults();
   });
