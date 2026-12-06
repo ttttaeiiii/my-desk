@@ -5228,3 +5228,55 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .disk-bar i.warn{background:linear-gradient(90deg,#ffe0a3,#f5c46a)}
 .disk-bar i.bad{background:linear-gradient(90deg,#ffb3c0,#f4808f)}
 .disk-note{margin:5px 0 0;font-size:9.8px;font-weight:800;color:#8b9aa6;line-height:1.45}
+
+/* ---------- 2026-12-06 WORK · 리스트 제품 카테고리 / 제품명 분리 · 기한 묶음 ---------- */
+.wl-cat-in{flex:0 1 36%;min-width:0}
+.wl-cat{flex:none;max-width:110px;font-style:normal;font-size:9.6px;font-weight:900;color:#7a6a55;background:#f7f0e2;border-radius:7px;padding:2px 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wk-row-t em.wk-row-cat{display:inline-block;margin:0 0 1px;padding:1px 7px;border-radius:999px;background:#f7f0e2;color:#7a6a55;font-size:9px;font-weight:900;max-width:100%}
+.wk-group-h{display:flex;align-items:center;gap:6px;margin:9px 2px 5px}
+.wk-group-h:first-of-type{margin-top:3px}
+.wk-group-h b{font-size:10.5px;font-weight:900;letter-spacing:.01em;color:#6f5da8;background:#f3ecff;border-radius:999px;padding:3px 9px}
+.wk-group-h i{font-style:normal;font-size:9.5px;font-weight:900;color:#b0a2c6}
+.wk-group-h.today b{color:#fff;background:linear-gradient(120deg,#a98fd8,#8a6fb8);box-shadow:0 3px 9px rgba(138,111,184,.28)}
+.wk-group-h.week b{color:#4f7d69;background:#eaf7ef}
+.wk-group-h.next b{color:#8a7f74;background:#f6f1e9}
+
+/* WORK › 기안서 (검수 뒤 결재) */
+.ow-cats-badge{display:inline-grid;place-items:center;min-width:15px;height:15px;margin-left:4px;padding:0 4px;border-radius:999px;
+  background:linear-gradient(120deg,#f9b0c0,#ef8ba4);color:#fff;font-style:normal;font-size:9px;font-weight:900;line-height:1;vertical-align:middle}
+.gi{padding:2px 0 6px}
+.gi-card{border-radius:13px;border:1.5px solid rgba(138,111,184,.3);background:#fffdfb;margin-bottom:8px;overflow:hidden}
+.gi-card.accepted{border-color:rgba(120,190,155,.5);background:#f8fdf9}
+.gi-card.rework{border-color:rgba(230,170,120,.55);background:#fffaf3}
+.gi-card>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:9px 11px}
+.gi-card>summary::-webkit-details-marker{display:none}
+.gi-card>summary b{flex:1;min-width:0;font-size:12.5px;font-weight:900;color:#4c4356;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gi-card>summary em{flex:none;font-style:normal;font-size:9.5px;font-weight:900;color:#a2909a}
+.gi-card.pending>summary em{color:#8a6fb8}
+.gi-card.accepted>summary em{color:#4f8f6f}
+.gi-card.rework>summary em{color:#b8844a}
+.gi-body{padding:0 11px 11px}
+.gi-who{display:flex;align-items:center;gap:7px;padding:6px 0 8px}
+.gi-who b{display:block;font-size:11.5px;font-weight:900;color:#4c4356}
+.gi-who em{font-style:normal;font-size:9.4px;font-weight:800;color:#a2909a}
+.gi-round{flex:none;margin-left:auto;font-size:9px;font-weight:900;color:#b8844a;background:#fdf1e2;border-radius:999px;padding:2px 7px}
+.gi-red{border-radius:11px;background:#fff1f3;border:1.4px solid rgba(220,120,140,.42);padding:8px 10px;margin:0 0 8px}
+.gi-red>b{display:block;font-size:10.5px;font-weight:900;color:#d2465f;margin-bottom:4px}
+.gi-red ul{margin:0;padding-left:15px}
+.gi-red li{font-size:10.8px;font-weight:800;color:#d2465f;line-height:1.6}
+.gi-red li>b{color:#b02c45}
+.gi-red li i{font-style:normal;font-weight:900;color:#e08aa0;font-size:9.2px}
+.gi-note{border-radius:11px;background:#fdf6ea;padding:8px 10px;margin:0 0 8px}
+.gi-note b{display:block;font-size:10.5px;font-weight:900;color:#a9814b;margin-bottom:3px}
+.gi-note p{margin:0;font-size:10.8px;font-weight:700;color:#7c6a52;line-height:1.6;white-space:pre-wrap}
+.gi-out{margin:0 0 9px;padding:9px 10px;border-radius:11px;background:#fbfaf7;border:1px solid rgba(76,67,86,.12);
+  font-size:11px;line-height:1.7;color:#4c4356;white-space:pre-wrap;word-break:break-word;max-height:340px;overflow:auto}
+.gi-btns{display:flex;gap:6px}
+.gi-btns button{flex:1;padding:9px 0;border-radius:11px;border:0;font-size:11.5px;font-weight:900;cursor:pointer}
+.gi-ok{background:linear-gradient(120deg,#b9e3c9,#93d3ae);color:#2f6b4d}
+.gi-no{background:#fdeef1;color:#c05a70;border:1.3px solid rgba(220,140,155,.45)!important}
+.gi-form{margin-top:7px}
+.gi-form textarea{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:11px;border:1.5px solid rgba(76,67,86,.24);
+  background:#fffdfb;font-size:11.5px;font-family:inherit;color:#4c4356;line-height:1.6;resize:vertical}
+.gi-form-btns{display:flex;gap:6px;margin-top:6px}
+.gi-form-btns button{flex:1;padding:9px 0;border-radius:11px;border:0;font-size:11.5px;font-weight:900;cursor:pointer}

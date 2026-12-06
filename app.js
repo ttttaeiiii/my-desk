@@ -6106,7 +6106,7 @@
   /* ---------------------------------------------------------
      9-2. 3번 방 — 리스트 (할 일 · 기한 · 체크하면 내려갔다가 다음 날 자동 삭제)
   --------------------------------------------------------- */
-  var workDraft = { platform: '', amount: '', title: '', due: '', dueAt: 0, insta: false, guideline: '', guideOpen: false };
+  var workDraft = { platform: '', amount: '', category: '', title: '', due: '', dueAt: 0, insta: false, guideline: '', guideOpen: false };
 
   /* 리스트 한 줄의 금액 — amount 칸을 먼저 쓰고, 예전 글의 [50,000원]도 읽어요 */
   function workItemAmount(it) {
@@ -6244,6 +6244,7 @@
       + '</div>';
     /* 2줄 — 플랫폼 · 금액 · 날짜 */
     html += '<div class="wl-line2">';
+    if (it.category) html += '<em class="wl-cat">' + esc(it.category) + '</em>';
     if (parts.platform) html += '<em class="wl-plat">' + esc(parts.platform) + '</em>';
     if (it.brand) html += '<em class="wl-brand">' + esc(it.brand) + '</em>';
     if (it.ctype) html += '<em class="wl-type">' + esc(String(it.ctype).replace('실사용 후기형', '후기형')) + '</em>';
@@ -6292,8 +6293,12 @@
   }
   function workPlanFieldsHtml(v) {
     v = v || {};
-    return '<div class="field"><label>제품 카테고리 / 제품명</label>'
+    return '<div class="wl-duo">'
+      + '<div class="field"><label>제품 카테고리</label>'
+      + '<input type="text" name="category" maxlength="30" value="' + esc(v.category || '') + '" placeholder="예) 강아지 용품"></div>'
+      + '<div class="field"><label>제품명</label>'
       + '<input type="text" name="title" maxlength="60" value="' + esc(v.title || '') + '" placeholder="예) 강아지 이동장"></div>'
+      + '</div>'
       + '<div class="field"><label>브랜드명</label>'
       + '<input type="text" name="brand" maxlength="30" value="' + esc(v.brand || '') + '" placeholder="브랜드명 입력"></div>'
       + workPlanExtraHtml(v)
@@ -6313,7 +6318,7 @@
     function val(n) { var el = form ? form.querySelector('[name="' + n + '"]') : null; return el ? String(el.value == null ? '' : el.value) : ''; }
     var instaEl = form ? form.querySelector('[name="insta"]') : null;
     return {
-      title: val('title'), brand: val('brand'), kwMain: val('kwMain'), kwSub: val('kwSub'),
+      category: val('category'), title: val('title'), brand: val('brand'), kwMain: val('kwMain'), kwSub: val('kwSub'),
       ctype: val('ctype'), tone: val('tone'), length: val('length'), brief: val('brief'),
       platform: val('platform'), amount: val('amount'), due: val('due'), guideline: val('guideline'),
       insta: !!(instaEl && instaEl.checked)
@@ -6323,7 +6328,9 @@
     var plat = String(val.platform || '').replace(/\s+/g, ' ').trim().slice(0, 14);
     var dueV = String(val.due || '');
     target.platform = plat;
+    target.category = String(val.category || '').replace(/\s+/g, ' ').trim().slice(0, 30);
     target.title = String(val.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!target.title && target.category) { target.title = target.category.slice(0, 60); target.category = ''; }
     target.brand = String(val.brand || '').replace(/\s+/g, ' ').trim().slice(0, 30);
     target.kwMain = String(val.kwMain || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     target.kwSub = String(val.kwSub || '').replace(/\s+/g, ' ').trim().slice(0, 60);
@@ -6343,9 +6350,15 @@
     try { if (window.KH && KH.refreshHoldingReports) KH.refreshHoldingReports(); } catch (e2) { /* 무시 */ }
     try { if (window.KH && KH.refreshPop) KH.refreshPop(); } catch (e3) { /* 무시 */ }
   }
-  function workPlanSave(id, val) {
+  /* 제품명이 비면 카테고리를 제품명으로 써요 — 예전처럼 한 칸만 적어도 저장되게 */
+  function workPlanTitleOf(val) {
     var title = String((val && val.title) || '').replace(/\s+/g, ' ').trim();
-    if (!title) return { ok: false, msg: '제품 카테고리 / 제품명을 적어 주세요' };
+    if (title) return title;
+    return String((val && val.category) || '').replace(/\s+/g, ' ').trim();
+  }
+  function workPlanSave(id, val) {
+    var title = workPlanTitleOf(val);
+    if (!title) return { ok: false, msg: '제품명을 적어 주세요' };
     var target = findById(state.workList || [], id);
     if (!target) return { ok: false, msg: '리스트를 찾지 못했어요' };
     workPlanApply(target, val);
@@ -6353,8 +6366,8 @@
     return { ok: true };
   }
   function workPlanCreate(val) {
-    var title = String((val && val.title) || '').replace(/\s+/g, ' ').trim();
-    if (!title) return { ok: false, msg: '제품 카테고리 / 제품명을 적어 주세요' };
+    var title = workPlanTitleOf(val);
+    if (!title) return { ok: false, msg: '제품명을 적어 주세요' };
     if (!Array.isArray(state.workList)) state.workList = [];
     var it = { id: uid('wl-'), platform: '', amount: 0, brand: '', kwMain: '', kwSub: '',
       ctype: PLAN_CTYPES[0], tone: PLAN_TONES[0], length: PLAN_LENGTHS[1], brief: '', guideline: '',
@@ -6373,6 +6386,7 @@
     if (!it) return;
     var parts = workItemParts(it);
     var v = prefill || {
+      category: String(it.category || ''),
       title: parts.title,
       brand: String(it.brand || ''),
       kwMain: String(it.kwMain || ''),
@@ -6392,7 +6406,7 @@
       body: workPlanFieldsHtml(v),
       onSubmit: function (val) {
         var keep = {
-          title: String(val.title || ''), brand: String(val.brand || '').slice(0, 30), kwMain: String(val.kwMain || '').slice(0, 40),
+          category: String(val.category || ''), title: String(val.title || ''), brand: String(val.brand || '').slice(0, 30), kwMain: String(val.kwMain || '').slice(0, 40),
           kwSub: String(val.kwSub || '').slice(0, 60), ctype: String(val.ctype || ''), tone: String(val.tone || ''),
           length: String(val.length || ''), brief: String(val.brief || ''), platform: String(val.platform || ''), amount: String(val.amount || ''),
           due: String(val.due || ''), insta: !!val.insta, guideline: String(val.guideline || '')
@@ -6428,7 +6442,7 @@
      띄어서 여러 단어를 치면 그 단어가 모두 들어 있는 항목만 남깁니다. */
   function workMatch(it, q) {
     if (!q) return true;
-    var hay = [it.text, it.platform, it.title].filter(function (x) { return x; }).join(' ').toLowerCase()
+    var hay = [it.text, it.platform, it.title, it.category].filter(function (x) { return x; }).join(' ').toLowerCase()
       + ' ' + String(it.due || '') + (it.due ? ' ' + md(it.due) : '') + (it.insta ? ' 인스타' : '');
     var words = q.split(/\s+/);
     for (var i = 0; i < words.length; i++) {
@@ -6607,7 +6621,8 @@
     html += '<h2 class="sec-title">리스트</h2>';
     html += '<form class="wl-form wl-form2" id="work-list-form" autocomplete="off">';
     html += '<div class="wl-frow">'
-      + '<input class="wl-input wl-title-in" type="text" name="title" maxlength="60" value="' + esc(workDraft.title) + '" placeholder="브랜드명 + 물품명" aria-label="브랜드명과 물품명">'
+      + '<input class="wl-input wl-cat-in" type="text" name="category" maxlength="30" value="' + esc(workDraft.category) + '" placeholder="제품 카테고리" aria-label="제품 카테고리">'
+      + '<input class="wl-input wl-title-in" type="text" name="title" maxlength="60" value="' + esc(workDraft.title) + '" placeholder="제품명" aria-label="제품명">'
       + '<label class="wl-insta-pick"><input type="checkbox" name="insta"' + (workDraft.insta ? ' checked' : '') + '><span>인스타</span></label>'
       + '</div>';
     html += '<div class="wl-frow">'
@@ -11361,17 +11376,20 @@
       var wlPlatEl = form.querySelector('[name=platform]');
       var wlAmountEl = form.querySelector('[name=amount]');
       var wlTitleEl = form.querySelector('[name=title]');
+      var wlCatEl = form.querySelector('[name=category]');
       var wlDueEl = form.querySelector('[name=due]');
       var wlInstaEl = form.querySelector('[name=insta]');
       var wlGuideEl = form.querySelector('[name=guideline]');
       var wlInsta = !!(wlInstaEl && wlInstaEl.checked);
       var wlPlat = wlPlatEl ? String(wlPlatEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 14) : '';
       var wlTitle = wlTitleEl ? String(wlTitleEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
+      var wlCategory = wlCatEl ? String(wlCatEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 30) : '';
       var wlAmount = workAmountValue(wlAmountEl ? wlAmountEl.value : '');
       var wlDue = wlDueEl ? String(wlDueEl.value || '') : '';
       var wlGuide = wlGuideEl ? String(wlGuideEl.value || '').replace(/\r/g, '').trim().slice(0, 2000) : '';
+      if (!wlTitle && wlCategory) { wlTitle = wlCategory; wlCategory = ''; }
       if (!wlTitle) {
-        toast('브랜드명 + 물품명을 먼저 적어 주세요');
+        toast('제품명을 먼저 적어 주세요');
         return;
       }
       if (wlDue && !/^\d{4}-\d{2}-\d{2}$/.test(wlDue)) wlDue = '';
@@ -11379,6 +11397,7 @@
       state.workList.push({
         id: uid('wl-'),
         platform: wlPlat,
+        category: wlCategory,
         title: wlTitle,
         amount: wlAmount,
         insta: wlInsta,
@@ -11388,6 +11407,7 @@
       });
       workDraft.platform = '';
       workDraft.amount = '';
+      workDraft.category = '';
       workDraft.title = '';
       workDraft.insta = false;
       workDraft.guideline = '';
@@ -11530,6 +11550,7 @@
     if (!form || form.id !== 'work-list-form') return;
     if (el.name === 'platform') workDraft.platform = el.value;
     else if (el.name === 'amount') workDraft.amount = el.value;
+    else if (el.name === 'category') workDraft.category = el.value;
     else if (el.name === 'title') workDraft.title = el.value;
     else if (el.name === 'insta') workDraft.insta = !!el.checked;
     else if (el.name === 'guideline') workDraft.guideline = el.value;
@@ -12860,6 +12881,19 @@
       }
       d.dailyMemoHideV1 = true;
     }
+    /* 2026-12-06 — DAILY 안에 숨겨 두었던 📌 메모 블록은 내용을 메모 칸으로 옮겼으니 지워요.
+       처음 한 번만, 제목이 📌 인 메모 블록만 지워서 새로 만든 메모는 건드리지 않아요. */
+    if (!d.dailyPinRemoveV1) {
+      var r1p = d.rooms['1'];
+      if (r1p && Array.isArray(r1p.custom)) {
+        r1p.custom = r1p.custom.filter(function (cb) {
+          if (!cb || cb.type !== 'memo') return true;
+          var t = String(cb.title || '').trim();
+          return !(t === '📌' || t === '📌 메모');
+        });
+      }
+      d.dailyPinRemoveV1 = true;
+    }
     /* 2026-12-05 — 직원 외형(151종 스프라이트 번호)과 직급 */
     if (!d.botLooks || typeof d.botLooks !== 'object') d.botLooks = {};
     if (!d.botRanks || typeof d.botRanks !== 'object') d.botRanks = {};
@@ -13055,7 +13089,7 @@
         else if (s3[k]) base.hiddenLooks[k] = 1;
       });
     });
-    ['glowDeptV1', 'wingMoveV2', 'dailyMemoHideV1', 'bossDeskMoved', 'poTipMoved'].forEach(function (f) {
+    ['glowDeptV1', 'wingMoveV2', 'dailyMemoHideV1', 'dailyPinRemoveV1', 'bossDeskMoved', 'poTipMoved'].forEach(function (f) {
       if (src[f]) base[f] = true;
     });
     if (src.menuOrder && typeof src.menuOrder === 'object') {
@@ -14877,6 +14911,7 @@
     'wk-stage:draft': '본문구성 및 초안 작성', 'wk-done:draft': '완성한 작업물',
     'wk-set:draft': '설정', 'wk-stage:review': '검수',
     'wk-done:review': '완성한 작업물', 'wk-set:review': '설정',
+    'wk-approval': '기안서',
     'room:1': 'DAILY', 'room:4': '메모', 'room:5': 'NEW',
     'daily-memo': '일기장', 'daily-cal': '달력', 'daily-list': '리스트',
     ledger: '가계부', 'shop-want': '살 것', 'shop-bought': '산 것', 'shop-cons': '소모품',
@@ -14918,6 +14953,7 @@
         { k: 'wk-stage:review', t: '검수', kids: [
           { k: 'wk-done:review', t: '완성한 작업물' }, { k: 'wk-set:review', t: '설정' }
         ] },
+        { k: 'wk-approval', t: '기안서' },
         { k: 'work-set', t: '설정' }
       ] },
       { id: 'settings', label: '설정', settings: true }
@@ -15061,7 +15097,13 @@
       open.subs.forEach(function (sub) {
         var on2 = (act.id === open.id && act.sub === sub.k && !act.kid);
         var open2 = !!(act.id === open.id && act.sub === sub.k);
-        html += '<button type="button" class="ow-cats-sub' + (on2 ? ' on' : (open2 ? ' open' : '')) + '" data-act="kk-pop" data-kind="' + esc(sub.k) + '">' + esc(sub.t) + '</button>';
+        var badge = '';
+        if (sub.k === 'wk-approval') {
+          var giN = 0;
+          try { giN = (window.KH && KH.workApprovalCount) ? KH.workApprovalCount() : 0; } catch (e) { giN = 0; }
+          if (giN > 0) badge = '<i class="ow-cats-badge">' + giN + '</i>';
+        }
+        html += '<button type="button" class="ow-cats-sub' + (on2 ? ' on' : (open2 ? ' open' : '')) + '" data-act="kk-pop" data-kind="' + esc(sub.k) + '">' + esc(sub.t) + badge + '</button>';
       });
       html += '</div>';
       /* 누른 부제 바로 아래에 붙는 2차 메뉴 (리스트 · 완성한 작업물 · 설정) */
@@ -15317,6 +15359,7 @@
     if (kind === 'report-y') return '<div class="kh-period" id="kh-period-y">' + (KH.periodHtml ? KH.periodHtml('y') : '') + '</div>';
     if (kind === 'work-tally') return '<div class="kh-work-drawer">' + (KH.workTallyHtml ? KH.workTallyHtml() : '') + '</div>';
     if (kind === 'work-boss') return (KH.workBossHtml ? KH.workBossHtml() : '');
+    if (kind === 'wk-approval') return (KH.workApprovalHtml ? KH.workApprovalHtml() : '');
     if (kind.indexOf('wk-done:') === 0) return (KH.workDoneHtml ? KH.workDoneHtml(kind.slice(8)) : '');
     if (kind.indexOf('wk-set:') === 0) return (KH.workSetHtml ? KH.workSetHtml(kind.slice(7)) : '');
     if (kind.indexOf('wk-stage:') === 0) return (KH.workDoneHtml ? KH.workDoneHtml(kind.slice(9)) : '');
@@ -15548,7 +15591,7 @@
     var keepMemo = (kkPopKind === 'room:4' || kkPopKind === 'room:1' || kkPopKind === 'daily-memo');
     Array.prototype.forEach.call(host.body.querySelectorAll('details'), function (d) {
       if (keepMemo || (d.classList && (d.classList.contains('memo-board') || d.classList.contains('kh-fold') || d.classList.contains('wk-done-card')
-        || d.classList.contains('wk-more') || d.classList.contains('wk-plan-more') || d.classList.contains('wk-plan')))) return;
+        || d.classList.contains('wk-more') || d.classList.contains('wk-plan-more') || d.classList.contains('wk-plan') || d.classList.contains('gi-card')))) return;
       try { d.open = true; } catch (e) { /* 무시 */ }
     });
     host.body.scrollTop = keep;
