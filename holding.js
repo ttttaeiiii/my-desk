@@ -5615,9 +5615,7 @@
   /* ---------- 두 픽셀룸 — 하우스(재무·뷰티·펫케어) · 오피스(비서실·워크·인턴) ---------- */
   var PO_ZONE = {
     office: {
-      /* 2026-12-06 — 비어 있던 위쪽 자리에 블로그 부서 */
-      blog: { x0: 2, y0: 16, x1: 62, y1: 38, tab: '블로그' },
-      /* 재무·뷰티가 빠진 자리는 비워 두고, 남은 부서는 있던 자리 그대로예요 */
+      /* 2026-12-06 — 사용자가 지운 블로그 부서 자리는 비워 둬요 */
       office: { x0: 64, y0: 16, x1: 97, y1: 38, tab: '비서실' },
       work: { x0: 33, y0: 41.5, x1: 62, y1: 63.5, tab: 'WORK' },
       intern: { x0: 2, y0: 41.5, x1: 31, y1: 63.5, tab: '인턴' },
@@ -5639,7 +5637,7 @@
     finance: { x0: 2, y0: 16, x1: 31, y1: 38 },
     beauty: { x0: 33, y0: 16, x1: 62, y1: 38 }
   };
-  var PO_DEPT_ZONES = { office: ['office', 'blog', 'work', 'intern'], house: ['finance', 'beauty', 'dog'] };
+  var PO_DEPT_ZONES = { office: ['office', 'work', 'intern'], house: ['finance', 'beauty', 'dog'] };
   var PO_ZONE_NAMES = {
     office: { meeting: '회의실', pantry: '탕비실', door: '복도' },
     house: { meeting: '거실', pantry: '주방', door: '현관' }
