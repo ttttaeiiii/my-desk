@@ -5158,7 +5158,7 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .wk-staff-chips{display:flex;flex-wrap:wrap;gap:4px}
 .wk-staff-chip{font-size:10.5px;font-weight:800;color:#6b5a66;background:#fffdf8;border:1.3px solid rgba(76,67,86,.25);border-radius:999px;padding:4px 9px;cursor:pointer}
 .wk-staff-chip.on{background:#efe6ff;border-color:#8a6fb8;color:#5a4380;font-weight:900}
-.po-bub.on{opacity:1;transform:translate(-50%,0) scale(1)}
+.po-bub.on{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto;cursor:pointer}
 
 /* =========================================================
    2026-12-06 — 14가지 수정분
