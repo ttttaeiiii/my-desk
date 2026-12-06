@@ -2295,7 +2295,7 @@ li.cb-hr .cb-divider{margin:9px 2px}
 /* =========================================================
    앱 안 확인 모달
    ========================================================= */
-.kk-confirm{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:26px}
+.kk-confirm{position:fixed;inset:0;z-index:16000;display:flex;align-items:flex-start;justify-content:center;padding:calc(env(safe-area-inset-top,0px) + 18px) 20px 26px}
 .kk-confirm[hidden]{display:none}
 .kcc-backdrop{position:absolute;inset:0;background:rgba(60,45,55,.42);backdrop-filter:blur(4px);animation:fadeIn .18s both}
 .kcc-card{position:relative;width:min(320px,100%);padding:22px 20px 18px;border-radius:22px;background:#fffdfb;box-shadow:0 20px 50px rgba(90,60,80,.3);text-align:center;animation:kccIn .26s cubic-bezier(.2,.9,.3,1.1) both}
@@ -4942,7 +4942,7 @@ body:not([data-wing="office"]) .office-wing{display:flex}
    2026-12-06 — 빈 팝업칸 큰 제목 탭 · 상단 꾸미기 아이콘 바 · 새 픽셀 가구
    ========================================================= */
 /* ① 오른쪽 고정 팝업칸이 비었을 때 — 큰 제목 탭 */
-.ow-cats{flex:none;padding:10px 10px 8px;border-bottom:1px solid rgba(160,140,155,.14)}
+.ow-cats{position:relative;flex:none;padding:10px 10px 8px;border-bottom:1px solid rgba(160,140,155,.14)}
 .ow-cats[hidden]{display:none}
 .ow-cats-row{display:flex;flex-wrap:wrap;gap:5px}
 .ow-cat{
@@ -4966,6 +4966,18 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .ow-cats-sub.main{color:#5a4380;background:#f1eaff;border-color:#b9a4de}
 .ow-cats-sub.on{color:#4b3670;background:linear-gradient(180deg,#f1eaff,#dccdfa);border-color:#8a6fb8;box-shadow:inset 0 0 0 1px rgba(138,111,184,.3)}
 .ow-cats-sub:active{transform:translateY(1px)}
+/* 부제를 누르면 그 버튼 바로 아래에 붙어서 뜨는 2차 메뉴 */
+.ow-cats-kids{
+  position:relative;z-index:2;display:flex;flex-wrap:wrap;gap:4px;padding:5px 6px;margin:5px 0 0;border-radius:11px;
+  background:#fffdfb;border:1.6px solid rgba(138,111,184,.45);
+}
+.ow-cats-kids::before{
+  content:'';position:absolute;top:-5px;left:var(--caret,14px);width:8px;height:8px;background:#fffdfb;
+  border-left:1.6px solid rgba(138,111,184,.45);border-top:1.6px solid rgba(138,111,184,.45);transform:rotate(45deg);
+}
+.ow-cats-kid{padding:5px 9px 6px;border-radius:9px;font-size:11px;font-weight:900;color:#6b5870;background:#faf6fd;border:1.4px solid rgba(76,67,86,.26);white-space:nowrap}
+.ow-cats-kid.on{color:#4b3670;background:linear-gradient(180deg,#f1eaff,#dccdfa);border-color:#8a6fb8}
+.ow-cats-kid:active{transform:translateY(1px)}
 /* 팝업 내용이 열려 있을 때는 상단 바를 조금 더 낮게 — 본문 자리 확보 */
 .ow-side:not(.empty) .ow-cats{padding:7px 8px 6px}
 .ow-side:not(.empty) .ow-cat{padding:5px 8px 6px;font-size:11.5px}
@@ -5136,10 +5148,7 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .wk-note-x{color:#a5576c;background:#fdf2f5}
 .wk-note-add{padding:10px;border-radius:11px;border:1.6px dashed #cbb9e6;background:#faf5ff;color:#5a4380;font-size:11.5px;font-weight:900;cursor:pointer}
 
-/* WORK 두 번째 줄 — 워크부장·단계 하위 페이지 */
-.ow-cats-kids{display:flex;flex-wrap:wrap;gap:4px;padding:5px 10px 7px;background:rgba(255,253,250,.72);border-bottom:1px solid rgba(76,67,86,.12)}
-.ow-cats-kid{font-size:10.5px;font-weight:900;color:#7a6a80;background:#fffdf8;border:1.4px solid rgba(76,67,86,.2);border-radius:8px;padding:4px 8px;cursor:pointer}
-.ow-cats-kid.on{background:#efe6ff;border-color:#8a6fb8;color:#5a4380}
+/* WORK 두 번째 줄 — 워크부장·단계 하위 페이지 (부제 바로 아래에 붙어서 뜨는 메뉴) */
 .wk-scope{display:flex;align-items:baseline;justify-content:space-between;padding:4px 2px 6px}
 .wk-scope b{font-size:12.5px;font-weight:900;color:#5a4380}
 .wk-scope em{font-style:normal;font-size:10px;font-weight:800;color:#a2909a}
@@ -5149,3 +5158,72 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .wk-staff-chip{font-size:10.5px;font-weight:800;color:#6b5a66;background:#fffdf8;border:1.3px solid rgba(76,67,86,.25);border-radius:999px;padding:4px 9px;cursor:pointer}
 .wk-staff-chip.on{background:#efe6ff;border-color:#8a6fb8;color:#5a4380;font-weight:900}
 .po-bub.on{opacity:1;transform:translate(-50%,0) scale(1)}
+
+/* =========================================================
+   2026-12-06 — 14가지 수정분
+   ========================================================= */
+/* 워크부장 페이지 · 리스트 접이식 입력칸과 기획서 */
+.wk-addbox{margin:0 0 8px;border-radius:12px;border:1.5px dashed rgba(138,111,184,.45);background:#fbf7ff;overflow:hidden}
+.wk-addbox>summary{list-style:none;cursor:pointer;padding:9px 11px;font-size:11.5px;font-weight:900;color:#5a4380;display:flex;align-items:center;gap:6px}
+.wk-addbox>summary::-webkit-details-marker{display:none}
+.wk-addbox>summary::before{content:'＋';font-weight:900;color:#8a6fb8}
+.wk-addbox[open]>summary::before{content:'−'}
+.wk-plan{margin:0 0 6px;border-radius:12px;border:1.5px solid rgba(138,111,184,.4);background:#fffdfb;overflow:hidden}
+.wk-plan>summary{list-style:none;cursor:pointer;padding:8px 11px;font-size:11px;font-weight:900;color:#5a4380;background:#f7f1ff}
+.wk-plan>summary::-webkit-details-marker{display:none}
+.wk-plan .field{margin:8px 10px}
+.wk-plan .field>label{display:block;font-size:10px;font-weight:900;color:#8b7a86;margin-bottom:3px}
+.wk-plan .field input,.wk-plan .field textarea,.wk-plan .field select{width:100%;padding:8px 9px;border-radius:9px;border:1.5px solid rgba(76,67,86,.28);background:#fffdfb;font-size:12px;font-weight:700;color:#4c4356;font-family:inherit}
+.wk-plan .field textarea{resize:vertical;line-height:1.5}
+.wk-plan .plan-chips{display:flex;flex-wrap:wrap;gap:4px}
+.wk-plan .plan-chip{font-size:10px;font-weight:800;color:#6b5a66;background:#fffdf8;border:1.3px solid rgba(76,67,86,.24);border-radius:999px;padding:4px 8px;cursor:pointer}
+.wk-plan .plan-chip.on{background:#efe6ff;border-color:#8a6fb8;color:#5a4380;font-weight:900}
+.wk-plan .plan-mine{display:flex;align-items:center;gap:6px;margin:10px 10px 0;font-size:9.6px;font-weight:900;color:#a2909a}
+.wk-plan .plan-mine::after{content:'';flex:1;height:1px;background:rgba(76,67,86,.15)}
+.wk-plan .wl-duo{display:flex;gap:6px}
+.wk-plan .wl-duo .field{flex:1;min-width:0}
+.wk-plan .wk-quick,.wk-addbox .wk-quick{display:flex;flex-wrap:wrap;gap:5px;margin:8px 10px 0}
+.wk-plan .wk-quick input[type="text"],.wk-plan .wk-quick input[type="date"],.wk-addbox .wk-quick input[type="text"],.wk-addbox .wk-quick input[type="date"]{flex:1 1 40%;min-width:0;padding:8px 9px;border-radius:9px;border:1.5px solid rgba(76,67,86,.28);background:#fffdfb;font-size:12px;font-weight:700;color:#4c4356;font-family:inherit}
+.wk-plan .wk-quick input[type="date"],.wk-addbox .wk-quick input[type="date"]{flex:1 1 44%}
+.wk-plan .wk-quick .wk-plan-save,.wk-addbox .wk-quick .wk-plan-save{flex:0 0 auto;padding:8px 14px;border-radius:9px;font-size:11.5px;white-space:nowrap}
+.wk-addbox .wk-plan-more{margin:8px 10px 0;border-top:1px dashed rgba(76,67,86,.16);padding-top:6px}
+.wk-addbox .wk-plan-more>summary{list-style:none;cursor:pointer;font-size:10.5px;font-weight:900;color:#7a5fa8;padding:3px 0}
+.wk-addbox .wk-plan-more>summary::-webkit-details-marker{display:none}
+.wk-addbox .wk-plan-more>summary::after{content:' ▾';font-size:8px}
+.wk-addbox .wk-plan-more[open]>summary::after{content:' ▴'}
+.wk-addbox .wk-plan-more .field{margin:6px 0}
+.wk-addbox .wk-plan-more .field>label{display:block;font-size:10px;font-weight:900;color:#8b7a86;margin-bottom:3px}
+.wk-addbox .wk-plan-more .field input,.wk-addbox .wk-plan-more .field textarea,.wk-addbox .wk-plan-more .field select{width:100%;padding:8px 9px;border-radius:9px;border:1.5px solid rgba(76,67,86,.28);background:#fffdfb;font-size:12px;font-weight:700;color:#4c4356;font-family:inherit}
+.wk-addbox .wk-plan-more .plan-chips{display:flex;flex-wrap:wrap;gap:4px}
+.wk-addbox .wk-plan-more .plan-chip{font-size:10px;font-weight:800;color:#6b5a66;background:#fffdf8;border:1.3px solid rgba(76,67,86,.24);border-radius:999px;padding:4px 8px;cursor:pointer}
+.wk-addbox .wk-plan-more .plan-chip.on{background:#efe6ff;border-color:#8a6fb8;color:#5a4380;font-weight:900}
+.wk-insta-pick{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:900;color:#8a6fb8}
+.wk-plan-btns{display:flex;gap:6px;margin:4px 10px 11px}
+.wk-plan-btns button{flex:1;padding:9px 0;border-radius:10px;font-size:11.5px;font-weight:900;cursor:pointer}
+.wk-plan-save{background:linear-gradient(180deg,#efe6ff,#dccdfa);border:1.5px solid #8a6fb8;color:#4b3670}
+.wk-plan-cancel{background:#f6f1f4;border:1.5px solid rgba(76,67,86,.2);color:#8a737d}
+.wk-sum{display:block;font-size:9.6px;font-weight:800;color:#9a8894;margin-top:2px;line-height:1.45;word-break:break-all}
+.wk-more{margin-top:4px}
+.wk-more>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-size:9.4px;font-weight:900;color:#7a5fa8}
+.wk-more>summary::-webkit-details-marker{display:none}
+.wk-more>summary::after{content:'▾';font-size:8px}
+.wk-more[open]>summary::after{content:'▴'}
+.wk-full{margin:4px 0 0;padding:7px 9px;border-radius:9px;background:#fbf8fd;border:1px dashed rgba(76,67,86,.18)}
+.wk-full p{margin:0 0 3px;font-size:10px;line-height:1.5;color:#5b4a52;word-break:break-word}
+.wk-full p b{color:#8a6fb8;margin-right:4px;font-size:9.4px}
+
+/* 버그봇 용량 체크 카드 */
+.disk-card{margin:0 0 12px;padding:11px 12px;border-radius:14px;background:#f7fbff;border:1.6px solid rgba(90,130,170,.35)}
+.disk-h{display:flex;align-items:center;gap:6px;margin-bottom:7px}
+.disk-h b{font-size:12px;font-weight:900;color:#3f6b8a}
+.disk-badge{margin-left:auto;font-size:9.6px;font-weight:900;padding:3px 8px;border-radius:999px;background:#e3f4e8;color:#3f7a53}
+.disk-badge.warn{background:#fff3d9;color:#9a6b1e}
+.disk-badge.bad{background:#ffe3e8;color:#a5476a}
+.disk-row{display:flex;align-items:baseline;gap:6px;padding:3px 0;font-size:10.5px;color:#5b6a76;font-weight:800}
+.disk-row span{flex:1}
+.disk-row b{font-size:11px;color:#3f5c72}
+.disk-bar{height:7px;border-radius:999px;background:#e6eef6;overflow:hidden;margin:6px 0 4px}
+.disk-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#a8d8bd,#7fc4a1)}
+.disk-bar i.warn{background:linear-gradient(90deg,#ffe0a3,#f5c46a)}
+.disk-bar i.bad{background:linear-gradient(90deg,#ffb3c0,#f4808f)}
+.disk-note{margin:5px 0 0;font-size:9.8px;font-weight:800;color:#8b9aa6;line-height:1.45}

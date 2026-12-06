@@ -6263,6 +6263,100 @@
       return '<button type="button" class="plan-chip' + (String(v) === String(cur) ? ' on' : '') + '" data-act="plan-pick" data-name="' + esc(name) + '" data-v="' + esc(v) + '" aria-pressed="' + (String(v) === String(cur)) + '">' + esc(v) + '</button>';
     }).join('') + '</div>';
   }
+  /* 기획서 입력칸 — 팝업 시트(수정)와 워크부장 페이지의 접이식 폼이 같이 써요 */
+  function workPlanExtraHtml(v) {
+    v = v || {};
+    return '<div class="field"><label>메인 키워드</label>'
+      + '<input type="text" name="kwMain" maxlength="40" value="' + esc(v.kwMain || '') + '" placeholder="가장 중요한 키워드"></div>'
+      + '<div class="field"><label>서브 키워드</label>'
+      + '<input type="text" name="kwSub" maxlength="60" value="' + esc(v.kwSub || '') + '" placeholder="연관 키워드 입력"></div>'
+      + '<div class="field"><label>콘텐츠 유형</label>' + planChips('ctype', PLAN_CTYPES, v.ctype || PLAN_CTYPES[0])
+      + '<input type="hidden" name="ctype" value="' + esc(v.ctype || PLAN_CTYPES[0]) + '"></div>'
+      + '<div class="field"><label>글의 말투</label><select name="tone">' + PLAN_TONES.map(function (t) {
+        return '<option value="' + esc(t) + '"' + (t === (v.tone || PLAN_TONES[0]) ? ' selected' : '') + '>' + esc(t) + '</option>';
+      }).join('') + '</select></div>'
+      + '<div class="field"><label>원고 분량</label>' + planChips('length', PLAN_LENGTHS, v.length || PLAN_LENGTHS[1])
+      + '<input type="hidden" name="length" value="' + esc(v.length || PLAN_LENGTHS[1]) + '"></div>'
+      + '<div class="field"><label>광고주 요청사항 및 제품 특징</label><textarea name="brief" rows="4" placeholder="필수 문구, 제품 특징, 성분, 가격, 주의사항, 실제 사용 내용 등을 입력하세요.">'
+      + esc(v.brief || '') + '</textarea></div>'
+      + '<div class="field"><label>가이드라인</label><textarea name="guideline" rows="3" placeholder="가이드라인">'
+      + esc(v.guideline || '') + '</textarea></div>';
+  }
+  function workPlanFieldsHtml(v) {
+    v = v || {};
+    return '<div class="field"><label>제품 카테고리 / 제품명</label>'
+      + '<input type="text" name="title" maxlength="60" value="' + esc(v.title || '') + '" placeholder="예) 강아지 이동장"></div>'
+      + '<div class="field"><label>브랜드명</label>'
+      + '<input type="text" name="brand" maxlength="30" value="' + esc(v.brand || '') + '" placeholder="브랜드명 입력"></div>'
+      + workPlanExtraHtml(v)
+      + '<div class="plan-mine"><span>내가 보는 용도</span></div>'
+      + '<div class="wl-duo">'
+      + '<div class="field"><label>플랫폼</label><input type="text" name="platform" maxlength="14" value="' + esc(v.platform || '')
+      + '" placeholder="예) 네이버" data-plat-pick="1" autocomplete="off" spellcheck="false"></div>'
+      + '<div class="field"><label>금액</label><input type="text" name="amount" inputmode="numeric" maxlength="12" value="'
+      + esc(v.amount == null ? '' : v.amount) + '" placeholder="예) 50000"></div>'
+      + '</div>'
+      + '<div class="field"><label>기간</label><input type="date" name="due" value="' + esc(v.due || '') + '"></div>';
+  }
+  function workPlanValues(form) {
+    function val(n) { var el = form ? form.querySelector('[name="' + n + '"]') : null; return el ? String(el.value == null ? '' : el.value) : ''; }
+    var instaEl = form ? form.querySelector('[name="insta"]') : null;
+    return {
+      title: val('title'), brand: val('brand'), kwMain: val('kwMain'), kwSub: val('kwSub'),
+      ctype: val('ctype'), tone: val('tone'), length: val('length'), brief: val('brief'),
+      platform: val('platform'), amount: val('amount'), due: val('due'), guideline: val('guideline'),
+      insta: !!(instaEl && instaEl.checked)
+    };
+  }
+  function workPlanApply(target, val) {
+    var plat = String(val.platform || '').replace(/\s+/g, ' ').trim().slice(0, 14);
+    var dueV = String(val.due || '');
+    target.platform = plat;
+    target.title = String(val.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    target.brand = String(val.brand || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    target.kwMain = String(val.kwMain || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    target.kwSub = String(val.kwSub || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    target.ctype = String(val.ctype || '').slice(0, 20);
+    target.tone = String(val.tone || '').slice(0, 40);
+    target.length = String(val.length || '').slice(0, 20);
+    target.brief = String(val.brief || '').replace(/\r/g, '').trim().slice(0, 2000);
+    target.amount = workAmountValue(val.amount);
+    target.insta = !!val.insta;
+    target.guideline = String(val.guideline || '').replace(/\r/g, '').trim().slice(0, 2000);
+    target.due = /^\d{4}-\d{2}-\d{2}$/.test(dueV) ? dueV : '';
+    target.text = workTextOf(target);
+  }
+  function workAfterPlanSave() {
+    save();
+    try { renderWork(); } catch (e) { /* 무시 */ }
+    try { if (window.KH && KH.refreshHoldingReports) KH.refreshHoldingReports(); } catch (e2) { /* 무시 */ }
+    try { if (window.KH && KH.refreshPop) KH.refreshPop(); } catch (e3) { /* 무시 */ }
+  }
+  function workPlanSave(id, val) {
+    var title = String((val && val.title) || '').replace(/\s+/g, ' ').trim();
+    if (!title) return { ok: false, msg: '제품 카테고리 / 제품명을 적어 주세요' };
+    var target = findById(state.workList || [], id);
+    if (!target) return { ok: false, msg: '리스트를 찾지 못했어요' };
+    workPlanApply(target, val);
+    workAfterPlanSave();
+    return { ok: true };
+  }
+  function workPlanCreate(val) {
+    var title = String((val && val.title) || '').replace(/\s+/g, ' ').trim();
+    if (!title) return { ok: false, msg: '제품 카테고리 / 제품명을 적어 주세요' };
+    if (!Array.isArray(state.workList)) state.workList = [];
+    var it = { id: uid('wl-'), platform: '', amount: 0, brand: '', kwMain: '', kwSub: '',
+      ctype: PLAN_CTYPES[0], tone: PLAN_TONES[0], length: PLAN_LENGTHS[1], brief: '', guideline: '',
+      created: Date.now(), text: '' };
+    workPlanApply(it, val);
+    if (!it.ctype) it.ctype = PLAN_CTYPES[0];
+    if (!it.tone) it.tone = PLAN_TONES[0];
+    if (!it.length) it.length = PLAN_LENGTHS[1];
+    state.workList.push(it);
+    workAfterPlanSave();
+    return { ok: true, id: it.id };
+  }
+
   function openWorkEdit(id, prefill) {
     var it = findById(state.workList || [], id);
     if (!it) return;
@@ -6286,69 +6380,20 @@
       title: '블로그 콘텐츠 기획서',
       topAction: '<label class="wl-insta-pick sheet-insta"><input type="checkbox" name="insta"' + (v.insta ? ' checked' : '')
         + '><span>인스타</span></label>',
-      body: '<div class="field"><label>제품 카테고리 / 제품명</label>'
-        + '<input type="text" name="title" maxlength="60" value="' + esc(v.title) + '" placeholder="예) 강아지 이동장"></div>'
-        + '<div class="field"><label>브랜드명</label>'
-        + '<input type="text" name="brand" maxlength="30" value="' + esc(v.brand) + '" placeholder="브랜드명 입력"></div>'
-        + '<div class="field"><label>메인 키워드</label>'
-        + '<input type="text" name="kwMain" maxlength="40" value="' + esc(v.kwMain) + '" placeholder="가장 중요한 키워드"></div>'
-        + '<div class="field"><label>서브 키워드</label>'
-        + '<input type="text" name="kwSub" maxlength="60" value="' + esc(v.kwSub) + '" placeholder="연관 키워드 입력"></div>'
-        + '<div class="field"><label>콘텐츠 유형</label>' + planChips('ctype', PLAN_CTYPES, v.ctype || PLAN_CTYPES[0])
-        + '<input type="hidden" name="ctype" value="' + esc(v.ctype || PLAN_CTYPES[0]) + '"></div>'
-        + '<div class="field"><label>글의 말투</label><select name="tone">' + PLAN_TONES.map(function (t) {
-          return '<option value="' + esc(t) + '"' + (t === v.tone ? ' selected' : '') + '>' + esc(t) + '</option>';
-        }).join('') + '</select></div>'
-        + '<div class="field"><label>원고 분량</label>' + planChips('length', PLAN_LENGTHS, v.length)
-        + '<input type="hidden" name="length" value="' + esc(v.length) + '"></div>'
-        + '<div class="field"><label>광고주 요청사항 및 제품 특징</label><textarea name="brief" rows="4" placeholder="필수 문구, 제품 특징, 성분, 가격, 주의사항, 실제 사용 내용 등을 입력하세요.">'
-        + esc(v.brief) + '</textarea></div>'
-        + '<div class="plan-mine"><span>내가 보는 용도</span></div>'
-        + '<div class="wl-duo">'
-        + '<div class="field"><label>플랫폼</label><input type="text" name="platform" maxlength="14" value="' + esc(v.platform)
-        + '" placeholder="예) 네이버" data-plat-pick="1" autocomplete="off" spellcheck="false"></div>'
-        + '<div class="field"><label>금액</label><input type="text" name="amount" inputmode="numeric" maxlength="12" value="'
-        + esc(v.amount) + '" placeholder="예) 50000"></div>'
-        + '</div>'
-        + '<div class="field"><label>기간</label><input type="date" name="due" value="' + esc(v.due) + '"></div>'
-        + '<div class="field"><label>가이드라인</label><textarea name="guideline" rows="3" placeholder="가이드라인">'
-        + esc(v.guideline) + '</textarea></div>',
+      body: workPlanFieldsHtml(v),
       onSubmit: function (val) {
-        var plat = String(val.platform || '').replace(/\s+/g, ' ').trim().slice(0, 14);
-        var title = String(val.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-        var amount = workAmountValue(val.amount);
-        var dueV = String(val.due || '');
         var keep = {
-          title: title, brand: String(val.brand || '').slice(0, 30), kwMain: String(val.kwMain || '').slice(0, 40),
+          title: String(val.title || ''), brand: String(val.brand || '').slice(0, 30), kwMain: String(val.kwMain || '').slice(0, 40),
           kwSub: String(val.kwSub || '').slice(0, 60), ctype: String(val.ctype || ''), tone: String(val.tone || ''),
-          length: String(val.length || ''), brief: String(val.brief || '').replace(/\r/g, '').trim().slice(0, 2000),
-          platform: plat, amount: String(val.amount || ''), due: dueV, insta: !!val.insta,
-          guideline: String(val.guideline || '')
+          length: String(val.length || ''), brief: String(val.brief || ''), platform: String(val.platform || ''), amount: String(val.amount || ''),
+          due: String(val.due || ''), insta: !!val.insta, guideline: String(val.guideline || '')
         };
-        if (!title) {
-          toast('제품 카테고리 / 제품명을 적어 주세요');
+        var res = workPlanSave(id, val);
+        if (!res.ok) {
+          toast(res.msg || '저장하지 못했어요');
           openWorkEdit(id, keep);
           return;
         }
-        var target = findById(state.workList || [], id);
-        if (!target) return;
-        target.platform = plat;
-        target.title = title;
-        target.brand = String(val.brand || '').replace(/\s+/g, ' ').trim().slice(0, 30);
-        target.kwMain = String(val.kwMain || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-        target.kwSub = String(val.kwSub || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-        target.ctype = String(val.ctype || '').slice(0, 20);
-        target.tone = String(val.tone || '').slice(0, 40);
-        target.length = String(val.length || '').slice(0, 20);
-        target.brief = String(val.brief || '').replace(/\r/g, '').trim().slice(0, 2000);
-        target.amount = amount;
-        target.insta = !!val.insta;
-        target.guideline = String(val.guideline || '').replace(/\r/g, '').trim().slice(0, 2000);
-        target.due = /^\d{4}-\d{2}-\d{2}$/.test(dueV) ? dueV : '';
-        target.text = workTextOf(target);
-        save(); renderWork();
-        try { if (window.KH && KH.refreshHoldingReports) KH.refreshHoldingReports(); } catch (e) { /* 무시 */ }
-        try { if (window.KH && KH.refreshPop) KH.refreshPop(); } catch (e) { /* 무시 */ }
         toast('리스트를 고쳤어요');
       }
     });
@@ -6711,6 +6756,11 @@
       + '<button class="wn-tool" data-act="wn-edit" data-id="' + esc(note.id) + '">✎ 수정</button>'
       + '<button class="wn-tool del" data-act="wn-del" data-id="' + esc(note.id) + '">🗑 지우기</button></div>';
     if (chars) html += '<div class="wn-text">' + memoTextHtml(note.text) + '</div>';
+    /* 반려견 글감은 새 글감 칸을 맨 위에 둬요 */
+    var addRow = '<div class="wn-additem"><input type="text" class="mb-newitem" data-wn-input="' + esc(note.id) + '" value="' + esc(wnDraft[note.id] || '') + '" placeholder="한 줄 추가" aria-label="' + esc(note.title) + ' 항목 추가">'
+      + '<button class="mb-addbtn" data-act="wn-item-add" data-id="' + esc(note.id) + '" aria-label="' + esc(note.title) + ' 항목 추가">＋</button></div>';
+    var addTop = /반려견/.test(String(note.title || ''));
+    if (addTop) html += addRow;
     html += '<div class="phrase-list">';
     if (!items.length && !chars) {
       html += '<p class="wn-empty">아직 적은 게 없어요. ✎ 수정으로 글을 쓰거나 아래에 한 줄씩 적어 보세요.</p>';
@@ -6724,8 +6774,7 @@
       html += '</div></div>';
     });
     html += '</div>';
-    html += '<div class="wn-additem"><input type="text" class="mb-newitem" data-wn-input="' + esc(note.id) + '" value="' + esc(wnDraft[note.id] || '') + '" placeholder="한 줄 추가" aria-label="' + esc(note.title) + ' 항목 추가">'
-      + '<button class="mb-addbtn" data-act="wn-item-add" data-id="' + esc(note.id) + '" aria-label="' + esc(note.title) + ' 항목 추가">＋</button></div>';
+    if (!addTop) html += addRow;
     html += '</div></details>';
     return html;
   }
@@ -11608,11 +11657,15 @@
     });
   });
 
-  /* 창모드에서 키패드가 올라와도 입력칸이 가리지 않게 가운데로 */
+  /* 창모드에서 키패드가 올라와도 입력칸이 가리지 않게 가운데로
+     · 버튼·목록에 초점이 가면 화면이 튀어서 입력칸(input·textarea·select)만
+     · 케톡 창(.vero-wrap)은 스크롤을 스스로 지키니 건너뛰어요 */
   document.addEventListener('focusin', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
     if (!t.closest('.sheet-wrap')) return;
+    if (t.closest('.vero-wrap')) return;
+    if (!/^(INPUT|TEXTAREA|SELECT)$/.test(String(t.tagName || '').toUpperCase())) return;
     window.setTimeout(function () {
       try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
       catch (err) { try { t.scrollIntoView(); } catch (e2) { /* 무시 */ } }
@@ -12056,6 +12109,18 @@
       gist.timer = null;
       gistAutoPush();
     }, 60000);
+  }
+
+  /* 자리 옮기기처럼 바로 굳혀야 하는 저장 — 기기 저장은 바로, Gist는 1.5초 뒤 올려요 */
+  function kkSaveLayout() {
+    save();
+    if (!gistOn()) return;
+    if (gist.applying) return;
+    if (gist.timer) window.clearTimeout(gist.timer);
+    gist.timer = window.setTimeout(function () {
+      gist.timer = null;
+      gistAutoPush();
+    }, 1500);
   }
 
   /* 어느 기기에서든 저장할 때마다 — 로컬 시각을 남기고 연결돼 있으면 1분 뒤 올려요 */
@@ -14517,6 +14582,46 @@
       + 'background-repeat:no-repeat;';
   }
 
+  /* ---------------------------------------------------------
+     웹앱 저장 용량 체크 — 버그봇을 누르면 보여 줘요
+     · 앱 데이터(localStorage) · Gist 백업 크기 · 자동 백업 · 남은 자리
+  --------------------------------------------------------- */
+  function kkByteLen(s) {
+    try { return new TextEncoder().encode(String(s == null ? '' : s)).length; }
+    catch (e) { return String(s == null ? '' : s).length * 2; }
+  }
+  function kkStorageInfo() {
+    var out = {
+      data: 0, dataChars: 0, total: 0, keys: 0, quota: 5 * 1024 * 1024,
+      gist: 0, gistOn: false, backups: 0, backupBytes: 0, at: Date.now()
+    };
+    try {
+      var LS = window.localStorage;
+      for (var i = 0; i < LS.length; i++) {
+        var k = LS.key(i);
+        if (k == null) continue;
+        var v = LS.getItem(k) || '';
+        out.total += (k.length + v.length) * 2; /* localStorage는 글자당 2바이트로 잡아요 */
+        out.keys++;
+        if (k === KEY) { out.dataChars = v.length; out.data = kkByteLen(v); }
+      }
+    } catch (e) { /* 무시 */ }
+    try {
+      var gp = gistPayload(new Date().toISOString());
+      out.gist = kkByteLen(JSON.stringify(gp));
+      out.gistOn = gistOn();
+    } catch (e2) { /* 무시 */ }
+    try {
+      var list = autoBkList();
+      out.backups = list.length;
+      out.backupBytes = list.reduce(function (a, x) { return a + kkByteLen(x.json); }, 0);
+    } catch (e3) { /* 무시 */ }
+    out.free = Math.max(0, out.quota - out.total);
+    out.pct = out.quota ? Math.min(100, out.total / out.quota * 100) : 0;
+    out.level = out.pct >= 85 ? 'bad' : (out.pct >= 65 ? 'warn' : 'ok');
+    return out;
+  }
+
   window.KH = {
     state: function () { return state; },
     save: save,
@@ -14541,6 +14646,14 @@
       return out;
     },
     botName: botName, botDefaultName: botDefaultName, botRole: botRole, botRoleMine: botRoleMine, mbtiBot: mbtiBot, avatar: mbtiAvatar,
+    storageInfo: kkStorageInfo,
+    saveLayout: kkSaveLayout,
+    /* 워크부장 페이지의 접이식 기획서 — 필드·저장을 앱과 같은 규칙으로 */
+    workPlanFieldsHtml: function (v) { return workPlanFieldsHtml(v); },
+    workPlanExtraHtml: function (v) { return workPlanExtraHtml(v); },
+    workPlanValues: function (form) { return workPlanValues(form); },
+    workPlanSave: function (id, vals) { return workPlanSave(id, vals); },
+    workPlanCreate: function (vals) { return workPlanCreate(vals); },
     botNamesChanged: botNamesChanged, openBotRename: openBotRename,
     /* 5번 방(NEW) 새 소식 — 뉴담당 탐구이의 특별 브리핑이 읽어요 */
     newRoomData: newRoomData,
@@ -14621,7 +14734,7 @@
   var KK_POP_TITLES = {
     brief: '업무 브리핑',
     'report-day': '일간보고서', 'report-m': '월간보고서', 'report-y': '년간보고서',
-    'work-tally': '집계', 'work-alerts': '알림', 'work-phrases': '자주 쓰는 문구',
+    'work-tally': '워크집계', 'work-alerts': '알림', 'work-phrases': '자주 쓰는 문구',
     'work-dog': '반려견 글감', 'work-src': '소스', 'work-list': '리스트',
     'work-boss': '워크부장', 'work-set': 'WORK 설정',
     'wk-done:boss': '완성한 작업물', 'wk-set:boss': '설정',
@@ -14643,10 +14756,16 @@
   /* ≡ 메뉴 — 오피스와 하우스가 서로 다른 차례를 써요 */
   var KK_CATS = {
     office: [
-      { id: 'brief', label: '업무 브리핑', kind: 'brief', big: true },
+      { id: 'brief', label: '브리핑', tab: '브리핑', kind: 'brief' },
       { id: 'report', label: '보고서', subs: [
         { k: 'report-day', t: '일간보고서' }, { k: 'report-m', t: '월간보고서' }, { k: 'report-y', t: '년간보고서' }
       ] },
+      /* 업무 브리핑 옆 첫 줄로 옮긴 칸 — WORK 안은 워크부장·6단계·설정만 남겨요 */
+      { id: 'work-alerts', label: '알림', kind: 'work-alerts' },
+      { id: 'work-phrases', label: '자주 쓰는 문구', kind: 'work-phrases' },
+      { id: 'work-dog', label: '반려견 글감', kind: 'work-dog' },
+      { id: 'work-src', label: '소스', kind: 'work-src' },
+      { id: 'work-tally', label: '워크집계', kind: 'work-tally' },
       { id: 'work', label: 'WORK', tab: 'WORK', subs: [
         { k: 'work-boss', t: '워크부장', kids: [
           { k: 'work-boss', t: '리스트' }, { k: 'wk-done:boss', t: '완성한 작업물' }, { k: 'wk-set:boss', t: '설정' }
@@ -14669,16 +14788,13 @@
         { k: 'wk-stage:review', t: '검수', kids: [
           { k: 'wk-done:review', t: '완성한 작업물' }, { k: 'wk-set:review', t: '설정' }
         ] },
-        { k: 'work-tally', t: '워크집계' },
-        { k: 'work-set', t: '설정' },
-        { k: 'work-alerts', t: '알림' }, { k: 'work-phrases', t: '자주 쓰는 문구' },
-        { k: 'work-dog', t: '반려견 글감' }, { k: 'work-src', t: '소스' }
+        { k: 'work-set', t: '설정' }
       ] },
       { id: 'settings', label: '설정', settings: true }
     ],
     house: [
       { id: 'daily', label: '데일리', subs: [
-        { k: 'room:1', t: 'DAILY' }, { k: 'daily-memo', t: '일기장' }
+        { k: 'room:1', t: 'DAILY' }
       ] },
       { id: 'ledger', label: '가계부', kind: 'ledger', subs: [
         { k: 'shop-want', t: '살 것' }, { k: 'shop-bought', t: '산 것' }, { k: 'shop-cons', t: '소모품' }
@@ -14717,7 +14833,14 @@
     var key = wing === 'office' ? 'office' : 'house';
     var ids = cats.map(function (c) { return c.id; });
     var cur = Array.isArray(d.menuOrder[key]) ? d.menuOrder[key].filter(function (id) { return ids.indexOf(id) >= 0; }) : [];
-    ids.forEach(function (id) { if (cur.indexOf(id) < 0) cur.push(id); });
+    /* 업무 브리핑·보고서 옆 첫 줄에 들어가는 칸 — 저장된 차례에 없으면 그 자리에 끼워 넣어요 */
+    var firstRow = (wing === 'office' ? ['work-alerts', 'work-phrases', 'work-dog', 'work-src', 'work-tally'] : []);
+    var at = cur.indexOf('report');
+    ids.forEach(function (id) {
+      if (cur.indexOf(id) >= 0) return;
+      if (firstRow.indexOf(id) >= 0 && at >= 0) { cur.splice(at + 1, 0, id); at++; return; }
+      cur.push(id);
+    });
     return cur;
   }
   function kkMenuSaveOrder(wing, ids) {
@@ -14811,13 +14934,13 @@
         html += '<button type="button" class="ow-cats-sub' + (on2 ? ' on' : (open2 ? ' open' : '')) + '" data-act="kk-pop" data-kind="' + esc(sub.k) + '">' + esc(sub.t) + '</button>';
       });
       html += '</div>';
-      /* 두 번째 줄 — 워크부장·단계별 하위 페이지 (리스트 · 완성한 작업물 · 설정) */
+      /* 누른 부제 바로 아래에 붙는 2차 메뉴 (리스트 · 완성한 작업물 · 설정) */
       var parent = null;
       open.subs.forEach(function (sub) {
         if (sub && sub.kids && sub.k === act.sub) parent = sub;
       });
       if (parent) {
-        html += '<div class="ow-cats-kids">';
+        html += '<div class="ow-cats-kids" id="ow-cats-kids">';
         parent.kids.forEach(function (kid) {
           html += '<button type="button" class="ow-cats-kid' + (act.kid === kid.k ? ' on' : '') + '" data-act="kk-pop" data-kind="' + esc(kid.k) + '">' + esc(kid.t) + '</button>';
         });
@@ -14842,6 +14965,20 @@
     }
     host.hidden = false;
     host.innerHTML = owCatsHtml();
+    /* 2차 메뉴는 누른 부제 버튼과 같은 칸에 맞춰 바로 아래에 붙여요 */
+    var kids = host.querySelector('.ow-cats-kids');
+    var onSub = host.querySelector('.ow-cats-sub.on');
+    host.classList.toggle('has-kids', !!kids);
+    if (kids && onSub) {
+      var hr = host.getBoundingClientRect();
+      var br = onSub.getBoundingClientRect();
+      var pad = 10;
+      var boxLeft = Math.max(pad, Math.round(br.left - hr.left) - 8);
+      kids.style.marginLeft = (boxLeft - pad) + 'px';
+      var caret = Math.max(8, Math.round(br.left + br.width / 2 - (hr.left + boxLeft) - 4));
+      kids.style.setProperty('--caret', caret + 'px');
+      kids.style.maxWidth = 'calc(100% - ' + Math.max(0, boxLeft - pad + 6) + 'px)';
+    }
   }
 
   /* 큰 제목을 꾹 눌러 순서 바꾸기 */
@@ -15280,7 +15417,8 @@
     /* 팝업 안에서는 접힌 보고서 칸도 펼쳐서 보여 줘요 — 메모장 칸과 접이 카드는 접은 그대로 둡니다 */
     var keepMemo = (kkPopKind === 'room:4' || kkPopKind === 'room:1' || kkPopKind === 'daily-memo');
     Array.prototype.forEach.call(host.body.querySelectorAll('details'), function (d) {
-      if (keepMemo || (d.classList && (d.classList.contains('memo-board') || d.classList.contains('kh-fold') || d.classList.contains('wk-done-card')))) return;
+      if (keepMemo || (d.classList && (d.classList.contains('memo-board') || d.classList.contains('kh-fold') || d.classList.contains('wk-done-card')
+        || d.classList.contains('wk-more') || d.classList.contains('wk-plan-more') || d.classList.contains('wk-plan')))) return;
       try { d.open = true; } catch (e) { /* 무시 */ }
     });
     host.body.scrollTop = keep;
