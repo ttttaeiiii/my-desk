@@ -9908,6 +9908,8 @@
     wkRunOrder(order, photo, function () {
       wkBusy = false;
       saveH();
+      /* 끝난 뒤에 한 번 더 그려야 '업무지시' 버튼이 잠김에서 풀려요 */
+      wkRender();
     });
   }
 
@@ -10208,6 +10210,8 @@
     if (total == null && !items.length) return null;
     var status = String(q.status || q.grade || '').replace(/[\r\n]/g, ' ').trim().slice(0, 12);
     if (!status) status = total >= 85 ? '발행 가능' : (total >= 70 ? '수정 권장' : '수정 필요');
+    /* 배지 색은 상태 글자를 따라요 (86점이어도 '수정 권장'이면 주황) */
+    var badgeTone = /발행|가능|통과/.test(status) ? 'good' : (/권장/.test(status) ? 'warn' : (/필요|반려/.test(status) ? 'bad' : wkQTone(total)));
     var advice = [];
     var list = Array.isArray(q.advice) ? q.advice : (Array.isArray(q.advices) ? q.advices : (Array.isArray(q.fixes) ? q.fixes : null));
     if (!list) list = (q.advice || q.advices || q.fixes) ? [q.advice || q.advices || q.fixes] : [];
@@ -10224,7 +10228,7 @@
       advice.push({ badge: badge, title: title, body: body.slice(0, 500) });
       if (advice.length >= 6) return;
     });
-    return { total: total, status: status, tone: wkQTone(total), items: items, advice: advice };
+    return { total: total, status: status, tone: wkQTone(total), badgeTone: badgeTone, items: items, advice: advice };
   }
 
   /* 점수표만 따로 받기 — 검수 답에 quality가 없을 때, 또는 예전 기안서에 채울 때 */
@@ -10276,6 +10280,17 @@
       d.qualityAt = Date.now();
       saveH();
       wkRender();
+    });
+  }
+
+  /* 파이프라인 오류 — 버그봇에게 한 작업당 한 번만 알려요 */
+  function wkBugOnce(order, st) {
+    if (!order || order.bugReported) return;
+    order.bugReported = 1;
+    khBugReport({
+      source: 'WORK · ' + ((st && st.label) || '단계'),
+      message: (st && st.err) || '단계를 진행하지 못했어요',
+      where: order.title || ''
     });
   }
 
@@ -10335,7 +10350,7 @@
           st.status = st.text ? 'done' : 'fail';
           if (!st.text) {
             st.err = '빈 답을 받았어요';
-            khBugReport({ source: 'WORK · ' + (st.label || '단계'), message: st.err, where: order.title || '' });
+            wkBugOnce(order, st);
           }
           else wkCountDone(st.code);
           saveH();
@@ -10348,12 +10363,8 @@
           st.err = K.geminiErrorText ? K.geminiErrorText(err) : String(err && err.message || err);
           saveH();
           poSayText(st.code, '잠시 막혔어요', 2200);
-          /* 파이프라인이 막혔어요 — 버그봇이 케톡 개인톡 + 픽셀룸 말풍선으로 알려요 */
-          khBugReport({
-            source: 'WORK · ' + (st.label || '단계'),
-            message: st.err || '단계를 진행하지 못했어요',
-            where: order.title || ''
-          });
+          /* 파이프라인이 막혔어요 — 버그봇이 케톡 개인톡 + 픽셀룸 말풍선으로 알려요 (한 번에 한 번만) */
+          wkBugOnce(order, st);
           wkRender();
           i++;
           window.setTimeout(step, 700);
@@ -10504,7 +10515,7 @@
   function giQualityChip(d) {
     var q = d && d.quality;
     if (!q) return '';
-    return '<span class="rv-mini ' + esc(q.tone) + '">검수 ' + esc(String(q.total)) + '점 · ' + esc(q.status) + '</span>';
+    return '<span class="rv-mini ' + esc(q.badgeTone || q.tone) + '">검수 ' + esc(String(q.total)) + '점 · ' + esc(q.status) + '</span>';
   }
   function workApprovalHtml() {
     var list = giPending();
@@ -10562,7 +10573,7 @@
     var q = d.quality || null;
     var html = '<details class="rv-card' + (open ? ' open' : '') + '">'
       + '<summary><b class="rv-name">' + esc(d.title) + '</b>'
-      + (q ? '<span class="rv-badge ' + esc(q.tone) + '">' + esc(q.status) + '</span>' : '<span class="rv-badge none">점수표 없음</span>')
+      + (q ? '<span class="rv-badge ' + esc(q.badgeTone || q.tone) + '">' + esc(q.status) + '</span>' : '<span class="rv-badge none">점수표 없음</span>')
       + '</summary>'
       + '<div class="rv-body">';
     if (q) {
@@ -10619,7 +10630,7 @@
         + '<summary><b>' + esc(d.title) + '</b><em>' + esc(fileTime(d.acceptedAt || d.at) + ' 수락') + '</em></summary>'
         + '<div class="gi-body">'
         + '<div class="gi-meta"><span class="gi-ok-chip">승인 ' + esc(fileTime(d.acceptedAt || d.at)) + '</span>'
-        + (q ? '<span class="rv-mini ' + esc(q.tone) + '">검수 ' + esc(String(q.total)) + '점 · ' + esc(q.status) + '</span>' : '')
+        + (q ? '<span class="rv-mini ' + esc(q.badgeTone || q.tone) + '">검수 ' + esc(String(q.total)) + '점 · ' + esc(q.status) + '</span>' : '')
         + (d.rounds > 1 ? '<span class="gi-round">재작업 ' + (d.rounds - 1) + '번</span>' : '') + '</div>';
       if (d.final) html += '<pre class="gi-out">' + esc(d.final) + '</pre>';
       else html += '<p class="kh-empty-row">최종 본문이 비었어요</p>';
