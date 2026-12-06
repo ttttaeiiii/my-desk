@@ -10317,10 +10317,6 @@
         text: '[보완요청] ' + d.title + '\n' + text + '\n\n이 지시로 다시 기획해서 기안서로 올릴게요.'
       }, true);
       bumpUnread('b:' + boss);
-      if (w.bossNotes && Array.isArray(w.bossNotes)) {
-        /* 워크부장 설정에 이번 보완요청을 카드로 남겨 다음에도 지키게 */
-        w.bossNotes.push({ id: K.uid('wn-'), text: '[보완요청] ' + text, at: Date.now() });
-      }
     }
     saveH();
     var it = wkItem(d.listId);
