@@ -1507,6 +1507,16 @@
     }
     gistLocalChanged();
     autoBkSoon();
+    stCheckSoon();
+  }
+  /* 저장할 때마다가 아니라 5초에 한 번만 — 용량이 80%를 넘으면 버그봇이 알려 줘요 */
+  var stCheckT = 0;
+  function stCheckSoon() {
+    if (stCheckT) return;
+    stCheckT = window.setTimeout(function () {
+      stCheckT = 0;
+      try { if (window.KH && KH.storageCheck) KH.storageCheck(); } catch (e) { /* 무시 */ }
+    }, 5000);
   }
 
   function day(k) {

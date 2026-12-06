@@ -8092,6 +8092,33 @@
   }
   K.storageCardHtml = storageCardHtml;
 
+  /* 저장 용량 안전장치 — 기기 저장이 80%를 넘으면 버그봇이 하루 한 번 알려요 */
+  var stCheckAt = 0;
+  function storageAlarmCheck() {
+    try {
+      var now = Date.now();
+      if (now - stCheckAt < 60000) return;
+      stCheckAt = now;
+      var s = K.storageInfo ? K.storageInfo() : null;
+      if (!s) return;
+      if (num(s.pct) < 80) return;
+      var h = H();
+      if (!h.storageAlarm || typeof h.storageAlarm !== 'object') h.storageAlarm = {};
+      var day = K.dayKey(new Date());
+      var key = 'p80-' + day;
+      var old = 'p80-' + K.dayKey(K.addDays(new Date(), -14));
+      Object.keys(h.storageAlarm).forEach(function (k) { if (k < old) delete h.storageAlarm[k]; });
+      if (h.storageAlarm[key]) return;
+      h.storageAlarm[key] = 1;
+      khBugReport({
+        source: '저장 용량',
+        message: '기기 저장이 ' + Math.round(num(s.pct)) + '% 찼어요 · 오래된 작업물·일기를 정리해 주세요',
+        where: '남은 ' + kbText(s.free)
+      });
+    } catch (e) { /* 무시 */ }
+  }
+  K.storageCheck = storageAlarmCheck;
+
   function openBotProfile(code) {
     var html = '<div class="kh-profile">'
       + '<div class="kh-profile-av">' + avatar(code, 76) + '</div>'
@@ -9330,6 +9357,9 @@
     for (var i = 0; i < WK_STAGES.length; i++) if (WK_STAGES[i].key === key) return WK_STAGES[i];
     return null;
   }
+  /* 보관 기간 — 단계별 작업물 30일 · 완료건 180일 (하루 5건씩 쌓여도 기기가 버티게) */
+  var WK_KEEP_ORDER_MS = 30 * 24 * 60 * 60 * 1000;
+  var WK_KEEP_DRAFT_MS = 180 * 24 * 60 * 60 * 1000;
   function workDesk() {
     var h = H();
     if (!h.workDesk || typeof h.workDesk !== 'object') h.workDesk = {};
@@ -9346,6 +9376,16 @@
       if (!Array.isArray(w.stageNotes[st.key])) w.stageNotes[st.key] = [];
     });
     w.orders = w.orders.filter(function (o) { return o && typeof o === 'object' && o.id; });
+    /* 보관 기간 — 단계별 완성한 작업물은 30일, 수락한 기안서(완료건)는 180일 */
+    var nowT = Date.now();
+    var cutOrder = nowT - WK_KEEP_ORDER_MS;
+    if (w.orders.some(function (o) { return num(o.at) < cutOrder; })) {
+      w.orders = w.orders.filter(function (o) { return num(o.at) >= cutOrder; });
+    }
+    var cutDraft = nowT - WK_KEEP_DRAFT_MS;
+    if (w.drafts.some(function (d) { return d && d.status === 'accepted' && num(d.acceptedAt || d.at) < cutDraft; })) {
+      w.drafts = w.drafts.filter(function (d) { return !(d && d.status === 'accepted' && num(d.acceptedAt || d.at) < cutDraft); });
+    }
     return w;
   }
   /* 단계별 담은 사원 — 정해 두지 않았으면 WORK 사원 차례대로 나눠 맡아요 */
@@ -9402,6 +9442,7 @@
   }
   var wkPhoto = null;     /* 지금 첨부한 사진 — { data, mime, thumb, name } (사진 원본은 이 화면에만) */
   var wkSel = '';
+  var wkQuery = '';       /* 리스트 검색어 — 다시 그려도 남아 있게 */
   var wkPlanOpen = '';    /* 페이지 안에서 기획서를 펼쳐 고치는 리스트 id */
 
   /* 기획서 값 — 앱(app.js)이 넘겨주는 필드 양식에 그대로 넣어요 */
@@ -9632,15 +9673,31 @@
   function wkRowHtml(it) {
     var html = '';
     var parts = K.workItemParts ? K.workItemParts(it) : { title: it.title || '', platform: it.platform || '', amount: it.amount || 0 };
-    var sum = [parts.platform || '플랫폼 —', it.brand, parts.amount ? K.wonText(parts.amount) : '', it.ctype ? String(it.ctype).replace('실사용 후기형', '후기형') : '', it.due ? K.md(it.due) : ''].filter(Boolean).join(' · ');
+    var typeTxt = it.ctype ? String(it.ctype).replace('실사용 후기형', '후기형') : '';
+    var dday = wkDDay(it.due);
+    var kw = [];
+    if (it.kwMain) kw.push('#' + it.kwMain);
+    if (it.kwSub) kw.push('#' + it.kwSub);
+    var sub = [];
+    if (it.brand) sub.push(it.brand);
+    if (kw.length) sub.push(kw.join(' '));
+    if (typeTxt) sub.push(typeTxt);
     html += '<div class="wk-row' + (wkSel === it.id ? ' on' : '') + '">'
       + '<button type="button" class="wk-pick" data-kh="wk-sel" data-id="' + esc(it.id) + '">'
       + '<i class="wk-radio" aria-hidden="true"></i>'
       + '<span class="wk-row-t">'
+      + '<span class="wk-row-l1">'
       + (it.category ? '<em class="wk-row-cat">' + esc(it.category) + '</em>' : '')
-      + '<b>' + esc(parts.title || '제목 없음') + '</b>'
-      + '<em>' + esc(sum || '내용 없음') + '</em>'
-      + (it.insta ? '<em class="wk-row-insta">인스타</em>' : '')
+      + '<b>' + esc(parts.title || '제목 없음') + '</b></span>'
+      + '<span class="wk-row-meta">'
+      + '<i class="wk-badge plat">' + esc(parts.platform || '플랫폼 —') + '</i>'
+      + (parts.amount ? '<i class="wk-badge amt">' + esc(K.wonText(parts.amount)) + '</i>' : '')
+      + (it.due ? '<i class="wk-badge due">' + esc(K.md(it.due)) + '</i>' : '')
+      + (dday ? '<i class="wk-badge dday ' + esc(wkDDayTone(it.due)) + '">' + esc(dday) + '</i>' : '')
+      + (it.insta ? '<i class="wk-badge insta">인스타</i>' : '')
+      + '</span>'
+      + (sub.length ? '<span class="wk-row-sub">' + esc(sub.join(' · ')) + '</span>' : '')
+      + (it.brief ? '<span class="wk-row-brief">' + esc(String(it.brief).replace(/\s+/g, ' ').trim().slice(0, 90)) + '</span>' : '')
       + '</span>'
       + '</button>'
       + '<button type="button" class="wk-row-e" data-kh="wk-edit" data-id="' + esc(it.id) + '" aria-label="기획서 고치기">✎</button>'
@@ -9654,11 +9711,60 @@
         + '<button type="button" class="wk-plan-cancel" data-kh="wk-plan-close">취소</button></div>'
         + '</form></details>';
     }
-    /* 자세한 내용은 펼쳐서 — 기획서 전체를 접이식으로 */
-    html += '<details class="wk-more" data-more="' + esc(it.id) + '"><summary>자세히</summary><div class="wk-full">'
-      + wkFullHtml(it, parts)
-      + '</div></details>';
     return html;
+  }
+  /* 기한까지 남은 날 — D-Day · D-2 · D+1 */
+  function wkDDay(due) {
+    var k = String(due || '');
+    if (!k) return '';
+    var n = K.diffDays(K.todayKey(), k);
+    if (n === 0) return 'D-Day';
+    return n > 0 ? ('D-' + n) : ('D+' + (-n));
+  }
+  function wkDDayTone(due) {
+    var k = String(due || '');
+    if (!k) return '';
+    var n = K.diffDays(K.todayKey(), k);
+    if (n <= 0) return 'now';
+    if (n <= 3) return 'soon';
+    return 'far';
+  }
+
+  /* ---- 리스트 검색 ---- */
+  function wkQueryNorm() { return String(wkQuery || '').trim().toLowerCase(); }
+  function wkSearchMatch(it, q) {
+    if (!q) return true;
+    var parts = K.workItemParts ? K.workItemParts(it) : { title: it.title || '', platform: it.platform || '', amount: it.amount || 0 };
+    var hay = [parts.title, it.title, it.category, it.brand, it.kwMain, it.kwSub, it.ctype, it.tone, it.length, it.brief, it.guideline,
+      parts.platform, it.due, it.due ? K.md(it.due) : '', it.insta ? '인스타' : ''].filter(Boolean).join(' ').toLowerCase();
+    var words = q.split(/\s+/);
+    for (var i = 0; i < words.length; i++) {
+      if (words[i] && hay.indexOf(words[i]) < 0) return false;
+    }
+    return true;
+  }
+  /* 리스트 결과 — 검색 중이면 걸러낸 것만 · 기한별 3묶음은 그대로 */
+  function wkListResultsHtml(list) {
+    var q = wkQueryNorm();
+    var items = q ? (list || []).filter(function (it) { return wkSearchMatch(it, q); }) : (list || []);
+    var html = '';
+    if (q) html += '<p class="wk-hit">🔍 <b>' + esc(String(wkQuery).trim()) + '</b> · ' + items.length + '건</p>';
+    if (!items.length) {
+      return html + '<p class="kh-empty-row">' + (q ? '맞는 리스트가 없어요 · 다른 글자로 찾아보세요' : '리스트가 비었어요 · 위에 적고 추가해 보세요') + '</p>';
+    }
+    /* 기한별 3묶음 — 오늘(지난 마감 포함) · 이번 주 남은 날 · 다음(다음 주 이후·기한 없음) */
+    wkDueGroups(items).forEach(function (g) {
+      if (!g.items.length) return;
+      html += '<div class="wk-group-h ' + g.key + '"><b>' + g.label + '</b><i>' + g.items.length + '</i></div>';
+      g.items.forEach(function (it) { html += wkRowHtml(it); });
+    });
+    return html;
+  }
+  function wkPaintResults() {
+    var host = document.getElementById('wk-list-results');
+    if (host) host.innerHTML = wkListResultsHtml(wkList());
+    var btn = document.getElementById('wk-list-clear');
+    if (btn) btn.classList.toggle('on', !!wkQueryNorm());
   }
 
   function workBossHtml() {
@@ -9699,13 +9805,13 @@
       + (K.workPlanExtraHtml ? K.workPlanExtraHtml({}) : '')
       + '</details>'
       + '</form></details>';
-    if (!list.length) html += '<p class="kh-empty-row">리스트가 비었어요 · 위에 적고 추가해 보세요</p>';
-    /* 기한별 3묶음 — 오늘(지난 마감 포함) · 이번 주 남은 날 · 다음(다음 주 이후·기한 없음) */
-    wkDueGroups(list).forEach(function (g) {
-      if (!g.items.length) return;
-      html += '<div class="wk-group-h ' + g.key + '"><b>' + g.label + '</b><i>' + g.items.length + '</i></div>';
-      g.items.forEach(function (it) { html += wkRowHtml(it); });
-    });
+    /* 검색 — 글자만 치면 바로 걸러요 */
+    html += '<div class="wk-search">'
+      + '<input class="wk-search-in" id="wk-list-search" type="text" value="' + esc(wkQuery) + '"'
+      + ' placeholder="🔍 제품명·브랜드·키워드 검색" aria-label="리스트 검색" autocomplete="off" spellcheck="false" enterkeyhint="search">'
+      + '<button type="button" class="wk-search-x' + (wkQueryNorm() ? ' on' : '') + '" id="wk-list-clear" data-kh="wk-q-clear" aria-label="검색어 지우기">✕</button>'
+      + '</div>';
+    html += '<div id="wk-list-results">' + wkListResultsHtml(list) + '</div>';
     html += '</div>';
     /* 업무지시 */
     var run = wkRunId ? wkOrderOf(wkRunId) : null;
@@ -9784,17 +9890,20 @@
     var notes = kind === 'team' ? w.teamNotes : (kind === 'boss' ? w.bossNotes : wkStageNotes(kind));
     var stage = wkWantedStage(kind);
     var html = '<div class="wk-set">';
+    /* 상단 고정 바 — 입력 · 직원 */
+    html += '<div class="wk-set-bar">'
+      + '<button type="button" class="wk-bar-in" data-kh="wk-note-add" data-kind="' + esc(kind) + '">입력</button>';
     if (stage) {
-      /* 이 단계를 맡은 사원 고르기 */
       var staff = wkPickStaff();
       var cur = wkStageStaff(kind);
-      html += '<div class="wk-staff-pick"><b>맡은 사원</b><div class="wk-staff-chips">';
+      html += '<div class="wk-bar-staff"><b>직원</b><div class="wk-staff-chips">';
       staff.forEach(function (code) {
         html += '<button type="button" class="wk-staff-chip' + (code === cur ? ' on' : '') + '" data-kh="wk-stage-staff" data-stage="' + esc(kind) + '" data-code="' + esc(code) + '">'
           + esc(botName(code)) + '</button>';
       });
       html += '</div></div>';
     }
+    html += '</div>';
     html += '<div class="wk-set-list">';
     if (!notes.length) html += '<p class="kh-empty-row">아직 주의사항 카드가 없어요</p>';
     notes.forEach(function (n) {
@@ -9805,7 +9914,6 @@
         + '</div>';
     });
     html += '</div>';
-    html += '<button type="button" class="wk-note-add" data-kh="wk-note-add" data-kind="' + esc(kind) + '">＋ 주의사항 카드</button>';
     html += '</div>';
     return html;
   }
@@ -10789,6 +10897,7 @@
       return;
     }
     if (act === 'wk-plan-close') { wkPlanOpen = ''; wkRender(); return; }
+    if (act === 'wk-q-clear') { wkQuery = ''; wkRender(); return; }
     if (act === 'wk-add-close') {
       var abox = document.getElementById('wk-addbox');
       if (abox) abox.open = false;
@@ -10852,6 +10961,20 @@
     var f = el.files && el.files[0];
     if (f) wkCompressImage(f, null);
     try { el.value = ''; } catch (e2) { /* 무시 */ }
+  });
+  /* 리스트 검색 — 글자를 칠 때마다 결과 칸만 다시 그려요 (한글 조합·포커스 유지) */
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'wk-list-search') return;
+    wkQuery = el.value;
+    if (e.isComposing) return;
+    wkPaintResults();
+  });
+  document.addEventListener('compositionend', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'wk-list-search') return;
+    wkQuery = el.value;
+    wkPaintResults();
   });
 
   /* 픽셀룸 직원 — 350ms 꾹 누르면 수정(맡은 업무·삭제), 버그봇은 톡 누르면 용량 체크 */
