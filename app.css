@@ -5274,10 +5274,11 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .gi-note p{margin:0;font-size:10.8px;font-weight:700;color:#7c6a52;line-height:1.6;white-space:pre-wrap}
 .gi-out{margin:0 0 9px;padding:9px 10px;border-radius:11px;background:#fbfaf7;border:1px solid rgba(76,67,86,.12);
   font-size:11px;line-height:1.7;color:#4c4356;white-space:pre-wrap;word-break:break-word;max-height:340px;overflow:auto}
-.gi-btns{display:flex;gap:6px}
-.gi-btns button{flex:1;padding:9px 0;border-radius:11px;border:0;font-size:11.5px;font-weight:900;cursor:pointer}
+.gi-btns{display:flex;gap:5px}
+.gi-btns button{flex:1;padding:9px 0;border-radius:11px;border:0;font-size:11px;font-weight:900;cursor:pointer}
 .gi-ok{background:linear-gradient(120deg,#b9e3c9,#93d3ae);color:#2f6b4d}
 .gi-no{background:#fdeef1;color:#c05a70;border:1.3px solid rgba(220,140,155,.45)!important}
+.gi-del{background:#f3f3f5;color:#6f6f7d;border:1.3px solid rgba(150,150,165,.4)!important}
 .gi-form{margin-top:7px}
 .gi-form textarea{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:11px;border:1.5px solid rgba(76,67,86,.24);
   background:#fffdfb;font-size:11.5px;font-family:inherit;color:#4c4356;line-height:1.6;resize:vertical}

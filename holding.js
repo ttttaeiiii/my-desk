@@ -10303,6 +10303,8 @@
       + '분량 미달 절대 금지! 기획서의 [원고 분량](예: 1,500자 이상, 2,000자 이상)을 반드시 넘겨. 공백 포함 목표 글자수보다 200~300자 더 넉넉히 써.\n'
       + '요약하거나 일찍 끝내지 마. 분량을 채우려면 도입부(250자 이상) + 소제목 4~5개(소제목 하나당 350~450자, 구체적인 사용 장면·질감·장단점·비교·꿀팁을 4~6문장으로 길게 풀어쓰기) + 마무리(200자 이상) 구조로 써.\n'
       + '다 쓰고 나서 스스로 글자수를 세 봐. 목표보다 200~300자 모자라면 장면·비교·꿀팁 문단을 더 붙여 다시 채워.\n\n'
+      + '[내용 누락 금지]\n'
+      + '기획서([제품명], [키워드], [광고주 요청사항], [강조 포인트]), [워크부장] 사진 추출 내용, [주의사항]에 적힌 조건과 정보를 단 하나도 빼먹지 말고 전부 본문에 자연스럽게 녹여 넣어. 쓰기 전에 빠진 항목이 없는지 체크해.\n\n'
       + '[말투 — 첫 문장부터 마지막 문장까지]\n'
       + '기획서의 [글의 말투](예: MZ 갸루 말투, 반말, 수다체 등)와 [작성자 실제 말투 예시글]의 어미·감탄사·리듬을 첫 문장부터 마지막 문장까지 100% 밀고 나가. 중간에 얌전한 AI 설명투(~입니다, ~할 수 있습니다, ~해보세요)로 절대 풀리지 마.\n'
       + '분량이 길어져도 말투는 끝까지 유지해. 마지막 마무리 문단까지 같은 어미와 리듬으로 써. ' + WK_NO_AI
@@ -10321,7 +10323,7 @@
     '· 구체성 감점: 실제 사용감이나 구체적 장면 없이 뜬구름 잡는 칭찬만 있으면 콘텐츠 구성·정보 정확성·발행 적합성을 70점대 이하로 깎는다.',
     '· 키워드 감점: 메인·서브 키워드를 어색하게 도배했거나 빠짐없이 넣지 못했으면 SEO 최적화를 70점 이하로 깎는다.',
     '· 분량·말투 감점: 기획서의 원고 분량·글의 말투를 못 맞췄으면 발행 적합성·콘텐츠 구성을 70점대 이하로 깎는다.',
-    '· 분량 확인: 본문의 실제 글자 수(공백 포함)를 직접 세어 기획서의 [원고 분량]과 맞대 봐. 200자 이상 모자라면 발행 적합성·콘텐츠 구성을 70점대 이하로 깎고, reason에 실제 글자 수를 적어.',
+    '· 분량 확인: 본문의 실제 글자 수(공백 포함)는 위 [초안 실제 글자 수]에 코드가 세어 둔 값이야. 직접 다시 세지 말고 그 숫자를 기획서의 [원고 분량]과 맞대 봐. 200자 이상 모자라면 발행 적합성·콘텐츠 구성을 70점대 이하로 깎고, reason에 실제 글자 수를 적어.',
     '· 변별력: 90점 이상은 사람이 쓴 것처럼 자연스럽고 흠잡을 데가 없을 때만 준다. 보통 초안은 냉정하게 70~84점(수정 권장)이나 69점 이하(수정 필요)가 나오게 매긴다.',
     '· 점수를 후하게 주지 마. 잘 쓴 부분이 있어도 한 항목이라도 크게 걸리면 종합 점수에 그대로 반영한다.',
     '아래 두 예시의 숫자는 형식만 보여 주는 것이야. 실제 점수는 위 채점 기준대로 매겨. 예시의 86·72나 68점 같은 고정 점수를 습관처럼 따라 찍지 마.',
@@ -10394,6 +10396,9 @@
       if (txt) stageOut.push('[' + st.label + ']\n' + txt);
     });
     if (stageOut.length) parts.push('[단계별 결과물]\n' + stageOut.join('\n\n'));
+    /* 글자 수는 AI가 세면 틀리니 코드가 직접 세어 넘겨요 */
+    var draftTxt = wkLatestStageText(order, 'draft');
+    if (draftTxt) parts.push('[초안 실제 글자 수] 공백 포함 ' + draftTxt.length + '자 / 공백 제외 ' + draftTxt.replace(/\s+/g, '').length + '자');
     if (order.reworkNote) parts.push('[워크부장 보완요청]\n' + order.reworkNote);
     var ex = wkExampleBlock('review');
     if (ex) parts.push(ex.trim());
@@ -11104,7 +11109,8 @@
         + '<button type="button" class="gi-copy" data-kh="gi-copy" data-id="' + esc(d.id) + '"'
         + (d.final ? '' : ' disabled aria-disabled="true"') + '>원고 복사</button>'
         + '<button type="button" class="gi-ok" data-kh="gi-ok" data-id="' + esc(d.id) + '">수락</button>'
-        + '<button type="button" class="gi-no" data-kh="gi-no" data-id="' + esc(d.id) + '">보완요청</button></div>';
+        + '<button type="button" class="gi-no" data-kh="gi-no" data-id="' + esc(d.id) + '">보완요청</button>'
+        + '<button type="button" class="gi-del" data-kh="gi-reject" data-id="' + esc(d.id) + '">거절</button></div>';
       if (giNoteOpen === d.id) {
         html += '<form class="gi-form" data-kh-form="gi-rework" data-id="' + esc(d.id) + '" autocomplete="off">'
           + '<textarea name="note" rows="3" placeholder="워크부장에게 보낼 보완요청을 적어 주세요"></textarea>'
@@ -11227,6 +11233,21 @@
     saveH();
     wkRender();
     K.toast('기안서를 수락했어요');
+  }
+  /* 거절 — 이 기안서는 안 쓰겠다는 뜻이라 목록에서 바로 지워요 */
+  function giReject(id) {
+    var w = workDesk();
+    var idx = -1;
+    for (var i = 0; i < w.drafts.length; i++) {
+      if (w.drafts[i] && w.drafts[i].id === id) { idx = i; break; }
+    }
+    if (idx < 0) return;
+    w.drafts.splice(idx, 1);
+    if (giNoteOpen === id) giNoteOpen = '';
+    delete giOpenIds[id];
+    saveH();
+    wkRender();
+    K.toast('🗑️ 기안서를 거절(삭제)했어요');
   }
   /* 보완요청 — 워크부장에게 전하고, 그 지시로 파이프라인을 다시 돌려요 */
   function giRework(id, note) {
@@ -11362,6 +11383,7 @@
     /* 기안서 결재 */
     if (act === 'bk-clean') { storageClean(); return; }
     if (act === 'gi-ok') { giAccept(el.getAttribute('data-id')); return; }
+    if (act === 'gi-reject') { giReject(el.getAttribute('data-id')); return; }
     if (act === 'gi-no') {
       var gid = el.getAttribute('data-id') || '';
       giNoteOpen = (giNoteOpen === gid) ? '' : gid;

@@ -7493,9 +7493,9 @@
   /* 새 키는 AQ.(AI Studio 인증 키·Vertex Express) 또는 AIza...(옛 표준 키)로 시작해요.
      같은 키라도 발급 경로에 따라 연결 주소가 달라서 callGemini가 두 곳을 다 시도해요. */
   /* 2026년 12월 기준으로 무료 키에서 자주 통하는 모델부터.
-     답이 빠른 경량(lite) 모델을 먼저, 일반 flash는 그다음에 둬요. 실제로 이 키가 쓸 수 있는 모델은
+     정식 flash 모델을 먼저 부르고, 경량(lite) 모델은 앞이 다 막혔을 때만 마지막 예비로 둬요. 실제로 이 키가 쓸 수 있는 모델은
      아래 discoverGeminiModels가 구글 ListModels로 확인해서 이 목록을 대신해요. */
-  var GEMINI_MODELS = ['gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-2.5-flash'];
+  var GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-3.5-flash', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite'];
   var GEMINI_LIST_URL = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100';
   /* 텍스트 대화에 못 쓰는 모델(임베딩·이미지·영상·음성 등)은 목록에서 걸러요 */
   var GEMINI_MODEL_SKIP = ['embedding', 'imagen', 'veo', 'tts', 'audio', 'native-audio', 'image', 'robotics', 'computer-use'];
@@ -7784,15 +7784,15 @@
   }
 
   /* 모델 이름의 우선순위 — 작을수록 먼저 시도.
-     답이 1~2초로 빠른 경량(lite) 모델을 일반 flash보다 먼저, 그 안에서는 새 버전 먼저, pro는 맨 뒤. */
+     정식 flash를 먼저(그 안에서는 새 버전 먼저), 경량(lite)은 마지막 예비로 뒤에 두고, pro는 맨 뒤. */
   function geminiModelRank(name) {
     var n = String(name || '').replace(/^models\//, '').toLowerCase();
     if (!n || n.indexOf('gemini') < 0) return -1;
     if (GEMINI_MODEL_SKIP.some(function (w) { return n.indexOf(w) >= 0; })) return -1;
     if (!/flash|lite|pro/.test(n)) return -1;
-    /* lite는 thinking 지연 없이 빨리 답해요 — 0번대(lite) → 100번대(flash) → 200번대(pro) */
+    /* 100번대(정식 flash) → 200번대(lite 예비) → 300번대(pro) */
     var lite = n.indexOf('lite') >= 0;
-    var base = lite ? 0 : 100;
+    var base = lite ? 200 : 100;
     /* 같은 종류라면 새 세대 먼저 */
     if (n.indexOf('3.6-flash') >= 0) return base + 10;
     if (n.indexOf('3.5-flash') >= 0) return base + 20;
@@ -7804,7 +7804,7 @@
     if (n.indexOf('flash-latest') >= 0) return base + 80;
     if (n.indexOf('flash') >= 0) return base + 90;
     if (n.indexOf('lite') >= 0) return 95;
-    if (n.indexOf('pro') >= 0) return 200;
+    if (n.indexOf('pro') >= 0) return 300;
     return -1;
   }
 
