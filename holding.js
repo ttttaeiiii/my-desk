@@ -10564,17 +10564,22 @@
       items.push({ key: def.key, label: def.label, score: got[def.key], tone: wkQTone(got[def.key]) });
     });
     var total = wkQScore(q.total != null ? q.total : (q.score != null ? q.score : q.overall));
+    var fixedTotal = false;
     if (items.length) {
       var sum = 0;
       items.forEach(function (x) { sum += x.score; });
       var avg = Math.round(sum / items.length);
       /* 9개 항목 점수가 다 있으면 종합은 그 평균이어야 해요 —
          AI가 68점 같은 고정 점수를 찍어 항목과 5점 넘게 어긋나면 평균으로 바로잡아요 */
-      if (total == null || (items.length >= WK_Q_ITEMS.length && Math.abs(total - avg) > 5)) total = avg;
+      if (total == null || (items.length >= WK_Q_ITEMS.length && Math.abs(total - avg) > 5)) {
+        if (total != null) fixedTotal = true;
+        total = avg;
+      }
     }
     if (total == null && !items.length) return null;
     var status = String(q.status || q.grade || '').replace(/[\r\n]/g, ' ').trim().slice(0, 12);
-    if (!status) status = total >= 85 ? '발행 가능' : (total >= 70 ? '수정 권장' : '수정 필요');
+    /* 종합 점수를 항목 평균으로 바로잡았으면 상태 글자도 그 점수대에 맞춰요 (77점인데 '수정 필요'로 남지 않게) */
+    if (!status || fixedTotal) status = total >= 85 ? '발행 가능' : (total >= 70 ? '수정 권장' : '수정 필요');
     /* 배지 색은 상태 글자를 따라요 (86점이어도 '수정 권장'이면 주황) */
     var badgeTone = /발행|가능|통과/.test(status) ? 'good' : (/권장/.test(status) ? 'warn' : (/필요|반려/.test(status) ? 'bad' : wkQTone(total)));
     var advice = [];
