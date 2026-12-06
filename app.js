@@ -15156,9 +15156,13 @@
       var hr = host.getBoundingClientRect();
       var br = onSub.getBoundingClientRect();
       var pad = 10;
+      /* 부제 버튼 아래에 붙이되, 오른쪽 끝 버튼이어도 세 칸이 한 줄에 들어가게 자리를 잡아요 */
+      var need = 300;
+      var maxLeft = Math.max(pad, Math.round(hr.width) - need - pad);
       var boxLeft = Math.max(pad, Math.round(br.left - hr.left) - 8);
+      if (boxLeft > maxLeft) boxLeft = maxLeft;
       kids.style.marginLeft = (boxLeft - pad) + 'px';
-      var caret = Math.max(8, Math.round(br.left + br.width / 2 - (hr.left + boxLeft) - 4));
+      var caret = Math.max(10, Math.min(need - 20, Math.round(br.left + br.width / 2 - (hr.left + boxLeft) - 4)));
       kids.style.setProperty('--caret', caret + 'px');
       kids.style.maxWidth = 'calc(100% - ' + Math.max(0, boxLeft - pad + 6) + 'px)';
     }
