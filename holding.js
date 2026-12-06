@@ -8074,12 +8074,12 @@
     var level = s.level || 'ok';
     var badge = level === 'bad' ? '주의 · 거의 참' : (level === 'warn' ? '조금씩 차요' : '넉넉합니다');
     var note = level === 'bad'
-      ? '저장 자리가 거의 찼어요 · 오래된 일기·식단 기록을 정리해 주세요'
+      ? '저장 자리가 거의 찼어요 · 아래 백업 정리를 먼저 눌러 보세요'
       : (level === 'warn'
-        ? '절반을 넘었어요 · 사진·기록을 조금 정리하면 여유가 생겨요'
+        ? '절반을 넘었어요 · 백업 정리를 누르면 바로 여유가 생겨요'
         : '저장할 자리가 넉넉해요 · 지금처럼 쓰셔도 돼요');
     var pct = Math.max(1, Math.min(100, Math.round(s.pct || 0)));
-    var html = '<div class="disk-card">';
+    var html = '<div class="disk-card" id="disk-card">';
     html += '<div class="disk-h"><b>저장 용량 체크</b><span class="disk-badge' + (level === 'ok' ? '' : (level === 'warn' ? ' warn' : ' bad')) + '">' + esc(badge) + '</span></div>';
     html += '<div class="disk-row"><span>앱 데이터</span><b>' + kbText(s.data) + '</b></div>';
     html += '<div class="disk-row"><span>자동 백업 ' + (s.backups || 0) + '개</span><b>' + kbText(s.backupBytes) + '</b></div>';
@@ -8087,10 +8087,40 @@
     html += '<div class="disk-bar"><i class="' + (level === 'ok' ? '' : level) + '" style="width:' + pct + '%"></i></div>';
     html += '<div class="disk-row"><span>기기 저장 ' + pct + '% 사용</span><b>남은 ' + kbText(s.free) + '</b></div>';
     html += '<p class="disk-note">' + esc(note) + '</p>';
+    html += '<div class="disk-clean-row"><button type="button" class="disk-clean" data-kh="bk-clean">백업 정리</button></div>';
     html += '</div>';
     return html;
   }
   K.storageCardHtml = storageCardHtml;
+  /* '백업 정리' — 가장 최근 한 장만 남기고 오래된 자동 백업을 비워요
+     · 한 장만 남았을 땐 그것까지 지울지 한 번 물어봐요 (Gist 백업은 그대로) */
+  function storageClean() {
+    var out = null;
+    try { out = K.autoBkClean ? K.autoBkClean(true) : null; } catch (e) { out = null; }
+    if (!out) { K.toast('정리할 백업이 없어요'); return; }
+    var repaint = function () {
+      var host = document.getElementById('disk-card');
+      if (host) host.outerHTML = storageCardHtml();
+    };
+    if (out.removed) {
+      K.toast('오래된 자동 백업 ' + out.removed + '개를 지웠어요 · ' + kbText(out.freed) + ' 비웠어요');
+      repaint();
+      return;
+    }
+    var s = null;
+    try { s = K.storageInfo ? K.storageInfo() : null; } catch (e2) { s = null; }
+    if (!s || !s.backups) { K.toast('지울 백업이 없어요'); return; }
+    var all = null;
+    K.askConfirm({
+      text: '최근 자동 백업 1개(' + kbText(s.backupBytes) + ')까지 지울까요? Gist 백업은 그대로 남아요.',
+      ok: '지우기', cancel: '그대로', tone: 'danger', ico: '🗑',
+      onOk: function () {
+        try { all = K.autoBkClean ? K.autoBkClean(false) : null; } catch (e3) { all = null; }
+        K.toast(all && all.removed ? ('자동 백업을 비웠어요 · ' + kbText(all.freed) + ' 비웠어요') : '지울 백업이 없어요');
+        repaint();
+      }
+    });
+  }
 
   /* 저장 용량 안전장치 — 기기 저장이 80%를 넘으면 버그봇이 하루 한 번 알려요 */
   var stCheckAt = 0;
@@ -9377,6 +9407,8 @@
       if (!Array.isArray(w.stageNotes[st.key])) w.stageNotes[st.key] = [];
     });
     w.orders = w.orders.filter(function (o) { return o && typeof o === 'object' && o.id; });
+    /* 예전에 저장해 둔 작업물 썸네일(사진)은 지워요 — 기기 저장을 크게 먹었어요 */
+    w.orders.forEach(function (o) { if (o.thumb) { delete o.thumb; } });
     /* 보관 기간 — 단계별 완성한 작업물은 14일, 기안서(완료건·원고 검수 결과)는 30일 */
     var nowT = Date.now();
     var cutOrder = nowT - WK_KEEP_ORDER_MS;
@@ -9970,6 +10002,117 @@
     return html;
   }
 
+  /* ---- WORK 설정 › 예시글 — 직접 쓴 블로그 글을 붙여 두면 제목·본문·검수가 그 말투를 따라요 ---- */
+  var wkExOpen = {};   /* 펼쳐 둔 예시글 카드 */
+  document.addEventListener('toggle', function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute) return;
+    var id = el.getAttribute('data-wkex');
+    if (!id) return;
+    if (el.open) wkExOpen[id] = 1;
+    else delete wkExOpen[id];
+  }, true);
+  function wkExamples() {
+    var w = workDesk();
+    if (!Array.isArray(w.styleExamples)) w.styleExamples = [];
+    w.styleExamples = w.styleExamples.filter(function (x) {
+      return x && typeof x === 'object' && x.id && String(x.text || '').trim();
+    });
+    return w.styleExamples;
+  }
+  function wkExampleTitle(x) {
+    var t = String((x && x.title) || '').trim();
+    if (t) return t;
+    var first = String((x && x.text) || '').split('\n')[0].trim();
+    return first.slice(0, 30) || '예시글';
+  }
+  function workExamplesHtml() {
+    var list = wkExamples();
+    var html = '<div class="wk-set wk-ex">';
+    html += '<div class="wk-set-bar">'
+      + '<button type="button" class="wk-bar-in" data-kh="wk-ex-add">+ 예시글</button>'
+      + '<span class="wk-ex-n">' + list.length + '편</span></div>';
+    html += '<div class="wk-set-list">';
+    if (!list.length) {
+      html += '<p class="kh-empty-row">직접 쓴 블로그 글을 붙여 두면 제목·본문·검수가 그 말투로 써요</p>';
+    }
+    list.forEach(function (x) {
+      var n = String(x.text || '').replace(/\s+/g, ' ').trim().length;
+      html += '<details class="wk-ex-card" data-wkex="' + esc(x.id) + '"' + (wkExOpen[x.id] ? ' open' : '') + '>'
+        + '<summary><b>' + esc(wkExampleTitle(x)) + '</b><em>' + n + '자</em></summary>'
+        + '<div class="wk-ex-body"><p class="wk-ex-text">' + esc(x.text) + '</p>'
+        + '<div class="wk-ex-btns">'
+        + '<button type="button" class="wk-ex-e" data-kh="wk-ex-edit" data-id="' + esc(x.id) + '">수정</button>'
+        + '<button type="button" class="wk-ex-x" data-kh="wk-ex-del" data-id="' + esc(x.id) + '">지우기</button>'
+        + '</div></div></details>';
+    });
+    html += '</div></div>';
+    return html;
+  }
+  K.workExamplesHtml = workExamplesHtml;
+  function wkExampleSheet(id) {
+    var list = wkExamples();
+    var cur = null;
+    list.forEach(function (x) { if (x.id === id) cur = x; });
+    K.openSheet({
+      title: cur ? '예시글 고치기' : '예시글 붙여넣기',
+      fields: [
+        { name: 'title', label: '제목 (비워도 돼요)', value: cur ? (cur.title || '') : '', placeholder: '예: 케로 산책 후기' },
+        { name: 'text', label: '블로그 글', type: 'textarea', value: cur ? cur.text : '', placeholder: '직접 쓴 글을 붙여넣어 주세요 (1,500자 내외)' }
+      ],
+      onSubmit: function (v) {
+        var text = String(v.text || '').replace(/\r/g, '').trim().slice(0, 4000);
+        if (!text) { K.toast('글을 붙여넣어 주세요'); return; }
+        var title = String(v.title || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+        if (cur) {
+          cur.title = title; cur.text = text; cur.at = Date.now();
+        } else {
+          list.unshift({ id: K.uid('wx-'), title: title, text: text, at: Date.now() });
+        }
+        saveH();
+        wkRender();
+        K.toast(cur ? '예시글을 고쳤어요' : '예시글을 넣었어요');
+      }
+    });
+  }
+  function wkExampleDel(id) {
+    var list = wkExamples();
+    var hit = null;
+    list.forEach(function (x) { if (x.id === id) hit = x; });
+    if (!hit) return;
+    K.askConfirm({
+      text: '이 예시글을 지울까요?', ok: '지우기', cancel: '그대로', tone: 'danger', ico: '🗑',
+      onOk: function () {
+        var w = workDesk();
+        delete wkExOpen[id];
+        w.styleExamples = wkExamples().filter(function (x) { return x.id !== id; });
+        saveH();
+        wkRender();
+        K.toast('예시글을 지웠어요');
+      }
+    });
+  }
+  /* 제목·본문·검수 프롬프트에 붙는 [작성자 실제 말투 예시글] — 너무 길면 6,000자까지만 */
+  function wkExampleBlock(stage) {
+    var list = wkExamples();
+    if (!list.length) return '';
+    var out = [], total = 0;
+    list.forEach(function (x, i) {
+      if (out.length >= 4) return;
+      var t = String(x.text || '').trim();
+      if (!t) return;
+      var piece = '[' + (i + 1) + '] ' + (x.title ? x.title + '\n' : '') + t;
+      if (total + piece.length > 6000 && out.length) return;
+      total += piece.length;
+      out.push(piece);
+    });
+    if (!out.length) return '';
+    var head = stage === 'review'
+      ? '아래는 작성자가 직접 쓴 글이다. 원고의 말투·어미·문장 호흡이 이 글들과 다르면 발행 적합성·문장 자연스러움을 깎는다.\n\n'
+      : '아래는 작성자가 직접 쓴 글이다. 이 글들의 말투·어미·문장 호흡을 그대로 따라 써.\n\n';
+    return '\n\n[작성자 실제 말투 예시글]\n' + head + out.join('\n\n---\n\n');
+  }
+
   /* 체중 상태 — PT 팝업 맨 위 카드 (현재·목표·BMI·남은 kg) */
   function weightStatusHtml() {
     var cur = curWeightKg();
@@ -10062,7 +10205,8 @@
         ctype: it.ctype || '', tone: it.tone || '', length: it.length || '', brief: it.brief || '',
         guideline: it.guideline || ''
       },
-      thumb: usePhoto ? wkPhoto.thumb : '',
+      /* 썸네일은 기기에 남기지 않아요 — 사진은 이 화면에서 잠깐 보기만 하고, 저장엔 안 실어요 */
+      thumb: '',
       reworkNote: String(opt.reworkNote || ''),
       fromDraft: String(opt.fromDraft || ''),
       steps: steps, final: '', issues: [], status: 'run'
@@ -10146,13 +10290,15 @@
     lines.push(st.stage === 'review' ? '한국어로 JSON만 답한다.' : '한국어로, 다른 인사말이나 설명 없이 결과만 답한다.');
     return lines.join('\n\n');
   }
+  /* 글빛이·다듬이에게 늘 붙이는 말 — AI가 쓴 티가 나지 않게 */
+  var WK_NO_AI = 'AI가 쓴 티가 나지 않게 "~에 대해 알아보겠습니다", "결론적으로", "~할 수 있습니다", "다양한 장점이 있습니다" 같은 뻔한 AI 상투어와 교과서식 나열을 쓰지 마. 실제 블로거가 경험담을 말하듯 문장 길이와 어미(~해요, ~거든요, ~더라고요 등)를 기획서 말투에 맞게 자연스럽게 섞어 써.';
   var WK_TASK = {
     photo: '첨부한 사진에 적힌 글자와 상품 정보(제품명·브랜드·키워드·특징·요청사항·가격·주의사항)를 빠짐없이 읽어 정리해. 사진에 없는 건 지어내지 마.',
     product: '제품과 브랜드를 분석해. (1) 제품 특징·성분·사양 (2) 타깃 고객 (3) 장점과 단점 (4) 비슷한 제품과 다른 점 (5) 블로그에서 강조할 포인트를 정리해.',
     seo: 'SEO와 키워드를 분석해. (1) 메인 키워드 (2) 서브 키워드와 연관 키워드 (3) 검색 의도 (4) 키워드를 넣을 자리 (5) 제목·소제목에 쓸 키워드 조합을 정리해.',
     direction: '콘텐츠 방향을 기획해. (1) 글의 목적과 한 줄 컨셉 (2) 독자가 얻어 갈 것 (3) 소제목 순서와 각 소제목에서 다룰 내용 (4) 첫 문단 후킹 방향 (5) 빼야 할 말을 정리해.',
-    title: '제목 후보 5개와 첫 문단을 써. 제목에는 메인 키워드를 넣고, 말투는 기획서를 따라. 첫 문단은 3~5문장으로 후킹하게, 소제목 첫 두 개의 문단도 함께 써.',
-    draft: '기획서의 콘텐츠 유형·글의 말투·원고 분량에 맞춰 블로그 본문을 완성해. 소제목을 넣고 분량 기준을 채워. 마크다운 기호 없이 본문만.'
+    title: '제목 후보 5개와 첫 문단을 써. 제목에는 메인 키워드를 넣고, 말투는 기획서를 따라. 첫 문단은 3~5문장으로 후킹하게, 소제목 첫 두 개의 문단도 함께 써. ' + WK_NO_AI,
+    draft: '기획서의 콘텐츠 유형·글의 말투·원고 분량에 맞춰 블로그 본문을 완성해. 소제목을 넣고 분량 기준을 채워. 마크다운 기호 없이 본문만. ' + WK_NO_AI
   };
   /* 검수 실장이 보는 문제 — 앞 단계 결과물 · 기획서 · WORK 설정을 다 대조해요 */
   var WK_REVIEW_TASK = [
@@ -10162,8 +10308,17 @@
     '· 기획서의 콘텐츠 유형·말투·원고 분량에 못 미친 곳',
     '· 광고주 요청사항·가이드라인·주의사항을 어긴 곳',
     '· 앞 단계 분석과 본문이 서로 다른 곳',
+    '[채점 기준 — 깐깐한 네이버 블로그 편집장]',
+    '너는 원고를 그냥 통과시키는 사람이 아니다. 발행을 맡은 15년차 네이버 블로그 편집장처럼, 사람이 읽었을 때 걸리는 곳을 찾아 냉정하게 깎는다. 잘 썼다는 칭찬부터 하지 마.',
+    '· AI투 감점: "~에 대해 알아보겠습니다", "결론적으로", "다양한 측면에서", "~할 수 있습니다", 기계적인 1·2·3 나열, 번역투, 과장된 상투어가 보이면 문장 자연스러움·중복 및 독창성을 60~70점대로 매긴다. advice에서 어느 문장이 AI 같은지 그 문장을 그대로 인용해 짚어 준다.',
+    '· 구체성 감점: 실제 사용감이나 구체적 장면 없이 뜬구름 잡는 칭찬만 있으면 콘텐츠 구성·정보 정확성·발행 적합성을 70점대 이하로 깎는다.',
+    '· 키워드 감점: 메인·서브 키워드를 어색하게 도배했거나 빠짐없이 넣지 못했으면 SEO 최적화를 70점 이하로 깎는다.',
+    '· 분량·말투 감점: 기획서의 원고 분량·글의 말투를 못 맞췄으면 발행 적합성·콘텐츠 구성을 70점대 이하로 깎는다.',
+    '· 변별력: 90점 이상은 사람이 쓴 것처럼 자연스럽고 흠잡을 데가 없을 때만 준다. 보통 초안은 냉정하게 70~84점(수정 권장)이나 69점 이하(수정 필요)가 나오게 매긴다.',
+    '· 점수를 후하게 주지 마. 잘 쓴 부분이 있어도 한 항목이라도 크게 걸리면 종합 점수에 그대로 반영한다.',
+    '아래 두 예시의 숫자는 형식만 보여 주는 것이야. 실제 점수는 위 채점 기준대로 매겨.',
     '문제가 없으면 아래처럼 답해. final에는 기획서의 분량·말투·키워드에 맞춰 다듬은 최종 본문 전체를 넣어.',
-    '{"pass":true,"stage":"","reason":"","quality":{"total":88,"status":"발행 가능","items":[{"label":"맞춤법 및 문법","score":100},{"label":"문장 자연스러움","score":90},{"label":"가독성","score":88},{"label":"SEO 최적화","score":84},{"label":"제목 및 도입부","score":90},{"label":"콘텐츠 구성","score":92},{"label":"정보 정확성","score":90},{"label":"중복 및 독창성","score":82},{"label":"발행 적합성","score":86}],"advice":[]},"final":"최종 본문 전체"}',
+    '{"pass":true,"stage":"","reason":"","quality":{"total":86,"status":"발행 가능","items":[{"label":"맞춤법 및 문법","score":94},{"label":"문장 자연스러움","score":88},{"label":"가독성","score":86},{"label":"SEO 최적화","score":84},{"label":"제목 및 도입부","score":88},{"label":"콘텐츠 구성","score":88},{"label":"정보 정확성","score":86},{"label":"중복 및 독창성","score":80},{"label":"발행 적합성","score":86}],"advice":[]},"final":"최종 본문 전체"}',
     '문제가 있으면 아래처럼 답해. stage에는 문제가 생긴 단계 하나를 product·seo·direction·title·draft 중에서 골라 적고, reason에는 어느 부분이 왜 문제인지 한 줄로 적어.',
     '{"pass":false,"stage":"draft","reason":"메인 키워드가 빠졌고 분량이 800자뿐이에요","quality":{"total":72,"status":"수정 권장","items":[{"label":"맞춤법 및 문법","score":95},{"label":"문장 자연스러움","score":82},{"label":"가독성","score":78},{"label":"SEO 최적화","score":60},{"label":"제목 및 도입부","score":75},{"label":"콘텐츠 구성","score":80},{"label":"정보 정확성","score":85},{"label":"중복 및 독창성","score":70},{"label":"발행 적합성","score":65}],"advice":[{"badge":"수정 필요","title":"중복 표현","body":"같은 문장이 여러 문단에서 반복돼. 한 번만 남기고 나머지는 다른 말로 바꿔 줘."}]},"final":""}',
     '· quality는 원고 품질 점수표야. 위 두 예시처럼 늘 넣어.',
@@ -10172,7 +10327,7 @@
     '  6 콘텐츠 구성 · 7 정보 정확성 · 8 중복 및 독창성 · 9 발행 적합성',
     '· quality.total은 종합 콘텐츠 품질 점수(0~100 정수)야. 항목 점수를 보고 정해.',
     '· quality.status는 85점 이상이면 "발행 가능", 70~84점이면 "수정 권장", 69점 이하면 "수정 필요" 중 하나야.',
-    '· quality.advice는 주요 수정 권장 사항이야. 고칠 곳마다 {"badge":"수정 필요","title":"짧은 소제목","body":"무엇을 어떻게 고칠지 1~2문장"}을 넣어. 고칠 곳이 없으면 빈 배열로 둬.',
+    '· quality.advice는 주요 수정 권장 사항이야. 고칠 곳마다 {"badge":"수정 필요","title":"짧은 소제목","body":"무엇을 어떻게 고칠지 1~2문장"}을 넣어. AI투·번역투가 보이면 어느 문장인지 인용해서 꼭 한 칸 넣어. 고칠 곳이 없으면 빈 배열로 둬.',
     '· 문제가 있으면 final은 빈 문자열로 둬.',
     '· JSON 문자열 안의 줄바꿈은 \\n 으로 적어.',
     '· JSON 밖에 다른 글자를 절대 붙이지 마.'
@@ -10194,7 +10349,8 @@
       task = '검수에서 걸린 단계라 다시 맡았어. 아래 [워크부장 보완요청]과 [앞 단계 결과]를 반영해서 이번엔 제대로 다시 해.\n\n' + task;
     }
     var note = order.reworkNote ? ('\n\n[워크부장 보완요청]\n' + order.reworkNote) : '';
-    return form + note + (prev.length ? '\n\n[앞 단계 결과]\n' + prev.join('\n\n') : '') + '\n\n[네가 할 일]\n' + task;
+    var ex = (st.key === 'title' || st.key === 'draft' || st.stage === 'review') ? wkExampleBlock(st.stage || st.key) : '';
+    return form + note + ex + (prev.length ? '\n\n[앞 단계 결과]\n' + prev.join('\n\n') : '') + '\n\n[네가 할 일]\n' + task;
   }
   /* 워크부장이 화원들에게 넘기는 지시 한 장 (사진이 없을 때는 기획서를 그대로 정리) */
   function wkBossNote(order) {
@@ -10231,6 +10387,8 @@
     });
     if (stageOut.length) parts.push('[단계별 결과물]\n' + stageOut.join('\n\n'));
     if (order.reworkNote) parts.push('[워크부장 보완요청]\n' + order.reworkNote);
+    var ex = wkExampleBlock('review');
+    if (ex) parts.push(ex.trim());
     parts.push(WK_REVIEW_TASK);
     return parts.join('\n\n');
   }
@@ -10803,6 +10961,8 @@
 
   /* ---- 기안서 화면 — 결재대기건 · 원고 검수 결과 · 완료건 ---- */
   var giNoteOpen = '';
+  /* 사용자가 펼쳐 둔 기안서 카드 — 다시 그려도 접히지 않게 기억해요 */
+  var giOpenIds = {};
   function giDrafts() {
     var w = workDesk();
     return w.drafts.slice().sort(function (a, b) {
@@ -10897,7 +11057,8 @@
     list.forEach(function (d) {
       var st = d.status || 'pending';
       var who = d.owner || '';
-      html += '<details class="gi-card ' + esc(st) + '">'
+      html += '<details class="gi-card ' + esc(st) + '" data-gi-card="' + esc(d.id) + '"'
+        + ((giNoteOpen === d.id || giOpenIds[d.id]) ? ' open' : '') + '>'
         + '<summary><b>' + esc(d.title) + '</b><em>' + esc((d.category ? d.category + ' · ' : '') + fileTime(d.at) + ' · ' + giStatusText(st)) + '</em></summary>'
         + '<div class="gi-body">';
       if (who || d.quality) {
@@ -10938,6 +11099,15 @@
   }
   K.workApprovalHtml = workApprovalHtml;
   K.workApprovalCount = workApprovalCount;
+  /* 펼침/접힘을 기억해요 — 보완요청을 눌러 다시 그려도 입력창이 보이게 */
+  document.addEventListener('toggle', function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute) return;
+    var id = el.getAttribute('data-gi-card');
+    if (!id) return;
+    if (el.open) giOpenIds[id] = 1;
+    else delete giOpenIds[id];
+  }, true);
 
   /* ---- 원고 검수 결과 — 기안서 하나에 카드 하나 ---- */
   function rvGauge(score, small) {
@@ -11035,6 +11205,7 @@
     if (!d) return;
     d.status = 'accepted';
     d.acceptedAt = Date.now();
+    delete giOpenIds[id];
     saveH();
     wkRender();
     K.toast('기안서를 수락했어요');
@@ -11051,6 +11222,7 @@
     d.reworkNote = text;
     d.reworkAt = Date.now();
     giNoteOpen = '';
+    delete giOpenIds[id];
     var boss = '';
     try { boss = wkWorkStaff()[0] || ''; } catch (e) { boss = ''; }
     wkWorkStaff().forEach(function (c) { if (String(botName(c)).replace(/\s+/g, '') === '워크부장') boss = c; });
@@ -11164,13 +11336,18 @@
       return;
     }
     if (act === 'wk-new') { wkNewItem(); return; }
+    if (act === 'wk-ex-add') { wkExampleSheet(''); return; }
+    if (act === 'wk-ex-edit') { wkExampleSheet(el.getAttribute('data-id') || ''); return; }
+    if (act === 'wk-ex-del') { wkExampleDel(el.getAttribute('data-id') || ''); return; }
     if (act === 'wk-order') { wkStartOrder(); return; }
     if (act === 'wk-stop') { wkStopOrder(); return; }
     /* 기안서 결재 */
+    if (act === 'bk-clean') { storageClean(); return; }
     if (act === 'gi-ok') { giAccept(el.getAttribute('data-id')); return; }
     if (act === 'gi-no') {
       var gid = el.getAttribute('data-id') || '';
       giNoteOpen = (giNoteOpen === gid) ? '' : gid;
+      if (giNoteOpen) giOpenIds[gid] = 1;
       wkRender();
       if (giNoteOpen) {
         window.setTimeout(function () {

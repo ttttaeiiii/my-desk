@@ -1507,6 +1507,7 @@
     }
     gistLocalChanged();
     autoBkSoon();
+    autoBkPruneSoon();
     stCheckSoon();
   }
   /* 저장할 때마다가 아니라 5초에 한 번만 — 용량이 80%를 넘으면 버그봇이 알려 줘요 */
@@ -12510,13 +12511,19 @@
   });
 
   /* ---------------------------------------------------------
-     18-0. ☁️ 최근 자동 백업 — 앱을 열거나 바뀐 뒤 하루 한 번, 최근 5장을 이 기기에 남겨요
+     18-0. ☁️ 최근 자동 백업 — 앱을 열거나 바뀐 뒤 하루 한 번, 최근 2장만 이 기기에 남겨요
+     · 백업은 기록 전체를 통째로 담아서 5장만 쌓여도 기기 저장(5MB)을 다 먹었어요
+     · 그래서 2장으로 줄이고, 두 장을 합친 크기에도 선을 둬요
   --------------------------------------------------------- */
   var KK_AUTO_KEY = 'kk-auto-backups';
-  var KK_AUTO_MAX = 5;
-  /* 백업이 저장 공간을 다 먹어 원래 기록 저장을 막지 않도록 전체 크기에도 선을 둓요 */
-  var KK_AUTO_BUDGET = 700000;
+  var MAX_AUTO_BK = 2;
+  /* 이 기기에 남기는 자동 백업은 이틀까지만 — 그보다 오래된 건 지워요 */
+  var KK_AUTO_KEEP_MS = 48 * 3600 * 1000;
+  /* 백업이 저장 공간을 다 먹어 원래 기록 저장을 막지 않도록 전체 크기에도 선을 둬요 */
+  var KK_AUTO_BUDGET = 500000;
   var autoBkTimer = null;
+  var autoBkGuardOk = false;   /* 이번 판에서 이미 정리했나 — 저장할 때마다 다시 읽지 않게 */
+  var autoBkPruneT = 0;
 
   function autoBkList() {
     try {
@@ -12527,6 +12534,64 @@
   }
   function autoBkBytes(s) {
     try { return new TextEncoder().encode(s).length; } catch (e) { return String(s || '').length; }
+  }
+  /* 최근 MAX_AUTO_BK장 안에서, 이틀이 지난 백업은 빼고, 합친 글자 수가 KK_AUTO_BUDGET을 넘지 않게 잘라요 */
+  function autoBkTrim(list) {
+    var now = Date.now();
+    var out = (list || []).filter(function (x) {
+      if (!x || !x.json || typeof x.json !== 'string') return false;
+      var at = Number(x.at);
+      if (!isFinite(at) || !at) return false;
+      return (now - at) <= KK_AUTO_KEEP_MS;
+    }).slice(0, MAX_AUTO_BK);
+    var total = out.reduce(function (a, x) { return a + String((x && x.json) || '').length; }, 0);
+    while (out.length > 1 && total > KK_AUTO_BUDGET) {
+      var gone = out.pop();
+      total -= String((gone && gone.json) || '').length;
+    }
+    return out;
+  }
+  /* 이미 쌓여 있던 백업을 2장으로 줄여요 — 앱을 열 때·저장할 때 한 번씩 */
+  function autoBkPrune() {
+    autoBkGuardOk = true;
+    var raw = null;
+    try { raw = window.localStorage.getItem(KK_AUTO_KEY); } catch (e) { return 0; }
+    if (!raw) return 0;
+    var list = autoBkList();
+    var kept = autoBkTrim(list);
+    if (kept.length === list.length) return 0;
+    try {
+      window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(kept));
+    } catch (e2) {
+      /* 자리가 없어 못 줄이면 가장 최근 한 장만 남겨 보고, 그것도 안 되면 비워요 */
+      try { window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(kept.slice(0, 1))); }
+      catch (e3) { try { window.localStorage.removeItem(KK_AUTO_KEY); } catch (e4) { /* 무시 */ } }
+    }
+    return list.length - kept.length;
+  }
+  function autoBkPruneSoon() {
+    if (autoBkGuardOk || autoBkPruneT) return;
+    autoBkPruneT = window.setTimeout(function () {
+      autoBkPruneT = 0;
+      try { autoBkPrune(); } catch (e) { /* 무시 */ }
+    }, 4000);
+  }
+  /* 버그봇 용량 카드의 '백업 정리' — 오래된 백업을 지우고 비운 크기를 돌려줘요 */
+  function autoBkClean(keepNewest) {
+    autoBkGuardOk = true;
+    var list = autoBkList();
+    var keep = keepNewest ? list.slice(0, 1) : [];
+    var freed = 0;
+    for (var i = keep.length; i < list.length; i++) {
+      freed += String((list[i] && list[i].json) || '').length * 2;   /* 기기 저장은 글자당 2바이트 */
+    }
+    try {
+      if (keep.length) window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(keep));
+      else window.localStorage.removeItem(KK_AUTO_KEY);
+    } catch (e) {
+      try { window.localStorage.removeItem(KK_AUTO_KEY); } catch (e2) { /* 무시 */ }
+    }
+    return { removed: list.length - keep.length, freed: freed };
   }
   function autoBkRun(force) {
     var list = autoBkList();
@@ -12543,12 +12608,8 @@
     } else {
       list.unshift(entry);
     }
-    list = list.slice(0, KK_AUTO_MAX);
-    var total = list.reduce(function (a, x) { return a + String(x.json || '').length; }, 0);
-    while (list.length > 1 && total > KK_AUTO_BUDGET) {
-      var gone = list.pop();
-      total -= String((gone && gone.json) || '').length;
-    }
+    list = autoBkTrim(list);
+    autoBkGuardOk = false;   /* 새로 한 장 남겼으니 다음 저장 때 한 번 더 확인 */
     while (list.length) {
       try { window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(list)); return true; }
       catch (e) { list.pop(); }
@@ -12601,6 +12662,8 @@
     try { if (window.KH && KH.rerender) KH.rerender(); } catch (e) { /* 무시 */ }
     toast('자동 백업으로 되돌렸어요');
   }
+  /* 앱을 열 때 — 예전에 5장까지 쌓인 백업이 있으면 바로 2장으로 줄여요 */
+  try { autoBkPrune(); } catch (e0) { /* 무시 */ }
 
   function gistClock(stamp) {
     var d = new Date(stamp);
@@ -14917,6 +14980,8 @@
     aiOn: aiOn, callGemini: callGemini, geminiErrorText: geminiErrorText,
     gistNudge: function () { if (!gistOn() || gist.busy || gist.pushing || gist.applying) return; gistAutoPush(); },
     saveNow: gistSaveNow,
+    autoBkPrune: autoBkPrune,
+    autoBkClean: autoBkClean,
     aiUsageText: aiUsageText, aiUsagePct: aiUsagePct, aiUsageToday: usageToday,
     botAiOf: botAiOf, aiSlotInfo: aiSlotInfo, aiMajority: aiMajority,
     gardenPanelsHtml: function () {
@@ -15016,7 +15081,7 @@
     'report-day': '일간보고서', 'report-m': '월간보고서', 'report-y': '년간보고서',
     'work-tally': '워크집계', 'work-alerts': '알림', 'work-phrases': '자주 쓰는 문구',
     'work-dog': '반려견 글감', 'work-src': '소스', 'work-list': '리스트',
-    'work-boss': '리스트', 'work-set': 'WORK 설정',
+    'work-boss': '리스트', 'work-set': 'WORK 설정', 'wk-examples': '예시글',
     'wk-done:boss': '완성한 작업물', 'wk-set:boss': '설정',
     'wk-stage:product': '제품 및 브랜드 분석', 'wk-done:product': '완성한 작업물',
     'wk-set:product': '설정', 'wk-stage:seo': 'SEO 및 키워드 분석',
@@ -15074,7 +15139,10 @@
           { k: 'wk-review', t: '원고 검수 결과' },
           { k: 'wk-approved', t: '완료건' }
         ] },
-        { k: 'work-set', t: '설정' }
+        { k: 'work-set', t: '설정', kids: [
+          { k: 'work-set', t: '주의사항' },
+          { k: 'wk-examples', t: '예시글' }
+        ] }
       ] },
       { id: 'settings', label: '설정', settings: true }
     ],
@@ -15497,6 +15565,7 @@
     if (kind.indexOf('wk-set:') === 0) return (KH.workSetHtml ? KH.workSetHtml(kind.slice(7)) : '');
     if (kind.indexOf('wk-stage:') === 0) return (KH.workDoneHtml ? KH.workDoneHtml(kind.slice(9)) : '');
     if (kind === 'work-set') return (KH.workSetHtml ? KH.workSetHtml('team') : '');
+    if (kind === 'wk-examples') return (KH.workExamplesHtml ? KH.workExamplesHtml() : '');
     if (kind === 'work-alerts') return alarmCardHtml(true);
     if (kind === 'work-phrases') return phraseCardHtml(true);
     if (kind === 'work-dog') return workNoteCardHtml(kkEnsureNote('work-dog'), true);
@@ -15725,7 +15794,7 @@
     Array.prototype.forEach.call(host.body.querySelectorAll('details'), function (d) {
       if (keepMemo || (d.classList && (d.classList.contains('memo-board') || d.classList.contains('kh-fold') || d.classList.contains('wk-done-card')
         || d.classList.contains('wk-more') || d.classList.contains('wk-plan-more') || d.classList.contains('wk-plan') || d.classList.contains('gi-card')
-        || d.classList.contains('rv-card')))) return;
+        || d.classList.contains('rv-card') || d.classList.contains('wk-ex-card')))) return;
       try { d.open = true; } catch (e) { /* 무시 */ }
     });
     host.body.scrollTop = keep;

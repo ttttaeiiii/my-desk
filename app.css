@@ -5228,6 +5228,9 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .disk-bar i.warn{background:linear-gradient(90deg,#ffe0a3,#f5c46a)}
 .disk-bar i.bad{background:linear-gradient(90deg,#ffb3c0,#f4808f)}
 .disk-note{margin:5px 0 0;font-size:9.8px;font-weight:800;color:#8b9aa6;line-height:1.45}
+.disk-clean-row{display:flex;justify-content:flex-end;margin:7px 0 0}
+.disk-clean{font:inherit;font-size:9.8px;font-weight:900;padding:5px 12px;border-radius:999px;border:1.5px solid rgba(90,130,170,.4);background:#fff;color:#3f5c72;cursor:pointer}
+.disk-clean:active{transform:scale(.97);background:#eef6ff}
 
 /* ---------- 2026-12-06 WORK · 리스트 제품 카테고리 / 제품명 분리 · 기한 묶음 ---------- */
 .wl-cat-in{flex:0 1 36%;min-width:0}
@@ -5391,6 +5394,18 @@ body:not([data-wing="office"]) .office-wing{display:flex}
   background:linear-gradient(120deg,#c8b0ee,#a98fd8);color:#fff;font-size:11.5px;font-weight:900;
   box-shadow:0 2px 0 rgba(120,90,140,.3)}
 .wk-bar-in:active{transform:translateY(1px);box-shadow:none}
+/* WORK 설정 › 예시글 */
+.wk-ex-n{margin-left:auto;font-size:9.8px;font-weight:900;color:#8b9aa6}
+.wk-ex-card{border:1.5px solid rgba(120,140,170,.28);border-radius:12px;background:#fff;overflow:hidden}
+.wk-ex-card>summary{display:flex;align-items:center;gap:6px;padding:9px 11px;cursor:pointer;list-style:none}
+.wk-ex-card>summary::-webkit-details-marker{display:none}
+.wk-ex-card>summary b{flex:1;min-width:0;font-size:11px;font-weight:900;color:#3f5c72;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wk-ex-card>summary em{flex:none;font-style:normal;font-size:9.4px;font-weight:800;color:#8b9aa6}
+.wk-ex-body{padding:0 11px 10px;border-top:1px dashed rgba(120,140,170,.25)}
+.wk-ex-text{margin:8px 0;max-height:220px;overflow:auto;font-size:10.6px;line-height:1.62;color:#4d5f6c;white-space:pre-wrap}
+.wk-ex-btns{display:flex;justify-content:flex-end;gap:6px}
+.wk-ex-e,.wk-ex-x{font:inherit;font-size:9.6px;font-weight:900;padding:4px 10px;border-radius:999px;border:1.4px solid rgba(120,140,170,.35);background:#fff;color:#3f5c72;cursor:pointer}
+.wk-ex-x{color:#a5476a;border-color:rgba(200,120,140,.45)}
 .wk-bar-staff{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
 .wk-bar-staff>b{flex:none;font-size:10.5px;font-weight:900;color:#5a4380;letter-spacing:-.02em;background:#f1e9ff;border:1px solid rgba(138,111,184,.3);border-radius:999px;padding:3px 8px}
 .wk-bar-staff .wk-staff-chips{flex:1;min-width:0;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
