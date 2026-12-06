@@ -6623,6 +6623,7 @@
       el: staffEl || furnEl, staff: !!staffEl,
       code: staffEl ? staffEl.getAttribute('data-code') : '',
       id: furnEl ? furnEl.getAttribute('data-id') : '',
+      onBub: !!(e.target.closest && e.target.closest('.po-bub')),
       x0: e.clientX, y0: e.clientY, moved: false, r: r
     };
     poDrag.el.classList.add('grab');
@@ -6663,6 +6664,12 @@
         saveLayout();
       }
     } else if (d.staff) {
+      /* 버그봇이 오류 말풍선을 띄운 상태에서 말풍선을 톡 누르면 그 톡을 열어요 */
+      if (d.onBub && d.code === 'BUG' && poSayOf('BUG')) {
+        poStaffLongFired = Date.now();
+        openTalkWith('BUG');
+        return;
+      }
       poBubble(d.code);
     } else if (d.el.classList.contains('po-f-desk')) {
       /* 꾸미기 중에 책상을 톡 누르면 그 책상 지정석을 골라요 */
@@ -10866,9 +10873,6 @@
     if (!el) return;
     if (Date.now() - poStaffLongFired < 700) return;
     if ((el.getAttribute('data-code') || '') !== 'BUG') return;
-    /* 떠 있는 말풍선을 누르면 그 톡을 바로 열어요 */
-    var bub = e.target.closest ? e.target.closest('.po-bub') : null;
-    if (bub && bub.classList && bub.classList.contains('on')) { openTalkWith('BUG'); return; }
     openBotProfile('BUG');
   });
   function poStaffPressCancel() {
