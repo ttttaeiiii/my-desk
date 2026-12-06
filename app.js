@@ -1456,6 +1456,14 @@
       /* 플랫폼 · 브랜드명+물품명 · 금액 칸 — 있는 항목만 남기고, 예전 한 줄 글은 그대로 둬요 */
       if (typeof it.platform === 'string') out.platform = it.platform.slice(0, 14);
       if (typeof it.title === 'string') out.title = it.title.slice(0, 60);
+      if (typeof it.brand === 'string') out.brand = it.brand.slice(0, 30);
+      if (typeof it.kwMain === 'string') out.kwMain = it.kwMain.slice(0, 40);
+      if (typeof it.kwSub === 'string') out.kwSub = it.kwSub.slice(0, 60);
+      if (typeof it.ctype === 'string') out.ctype = it.ctype.slice(0, 20);
+      if (typeof it.tone === 'string') out.tone = it.tone.slice(0, 40);
+      if (typeof it.length === 'string') out.length = it.length.slice(0, 20);
+      if (typeof it.brief === 'string') out.brief = it.brief.slice(0, 2000);
+      if (typeof it.guideline === 'string') out.guideline = it.guideline.slice(0, 2000);
       if (typeof it.amount === 'number' && isFinite(it.amount) && it.amount >= 0) out.amount = Math.round(it.amount);
       if (it.insta) out.insta = true;
       if (!out.text && (out.title || out.platform || out.amount)) out.text = workTextOf(out);
@@ -6296,7 +6304,10 @@
       + '<div class="field"><label>금액</label><input type="text" name="amount" inputmode="numeric" maxlength="12" value="'
       + esc(v.amount == null ? '' : v.amount) + '" placeholder="예) 50000"></div>'
       + '</div>'
-      + '<div class="field"><label>기간</label><input type="date" name="due" value="' + esc(v.due || '') + '"></div>';
+      + '<div class="field"><label>기간</label><input type="date" name="due" value="' + esc(v.due || '') + '"></div>'
+      + '<div class="field"><label>인스타 여부</label>'
+      + '<label class="wl-insta-pick sheet-insta"><input type="checkbox" name="insta"' + (v.insta ? ' checked' : '')
+      + '><span>인스타</span></label></div>';
   }
   function workPlanValues(form) {
     function val(n) { var el = form ? form.querySelector('[name="' + n + '"]') : null; return el ? String(el.value == null ? '' : el.value) : ''; }
@@ -6378,8 +6389,6 @@
     };
     openSheet({
       title: '블로그 콘텐츠 기획서',
-      topAction: '<label class="wl-insta-pick sheet-insta"><input type="checkbox" name="insta"' + (v.insta ? ' checked' : '')
-        + '><span>인스타</span></label>',
       body: workPlanFieldsHtml(v),
       onSubmit: function (val) {
         var keep = {
@@ -11831,6 +11840,9 @@
   var gist = {
     token: '', id: '', login: '', stamp: '', at: '', base: '', checkedAt: 0,
     panelOpen: false, busy: false, applying: false, pushing: false, pushAgain: false,
+    /* dirty — 이 기기에서 고쳤는데 아직 Gist에 안 올라간 상태.
+       올리기 전에는 Gist 내용으로 이 기기를 절대 덮어쓰지 않아요. */
+    dirty: false, dirtyAt: 0, flushedAt: 0,
     state: '', text: '', timer: null
   };
 
@@ -11937,6 +11949,7 @@
     /* 가계부·CALCULATE 서랍처럼 방 안에서 따로 그리는 화면도 바로 새 값으로 */
     try { if (window.KH && KH.paintDeptPanels) KH.paintDeptPanels(); } catch (e) { /* 무시 */ }
     if (rev) gist.base = String(rev);
+    gist.dirty = false;
     var rs = String((payload && payload.updatedAt) || '');
     if (rs) { gist.at = rs; gist.stamp = rs; }
     gistSaveCfg();
@@ -11991,6 +12004,7 @@
     }
     return gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function (g) {
       gist.pushing = false;
+      gist.dirty = false;
       gist.stamp = stamp;
       gist.at = stamp;
       /* 방금 올린 revision을 이 기기의 기준으로 — 다음에 제 것을 다시 내려받지 않게 */
@@ -12057,6 +12071,36 @@
     gist.waiting = false;
     gistAutoPush(0);
   }
+  /* 창을 닫거나 탭을 가릴 때 — 아직 안 올라간 저장을 바로 내보내요 (PC에서 창을 닫아도 날아가지 않게)
+     · keepalive 는 60KB까지만 돼서 큰 저장본은 그냥 다음에 이어 올려요. */
+  function gistFlushNow() {
+    if (!gistOn() || !gist.dirty || gist.pushing || gist.applying) return;
+    var stamp = gist.stamp || new Date().toISOString();
+    var content;
+    try { content = JSON.stringify(gistPayload(stamp)); } catch (e) { return; }
+    if (content.length > 60000) return;
+    try {
+      fetch(GIST_API + '/gists/' + gist.id, {
+        method: 'PATCH',
+        headers: {
+          'Accept': 'application/vnd.github+json',
+          'Authorization': 'Bearer ' + gist.token,
+          'X-GitHub-Api-Version': '2022-11-28',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ description: GIST_DESC, files: (function () { var f = {}; f[GIST_FILE] = { content: content }; return f; })() }),
+        keepalive: true,
+        cache: 'no-store'
+      }).then(function (res) {
+        if (res && res.ok) { gist.dirty = false; gist.stamp = stamp; }
+      }).catch(function () { /* 다음에 다시 */ });
+    } catch (e) { /* 무시 */ }
+  }
+  window.addEventListener('pagehide', gistFlushNow);
+  window.addEventListener('beforeunload', gistFlushNow);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') gistFlushNow();
+  });
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible') gistResume();
   });
@@ -12072,6 +12116,8 @@
     gist.waiting = false;
     gistFetchMeta().then(function (out) {
       if (gistRemoteIsNew(out)) {
+        /* 이 기기에서 방금 고친 게 아직 안 올라갔으면 덮어쓰지 않고 올려요 */
+        if (gist.dirty) { gistPush(true); return; }
         gistApplyRemote(out.payload, out.rev);
         gist.state = 'ok';
         gist.text = '다른 기기의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
@@ -12108,7 +12154,7 @@
     gist.timer = window.setTimeout(function () {
       gist.timer = null;
       gistAutoPush();
-    }, 60000);
+    }, 2500);
   }
 
   /* 자리 옮기기처럼 바로 굳혀야 하는 저장 — 기기 저장은 바로, Gist는 1.5초 뒤 올려요 */
@@ -12123,10 +12169,12 @@
     }, 1500);
   }
 
-  /* 어느 기기에서든 저장할 때마다 — 로컬 시각을 남기고 연결돼 있으면 1분 뒤 올려요 */
+  /* 어느 기기에서든 저장할 때마다 — 로컬 시각을 남기고 연결돼 있으면 짧게 모아 올려요 */
   function gistLocalChanged() {
     if (gist.applying) return;
     gist.stamp = new Date().toISOString();
+    gist.dirty = true;
+    gist.dirtyAt = Date.now();
     try { window.localStorage.setItem(GIST_STAMP_KEY, gist.stamp); } catch (e) { /* 무시 */ }
     if (!gistOn()) return;
     gistQueuePush();
@@ -12300,11 +12348,14 @@
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible') return;
     if (!gistOn() || gist.busy || gist.pushing || gist.applying) return;
+    /* 아직 안 올라간 수정이 있으면 Gist를 내려받지 않고 내 것을 올려요 */
+    if (gist.dirty) { gistAutoPush(); return; }
     var now = Date.now();
     if (now - (gist.checkedAt || 0) < 15000) return;
     gist.checkedAt = now;
     gistFetchMeta().then(function (out) {
       if (!gistRemoteIsNew(out)) { gist.base = String(out.rev || gist.base || ''); gistSaveCfg(); return; }
+      if (gist.dirty) { gistAutoPush(); return; }
       gistApplyRemote(out.payload, out.rev);
       gist.state = 'ok';
       gist.text = 'Gist의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
@@ -12718,6 +12769,7 @@
     return {
       v: 5, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {}, hiddenRooms: [],
       pets: pets, botNames: {}, botLooks: {}, botRanks: {}, botDepts: {}, botAis: {}, wing: 'house',
+      botGone: {}, deletedBots: {}, customBots: {}, botWings: {}, hiddenLooks: {},
       menuOrder: { office: [], house: [] }
     };
   }
@@ -12781,6 +12833,24 @@
     if (d.savedLayout && typeof d.savedLayout !== 'object') d.savedLayout = null;
     /* 사용자가 꾹 눌러 바꾼 비서봇 이름 */
     if (!d.botNames || typeof d.botNames !== 'object') d.botNames = {};
+    /* 목록에서 뻔 사원 — botGone 이 원래 이름이고, 예전에 deletedBots 로 적힌 저장본도 함께 읽어요 */
+    if (!d.botGone || typeof d.botGone !== 'object') d.botGone = {};
+    if (!d.deletedBots || typeof d.deletedBots !== 'object') d.deletedBots = {};
+    Object.keys(d.deletedBots).forEach(function (k) { if (d.deletedBots[k]) d.botGone[k] = 1; });
+    Object.keys(d.botGone).forEach(function (k) { if (d.botGone[k]) d.deletedBots[k] = 1; });
+    /* 사용자가 새로 채운 사원 */
+    if (!d.customBots || typeof d.customBots !== 'object') d.customBots = {};
+    if (!d.botWings || typeof d.botWings !== 'object') d.botWings = {};
+    if (!d.hiddenLooks || typeof d.hiddenLooks !== 'object') d.hiddenLooks = {};
+    /* 2026-12-06 — DAILY 안의 메모장(📌)은 팝업에서만 숨겨요. 글은 지우지 않아요.
+       방 편집 → 숨긴 블록에서 언제든 다시 보이게 할 수 있어요. */
+    if (!d.dailyMemoHideV1) {
+      var r1m = d.rooms['1'];
+      if (r1m && Array.isArray(r1m.custom)) {
+        r1m.custom.forEach(function (cb) { if (cb && cb.type === 'memo') cb.hide = true; });
+      }
+      d.dailyMemoHideV1 = true;
+    }
     /* 2026-12-05 — 직원 외형(151종 스프라이트 번호)과 직급 */
     if (!d.botLooks || typeof d.botLooks !== 'object') d.botLooks = {};
     if (!d.botRanks || typeof d.botRanks !== 'object') d.botRanks = {};
@@ -12940,6 +13010,45 @@
         if (a) base.botAis[code] = a;
       });
     }
+    /* 뻔 사원(botGone·deletedBots) — Gist에서 받아도 지운 사원이 되살아나지 않게 꼭 함께 실어요 */
+    ['botGone', 'deletedBots'].forEach(function (field) {
+      var src2 = src[field];
+      if (!src2 || typeof src2 !== 'object') return;
+      Object.keys(src2).forEach(function (code) {
+        if (!code || !src2[code]) return;
+        base.botGone[code] = 1;
+        base.deletedBots[code] = 1;
+      });
+    });
+    /* 사용자가 새로 채운 사원도 기기 동기화·백업에 함께 실어요 */
+    if (src.customBots && typeof src.customBots === 'object') {
+      Object.keys(src.customBots).forEach(function (code) {
+        var cb = src.customBots[code];
+        if (!cb || typeof cb !== 'object' || !code) return;
+        base.customBots[code] = {
+          name: String(cb.name || '').replace(/\s+/g, ' ').trim().slice(0, 12) || '새 사원',
+          base: /^#[0-9a-fA-F]{6}$/.test(String(cb.base || '')) ? cb.base : '#dce8f8',
+          dept: (function (dp) {
+            return ['finance', 'beauty', 'daily', 'dog', 'office', 'news', 'work', 'intern', 'blog'].indexOf(dp) >= 0 ? dp : 'work';
+          })(String(cb.dept || '')),
+          rank: String(cb.rank || '사원').slice(0, 10),
+          role: String(cb.role || '').replace(/\s+/g, ' ').trim().slice(0, 30)
+        };
+      });
+    }
+    /* 사원이 사는 탭(하우스·오피스)과 숨긴 외형도 함께 */
+    ['botWings', 'hiddenLooks'].forEach(function (field) {
+      var s3 = src[field];
+      if (!s3 || typeof s3 !== 'object') return;
+      Object.keys(s3).forEach(function (k) {
+        if (!k) return;
+        if (field === 'botWings') { if (s3[k] === 'office' || s3[k] === 'house') base.botWings[k] = s3[k]; }
+        else if (s3[k]) base.hiddenLooks[k] = 1;
+      });
+    });
+    ['glowDeptV1', 'wingMoveV2', 'dailyMemoHideV1', 'bossDeskMoved', 'poTipMoved'].forEach(function (f) {
+      if (src[f]) base[f] = true;
+    });
     if (src.menuOrder && typeof src.menuOrder === 'object') {
       ['office', 'house'].forEach(function (k) {
         var arr = src.menuOrder[k];
@@ -12958,6 +13067,7 @@
     for (var i = 0; i < CB_TYPES.length; i++) if (CB_TYPES[i].key === cb.type) type = cb.type;
     var out = {
       id: cb.id, type: type,
+      hide: !!cb.hide,
       title: (typeof cb.title === 'string' && cb.title.trim()) ? cb.title.slice(0, 20) : cbLabel(type),
       text: typeof cb.text === 'string' ? cb.text : '',
       items: [], count: Number(cb.count) || 0,
@@ -13225,6 +13335,7 @@
       var cb = null;
       meta.custom.forEach(function (x) { if (x.id === key) cb = x; });
       if (!cb) return;
+      if (cb.hide) return;
       shown++;
       html += customBlockHtml(roomId, cb);
     });
@@ -13628,6 +13739,7 @@
 
   /* ---------- 커스텀 블록 ---------- */
   function customBlockHtml(roomId, cb) {
+    if (!cb || cb.hide) return '';
     var rid = esc(roomId), kid = esc(cb.id);
     var isMemo = cb.type === 'memo';
     /* 메모장 칸은 4번 방 메모장과 같은 모양(details 카드)으로 그려요 */
@@ -13840,7 +13952,11 @@
   }
   function blkSet(roomId, key, patch) {
     var meta = diyRoom(roomId);
-    meta.blocks.forEach(function (b) { if (b.key === key) { for (var k in patch) b[k] = patch[k]; } });
+    var hit = false;
+    meta.blocks.forEach(function (b) { if (b.key === key) { hit = true; for (var k in patch) b[k] = patch[k]; } });
+    /* 내가 붙인 메모장·체크리스트 칸도 숨기기·이름 바꾸기가 먹히게 */
+    meta.custom.forEach(function (cb) { if (cb && cb.id === key) { hit = true; for (var k2 in patch) cb[k2] = patch[k2]; } });
+    if (!hit) return;
     save();
     paintRoomById(roomId);
   }
@@ -13862,8 +13978,13 @@
   function blkHiddenSheet(roomId) {
     var meta = diyRoom(roomId);
     var hidden = meta.blocks.filter(function (b) { return b.hide; });
-    if (!hidden.length) { toast('숨긴 블록이 없어요'); return; }
+    var hiddenCustom = meta.custom.filter(function (cb) { return cb && cb.hide; });
+    if (!hidden.length && !hiddenCustom.length) { toast('숨긴 블록이 없어요'); return; }
     var body = '<div class="hid-list">';
+    hiddenCustom.forEach(function (cb) {
+      body += '<div class="hid-row"><span>' + esc(cb.title || cbLabel(cb.type)) + '</span>'
+        + '<button type="button" class="sec-add" data-act="blk-show" data-room="' + esc(roomId) + '" data-key="' + esc(cb.id) + '">보이기</button></div>';
+    });
     hidden.forEach(function (b) {
       var def = null;
       (ROOM_BLOCKS[roomId] || []).forEach(function (x) { if (x.key === b.key) def = x; });
@@ -14794,7 +14915,7 @@
     ],
     house: [
       { id: 'daily', label: '데일리', subs: [
-        { k: 'room:1', t: 'DAILY' }
+        { k: 'room:1', t: 'DAILY' }, { k: 'daily-memo', t: '일기장' }
       ] },
       { id: 'ledger', label: '가계부', kind: 'ledger', subs: [
         { k: 'shop-want', t: '살 것' }, { k: 'shop-bought', t: '산 것' }, { k: 'shop-cons', t: '소모품' }

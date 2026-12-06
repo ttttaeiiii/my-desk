@@ -5101,6 +5101,7 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .wk-row-t{min-width:0}
 .wk-row-t b{display:block;font-size:12px;font-weight:900;color:#4c4356;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wk-row-t em{display:block;font-style:normal;font-size:9.4px;font-weight:800;color:#a2909a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wk-row-t em.wk-row-insta{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:999px;background:#efe6ff;color:#7a5bb5;font-size:9px;font-weight:900}
 .wk-row-e{width:32px;flex:0 0 auto;background:#f7f2fb;border:0;border-left:1px solid rgba(76,67,86,.12);color:#7a6a80;font-size:13px;cursor:pointer}
 .wk-go{display:flex}
 .wk-order{flex:1;padding:12px;border-radius:14px;border:2px solid rgba(76,67,86,.2);background:#f2edf5;color:#9a8a96;font-size:13.5px;font-weight:900;cursor:pointer}

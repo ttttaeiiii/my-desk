@@ -13,7 +13,7 @@
   /* ---------------------------------------------------------
      0. 부서 · 직원 · 도면 좌표
   --------------------------------------------------------- */
-  var DEPT_ORDER = ['finance', 'beauty', 'dog', 'office', 'news', 'blog', 'work', 'intern'];
+  var DEPT_ORDER = ['finance', 'beauty', 'dog', 'office', 'news', 'work', 'intern'];
 
   var DEPTS = {
     finance: { name: 'CALCULATE', zone: 'CALCULATE', color: '#f3d6b6', deep: '#c99a6a', floor: '#fdf0e1' },
@@ -69,8 +69,10 @@
     ENTP: { dept: 'work', rank: '직원', role: '금액 집계' },
     /* 2026-12-05 — 뷰티 부서 화장품 담당 신입 (18번째 직원) */
     COCO: { dept: 'beauty', rank: '신입', role: '화장품 담당' },
-    /* 2026-12-06 — 블로그 부서 사진→텍스트 변환 사원 (글빛이) */
-    GLOW: { dept: 'blog', rank: '사원', role: '사진 → 텍스트 변환' },
+    /* 2026-12-06 — 블로그 사원(포토)은 사용자가 지운 뒤라 기본 명단에서 빼요.
+       쓰고 싶으면 '사원 추가'로 직접 채우면 그때 생겨요. */
+    /* 2026-12-06 — 블로그 사원(포토)은 사용자가 지운 뒤라 기본 명단에서 빼요.
+       쓰고 싶으면 '사원 추가'로 직접 채우면 그때 생겨요. */
     /* 2026-12-05 — 데일리의 스터디 담당을 인턴으로 옮겼어요 */
     INTJ: { dept: 'intern', rank: '인턴', role: '스터디' }
   };
@@ -82,7 +84,6 @@
     dog: ['INFJ'],
     office: ['ISTP', 'BUG'],
     news: ['INTP'],
-    blog: ['GLOW'],
     /* 인턴이던 두 마리를 그대로 워크부서로 옮겼어요 */
     work: ['ESFP', 'ENTP'],
     /* 2026-12-05 — 데일리(햇살이·별빛이)와 소모품·만족도(구름이·도담이)가 인턴으로 합류 */
@@ -322,12 +323,19 @@
     try { d = K.diyState(); } catch (e) { d = null; }
     if (!d) return {};
     if (!d.botGone || typeof d.botGone !== 'object') d.botGone = {};
+    /* 예전 저장본이 deletedBots 로 적어 뒀으면 함께 읽어요 */
+    if (d.deletedBots && typeof d.deletedBots === 'object') {
+      Object.keys(d.deletedBots).forEach(function (k) { if (d.deletedBots[k]) d.botGone[k] = 1; });
+    }
     return d.botGone;
   }
   function botMetaOf(code) {
     var c = customBots()[code];
     if (c) return { dept: c.dept || 'work', rank: c.rank || '사원', role: c.role || '' };
-    return BOT_META[code] || null;
+    if (BOT_META[code]) return BOT_META[code];
+    /* 기본 명단에서 뺀 사원 — 이름·업무를 쓰는 곳은 있어도 친구 목록엔 안 나와요 */
+    if (code === 'GLOW') return { dept: 'work', rank: '사원', role: '사진 → 텍스트 변환' };
+    return null;
   }
   function botRole(code) { var mine = (K.botRoleMine && K.botRoleMine(code)) || ''; if (mine) return mine; var m = botMetaOf(code); return (m && m.role) || ''; }
   function botRank(code) {
@@ -991,8 +999,9 @@
 
   function teamLead(dept) {
     if (dept === 'daily') dept = 'intern';
-    var m = DEPT_MEMBERS[dept];
-    return (m && m[0]) || 'ENFP';
+    ensureDeptMembers();
+    var m = (DEPT_MEMBERS[dept] || []).filter(function (c) { return !botGone()[c]; });
+    return m[0] || allCodes()[0] || '';
   }
 
   /* 결재 전 보고서는 자료가 바뀌면 같은 날 안에서 조용히 다시 정리해요 */
@@ -7176,6 +7185,7 @@
       h.botOrder[k] = map[k].concat(rest);
     });
     saveH();
+    if (K.saveLayout) K.saveLayout();
   }
   function frowDept(row) {
     var el = row ? row.previousElementSibling : null;
@@ -7222,6 +7232,7 @@
           d.botRoles[code] = role;
         }
         if (d.botGone && d.botGone[code]) delete d.botGone[code];
+        if (d.deletedBots && d.deletedBots[code]) delete d.deletedBots[code];
         if (!d.botWings || typeof d.botWings !== 'object') d.botWings = {};
         d.botWings[code] = wing;
         deptMemberSig = '';
@@ -7236,9 +7247,15 @@
     if (!code) return;
     var d = K.diyState();
     if (!d.botGone || typeof d.botGone !== 'object') d.botGone = {};
+    if (!d.deletedBots || typeof d.deletedBots !== 'object') d.deletedBots = {};
     d.botGone[code] = 1;
+    d.deletedBots[code] = 1;
+    /* 이 사원이 WORK 단계 담당으로 적혀 있었다면 비워서 다른 사원으로 채워요 */
+    var w = workDesk();
+    Object.keys(w.stageStaff || {}).forEach(function (k) { if (w.stageStaff[k] === code) delete w.stageStaff[k]; });
     deptMemberSig = '';
     saveH();
+    if (K.saveLayout) K.saveLayout();
     sheetClose();
     K.toast(botName(code) + ' 사원을 뻐어요');
     renderTalk();
@@ -8740,6 +8757,7 @@
       deptMemberSig = '';
       ensureDeptMembers();
       K.save();
+      if (K.saveLayout) K.saveLayout();
       sheetClose();
       renderTalk();
       try { if (K.botNamesChanged) K.botNamesChanged(); } catch (e) { /* 무시 */ }
@@ -8761,6 +8779,7 @@
         if (v) diy.botNames[code] = v;
       });
       saveH();
+      if (K.saveLayout) K.saveLayout();
       sheetClose();
       rerenderHolding();
       /* 이름을 쓰는 다른 화면(가계부·글감·정원·케톡)도 같이 새로 그려요 */
@@ -9309,17 +9328,39 @@
   /* 단계별 담은 사원 — 정해 두지 않았으면 WORK 사원 차례대로 나눠 맡아요 */
   function wkWorkStaff() {
     ensureDeptMembers();
-    var list = botOrderOf('work').slice();
-    return list.length ? list : ['ESFP'];
+    var gone = botGone();
+    var list = botOrderOf('work').filter(function (c) { return !gone[c]; });
+    if (list.length) return list;
+    /* WORK 부서가 비었으면 지금 있는 사원으로 채워요 (뻔 사원은 빼고) */
+    var rest = allCodes().filter(function (c) { return !gone[c]; });
+    return rest.length ? rest : [];
+  }
+  /* 단계 이름과 사원 이름이 같으면 그 사원이 그 단계를 맡아요
+     (예: '제품 및 브랜드 분석' 이라는 이름으로 바꾼 사원 → 제품 및 브랜드 분석 단계) */
+  function wkNormName(s) { return String(s || '').replace(/\s+/g, '').toLowerCase(); }
+  function wkStageOwner(stageKey) {
+    var st = wkWantedStage(stageKey);
+    if (!st) return '';
+    var gone = botGone();
+    var want = wkNormName(st.label);
+    var hit = '';
+    wkWorkStaff().forEach(function (code) {
+      if (hit || gone[code]) return;
+      if (wkNormName(botName(code)) === want) hit = code;
+    });
+    if (hit) return hit;
+    /* 이름이 다르면 WORK 부서 사원을 단계 차례대로 */
+    var staff = wkWorkStaff();
+    var i = 0;
+    WK_STAGES.forEach(function (s, idx) { if (s.key === stageKey) i = idx; });
+    return staff.length ? staff[i % staff.length] : '';
   }
   function wkStageStaff(key) {
     var w = workDesk();
     var code = String(w.stageStaff[key] || '');
-    if (code) return code;
-    var staff = wkWorkStaff();
-    var i = 0;
-    WK_STAGES.forEach(function (st, idx) { if (st.key === key) i = idx; });
-    return staff[i % staff.length];
+    if (code && !botGone()[code]) return code;
+    if (code && botGone()[code]) { delete w.stageStaff[key]; }
+    return wkStageOwner(key);
   }
   function wkStageNotes(key) {
     var w = workDesk();
@@ -9558,12 +9599,14 @@
     if (!list.length) html += '<p class="kh-empty-row">리스트가 비었어요 · 위에 적고 추가해 보세요</p>';
     list.forEach(function (it) {
       var parts = K.workItemParts ? K.workItemParts(it) : { title: it.title || '', platform: it.platform || '', amount: it.amount || 0 };
-      var sum = [it.brand, it.kwMain, parts.amount ? K.wonText(parts.amount) : '', it.ctype ? String(it.ctype).replace('실사용 후기형', '후기형') : '', it.due ? K.md(it.due) : ''].filter(Boolean).join(' · ');
+      var sum = [parts.platform || '플랫폼 —', it.brand, parts.amount ? K.wonText(parts.amount) : '', it.ctype ? String(it.ctype).replace('실사용 후기형', '후기형') : '', it.due ? K.md(it.due) : ''].filter(Boolean).join(' · ');
       html += '<div class="wk-row' + (wkSel === it.id ? ' on' : '') + '">'
         + '<button type="button" class="wk-pick" data-kh="wk-sel" data-id="' + esc(it.id) + '">'
         + '<i class="wk-radio" aria-hidden="true"></i>'
         + '<span class="wk-row-t"><b>' + esc(parts.title || '제목 없음') + '</b>'
-        + '<em>' + esc(sum || '내용 없음') + '</em></span>'
+        + '<em>' + esc(sum || '내용 없음') + '</em>'
+        + (it.insta ? '<em class="wk-row-insta">인스타</em>' : '')
+        + '</span>'
         + '</button>'
         + '<button type="button" class="wk-row-e" data-kh="wk-edit" data-id="' + esc(it.id) + '" aria-label="기획서 고치기">✎</button>'
         + '</div>';
