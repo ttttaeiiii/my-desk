@@ -9357,9 +9357,9 @@
     for (var i = 0; i < WK_STAGES.length; i++) if (WK_STAGES[i].key === key) return WK_STAGES[i];
     return null;
   }
-  /* 보관 기간 — 단계별 작업물 30일 · 완료건 180일 (하루 5건씩 쌓여도 기기가 버티게) */
-  var WK_KEEP_ORDER_MS = 30 * 24 * 60 * 60 * 1000;
-  var WK_KEEP_DRAFT_MS = 180 * 24 * 60 * 60 * 1000;
+  /* 보관 기간 — 단계별 작업물 14일 · 기안서(완료건·검수 결과) 30일 (하루 5건씩 쌓여도 기기가 버티게) */
+  var WK_KEEP_ORDER_MS = 14 * 24 * 60 * 60 * 1000;
+  var WK_KEEP_DRAFT_MS = 30 * 24 * 60 * 60 * 1000;
   function workDesk() {
     var h = H();
     if (!h.workDesk || typeof h.workDesk !== 'object') h.workDesk = {};
@@ -9376,15 +9376,15 @@
       if (!Array.isArray(w.stageNotes[st.key])) w.stageNotes[st.key] = [];
     });
     w.orders = w.orders.filter(function (o) { return o && typeof o === 'object' && o.id; });
-    /* 보관 기간 — 단계별 완성한 작업물은 30일, 수락한 기안서(완료건)는 180일 */
+    /* 보관 기간 — 단계별 완성한 작업물은 14일, 기안서(완료건·원고 검수 결과)는 30일 */
     var nowT = Date.now();
     var cutOrder = nowT - WK_KEEP_ORDER_MS;
     if (w.orders.some(function (o) { return num(o.at) < cutOrder; })) {
       w.orders = w.orders.filter(function (o) { return num(o.at) >= cutOrder; });
     }
     var cutDraft = nowT - WK_KEEP_DRAFT_MS;
-    if (w.drafts.some(function (d) { return d && d.status === 'accepted' && num(d.acceptedAt || d.at) < cutDraft; })) {
-      w.drafts = w.drafts.filter(function (d) { return !(d && d.status === 'accepted' && num(d.acceptedAt || d.at) < cutDraft); });
+    if (w.drafts.some(function (d) { return d && num(d.at) < cutDraft; })) {
+      w.drafts = w.drafts.filter(function (d) { return !(d && num(d.at) < cutDraft); });
     }
     return w;
   }
