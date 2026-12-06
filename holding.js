@@ -826,8 +826,17 @@
       bumpUnread(BUG_KEY);
       if (openKey === BUG_KEY) renderTalk();
       else paintVeroBadge();
+      bugSayAlarm();
     } catch (e) { /* 오류 감시 중의 오류는 조용히 */ }
   }
+  /* 픽셀룸 버그봇 머리 위 말풍선 — 케톡 개인톡과 함께 떠요 */
+  function bugSayAlarm() {
+    try {
+      if (!poSays) poSays = {};
+      poSayText('BUG', '오류 발생! 톡 확인해 주세요', 30000);
+    } catch (e) { /* 무시 */ }
+  }
+  K.bugSayAlarm = bugSayAlarm;
   K.reportBug = khBugReport;
 
 
@@ -8326,13 +8335,7 @@
         break;
       }
       case 'bot-chat': {
-        var code = el.getAttribute('data-bot');
-        sheetClose();
-        talkTab = 'chats'; chatFilter = 'dm';
-        setOpenKey('b:' + code);
-        clearUnread(openKey);
-        K.openBriefing();
-        renderTalk();
+        openTalkWith(el.getAttribute('data-bot'));
         break;
       }
       case 'dept-edit': openDeptEdit(el.getAttribute('data-dept')); break;
@@ -9314,7 +9317,7 @@
     { key: 'direction', label: '콘텐츠 방향 기획', tokens: 1800 },
     { key: 'title', label: '제목 및 문단 작성', tokens: 2600 },
     { key: 'draft', label: '본문구성 및 초안 작성', tokens: 4096 },
-    { key: 'review', label: '검수', tokens: 4096 }
+    { key: 'review', label: '검수', tokens: 5500 }
   ];
   function wkWantedStage(key) {
     for (var i = 0; i < WK_STAGES.length; i++) if (WK_STAGES[i].key === key) return WK_STAGES[i];
@@ -9347,6 +9350,16 @@
     /* WORK 부서가 비었으면 지금 있는 사원으로 채워요 (뻔 사원은 빼고) */
     var rest = allCodes().filter(function (c) { return !gone[c]; });
     return rest.length ? rest : [];
+  }
+  /* 단계 맡은 사원 고르기 — WORK 부서 사원이 먼저, 그 뒤에 새로 들어온 신입까지 */
+  function wkPickStaff() {
+    var gone = botGone();
+    var out = wkWorkStaff().slice();
+    allCodes().forEach(function (c) {
+      if (!c || gone[c] || c === 'BUG' || out.indexOf(c) >= 0) return;
+      out.push(c);
+    });
+    return out;
   }
   /* 단계 이름과 사원 이름이 같으면 그 사원이 그 단계를 맡아요
      (예: '제품 및 브랜드 분석' 이라는 이름으로 바꾼 사원 → 제품 및 브랜드 분석 단계) */
@@ -9766,7 +9779,7 @@
     var html = '<div class="wk-set">';
     if (stage) {
       /* 이 단계를 맡은 사원 고르기 */
-      var staff = wkWorkStaff();
+      var staff = wkPickStaff();
       var cur = wkStageStaff(kind);
       html += '<div class="wk-staff-pick"><b>맡은 사원</b><div class="wk-staff-chips">';
       staff.forEach(function (code) {
@@ -9948,6 +9961,7 @@
     lines.push('너는 케로홀딩스 WORK 부서의 ' + (st.name || st.code) + '(' + (st.role || '사원') + ')다.');
     if (st.stage === 'review') {
       lines.push('너는 검수 실장이다. 앞 단계 사원들이 넘긴 결과물이 기획서와 설정에 맞는지 대조해 문제가 있는지 판정한다.');
+      lines.push('판정과 함께 원고 품질 점수표(quality: 종합 점수·항목 9개 점수·주요 수정 권장 사항)도 매긴다.');
       lines.push('답은 반드시 JSON 하나만 쓴다. 인사말·설명·코드블록 표시(```)를 붙이지 않는다.');
     } else {
       lines.push('워크부장이 내린 업무지시를 받아 네가 맡은 한 단계만 정확히 끝낸다. 앞 단계 사원이 넘긴 결과를 이어받아 일한다.');
@@ -9974,9 +9988,16 @@
     '· 광고주 요청사항·가이드라인·주의사항을 어긴 곳',
     '· 앞 단계 분석과 본문이 서로 다른 곳',
     '문제가 없으면 아래처럼 답해. final에는 기획서의 분량·말투·키워드에 맞춰 다듬은 최종 본문 전체를 넣어.',
-    '{"pass":true,"stage":"","reason":"","final":"최종 본문 전체"}',
+    '{"pass":true,"stage":"","reason":"","quality":{"total":88,"status":"발행 가능","items":[{"label":"맞춤법 및 문법","score":100},{"label":"문장 자연스러움","score":90},{"label":"가독성","score":88},{"label":"SEO 최적화","score":84},{"label":"제목 및 도입부","score":90},{"label":"콘텐츠 구성","score":92},{"label":"정보 정확성","score":90},{"label":"중복 및 독창성","score":82},{"label":"발행 적합성","score":86}],"advice":[]},"final":"최종 본문 전체"}',
     '문제가 있으면 아래처럼 답해. stage에는 문제가 생긴 단계 하나를 product·seo·direction·title·draft 중에서 골라 적고, reason에는 어느 부분이 왜 문제인지 한 줄로 적어.',
-    '{"pass":false,"stage":"draft","reason":"메인 키워드가 빠졌고 분량이 800자뿐이에요","final":""}',
+    '{"pass":false,"stage":"draft","reason":"메인 키워드가 빠졌고 분량이 800자뿐이에요","quality":{"total":72,"status":"수정 권장","items":[{"label":"맞춤법 및 문법","score":95},{"label":"문장 자연스러움","score":82},{"label":"가독성","score":78},{"label":"SEO 최적화","score":60},{"label":"제목 및 도입부","score":75},{"label":"콘텐츠 구성","score":80},{"label":"정보 정확성","score":85},{"label":"중복 및 독창성","score":70},{"label":"발행 적합성","score":65}],"advice":[{"badge":"수정 필요","title":"중복 표현","body":"같은 문장이 여러 문단에서 반복돼. 한 번만 남기고 나머지는 다른 말로 바꿔 줘."}]},"final":""}',
+    '· quality는 원고 품질 점수표야. 위 두 예시처럼 늘 넣어.',
+    '· quality.items에는 아래 9개 항목을 이 이름과 차례 그대로 넣고, 항목마다 0~100 정수 점수를 매겨.',
+    '  1 맞춤법 및 문법 · 2 문장 자연스러움 · 3 가독성 · 4 SEO 최적화 · 5 제목 및 도입부',
+    '  6 콘텐츠 구성 · 7 정보 정확성 · 8 중복 및 독창성 · 9 발행 적합성',
+    '· quality.total은 종합 콘텐츠 품질 점수(0~100 정수)야. 항목 점수를 보고 정해.',
+    '· quality.status는 85점 이상이면 "발행 가능", 70~84점이면 "수정 권장", 69점 이하면 "수정 필요" 중 하나야.',
+    '· quality.advice는 주요 수정 권장 사항이야. 고칠 곳마다 {"badge":"수정 필요","title":"짧은 소제목","body":"무엇을 어떻게 고칠지 1~2문장"}을 넣어. 고칠 곳이 없으면 빈 배열로 둬.',
     '· 문제가 있으면 final은 빈 문자열로 둬.',
     '· JSON 문자열 안의 줄바꿈은 \\n 으로 적어.',
     '· JSON 밖에 다른 글자를 절대 붙이지 마.'
@@ -10041,12 +10062,221 @@
         if (o && typeof o === 'object' && typeof o.pass !== 'undefined') {
           return {
             pass: !!o.pass, stage: String(o.stage || '').trim(),
-            reason: String(o.reason || '').trim(), final: String(o.final == null ? '' : o.final).trim()
+            reason: String(o.reason || '').trim(), final: String(o.final == null ? '' : o.final).trim(),
+            quality: wkQualityNorm(o.quality)
           };
         }
       } catch (e) { /* 다음 방법 */ }
     }
+    /* JSON이 잘렸을 때 — pass 와 final 만이라도 건져내요 */
+    var passM = s.match(/"pass"\s*:\s*(true|false)/i);
+    if (!passM) return null;
+    var qm = s.match(/"quality"\s*:/);
+    var fm = s.match(/"final"\s*:\s*"/);
+    return {
+      pass: passM[1].toLowerCase() === 'true',
+      stage: '', reason: '', final: wkJsonStringAt(s, fm ? fm.index + fm[0].length : 0) || '',
+      quality: qm ? wkQualityNorm(wkJsonObjectAt(s, qm.index + qm[0].length)) : null
+    };
+  }
+  /* JSON 글자 일부를 읽어요 — 잘린 문자열도 닫는 따옴표 없이 건져요 */
+  function wkJsonStringAt(s, from) {
+    var i = from, out = '';
+    while (i < s.length) {
+      var ch = s.charAt(i);
+      if (ch === '"') break;
+      if (ch === '\\') {
+        var nx = s.charAt(i + 1);
+        if (nx === 'n') out += '\n';
+        else if (nx === 't') out += '\t';
+        else if (nx === 'r') out += '';
+        else if (nx === 'u') { try { out += String.fromCharCode(parseInt(s.substr(i + 2, 4), 16)); } catch (e) { /* 무시 */ } i += 4; }
+        else out += nx;
+        i += 2;
+        continue;
+      }
+      out += ch;
+      i += 1;
+    }
+    return out;
+  }
+  function wkJsonObjectAt(s, from) {
+    var a = s.indexOf('{', from);
+    if (a < 0) return null;
+    var depth = 0, str = false, esc2 = false;
+    for (var i = a; i < s.length; i++) {
+      var ch = s.charAt(i);
+      if (str) {
+        if (esc2) esc2 = false;
+        else if (ch === '\\') esc2 = true;
+        else if (ch === '"') str = false;
+        continue;
+      }
+      if (ch === '"') { str = true; continue; }
+      if (ch === '{') depth++;
+      else if (ch === '}') { depth--; if (!depth) { try { return JSON.parse(s.slice(a, i + 1)); } catch (e) { return null; } } }
+    }
     return null;
+  }
+
+  /* ---- 원고 품질 점수표 (검수 결과 카드) ---- */
+  var WK_Q_ITEMS = [
+    { key: 'spell', label: '맞춤법 및 문법', words: ['맞춤법', '문법', '철자'] },
+    { key: 'flow', label: '문장 자연스러움', words: ['자연', '문장'] },
+    { key: 'read', label: '가독성', words: ['가독'] },
+    { key: 'seo', label: 'SEO 최적화', words: ['seo', '키워드', '최적화'] },
+    { key: 'title', label: '제목 및 도입부', words: ['제목', '도입'] },
+    { key: 'struct', label: '콘텐츠 구성', words: ['구성', '구조'] },
+    { key: 'fact', label: '정보 정확성', words: ['정확', '사실'] },
+    { key: 'uniq', label: '중복 및 독창성', words: ['중복', '독창'] },
+    { key: 'pub', label: '발행 적합성', words: ['발행', '적합'] }
+  ];
+  function wkQScore(v) {
+    if (v == null) return null;
+    var s2 = String(v).replace(/[^0-9.\-]/g, '');
+    if (!s2) return null;
+    var n = Number(s2);
+    if (!isFinite(n)) return null;
+    return Math.max(0, Math.min(100, Math.round(n)));
+  }
+  function wkQLabelOf(it) {
+    if (!it) return '';
+    if (Array.isArray(it)) return String(it[0] || '');
+    if (typeof it === 'string') return it;
+    return String(it.label || it.name || it.title || it.item || it.key || it.k || '');
+  }
+  function wkQValOf(it) {
+    if (!it) return null;
+    if (Array.isArray(it)) return wkQScore(it[1]);
+    if (typeof it === 'number') return wkQScore(it);
+    if (typeof it === 'object') return wkQScore(it.score != null ? it.score : (it.value != null ? it.value : (it.point != null ? it.point : it.v)));
+    return null;
+  }
+  function wkQKeyOf(label) {
+    var t = String(label || '').toLowerCase().replace(/\s+/g, '');
+    if (!t) return '';
+    for (var i = 0; i < WK_Q_ITEMS.length; i++) {
+      var def = WK_Q_ITEMS[i];
+      if (t === wkNormName(def.label)) return def.key;
+      for (var j = 0; j < def.words.length; j++) if (t.indexOf(def.words[j]) >= 0) return def.key;
+    }
+    return '';
+  }
+  function wkQTone(score) {
+    var n = Number(score);
+    if (!isFinite(n)) return 'none';
+    return n >= 85 ? 'good' : (n >= 70 ? 'warn' : 'bad');
+  }
+  /* 검수 AI가 준 점수표를 카드에 그리기 좋은 모양으로 다듬어요 */
+  function wkQualityNorm(q) {
+    if (!q) return null;
+    if (typeof q === 'string') {
+      try { q = JSON.parse(q); } catch (e) { return null; }
+    }
+    if (Array.isArray(q)) q = { items: q };
+    if (!q || typeof q !== 'object') return null;
+    var raw = q.items || q.scores || q.list || q.detail || [];
+    var got = {};
+    var order = [];
+    function put(label, score) {
+      if (score == null) return;
+      var key = wkQKeyOf(label);
+      if (!key) {
+        /* 이름이 낯설면 아직 안 채운 항목 자리에 차례대로 */
+        for (var i = 0; i < WK_Q_ITEMS.length; i++) if (got[WK_Q_ITEMS[i].key] == null) { key = WK_Q_ITEMS[i].key; break; }
+      }
+      if (!key || got[key] != null) return;
+      got[key] = score;
+      order.push(key);
+    }
+    if (Array.isArray(raw)) {
+      raw.forEach(function (it) { put(wkQLabelOf(it), wkQValOf(it)); });
+    } else if (raw && typeof raw === 'object') {
+      Object.keys(raw).forEach(function (k) { put(k, wkQScore(raw[k])); });
+    }
+    var items = [];
+    WK_Q_ITEMS.forEach(function (def) {
+      if (got[def.key] == null) return;
+      items.push({ key: def.key, label: def.label, score: got[def.key], tone: wkQTone(got[def.key]) });
+    });
+    var total = wkQScore(q.total != null ? q.total : (q.score != null ? q.score : q.overall));
+    if (total == null && items.length) {
+      var sum = 0;
+      items.forEach(function (x) { sum += x.score; });
+      total = Math.round(sum / items.length);
+    }
+    if (total == null && !items.length) return null;
+    var status = String(q.status || q.grade || '').replace(/[\r\n]/g, ' ').trim().slice(0, 12);
+    if (!status) status = total >= 85 ? '발행 가능' : (total >= 70 ? '수정 권장' : '수정 필요');
+    var advice = [];
+    var list = Array.isArray(q.advice) ? q.advice : (Array.isArray(q.advices) ? q.advices : (Array.isArray(q.fixes) ? q.fixes : null));
+    if (!list) list = (q.advice || q.advices || q.fixes) ? [q.advice || q.advices || q.fixes] : [];
+    list.forEach(function (a) {
+      if (!a) return;
+      var body = '', badge = '수정 필요', title = '';
+      if (typeof a === 'string') body = a.trim();
+      else {
+        body = String(a.body || a.text || a.detail || a.desc || a.tip || a.reason || '').trim();
+        badge = String(a.badge || a.label || '수정 필요').replace(/[\r\n]/g, ' ').trim().slice(0, 10) || '수정 필요';
+        title = String(a.title || a.head || a.name || '').replace(/[\r\n]/g, ' ').trim().slice(0, 26);
+      }
+      if (!body) return;
+      advice.push({ badge: badge, title: title, body: body.slice(0, 500) });
+      if (advice.length >= 6) return;
+    });
+    return { total: total, status: status, tone: wkQTone(total), items: items, advice: advice };
+  }
+
+  /* 점수표만 따로 받기 — 검수 답에 quality가 없을 때, 또는 예전 기안서에 채울 때 */
+  function wkQualityPrompt(finalText, order) {
+    var parts = [];
+    if (order && order.form) parts.push(wkFormText(order.form));
+    parts.push('[원고]\n' + String(finalText || '').slice(0, 6000));
+    parts.push([
+      '[해야 할 일]',
+      '이 원고의 품질 점수표를 매겨.',
+      '답은 아래 모양의 JSON 하나만 쓴다. 인사말·설명·코드블록 표시(```)를 붙이지 않는다.',
+      '{"total":86,"status":"수정 권장","items":[{"label":"맞춤법 및 문법","score":100},{"label":"문장 자연스러움","score":90},{"label":"가독성","score":85},{"label":"SEO 최적화","score":80},{"label":"제목 및 도입부","score":90},{"label":"콘텐츠 구성","score":95},{"label":"정보 정확성","score":90},{"label":"중복 및 독창성","score":70},{"label":"발행 적합성","score":70}],"advice":[{"badge":"수정 필요","title":"중복 표현","body":"비슷한 문장이 여러 문단에서 반복돼. 한 번만 남기고 다른 말로 바꿔 줘."}]}',
+      '· items에는 맞춤법 및 문법 · 문장 자연스러움 · 가독성 · SEO 최적화 · 제목 및 도입부 · 콘텐츠 구성 · 정보 정확성 · 중복 및 독창성 · 발행 적합성 9개를 이 이름 그대로 넣어.',
+      '· total은 종합 콘텐츠 품질 점수(0~100 정수). status는 85점 이상 "발행 가능", 70~84점 "수정 권장", 69점 이하 "수정 필요".',
+      '· advice는 주요 수정 권장 사항이야. 고칠 곳이 없으면 빈 배열로 둬.'
+    ].join('\n'));
+    return parts.join('\n\n');
+  }
+  function wkScoreRun(order, finalText, done) {
+    var text = String(finalText || '').trim();
+    if (!text || !(K.aiOn && K.aiOn())) { if (done) done(null); return; }
+    var staff = wkStageStaff('review');
+    var sys = '너는 케로홀딩스 WORK 부서의 ' + (wkStepName(staff) || '검수') + ' 검수 실장이다. 원고 품질을 항목별로 매긴다.\n한국어로 JSON만 답한다.';
+    var run = null;
+    try { run = K.callGemini(sys, [], wkQualityPrompt(text, order), { maxTokens: 900, temperature: 0.3 }); } catch (e) { run = null; }
+    (run || Promise.reject(new Error('no-key'))).then(function (raw) {
+      var o = wkJsonObjectAt(String(raw || ''), 0) || wkParseReviewRaw(String(raw || ''));
+      var q = wkQualityNorm(o && o.quality ? o.quality : o);
+      if (done) done(q || null);
+    }).catch(function () { if (done) done(null); });
+  }
+  function wkParseReviewRaw(text) {
+    var s = String(text || '');
+    var a = s.indexOf('{'), b = s.lastIndexOf('}');
+    if (a < 0 || b <= a) return null;
+    try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { return null; }
+  }
+  /* 기안서에 붙은 점수표가 없으면 한 번만 받아 채워요 */
+  function wkDraftQualityFill(id) {
+    var w = workDesk();
+    var d = null;
+    w.drafts.forEach(function (x) { if (x && x.id === id) d = x; });
+    if (!d || d.quality) return;
+    var order = null;
+    w.orders.forEach(function (o) { if (o && o.id === d.orderId) order = o; });
+    wkScoreRun(order, d.final, function (q) {
+      if (!q) { K.toast('점수표를 받지 못했어요 · 잠시 뒤 다시 해 주세요'); return; }
+      d.quality = q;
+      d.qualityAt = Date.now();
+      saveH();
+      wkRender();
+    });
   }
 
   function wkRunOrder(order, photo, done) {
@@ -10103,7 +10333,10 @@
           }
           st.text = got;
           st.status = st.text ? 'done' : 'fail';
-          if (!st.text) st.err = '빈 답을 받았어요';
+          if (!st.text) {
+            st.err = '빈 답을 받았어요';
+            khBugReport({ source: 'WORK · ' + (st.label || '단계'), message: st.err, where: order.title || '' });
+          }
           else wkCountDone(st.code);
           saveH();
           poSayText(st.code, '완료했습니다!', 2800);
@@ -10115,6 +10348,12 @@
           st.err = K.geminiErrorText ? K.geminiErrorText(err) : String(err && err.message || err);
           saveH();
           poSayText(st.code, '잠시 막혔어요', 2200);
+          /* 파이프라인이 막혔어요 — 버그봇이 케톡 개인톡 + 픽셀룸 말풍선으로 알려요 */
+          khBugReport({
+            source: 'WORK · ' + (st.label || '단계'),
+            message: st.err || '단계를 진행하지 못했어요',
+            where: order.title || ''
+          });
           wkRender();
           i++;
           window.setTimeout(step, 700);
@@ -10146,7 +10385,7 @@
     var rc = wkStageStaff('review');
     order.steps.push({
       code: rc, name: wkStepName(rc), role: wkStepRole(rc),
-      label: '재검수', key: 'review', stage: 'review', maxTokens: 4096,
+      label: '재검수', key: 'review', stage: 'review', maxTokens: 5500,
       photo: false, status: 'wait', text: '', err: '', round: 2
     });
     return true;
@@ -10178,9 +10417,19 @@
     order.status = (okSteps.length && rev) ? 'done' : 'fail';
     saveH();
     if (order.status === 'done') {
-      wkMakeDraft(order);
+      var made = wkMakeDraft(order);
       saveH();
       wkRender();
+      /* 검수 답에 점수표가 없었으면 원고로 한 번 더 물어 기안서에 붙여요 */
+      if (made && !made.quality) {
+        wkScoreRun(order, made.final, function (q) {
+          if (!q) return;
+          made.quality = q;
+          made.qualityAt = Date.now();
+          saveH();
+          wkRender();
+        });
+      }
       if (done) done();
       K.toast(passed ? '검수를 마치고 기안서로 올렸어요' : '기안서로 올렸어요 · 빨간 글씨를 확인해 주세요');
       return;
@@ -10204,8 +10453,11 @@
       final: order.final || '',
       issues: (order.issues || []).slice(),
       rounds: order.reworkUsed ? 2 : 1,
-      status: 'pending', owner: owner, reworkNote: '', asked: String(order.reworkNote || '')
+      status: 'pending', owner: owner, reworkNote: '', asked: String(order.reworkNote || ''),
+      quality: null, qualityAt: 0
     };
+    var rv0 = wkLatestReview(order);
+    if (rv0 && rv0.quality) { d.quality = rv0.quality; d.qualityAt = Date.now(); }
     w.drafts.unshift(d);
     if (w.drafts.length > 30) w.drafts.length = 30;
     if (owner) {
@@ -10219,7 +10471,7 @@
     return d;
   }
 
-  /* ---- 기안서 화면 (검수 뒤 최종 결재) ---- */
+  /* ---- 기안서 화면 — 결재대기건 · 원고 검수 결과 · 완료건 ---- */
   var giNoteOpen = '';
   function giDrafts() {
     var w = workDesk();
@@ -10229,6 +10481,14 @@
       if (ap !== bp) return ap - bp;
       return (b.at || 0) - (a.at || 0);
     });
+  }
+  function giPending() {
+    return workDesk().drafts.filter(function (d) { return d && (d.status || 'pending') === 'pending'; })
+      .sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+  }
+  function giAccepted() {
+    return workDesk().drafts.filter(function (d) { return d && d.status === 'accepted'; })
+      .sort(function (a, b) { return (b.acceptedAt || b.at || 0) - (a.acceptedAt || a.at || 0); });
   }
   function workApprovalCount() {
     var n = 0;
@@ -10240,25 +10500,36 @@
     if (st === 'rework') return '보완요청';
     return '결재 대기';
   }
+  /* 검수 결과 카드의 상태 배지 — 발행 가능 / 수정 권장 / 수정 필요 */
+  function giQualityChip(d) {
+    var q = d && d.quality;
+    if (!q) return '';
+    return '<span class="rv-mini ' + esc(q.tone) + '">검수 ' + esc(String(q.total)) + '점 · ' + esc(q.status) + '</span>';
+  }
   function workApprovalHtml() {
-    var list = giDrafts();
+    var list = giPending();
     var html = '<div class="gi">';
-    if (!list.length) return html + '<p class="kh-empty-row">아직 올라온 기안서가 없어요 · 검수를 마치면 여기로 올라와요</p></div>';
+    if (!list.length) return html + '<p class="kh-empty-row">아직 결재할 기안서가 없어요 · 검수를 마치면 여기로 올라와요</p></div>';
     list.forEach(function (d) {
       var st = d.status || 'pending';
       var who = d.owner || '';
-      html += '<details class="gi-card ' + esc(st) + '"' + (st === 'pending' ? ' open' : '') + '>'
-        + '<summary><b>' + esc(d.title) + '</b><em>' + esc((d.category ? d.category + ' · ' : '') + hm(d.at) + ' · ' + giStatusText(st)) + '</em></summary>'
+      html += '<details class="gi-card ' + esc(st) + '" open>'
+        + '<summary><b>' + esc(d.title) + '</b><em>' + esc((d.category ? d.category + ' · ' : '') + fileTime(d.at) + ' · ' + giStatusText(st)) + '</em></summary>'
         + '<div class="gi-body">';
-      if (who) {
-        html += '<div class="gi-who">' + avatar(who, 32)
-          + '<div><b>' + esc(botName(who)) + '</b><em>' + esc(botRole(who)) + ' · 검수를 마치고 올렸어요</em></div>'
-          + (d.rounds > 1 ? '<span class="gi-round">재작업 ' + (d.rounds - 1) + '번</span>' : '') + '</div>';
+      if (who || d.quality) {
+        html += '<div class="gi-who">';
+        if (who) {
+          html += avatar(who, 32)
+            + '<div><b>' + esc(botName(who)) + '</b><em>' + esc(botRole(who)) + ' · 검수를 마치고 올렸어요</em></div>';
+        }
+        if (d.rounds > 1) html += '<span class="gi-round">재작업 ' + (d.rounds - 1) + '번</span>';
+        if (d.quality) html += '<button type="button" class="rv-mini-link" data-act="kk-pop" data-kind="wk-review">' + giQualityChip(d) + '</button>';
+        html += '</div>';
       }
       if (d.issues && d.issues.length) {
         html += '<div class="gi-red"><b>검수에서 걸린 곳</b><ul>';
         d.issues.forEach(function (x) {
-          html += '<li><b>' + esc(x.label) + '</b> — ' + esc(x.reason) + (x.round > 1 ? ' <i>(재검수)</i>' : '') + '</li>';
+          html += '<li><b>' + esc(x.label) + '</b> — ' + esc(x.reason) + (x.round > 1 ?' <i>(재검수)</i>' : '') + '</li>';
         });
         html += '</ul></div>';
       }
@@ -10266,16 +10537,14 @@
       else html += '<p class="kh-empty-row">최종 본문이 비었어요</p>';
       if (d.reworkNote) html += '<div class="gi-note"><b>보완요청</b><p>' + esc(d.reworkNote) + '</p></div>';
       if (d.asked) html += '<div class="gi-note"><b>보완요청 반영해서 다시 올라왔어요</b><p>' + esc(d.asked) + '</p></div>';
-      if (st === 'pending') {
-        html += '<div class="gi-btns">'
-          + '<button type="button" class="gi-ok" data-kh="gi-ok" data-id="' + esc(d.id) + '">수락</button>'
-          + '<button type="button" class="gi-no" data-kh="gi-no" data-id="' + esc(d.id) + '">보완요청</button></div>';
-        if (giNoteOpen === d.id) {
-          html += '<form class="gi-form" data-kh-form="gi-rework" data-id="' + esc(d.id) + '" autocomplete="off">'
-            + '<textarea name="note" rows="3" placeholder="워크부장에게 보낼 보완요청을 적어 주세요"></textarea>'
-            + '<div class="gi-form-btns"><button type="submit" class="gi-ok">보낼게요</button>'
-            + '<button type="button" class="gi-no" data-kh="gi-no-cancel">취소</button></div></form>';
-        }
+      html += '<div class="gi-btns">'
+        + '<button type="button" class="gi-ok" data-kh="gi-ok" data-id="' + esc(d.id) + '">수락</button>'
+        + '<button type="button" class="gi-no" data-kh="gi-no" data-id="' + esc(d.id) + '">보완요청</button></div>';
+      if (giNoteOpen === d.id) {
+        html += '<form class="gi-form" data-kh-form="gi-rework" data-id="' + esc(d.id) + '" autocomplete="off">'
+          + '<textarea name="note" rows="3" placeholder="워크부장에게 보낼 보완요청을 적어 주세요"></textarea>'
+          + '<div class="gi-form-btns"><button type="submit" class="gi-ok">보낼게요</button>'
+          + '<button type="button" class="gi-no" data-kh="gi-no-cancel">취소</button></div></form>';
       }
       html += '</div></details>';
     });
@@ -10284,6 +10553,84 @@
   }
   K.workApprovalHtml = workApprovalHtml;
   K.workApprovalCount = workApprovalCount;
+
+  /* ---- 원고 검수 결과 — 기안서 하나에 카드 하나 ---- */
+  function rvGauge(score, small) {
+    return '<div class="rv-gauge' + (small ? ' sm' : '') + '"><i class="' + esc(wkQTone(score)) + '" style="width:' + Math.max(0, Math.min(100, Number(score) || 0)) + '%"></i></div>';
+  }
+  function rvCardHtml(d, open) {
+    var q = d.quality || null;
+    var html = '<details class="rv-card' + (open ? ' open' : '') + '">'
+      + '<summary><b class="rv-name">' + esc(d.title) + '</b>'
+      + (q ? '<span class="rv-badge ' + esc(q.tone) + '">' + esc(q.status) + '</span>' : '<span class="rv-badge none">점수표 없음</span>')
+      + '</summary>'
+      + '<div class="rv-body">';
+    if (q) {
+      html += '<div class="rv-total"><div class="rv-h"><b>종합 콘텐츠 품질 점수</b>'
+        + '<span class="rv-num ' + esc(q.tone) + '">' + esc(String(q.total)) + '<i>/100</i></span></div>'
+        + rvGauge(q.total) + '</div>';
+      if (q.items && q.items.length) {
+        html += '<div class="rv-rows">';
+        q.items.forEach(function (it) {
+          html += '<div class="rv-row"><span class="rv-lb">' + esc(it.label) + '</span>'
+            + '<span class="rv-sc ' + esc(it.tone) + '">' + esc(String(it.score)) + '점</span>' + rvGauge(it.score, true) + '</div>';
+        });
+        html += '</div>';
+      }
+      if (q.advice && q.advice.length) {
+        html += '<div class="rv-adv"><b class="rv-adv-h">주요 수정 권장 사항</b>';
+        q.advice.forEach(function (a) {
+          html += '<div class="rv-adv-card"><div class="rv-adv-top"><span class="rv-adv-badge">' + esc(a.badge) + '</span>'
+            + (a.title ? '<b>' + esc(a.title) + '</b>' : '') + '</div>'
+            + '<p>' + esc(a.body) + '</p></div>';
+        });
+        html += '</div>';
+      }
+    } else {
+      html += '<div class="rv-empty">'
+        + (d.issues && d.issues.length
+          ? '<div class="gi-red"><b>검수에서 걸린 곳</b><ul>' + d.issues.map(function (x) { return '<li><b>' + esc(x.label) + '</b> — ' + esc(x.reason) + '</li>'; }).join('') + '</ul></div>'
+          : '')
+        + '<button type="button" class="rv-get" data-kh="rv-score" data-id="' + esc(d.id) + '">점수표 받기</button></div>';
+    }
+    html += '<div class="rv-foot"><span>' + esc(fileTime(d.at)) + ' · ' + esc(giStatusText(d.status || 'pending'))
+      + (d.rounds > 1 ? ' · 재작업 ' + (d.rounds - 1) + '번' : '') + '</span>'
+      + '<button type="button" class="rv-copy" data-kh="gi-copy" data-id="' + esc(d.id) + '">원고 복사</button></div>';
+    html += '</div></details>';
+    return html;
+  }
+  function workReviewResultHtml() {
+    var list = workDesk().drafts.slice().sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+    if (!list.length) return '<div class="rv"><p class="kh-empty-row">아직 검수 결과가 없어요 · 검수를 마치면 기안서와 함께 올라와요</p></div>';
+    var html = '<div class="rv">';
+    list.forEach(function (d, i) { html += rvCardHtml(d, i < 3); });
+    return html + '</div>';
+  }
+  K.workReviewResultHtml = workReviewResultHtml;
+
+  /* ---- 완료건 — 수락한 기안서가 쌓이는 곳 ---- */
+  function workApprovedHtml() {
+    var list = giAccepted();
+    if (!list.length) return '<div class="gi"><p class="kh-empty-row">아직 수락한 기안서가 없어요 · 결재대기건에서 수락을 누르면 여기로 와요</p></div>';
+    var html = '<div class="gi">';
+    list.forEach(function (d) {
+      var q = d.quality;
+      html += '<details class="gi-card accepted" open>'
+        + '<summary><b>' + esc(d.title) + '</b><em>' + esc(fileTime(d.acceptedAt || d.at) + ' 수락') + '</em></summary>'
+        + '<div class="gi-body">'
+        + '<div class="gi-meta"><span class="gi-ok-chip">승인 ' + esc(fileTime(d.acceptedAt || d.at)) + '</span>'
+        + (q ? '<span class="rv-mini ' + esc(q.tone) + '">검수 ' + esc(String(q.total)) + '점 · ' + esc(q.status) + '</span>' : '')
+        + (d.rounds > 1 ? '<span class="gi-round">재작업 ' + (d.rounds - 1) + '번</span>' : '') + '</div>';
+      if (d.final) html += '<pre class="gi-out">' + esc(d.final) + '</pre>';
+      else html += '<p class="kh-empty-row">최종 본문이 비었어요</p>';
+      html += '<div class="gi-btns"><button type="button" class="gi-copy" data-kh="gi-copy" data-id="' + esc(d.id) + '">원고 복사</button></div>';
+      html += '</div></details>';
+    });
+    html += '</div>';
+    return html;
+  }
+  K.workApprovedHtml = workApprovedHtml;
+
 
   function giAccept(id) {
     var w = workDesk();
@@ -10436,6 +10783,13 @@
       return;
     }
     if (act === 'gi-no-cancel') { giNoteOpen = ''; wkRender(); return; }
+    if (act === 'gi-copy') {
+      var gd = null;
+      workDesk().drafts.forEach(function (x) { if (x && x.id === el.getAttribute('data-id')) gd = x; });
+      if (gd && gd.final && K.copyText) K.copyText(gd.final, '원고를 복사했어요');
+      return;
+    }
+    if (act === 'rv-score') { wkDraftQualityFill(el.getAttribute('data-id')); return; }
     if (act === 'wk-go-done') { if (K.kkPopOpen) K.kkPopOpen('wk-done:boss'); return; }
     if (act === 'wk-copy') {
       var o = wkOrderOf(el.getAttribute('data-oid'));
@@ -10473,6 +10827,16 @@
   });
 
   /* 픽셀룸 직원 — 350ms 꾹 누르면 수정(맡은 업무·삭제), 버그봇은 톡 누르면 용량 체크 */
+  function openTalkWith(code) {
+    if (!code) return;
+    sheetClose();
+    talkTab = 'chats';
+    chatFilter = 'dm';
+    setOpenKey('b:' + code);
+    clearUnread(openKey);
+    K.openBriefing();
+    renderTalk();
+  }
   var poStaffPress = null;
   var poStaffLongFired = 0;
   document.addEventListener('click', function (e) {
@@ -10481,6 +10845,9 @@
     if (!el) return;
     if (Date.now() - poStaffLongFired < 700) return;
     if ((el.getAttribute('data-code') || '') !== 'BUG') return;
+    /* 떠 있는 말풍선을 누르면 그 톡을 바로 열어요 */
+    var bub = e.target.closest ? e.target.closest('.po-bub') : null;
+    if (bub && bub.classList && bub.classList.contains('on')) { openTalkWith('BUG'); return; }
     openBotProfile('BUG');
   });
   function poStaffPressCancel() {

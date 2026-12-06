@@ -5280,3 +5280,62 @@ body:not([data-wing="office"]) .office-wing{display:flex}
   background:#fffdfb;font-size:11.5px;font-family:inherit;color:#4c4356;line-height:1.6;resize:vertical}
 .gi-form-btns{display:flex;gap:6px;margin-top:6px}
 .gi-form-btns button{flex:1;padding:9px 0;border-radius:11px;border:0;font-size:11.5px;font-weight:900;cursor:pointer}
+
+/* =========================================================
+   2026-12-06 — 기안서 부제 3종 · 원고 검수 결과 카드
+   ========================================================= */
+.rv-mini{display:inline-block;padding:2px 7px;border-radius:999px;font-size:9.2px;font-weight:900;white-space:nowrap}
+.rv-mini.good{background:#e9f8ef;color:#3f7d5c;border:1px solid rgba(120,190,155,.5)}
+.rv-mini.warn{background:#fdf1e2;color:#b8844a;border:1px solid rgba(230,170,120,.55)}
+.rv-mini.bad{background:#fdeef1;color:#c05a70;border:1px solid rgba(220,140,155,.5)}
+.rv-mini-link{border:0;background:none;padding:0;margin-left:auto;cursor:pointer}
+.gi-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.gi-ok-chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:9.2px;font-weight:900;color:#2f6b4d;background:#e2f4e9;border:1px solid rgba(120,190,155,.5)}
+.gi-copy{padding:9px 0;border-radius:11px;border:1.4px solid rgba(138,111,184,.4);background:#f6f1fd;color:#5a4380;font-size:11.5px;font-weight:900;cursor:pointer}
+
+.rv{padding:2px 0 6px}
+.rv-card{border-radius:13px;border:1.5px solid rgba(138,111,184,.3);background:#fffdfb;margin-bottom:8px;overflow:hidden}
+.rv-card>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:10px 11px}
+.rv-card>summary::-webkit-details-marker{display:none}
+.rv-name{flex:1;min-width:0;font-size:13px;font-weight:900;color:#4c4356;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-badge{flex:none;padding:3px 9px;border-radius:999px;font-size:9.5px;font-weight:900;white-space:nowrap}
+.rv-badge.good{color:#2f6b4d;background:#e2f4e9;border:1.3px solid rgba(120,190,155,.55)}
+.rv-badge.warn{color:#a9672b;background:#fdeedd;border:1.3px solid rgba(228,160,100,.6)}
+.rv-badge.bad{color:#b8445c;background:#fde9ee;border:1.3px solid rgba(220,140,155,.55)}
+.rv-badge.none{color:#9a8b95;background:#f3eef4;border:1.3px solid rgba(160,140,155,.35)}
+.rv-body{padding:0 11px 11px}
+.rv-total{margin:0 0 10px}
+.rv-h{display:flex;align-items:baseline;gap:6px;margin:0 0 5px}
+.rv-h b{flex:1;font-size:11px;font-weight:900;color:#5f4f63}
+.rv-num{font-size:18px;font-weight:900;letter-spacing:-.03em}
+.rv-num i{font-style:normal;font-size:10px;font-weight:800;color:#a2909a;margin-left:1px}
+.rv-num.good{color:#3f8d63}
+.rv-num.warn{color:#c08434}
+.rv-num.bad{color:#c05a70}
+.rv-gauge{height:9px;border-radius:999px;background:#ece7f0;overflow:hidden}
+.rv-gauge.sm{height:6px}
+.rv-gauge i{display:block;height:100%;border-radius:999px;transition:width .3s}
+.rv-gauge i.good{background:linear-gradient(90deg,#7fcaa0,#5db589)}
+.rv-gauge i.warn{background:linear-gradient(90deg,#f2c489,#e5a75f)}
+.rv-gauge i.bad{background:linear-gradient(90deg,#eaa8b6,#d97f94)}
+.rv-gauge i.none{background:#d8cfd8}
+.rv-rows{margin:0 0 10px}
+.rv-row{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:5px 0;border-bottom:1px solid rgba(160,140,155,.1)}
+.rv-row:last-child{border-bottom:0}
+.rv-lb{font-size:10.8px;font-weight:800;color:#5b4d5f;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv-sc{font-size:10.4px;font-weight:900}
+.rv-sc.good{color:#3f8d63}
+.rv-sc.warn{color:#c08434}
+.rv-sc.bad{color:#c05a70}
+.rv-row .rv-gauge{grid-column:1 / -1}
+.rv-adv{margin-top:6px}
+.rv-adv-h{display:block;font-size:11px;font-weight:900;color:#5f4f63;margin-bottom:6px}
+.rv-adv-card{border-radius:11px;background:#fff8f0;border:1.4px solid rgba(228,170,110,.4);padding:8px 10px;margin-bottom:6px}
+.rv-adv-top{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.rv-adv-badge{flex:none;padding:2px 7px;border-radius:999px;font-size:9px;font-weight:900;color:#a9672b;background:#fdeedd;border:1px solid rgba(228,160,100,.55)}
+.rv-adv-top b{font-size:10.8px;font-weight:900;color:#7c5f3c}
+.rv-adv-card p{margin:0;font-size:10.8px;font-weight:700;color:#7c6a52;line-height:1.65;white-space:pre-wrap}
+.rv-foot{display:flex;align-items:center;gap:8px;margin-top:8px}
+.rv-foot>span{flex:1;font-size:9.4px;font-weight:800;color:#a2909a}
+.rv-copy,.rv-get{flex:none;padding:7px 12px;border-radius:10px;border:1.4px solid rgba(138,111,184,.4);background:#f6f1fd;color:#5a4380;font-size:10.5px;font-weight:900;cursor:pointer}
+.rv-empty{margin:0 0 6px}

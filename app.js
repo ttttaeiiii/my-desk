@@ -14911,7 +14911,7 @@
     'wk-stage:draft': '본문구성 및 초안 작성', 'wk-done:draft': '완성한 작업물',
     'wk-set:draft': '설정', 'wk-stage:review': '검수',
     'wk-done:review': '완성한 작업물', 'wk-set:review': '설정',
-    'wk-approval': '기안서',
+    'wk-approval': '기안서', 'wk-review': '원고 검수 결과', 'wk-approved': '완료건',
     'room:1': 'DAILY', 'room:4': '메모', 'room:5': 'NEW',
     'daily-memo': '일기장', 'daily-cal': '달력', 'daily-list': '리스트',
     ledger: '가계부', 'shop-want': '살 것', 'shop-bought': '산 것', 'shop-cons': '소모품',
@@ -14953,7 +14953,11 @@
         { k: 'wk-stage:review', t: '검수', kids: [
           { k: 'wk-done:review', t: '완성한 작업물' }, { k: 'wk-set:review', t: '설정' }
         ] },
-        { k: 'wk-approval', t: '기안서' },
+        { k: 'wk-approval', t: '기안서', kids: [
+          { k: 'wk-approval', t: '결재대기건' },
+          { k: 'wk-review', t: '원고 검수 결과' },
+          { k: 'wk-approved', t: '완료건' }
+        ] },
         { k: 'work-set', t: '설정' }
       ] },
       { id: 'settings', label: '설정', settings: true }
@@ -15114,7 +15118,14 @@
       if (parent) {
         html += '<div class="ow-cats-kids" id="ow-cats-kids">';
         parent.kids.forEach(function (kid) {
-          html += '<button type="button" class="ow-cats-kid' + (act.kid === kid.k ? ' on' : '') + '" data-act="kk-pop" data-kind="' + esc(kid.k) + '">' + esc(kid.t) + '</button>';
+          var kidOn = (act.kid === kid.k) || (!act.kid && act.sub === parent.k && kid.k === parent.k);
+          var kb = '';
+          if (kid.k === 'wk-approval') {
+            var kn = 0;
+            try { kn = (window.KH && KH.workApprovalCount) ? KH.workApprovalCount() : 0; } catch (e2) { kn = 0; }
+            if (kn > 0) kb = '<i class="ow-cats-badge">' + kn + '</i>';
+          }
+          html += '<button type="button" class="ow-cats-kid' + (kidOn ? ' on' : '') + '" data-act="kk-pop" data-kind="' + esc(kid.k) + '">' + esc(kid.t) + kb + '</button>';
         });
         html += '</div>';
       }
@@ -15360,6 +15371,8 @@
     if (kind === 'work-tally') return '<div class="kh-work-drawer">' + (KH.workTallyHtml ? KH.workTallyHtml() : '') + '</div>';
     if (kind === 'work-boss') return (KH.workBossHtml ? KH.workBossHtml() : '');
     if (kind === 'wk-approval') return (KH.workApprovalHtml ? KH.workApprovalHtml() : '');
+    if (kind === 'wk-review') return (KH.workReviewResultHtml ? KH.workReviewResultHtml() : '');
+    if (kind === 'wk-approved') return (KH.workApprovedHtml ? KH.workApprovedHtml() : '');
     if (kind.indexOf('wk-done:') === 0) return (KH.workDoneHtml ? KH.workDoneHtml(kind.slice(8)) : '');
     if (kind.indexOf('wk-set:') === 0) return (KH.workSetHtml ? KH.workSetHtml(kind.slice(7)) : '');
     if (kind.indexOf('wk-stage:') === 0) return (KH.workDoneHtml ? KH.workDoneHtml(kind.slice(9)) : '');
