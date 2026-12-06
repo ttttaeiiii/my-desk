@@ -10623,7 +10623,7 @@
     var staff = wkStageStaff('review');
     var sys = '너는 케로홀딩스 WORK 부서의 ' + (wkStepName(staff) || '검수') + ' 검수 실장이다. 원고 품질을 항목별로 매긴다.\n한국어로 JSON만 답한다.';
     var run = null;
-    try { run = K.callGemini(sys, [], wkQualityPrompt(text, order), { maxTokens: 900, temperature: 0.3 }); } catch (e) { run = null; }
+    try { run = K.callGemini(sys, [], wkQualityPrompt(text, order), { maxTokens: 900, temperature: 0.3, ai: (K.botAiOf ? K.botAiOf(staff) : '') }); } catch (e) { run = null; }
     (run || Promise.reject(new Error('no-key'))).then(function (raw) {
       var o = wkJsonObjectAt(String(raw || ''), 0) || wkParseReviewRaw(String(raw || ''));
       var q = wkQualityNorm(o && o.quality ? o.quality : o);
@@ -10759,7 +10759,9 @@
     var opts = {
       maxTokens: st.maxTokens || 2000,
       temperature: st.key === 'draft' ? 0.9 : 0.7,
-      timeoutMs: WK_CALL_TIMEOUT_MS
+      timeoutMs: WK_CALL_TIMEOUT_MS,
+      /* 이 단계를 맡은 사원이 고른 AI 칸(제미나이1·제미나이2)을 먼저 써요 */
+      ai: (K.botAiOf ? K.botAiOf(st.code) : '')
     };
     if (hasPhoto) opts.image = { mime: photo.mime || 'image/jpeg', data: photo.data };
     try {
