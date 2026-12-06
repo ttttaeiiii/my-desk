@@ -10065,8 +10065,25 @@
         if (h.office.staff) delete h.office.staff.INTP;
         if (h.office.seat) Object.keys(h.office.seat).forEach(function (k) { if (h.office.seat[k] === 'INTP') delete h.office.seat[k]; });
       }
-      /* 하우스에서 끌어다 둔 자리는 비워 NEW 방(없으면 거실) 기본 자리로 가게 */
-      if (h.house && h.house.staff) delete h.house.staff.INTP;
+      /* 하우스에서 끌어다 둔 자리 — 이미 NEW 방 안이면 그대로 두고, 아니면 NEW 방 기본 자리로 */
+      if (h.house && h.house.staff && h.house.staff.INTP) {
+        var keepPos = false;
+        try {
+          var zz = poZones('house');
+          var newsRect = null;
+          zz.order.forEach(function (k) {
+            if (newsRect) return;
+            var nm = String(poZoneLabel(k) || '').replace(/\s+/g, '').toUpperCase();
+            if (nm === 'NEW' || nm.indexOf('NEW') === 0) newsRect = zz.rect[k];
+          });
+          var pp = h.house.staff.INTP;
+          if (newsRect && pp) {
+            keepPos = num(pp.x) >= newsRect.x0 - 3 && num(pp.x) <= newsRect.x1 + 3
+              && num(pp.y) >= newsRect.y0 - 3 && num(pp.y) <= newsRect.y1 + 4;
+          }
+        } catch (e2) { keepPos = false; }
+        if (!keepPos) delete h.house.staff.INTP;
+      }
       K.save();
     } catch (e) { /* 무시 */ }
   })();
