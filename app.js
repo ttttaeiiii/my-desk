@@ -8030,6 +8030,7 @@
 
   function callGroq(key, systemText, history, userText, opts) {
     opts = opts || {};
+    if (!opts.quiet) bumpCall(opts.slot);
     var messages = [];
     if (String(systemText || '').trim()) messages.push({ role: 'system', content: String(systemText) });
     (history || []).slice(-8).forEach(function (m) {
