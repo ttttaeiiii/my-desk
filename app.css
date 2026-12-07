@@ -5538,3 +5538,52 @@ body:not([data-wing="office"]) .office-wing{display:flex}
   .ow-split:focus-visible{outline:none}
   .ow-split:focus-visible::before{background:rgba(138,111,184,.7)}
 }
+
+/* =========================================================
+   2026-12-07 — PC 팝업 2열: 하우스 데일리 · 가계부 · NEW
+   (메모장 .memo-list 처럼 760px 이상에서 두 칸으로)
+   ========================================================= */
+@media (min-width:760px){
+  /* --- 데일리(1번 방) · NEW(5번 방) — 팝업에 그려질 때 두 칸 --- */
+  .kk-room-slot[data-room="1"] .diy-stack,
+  .kk-room-slot[data-room="5"] .diy-stack{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    column-gap:14px;row-gap:14px;
+    align-items:start;
+  }
+  .kk-room-slot[data-room="1"] .diy-stack > .diy-block,
+  .kk-room-slot[data-room="5"] .diy-stack > .diy-block{margin-bottom:0;min-width:0}
+
+  /* 데일리 — 달력과 특별한 일정은 가로 한 줄 전체, 할 일·루틴은 두 칸 */
+  .kk-room-slot[data-room="1"] .diy-stack > .diy-block[data-block="calendar"],
+  .kk-room-slot[data-room="1"] .diy-stack > .diy-block[data-block="specials"]{grid-column:1 / -1}
+
+  /* NEW — 오늘의 신문 · 뉴스 · 행사 · 새로고침은 가로 한 줄 전체 */
+  .kk-room-slot[data-room="5"] .diy-stack > .diy-block[data-block="hero"],
+  .kk-room-slot[data-room="5"] .diy-stack > .diy-block[data-block="news"],
+  .kk-room-slot[data-room="5"] .diy-stack > .diy-block[data-block="events"],
+  .kk-room-slot[data-room="5"] .diy-stack > .diy-block[data-block="refresh"]{grid-column:1 / -1}
+
+  /* --- 가계부 팝업 — 달력 아래 카드들을 두 칸 --- */
+  .kk-ledger{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    column-gap:14px;row-gap:12px;
+    align-items:start;
+  }
+  .kk-ledger > .ld-cal,
+  .kk-ledger .ld-sum,
+  .kk-ledger .ld-month,
+  .kk-ledger #ledger-form,
+  .kk-ledger .ld-list{grid-column:1 / -1}
+  .kk-ledger > #kh-fixed{grid-column:1}
+  .kk-ledger > #kh-debt{grid-column:2}
+  .kk-ledger > #kh-budget{grid-column:1}
+  .kk-ledger > .kk-ledger-body{display:contents}
+  .kk-ledger #ld-basket{grid-column:2}
+  .kk-ledger > .ld-cal,
+  .kk-ledger > .kh-card,
+  .kk-ledger > #kh-budget,
+  .kk-ledger .kk-ledger-body > *{margin-top:0;margin-bottom:0}
+}
