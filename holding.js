@@ -11008,7 +11008,8 @@
     }
     if (at < 0) at = s.indexOf('소제목');
     if (at < 0) return '';
-    var tail = s.slice(at);
+    /* 앞에 붙은 빈 줄·목록 기호·콜론을 먼저 떼어야 머리말이 '소제목'으로 시작해요 */
+    var tail = s.slice(at).replace(/^[\s:：·\-–—]+/, '');
     var head = tail.match(/^소제목[^\n:：]{0,24}[:：]?[ \t]*\n?/);
     if (head) tail = tail.slice(head[0].length);
     return tail.replace(/^[\s:：·\-–—]+/, '').replace(/[ \t]+$/, '').replace(/\s+$/, '');
