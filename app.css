@@ -1191,6 +1191,17 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .wl-item.done .wl-date,.wl-item.done .wl-dday{opacity:.55}
 .wl-del{flex:none;width:24px;height:24px;border-radius:8px;display:grid;place-items:center;font-size:10.5px;color:#b9c6bb;background:rgba(140,180,150,.1)}
 .wl-del:active{transform:scale(.9);color:#c9586d;background:#fdeef1}
+/* 리스트 카드의 완료 버튼 — 누르면 아래 완료 묶음으로 내려가고 다음 날 지워져요 */
+.wl-done{
+  flex:none;margin-top:1px;padding:3px 8px;border-radius:8px;
+  font-size:9.6px;font-weight:900;letter-spacing:-.01em;white-space:nowrap;
+  color:#4f7d69;background:#f0f9f3;border:1px solid rgba(150,200,175,.5);
+}
+.wl-done:active{transform:scale(.94)}
+.wl-done.on{
+  background:linear-gradient(120deg,#a9dfb5,#79c092);color:#fff;border-color:transparent;
+  box-shadow:0 2px 7px rgba(120,180,140,.3);
+}
 .wl-empty{font-size:11.5px;color:#a8b8a9;padding:8px 4px;line-height:1.5}
 
 /* 리스트 검색 — 글자만 치면 바로 걸러요 */
@@ -3639,6 +3650,15 @@ body .dragging{box-shadow:0 18px 34px rgba(120,105,140,.26),0 4px 10px rgba(120,
 .kh-mini{flex:none;font-size:9px;font-weight:900;padding:3px 7px;border-radius:8px;background:#f0f7f1;color:#55876a}
 .kh-mini.wide{width:100%;margin-top:7px;padding:7px 0;background:#f4f0fa;color:#7a6795}
 .kh-x{flex:none;width:20px;height:20px;border-radius:7px;font-size:9px;font-weight:900;color:#c0a4af;background:#fbf2f5}
+.kh-x:active{transform:scale(.9);color:#c9586d;background:#fdeef1}
+/* 워크집계 — 수정·저장 버튼, 금액 입력칸, 날짜 칩 */
+.kh-mini-edit{padding:3px 9px}
+.kh-mini.on{background:linear-gradient(120deg,#bfe6cf,#a4d8b8);color:#2f6b4d}
+.kh-wentry .kh-row-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kh-wday{flex:none;font-style:normal;font-size:9.2px;font-weight:900;color:#7a9a86;background:rgba(150,220,190,.18);border-radius:6px;padding:2px 5px}
+.kh-amt-in{flex:none;width:82px;min-width:0;text-align:right;border:0;background:#fff;border-radius:8px;padding:5px 7px;
+  font-size:11px;font-family:inherit;font-weight:900;color:#3f7057;outline:none;box-shadow:inset 0 0 0 1px rgba(150,200,175,.55)}
+.kh-amt-in:focus{box-shadow:inset 0 0 0 1.4px #7ec79c}
 .kh-stars{display:flex;gap:1px;flex:none}
 .kh-rate{display:flex;gap:2px;flex:none}
 .kh-rate button{font-size:8.8px;font-weight:900;padding:3px 6px;border-radius:8px;background:#f6f4f8;color:#a99bb2}

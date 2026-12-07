@@ -6249,6 +6249,9 @@
     /* 1줄 — 브랜드명 + 물품명 */
     html += '<div class="wl-line1">'
       + '<span class="wl-text">' + esc(label) + '</span>'
+      + '<button class="wl-done' + (it.done ? ' on' : '') + '" data-act="wl-toggle" data-id="' + esc(it.id) + '"'
+      + ' aria-pressed="' + !!it.done + '" aria-label="' + esc(label) + (it.done ? ' 완료 취소' : ' 완료') + '"'
+      + ' title="' + (it.done ? '완료 취소' : '완료 — 다음 날 리스트에서 지워져요') + '">' + (it.done ? '완료됨' : '완료') + '</button>'
       + '<button class="wl-edit" data-act="wl-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(label) + ' 고치기" title="고치기">✎</button>'
       + '<button class="wl-del" data-act="wl-del" data-id="' + esc(it.id) + '" aria-label="' + esc(label) + ' 삭제">✕</button>'
       + '</div>';

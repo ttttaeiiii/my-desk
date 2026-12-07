@@ -202,6 +202,8 @@
     h.work.entries = h.work.entries.filter(function (e) {
       return e && typeof e === 'object' && typeof e.id === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(String(e.day || ''));
     });
+    /* 워크집계에서 ✕로 지운 항목 — 리스트에 남아 있어도 다시 집계하지 않아요 */
+    if (!h.work.hiddenIds || typeof h.work.hiddenIds !== 'object' || Array.isArray(h.work.hiddenIds)) h.work.hiddenIds = {};
     if (!h.work.years || typeof h.work.years !== 'object') h.work.years = {};
     if (!h.work.closedYears || typeof h.work.closedYears !== 'object') h.work.closedYears = {};
     if (typeof h.workBriefAt !== 'string') h.workBriefAt = '';
@@ -1248,10 +1250,25 @@
     return s.length > lim ? s.slice(0, lim - 1) + '…' : s;
   }
 
-  /* 리스트를 훑어 금액 기록을 맞춰요 — 같은 id는 고치고, 이미 사라진 항목의 기록은 남겨요 */
+  /* 리스트를 훑어 금액 기록을 맞춰요 — 같은 id는 고치고, 이미 사라진 항목의 기록은 남겨요
+     · 완료(done)하거나 다음 날 리스트에서 지워져도 entries는 그대로 남습니다.
+     · 워크집계에서 ✕로 지운 id(hiddenIds)와 직접 고친 금액(manualAmount)은 건드리지 않아요. */
+  function workHiddenIds() {
+    var w = workStore();
+    if (!w.hiddenIds || typeof w.hiddenIds !== 'object' || Array.isArray(w.hiddenIds)) w.hiddenIds = {};
+    return w.hiddenIds;
+  }
+
+  function workEntryFind(id) {
+    var es = workStore().entries;
+    for (var i = 0; i < es.length; i++) if (es[i].id === id) return es[i];
+    return null;
+  }
+
   function workSync() {
     var w = workStore();
     var list = K.state().workList || [];
+    var hidden = workHiddenIds();
     var changed = false;
     var live = {};
     var byId = {};
@@ -1259,15 +1276,31 @@
     list.forEach(function (it) {
       if (!it || !it.id) return;
       if (typeof it.text !== 'string' && typeof it.title !== 'string') return;
-      var amount = workItemWon(it);
-      if (amount === null) return;
-      live[it.id] = true;
-      var day = workItemDay(it);
-      var txt = workShort(workItemName(it), 60);
       var hit = null;
       for (var i = 0; i < w.entries.length; i++) {
         if (w.entries[i].id === it.id) { hit = w.entries[i]; break; }
       }
+      var amount = workItemWon(it);
+      /* ✕로 지운 항목 — 리스트 금액을 새로 고치기 전까지는 다시 올리지 않아요 */
+      if (Object.prototype.hasOwnProperty.call(hidden, it.id)) {
+        if (amount === null || Math.round(num(hidden[it.id])) === amount) return;
+        delete hidden[it.id];
+        changed = true;
+      }
+      var day = workItemDay(it);
+      var txt = workShort(workItemName(it), 60);
+      /* 워크집계에서 직접 고친 금액은 리스트 금액으로 덮지 않아요 */
+      if (hit && hit.manualAmount) {
+        live[it.id] = true;
+        if (hit.day !== day || hit.text !== txt) {
+          hit.day = day;
+          hit.text = txt;
+          changed = true;
+        }
+        return;
+      }
+      if (amount === null) return;
+      live[it.id] = true;
       if (!hit) {
         w.entries.push({ id: it.id, day: day, amount: amount, text: txt, at: num(it.created) || nowMs() });
         changed = true;
@@ -1284,6 +1317,10 @@
       w.entries = kept;
       changed = true;
     }
+    /* 리스트에서 아예 사라진 id의 숨김 기록은 정리해요 */
+    Object.keys(hidden).forEach(function (id) {
+      if (!byId[id]) { delete hidden[id]; changed = true; }
+    });
     if (workRollover(w)) changed = true;
     if (changed) saveH();
     return w;
@@ -5652,6 +5689,57 @@
     return html;
   }
 
+  /* 워크집계 편집 모드 — 수정을 누르면 각 항목에 금액 입력칸이 열려요 */
+  var workEdit = false;
+
+  function workEntryRowHtml(e, withDay) {
+    var html = '<li class="kh-row kh-wentry">';
+    if (withDay) html += '<em class="kh-wday">' + esc(K.md(e.day)) + '</em>';
+    html += '<span class="kh-row-t">' + esc(workShort(e.text, 34)) + '</span>';
+    if (workEdit) {
+      html += '<input type="text" class="kh-amt-in" inputmode="numeric" maxlength="12" value="' + esc(String(num(e.amount)))
+        + '" data-kh="work-amt" data-id="' + esc(e.id) + '" aria-label="금액 수정">';
+    } else {
+      html += '<b class="kh-num">' + won(num(e.amount)) + '</b>';
+    }
+    html += '<button type="button" class="kh-x" data-kh="work-entry-del" data-id="' + esc(e.id) + '" aria-label="지우기">✕</button>';
+    html += '</li>';
+    return html;
+  }
+
+  /* 금액 입력 — 치는 동안엔 저장만 하고(화면 그대로), 저장을 누를 때 합계를 다시 그려요 */
+  function workEntrySetAmount(id, raw) {
+    var es = workStore().entries;
+    var e = null;
+    for (var i = 0; i < es.length; i++) if (es[i].id === id) { e = es[i]; break; }
+    if (!e) return;
+    var digits = String(raw == null ? '' : raw).replace(/[^0-9]/g, '');
+    var n = digits ? Math.round(Number(digits)) : 0;
+    if (!isFinite(n) || n < 0) n = 0;
+    var listItem = null;
+    (K.state().workList || []).forEach(function (it) { if (it && it.id === id) listItem = it; });
+    var base = listItem ? workItemWon(listItem) : null;
+    if (num(e.amount) === n && (!!e.manualAmount) === (base !== n)) return;
+    e.amount = n;
+    if (base !== n) e.manualAmount = true;
+    else delete e.manualAmount;
+    saveH();
+  }
+
+  function workEntryDel(id) {
+    var w = workStore();
+    var gone = null;
+    w.entries = w.entries.filter(function (e) {
+      if (e.id !== id) return true;
+      gone = e;
+      return false;
+    });
+    if (!gone) return;
+    /* 리스트에 같은 항목이 남아 있어도 다시 살아나지 않게 숨김 기록을 남겨요 */
+    workHiddenIds()[id] = num(gone.amount);
+    saveH();
+  }
+
   function workDrawer() {
     workSync();
     var h = H();
@@ -5667,14 +5755,26 @@
       + '<div class="kh-card mini"><span class="kh-card-k">올해</span><b class="kh-big-d">' + won(t.year) + '</b><span class="kh-sub">' + t.y + '년 1/1~</span></div>'
       + '</div>';
     var todayEntries = h.work.entries.filter(function (e) { return e.day === d.t; });
-    html += '<div class="kh-card"><div class="kh-card-h"><b>오늘 금액 항목</b><span>' + (todayEntries.length ? todayEntries.length + '건 · ' + won(t.day) : '없음') + '</span></div>';
+    var monthEntries = h.work.entries.filter(function (e) { return String(e.day).slice(0, 7) === String(d.t).slice(0, 7) && e.day !== d.t; })
+      .sort(function (a, b) { return String(a.day) < String(b.day) ? -1 : (String(a.day) > String(b.day) ? 1 : 0); });
+    var monthSum = monthEntries.reduce(function (a, e) { return a + num(e.amount); }, 0);
+    html += '<div class="kh-card"><div class="kh-card-h"><b>오늘 금액 항목</b>'
+      + '<span class="kh-card-side"><em>' + (todayEntries.length ? todayEntries.length + '건 · ' + won(t.day) : '없음') + '</em>'
+      + '<button type="button" class="kh-mini kh-mini-edit' + (workEdit ? ' on' : '') + '" data-kh="work-edit" aria-pressed="' + !!workEdit + '">'
+      + (workEdit ? '저장' : '수정') + '</button></span></div>';
     html += '<ul class="kh-rows">';
     if (!todayEntries.length) html += '<li class="kh-empty-row">오늘로 잡힌 [금액] 항목이 없어요</li>';
-    todayEntries.forEach(function (e) {
-      html += '<li class="kh-row"><span class="kh-row-t">' + esc(workShort(e.text, 34)) + '</span><b class="kh-num">' + won(num(e.amount)) + '</b></li>';
-    });
+    todayEntries.forEach(function (e) { html += workEntryRowHtml(e, false); });
     html += '</ul>';
     html += '</div>';
+    /* 이번 달 다른 날짜(미래 기한 포함) 항목 — 접어 두고 필요할 때 펴서 고치고 지워요 */
+    if (monthEntries.length) {
+      html += '<details class="kh-card kh-fold"><summary class="kh-card-h"><b>이번 달 금액 항목</b>'
+        + '<span class="kh-card-side"><em>' + monthEntries.length + '건 · ' + won(monthSum) + '</em></span></summary>';
+      html += '<div class="kh-fold-body"><ul class="kh-rows">';
+      monthEntries.forEach(function (e) { html += workEntryRowHtml(e, true); });
+      html += '</ul></div></details>';
+    }
     html += '<div class="kh-card"><div class="kh-card-h"><b>월별 집계</b><span>' + t.y + '년 · 1/1~12/31</span></div>'
       + workMonthCells(t.months, curM) + '</div>';
 
@@ -8728,6 +8828,19 @@
         break;
       }
       /* 보고서 큰 칸 순서 — 순서 창에서 ▲▼ */
+      /* ---- 워크집계 금액 항목 — 수정 · ✕ 지우기 ---- */
+      case 'work-edit': {
+        workEdit = !workEdit;
+        paintDrawer();
+        if (!workEdit) K.toast('금액을 저장했어요');
+        break;
+      }
+      case 'work-entry-del': {
+        workEntryDel(el.getAttribute('data-id'));
+        paintDrawer();
+        K.toast('금액 항목을 지웠어요 · 집계에서만 빠져요');
+        break;
+      }
       case 'sec-order': openSecOrder(); break;
       case 'sec-up': moveSec(el.getAttribute('data-sec'), -1); break;
       case 'sec-down': moveSec(el.getAttribute('data-sec'), 1); break;
@@ -9078,6 +9191,19 @@
       e.target.style.height = 'auto';
       e.target.style.height = Math.min(96, e.target.scrollHeight) + 'px';
     }
+  });
+
+  /* 워크집계 금액 입력 — 치는 동안 값만 담아 두고 화면은 그대로 둬요 */
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute || el.getAttribute('data-kh') !== 'work-amt') return;
+    workEntrySetAmount(el.getAttribute('data-id'), el.value);
+  });
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute || el.getAttribute('data-kh') !== 'work-amt') return;
+    workEntrySetAmount(el.getAttribute('data-id'), el.value);
+    el.value = String(num(workEntryFind(el.getAttribute('data-id')) ? workEntryFind(el.getAttribute('data-id')).amount : 0));
   });
 
   /* 채팅 입력칸 — Enter는 보내기, Shift+Enter는 줄바꿈 */
