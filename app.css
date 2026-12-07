@@ -5129,10 +5129,10 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .wk-row-t em.wk-row-insta{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:999px;background:#efe6ff;color:#7a5bb5;font-size:9px;font-weight:900}
 .wk-row-e{width:32px;flex:0 0 auto;background:#f7f2fb;border:0;border-left:1px solid rgba(76,67,86,.12);color:#7a6a80;font-size:13px;cursor:pointer}
 /* 리스트 줄의 완료 버튼 — 누르면 아래 완료 묶음으로 내려가고 다음 날 지워져요 */
-.wk-done{flex:0 0 auto;align-self:center;margin:0 2px;padding:5px 9px;border-radius:8px;font-size:9.6px;font-weight:900;
+.wk-done-btn{flex:0 0 auto;align-self:center;margin:0 2px;padding:5px 9px;border-radius:8px;font-size:9.6px;font-weight:900;
   color:#4f7d69;background:#eef8f1;border:1.4px solid rgba(120,180,145,.45);cursor:pointer;white-space:nowrap}
-.wk-done:active{transform:scale(.94)}
-.wk-done.on{background:linear-gradient(120deg,#a9dfb5,#79c092);color:#fff;border-color:transparent}
+.wk-done-btn:active{transform:scale(.94)}
+.wk-done-btn.on{background:linear-gradient(120deg,#a9dfb5,#79c092);color:#fff;border-color:transparent}
 .wk-del{flex:0 0 auto;align-self:center;width:24px;height:24px;margin:0 1px;border-radius:7px;border:0;
   background:#fbf2f5;color:#c0a4af;font-size:10px;font-weight:900;cursor:pointer;padding:0}
 .wk-del:active{transform:scale(.9);color:#c9586d;background:#fdeef1}

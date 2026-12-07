@@ -10096,7 +10096,7 @@
       + (it.realReview ? '<span class="wk-row-brief">' + esc(String(it.realReview).replace(/\s+/g, ' ').trim().slice(0, 90)) + '</span>' : '')
       + '</span>'
       + '</button>'
-      + '<button type="button" class="wk-done' + (it.done ? ' on' : '') + '" data-kh="wk-toggle" data-id="' + esc(it.id) + '"'
+      + '<button type="button" class="wk-done-btn' + (it.done ? ' on' : '') + '" data-kh="wk-toggle" data-id="' + esc(it.id) + '"'
       + ' aria-pressed="' + !!it.done + '" title="' + (it.done ? '완료 취소' : '완료 — 다음 날 리스트에서 지워져요') + '">'
       + (it.done ? '완료됨' : '완료') + '</button>'
       + '<button type="button" class="wk-del" data-kh="wk-del" data-id="' + esc(it.id) + '" aria-label="' + esc(parts.title || '리스트') + ' 지우기">✕</button>'
