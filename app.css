@@ -5612,6 +5612,8 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .wk-cres-who b{font-size:11px;font-weight:900;color:#5b4a55}
 .wk-cres-who em{font-style:normal;font-weight:800}
 .wk-cres-who .wk-cdel{margin-left:auto}
+.wk-cres-who .wk-ccopyall{margin-left:auto}
+.wk-cres-who .wk-ccopyall+.wk-cdel{margin-left:0}
 .wk-cgrid{display:grid;grid-template-columns:1fr;gap:8px}
 @media (min-width:560px){.wk-cgrid{grid-template-columns:1fr 1fr}}
 .wk-ccell{border:1.6px solid rgba(120,90,130,.16);border-radius:13px;background:#fff;padding:8px 10px}
@@ -5625,6 +5627,7 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .wk-cok{background:#d6f2e2;color:#3f6b52}
 .wk-cno{background:#fff3d8;color:#8a6a2f}
 .wk-cdel{background:#ffe3ea;color:#a24e63}
+.wk-ccopyall{border:2px solid var(--px-ink,#4c4356);border-radius:11px;padding:6px 12px;font-size:11px;font-weight:900;box-shadow:0 2px 0 var(--px-ink,#4c4356);background:#eef5ff;color:#4a6f9c}
 .wk-cnote{display:flex;flex-direction:column;gap:6px}
 .wk-cnote textarea{width:100%;border:1.6px solid rgba(120,90,130,.22);border-radius:12px;padding:8px 10px;font-size:12px;font-family:inherit;resize:vertical}
 .wk-cnote-btns{display:flex;gap:6px}

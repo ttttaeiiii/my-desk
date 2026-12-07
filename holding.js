@@ -10711,6 +10711,34 @@
     if (stage === 'idea') return '글감분석';
     return '제품 및 브랜드 분석';
   }
+  /* 분석건·승인건은 한 단계마다 5개까지만 — 넘치면 가장 오래된 것부터 지워요 (2026-12-08) */
+  var WK_KEEP_CARDS = 5;
+  function wkAnalysisKindOf(x) { return (x && x.status === 'accepted') ? 'accepted' : 'pending'; }
+  function wkTrimAnalyses(list) {
+    var arr = Array.isArray(list) ? list : [];
+    var cut = {};
+    ['product', 'seo', 'idea'].forEach(function (st) {
+      ['accepted', 'pending'].forEach(function (kind) {
+        arr.filter(function (x) { return x && x.stage === st && wkAnalysisKindOf(x) === kind; })
+          .sort(function (a, b) { return (num(b.acceptedAt) || num(b.at)) - (num(a.acceptedAt) || num(a.at)); })
+          .slice(WK_KEEP_CARDS)
+          .forEach(function (x) { cut[x.id] = 1; });
+      });
+    });
+    var ids = Object.keys(cut);
+    if (!ids.length) return arr;
+    ids.forEach(function (id) { delete wkCardOpen[id]; if (wkCardNoteOpen === id) wkCardNoteOpen = ''; });
+    return arr.filter(function (x) { return !cut[x.id]; });
+  }
+  /* 화면을 그리는 중에 저장이 겹치지 않게 — 5개를 넘겨 지운 게 있으면 다음 틱에 한 번만 저장 */
+  var wkTrimSaveT = 0;
+  function wkTrimSaveSoon() {
+    if (wkTrimSaveT) return;
+    wkTrimSaveT = window.setTimeout(function () {
+      wkTrimSaveT = 0;
+      try { saveH(); } catch (e) { /* 무시 */ }
+    }, 0);
+  }
   function wkAnalyses() {
     var w = workDesk();
     if (!Array.isArray(w.analyses)) w.analyses = [];
@@ -10721,6 +10749,9 @@
       if (!Array.isArray(x.cards)) x.cards = [];
       if (x.status !== 'accepted') x.status = 'pending';
     });
+    var was = w.analyses.length;
+    w.analyses = wkTrimAnalyses(w.analyses);
+    if (w.analyses.length !== was) wkTrimSaveSoon();
     return w.analyses;
   }
   /* 카드 글로 다듬기 — AI가 text 를 배열·객체로 보내도 글자로 펴져요
@@ -10895,6 +10926,9 @@
     row.cards = wkNormCards(st.stage, cards);
     row.at = Date.now();
     row.round = num(st.round, 1);
+    /* 5개를 넘긴 분석건·승인건은 저장할 때도 오래된 것부터 지워요 */
+    list = wkTrimAnalyses(list);
+    workDesk().analyses = list;
     if (list.length > 40) {
       var keep = list.filter(function (x) { return x.status === 'accepted'; });
       var pend = list.filter(function (x) { return x.status !== 'accepted'; });
@@ -10961,6 +10995,42 @@
     html += '</div>';
     return html;
   }
+  /* 승인건 전체 복사 — 카드칸을 '- 제목 / 내용' 차례로 (제목 추천 칸은 빼요) */
+  function wkCopyLine(s) { return String(s == null ? '' : s).replace(/[ \t]+/g, ' ').trim(); }
+  /* '제목 추천 및 소제목 추천'처럼 한 칸에 같이 있으면 소제목 부분만 남겨요 */
+  function wkCopySubHeads(body) {
+    var s = String(body || '').replace(/\r/g, '');
+    var re = /(?:^|\n)[ \t>*#\-•·]*\s*소제목/g;
+    var m, at = -1;
+    while ((m = re.exec(s))) {
+      at = m.index + (m[0].charAt(0) === '\n' ? 1 : 0);
+      if (re.lastIndex <= m.index) re.lastIndex = m.index + 1;
+    }
+    if (at < 0) at = s.indexOf('소제목');
+    if (at < 0) return '';
+    var tail = s.slice(at);
+    var head = tail.match(/^소제목[^\n:：]{0,24}[:：]?[ \t]*\n?/);
+    if (head) tail = tail.slice(head[0].length);
+    return tail.replace(/^[\s:：·\-–—]+/, '').replace(/[ \t]+$/, '').replace(/\s+$/, '');
+  }
+  function wkApprovedCopyText(row) {
+    var lines = [];
+    ((row && row.cards) || []).forEach(function (c) {
+      var title = wkCopyLine(c && c.title);
+      var body = wkTextClean(c && c.text);
+      if (!title || !body) return;
+      var hasTitle = /제목/.test(title);
+      var hasSub = /소제목/.test(title);
+      if (hasTitle && !hasSub) return;          /* 제목 추천 칸은 복사에서 빼요 */
+      if (hasTitle && hasSub) {                  /* 제목·소제목이 한 칸이면 소제목만 */
+        body = wkCopySubHeads(body);
+        if (!body) return;
+        title = '소제목 추천';
+      }
+      lines.push('- ' + title + '\n' + body);
+    });
+    return lines.join('\n');
+  }
   function workApprovedCardsHtml(stage) {
     stage = wkStageNorm(stage);
     var rows = wkAnalysisRows(stage, 'accepted');
@@ -10971,6 +11041,7 @@
         + '<summary><b>' + esc(row.title) + '</b><em>' + esc(fileTime(row.acceptedAt || row.at) + ' 수락') + '</em></summary>'
         + '<div class="wk-cres-body">'
         + '<div class="wk-cres-who">' + avatar(row.staff, 28) + '<b>' + esc(botName(row.staff) || '사원') + '</b><em>' + esc(wkStageLabel(stage)) + '</em>'
+        + '<button type="button" class="wk-ccopyall" data-kh="wk-card-copyall" data-id="' + esc(row.id) + '">복사</button>'
         + '<button type="button" class="wk-cdel" data-kh="wk-card-del" data-id="' + esc(row.id) + '">지우기</button></div>'
         + wkCardGridHtml(row)
         + '</div></details>';
@@ -10984,15 +11055,8 @@
     row.status = 'accepted';
     row.acceptedAt = Date.now();
     wkCardNoteOpen = '';
-    /* 승인건은 그 영역마다 5개까지만 — 넘치면 가장 오래된 것부터 지워요 */
-    var acc = wkAnalysisRows(row.stage, 'accepted');
-    if (acc.length > 5) {
-      var drop = {};
-      acc.slice(5).forEach(function (x) { drop[x.id] = 1; delete wkCardOpen[x.id]; });
-      var list = wkAnalyses();
-      var w = workDesk();
-      w.analyses = list.filter(function (x) { return !drop[x.id]; });
-    }
+    /* 승인건·분석건은 그 영역마다 5개까지만 — 넘치면 가장 오래된 것부터 지워요 */
+    wkAnalyses();
     saveH();
     wkRender();
     K.toast('승인건에 넣었어요');
@@ -12644,6 +12708,13 @@
     }
     if (act === 'wk-card-no-cancel') { wkCardNoteOpen = ''; wkRender(); return; }
     if (act === 'wk-card-title') { wkCardTitleSheet(el.getAttribute('data-id'), Number(el.getAttribute('data-i')) || 0); return; }
+    if (act === 'wk-card-copyall') {
+      var arow = wkAnalysisOf(el.getAttribute('data-id'));
+      var atxt = arow ? wkApprovedCopyText(arow) : '';
+      if (atxt) { if (K.copyText) K.copyText(atxt, '승인건을 복사했어요 · 붙여 넣기만 하면 돼요'); }
+      else K.toast('복사할 내용이 없어요');
+      return;
+    }
     if (act === 'wk-card-copy') {
       var crow = wkAnalysisOf(el.getAttribute('data-id'));
       var cIdx = Number(el.getAttribute('data-i')) || 0;
