@@ -8272,7 +8272,7 @@
       + '</div>'
       + (function () {
         var hid = (d.hiddenLooks && typeof d.hiddenLooks === 'object') ? d.hiddenLooks : {};
-        var n = Object.keys(hid).filter(function (k) { return hid[k]; }).length;
+        var n = Object.keys(hid).filter(function (k) { var v = parseInt(k, 10); return hid[k] && v >= 1 && v <= LOOK_COUNT; }).length;
         return n ? '<button type="button" class="kh-look-restore" data-kh="look-restore">숨긴 외형 ' + n + '개 되살리기</button>' : '';
       })()
       + '</div>'
