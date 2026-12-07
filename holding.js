@@ -405,19 +405,21 @@
   }
   /* 맡은 업무에 이 낱말이 들어 있으면 그 일을 맡은 사원이에요 */
   var LEAD_ROLE_WORDS = ['팀장', '총괄', '실장', '결재', '요약', '담당'];
-  function roleHits(code, words) {
-    if (!words || !words.length) return false;
+  /* 몇 번째 낱말이 맞았는지 돌려줘요 — 앞에 쓴 낱말이 더 그 일다운 사원이에요 (없으면 -1) */
+  function roleHitRank(code, words) {
+    if (!words || !words.length) return -1;
     var role = String(botRole(code) || '');
     var name = String(botName(code) || '');
     for (var i = 0; i < words.length; i++) {
       var w = words[i];
       if (!w) continue;
-      if (role.indexOf(w) >= 0) return true;
+      if (role.indexOf(w) >= 0) return i;
       /* 이름을 맡은 일처럼 쓰는 사원(예: '제목 및 첫 문단 작성')도 같은 자리에서 찾아요 */
-      if (name.indexOf(w) >= 0) return true;
+      if (name.indexOf(w) >= 0) return i;
     }
-    return false;
+    return -1;
   }
+  function roleHits(code, words) { return roleHitRank(code, words) >= 0; }
   function leadOfStaff(staff) {
     var best = '', score = -1;
     (staff || []).forEach(function (c) {
@@ -426,7 +428,7 @@
     });
     return best;
   }
-  /* 말할 순서 — 맡은 업무가 맞는 사원 → 말을 적게 한 사원 → 팀장(부서장) → 첫 사원 */
+  /* 말할 순서 — 맡은 업무가 가장 맞는 사원 → 말을 적게 한 사원 → 오래전에 말한 사원 */
   function pickTalker(staff, words, spoke) {
     staff = staff || [];
     if (!staff.length) return '';
@@ -435,20 +437,24 @@
       var v = spoke ? spoke[c] : 0;
       return (v && typeof v === 'object') ? v : { n: 0, at: 0 };
     };
-    /* 적게 말한 사람 먼저, 같으면 오래전에 말한 사람 먼저 */
-    var better = function (a, b) {
-      if (!b) return true;
-      var va = used(a), vb = used(b);
-      if (va.n !== vb.n) return va.n < vb.n;
-      return va.at < vb.at;
-    };
-    var pick = '', i, c;
+    var pick = '', bestRank = 0, bestN = 0, bestAt = 0, i, c, r, u;
     for (i = 0; i < staff.length; i++) {
       c = staff[i];
-      if (roleHits(c, words) && better(c)) pick = c;
+      r = roleHitRank(c, words);
+      if (r < 0) continue;
+      u = used(c);
+      if (!pick || r < bestRank || (r === bestRank && (u.n < bestN || (u.n === bestN && u.at < bestAt)))) {
+        pick = c; bestRank = r; bestN = u.n; bestAt = u.at;
+      }
     }
     if (!pick) {
-      for (i = 0; i < staff.length; i++) { if (better(staff[i])) pick = staff[i]; }
+      /* 맡은 일이 맞는 사원이 없으면 말을 적게 한 사원부터 돌아가며 */
+      bestN = 0; bestAt = 0;
+      for (i = 0; i < staff.length; i++) {
+        c = staff[i];
+        u = used(c);
+        if (!pick || u.n < bestN || (u.n === bestN && u.at < bestAt)) { pick = c; bestN = u.n; bestAt = u.at; }
+      }
     }
     if (!pick) pick = staff[0];
     if (spoke) {
