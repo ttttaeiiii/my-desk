@@ -6368,6 +6368,8 @@
   }
   function workAfterPlanSave() {
     save();
+    /* 리스트에서 고친 금액·기한·이름을 워크집계에 바로 반영 */
+    try { if (window.KH && KH.workSyncNow) KH.workSyncNow(); } catch (e) { /* 무시 */ }
     try { renderWork(); } catch (e) { /* 무시 */ }
     try { if (window.KH && KH.refreshHoldingReports) KH.refreshHoldingReports(); } catch (e2) { /* 무시 */ }
     try { if (window.KH && KH.refreshPop) KH.refreshPop(); } catch (e3) { /* 무시 */ }
@@ -10631,7 +10633,11 @@
       }
       case 'wl-del': {
         state.workList = (state.workList || []).filter(function (x) { return x.id !== id; });
-        save(); renderWork();
+        save();
+        /* 임의로 지운 리스트는 워크집계에서도 같이 빠져요 (완료 후 다음 날 자동 삭제와는 달라요) */
+        try { if (window.KH && KH.workEntryDrop) KH.workEntryDrop(id); } catch (e) { /* 무시 */ }
+        renderWork();
+        toast('리스트와 워크집계에서 지웠어요');
         break;
       }
       case 'wl-due': {
@@ -10658,7 +10664,9 @@
           onSubmit: function (v) {
             var vd = String(v.due || '');
             wlDue.due = /^\d{4}-\d{2}-\d{2}$/.test(vd) ? vd : '';
-            save(); renderWork();
+            save();
+            try { if (window.KH && KH.workSyncNow) KH.workSyncNow(); } catch (e) { /* 무시 */ }
+            renderWork();
             toast(wlDue.due ? '기한을 ' + md(wlDue.due) + '로 바꿨어요' : '기한을 지웠어요');
           }
         });

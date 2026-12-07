@@ -1252,7 +1252,8 @@
 
   /* 리스트를 훑어 금액 기록을 맞춰요 — 같은 id는 고치고, 이미 사라진 항목의 기록은 남겨요
      · 완료(done)하거나 다음 날 리스트에서 지워져도 entries는 그대로 남습니다.
-     · 워크집계에서 ✕로 지운 id(hiddenIds)와 직접 고친 금액(manualAmount)은 건드리지 않아요. */
+     · 리스트에서 금액·기한·이름을 고치면 entries도 그대로 따라가요 (양쪽이 같은 값을 씁니다).
+     · 워크집계에서 ✕로 지운 id(hiddenIds)는 다시 올리지 않아요. */
   function workHiddenIds() {
     var w = workStore();
     if (!w.hiddenIds || typeof w.hiddenIds !== 'object' || Array.isArray(w.hiddenIds)) w.hiddenIds = {};
@@ -1289,16 +1290,6 @@
       }
       var day = workItemDay(it);
       var txt = workShort(workItemName(it), 60);
-      /* 워크집계에서 직접 고친 금액은 리스트 금액으로 덮지 않아요 */
-      if (hit && hit.manualAmount) {
-        live[it.id] = true;
-        if (hit.day !== day || hit.text !== txt) {
-          hit.day = day;
-          hit.text = txt;
-          changed = true;
-        }
-        return;
-      }
       if (amount === null) return;
       live[it.id] = true;
       if (!hit) {
@@ -5707,7 +5698,8 @@
     return html;
   }
 
-  /* 금액 입력 — 치는 동안엔 저장만 하고(화면 그대로), 저장을 누를 때 합계를 다시 그려요 */
+  /* 금액 입력 — 치는 동안엔 저장만 하고(화면 그대로), 저장을 누를 때 합계를 다시 그려요.
+     리스트에 아직 살아 있는 항목이면 그쪽 amount도 함께 맞춰요. */
   function workEntrySetAmount(id, raw) {
     var es = workStore().entries;
     var e = null;
@@ -5718,12 +5710,37 @@
     if (!isFinite(n) || n < 0) n = 0;
     var listItem = null;
     (K.state().workList || []).forEach(function (it) { if (it && it.id === id) listItem = it; });
-    var base = listItem ? workItemWon(listItem) : null;
-    if (num(e.amount) === n && (!!e.manualAmount) === (base !== n)) return;
-    e.amount = n;
-    if (base !== n) e.manualAmount = true;
-    else delete e.manualAmount;
+    var changed = false;
+    if (num(e.amount) !== n) { e.amount = n; changed = true; }
+    if (listItem && num(listItem.amount) !== n) {
+      listItem.amount = n;
+      if ((listItem.title || listItem.platform) && K.workTextOf) listItem.text = K.workTextOf(listItem);
+      changed = true;
+    }
+    if (changed) saveH();
+  }
+
+  /* 리스트에서 지운 항목 — 워크집계에서도 함께 빼요 (완료 후 다음 날 자동 삭제와는 달라요) */
+  function workEntryDrop(id) {
+    var w = workStore();
+    var before = w.entries.length;
+    w.entries = w.entries.filter(function (e) { return e.id !== id; });
+    if (w.entries.length === before) return;
     saveH();
+  }
+
+  function wkDeleteItem(id) {
+    var st = K.state();
+    var list = st.workList || [];
+    var hit = null;
+    list.forEach(function (it) { if (it && it.id === id) hit = it; });
+    if (!hit) return;
+    st.workList = list.filter(function (it) { return !it || it.id !== id; });
+    K.save();
+    workEntryDrop(id);
+    if (wkSel === id) wkSel = '';
+    wkRender();
+    K.toast('리스트와 워크집계에서 지웠어요');
   }
 
   function workEntryDel(id) {
@@ -9627,6 +9644,10 @@
   K.reportDepts = REPORT_DEPTS.slice();
   K.deptLabelOf = deptName;
   K.workTallyHtml = workDrawer;
+  /* 리스트 쪽에서 금액·기한·이름을 고치면 바로 집계에 반영 — 바깥(앱)도 같은 한 곳을 부릅니다 */
+  K.workSyncNow = function () { try { return workSync(); } catch (e) { return null; } };
+  /* 리스트에서 ✕로 지운 항목은 집계에서도 빼요 */
+  K.workEntryDrop = function (id) { try { workEntryDrop(id); } catch (e) { /* 무시 */ } };
   K.isHoldingName = function (name) {
     var t = String(name || '').replace(/\s+/g, '').toLowerCase();
     return t.indexOf('홀딩스') >= 0 || t.indexOf('holding') >= 0;
@@ -10078,6 +10099,7 @@
       + '<button type="button" class="wk-done' + (it.done ? ' on' : '') + '" data-kh="wk-toggle" data-id="' + esc(it.id) + '"'
       + ' aria-pressed="' + !!it.done + '" title="' + (it.done ? '완료 취소' : '완료 — 다음 날 리스트에서 지워져요') + '">'
       + (it.done ? '완료됨' : '완료') + '</button>'
+      + '<button type="button" class="wk-del" data-kh="wk-del" data-id="' + esc(it.id) + '" aria-label="' + esc(parts.title || '리스트') + ' 지우기">✕</button>'
       + '<button type="button" class="wk-row-e" data-kh="wk-edit" data-id="' + esc(it.id) + '" aria-label="기획서 고치기">✎</button>'
       + '</div>';
     /* ✎ 를 누르면 그 줄 바로 아래에 기획서가 접이식으로 펼쳐져요 */
@@ -11692,6 +11714,22 @@
       return;
     }
     if (act === 'wk-photo-clear') { wkPhoto = null; wkRender(); return; }
+    if (act === 'wk-del') {
+      var wdId = el.getAttribute('data-id') || '';
+      var wdIt = wkItem(wdId);
+      if (!wdIt) return;
+      var wdName = (K.workItemParts ? K.workItemParts(wdIt).title : '') || wdIt.title || '이 리스트';
+      if (K.askConfirm) {
+        K.askConfirm({
+          text: '「' + wdName + '」을(를) 리스트와 워크집계에서 지울까요?',
+          ok: '지우기', cancel: '취소', tone: 'danger', ico: '🗑',
+          onOk: function () { wkDeleteItem(wdId); }
+        });
+      } else {
+        wkDeleteItem(wdId);
+      }
+      return;
+    }
     if (act === 'wk-sel') { wkSel = el.getAttribute('data-id') || ''; wkRender(); return; }
     if (act === 'wk-toggle') {
       var wt = wkItem(el.getAttribute('data-id'));

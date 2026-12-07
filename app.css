@@ -5133,6 +5133,9 @@ body:not([data-wing="office"]) .office-wing{display:flex}
   color:#4f7d69;background:#eef8f1;border:1.4px solid rgba(120,180,145,.45);cursor:pointer;white-space:nowrap}
 .wk-done:active{transform:scale(.94)}
 .wk-done.on{background:linear-gradient(120deg,#a9dfb5,#79c092);color:#fff;border-color:transparent}
+.wk-del{flex:0 0 auto;align-self:center;width:24px;height:24px;margin:0 1px;border-radius:7px;border:0;
+  background:#fbf2f5;color:#c0a4af;font-size:10px;font-weight:900;cursor:pointer;padding:0}
+.wk-del:active{transform:scale(.9);color:#c9586d;background:#fdeef1}
 .wk-row.done{background:#f8f9f6;border-color:rgba(76,67,86,.1)}
 .wk-row.done .wk-row-t b{color:#9aa79b;text-decoration:line-through}
 .wk-row.done .wk-row-t .wk-row-meta{opacity:.6}
