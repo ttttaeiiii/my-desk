@@ -3502,24 +3502,22 @@
     var otherOn = isOtherWeekOn(now);
     var parts = {};
 
-    /* 달력 + 달력 바로 아래 D-DAY 세 칸 (제목 + 남은 날만) — 팝업창에서는 D-DAY 없이 달력만 */
-    var inPop = !!(popRoomHost && popRoomHost.getAttribute && popRoomHost.getAttribute('data-room') === '1');
+    /* 달력 + 달력 바로 아래 D-DAY 세 칸 (제목 + 남은 날만)
+       · 하우스 데일리 달력이 곧 첫 화면이라 팝업에서도 D-DAY를 함께 보여 줘요 */
     var cal = renderCalendar();
-    if (!inPop) {
-      cal += '<div class="dday-grid" aria-label="D-DAY 세 칸">';
-      ddayVisible().forEach(function (i) {
-        var dd = state.ddays[i] || { title: '', date: '' };
-        var on = !!(dd.title || dd.date);
-        var txt = dd.date ? ddayText(dd.date) : 'D-DAY';
-        var cls = 'dday-chip' + (on ? ' on' : '') + (dd.date && txt === 'D-DAY' ? ' today' : '');
-        cal += '<button class="' + cls + '" data-act="edit-dday" data-index="' + i + '"'
-          + ' aria-label="' + esc((dd.title || 'D-DAY ' + (i + 1)) + ' ' + txt + ' 수정') + '">';
-        cal += '<span class="dd-title">' + esc(dd.title || 'D-DAY') + '</span>';
-        cal += '<span class="dd-badge">' + esc(dd.date ? txt : '＋') + '</span>';
-        cal += '</button>';
-      });
-      cal += '</div>';
-    }
+    cal += '<div class="dday-grid" aria-label="D-DAY 세 칸">';
+    ddayVisible().forEach(function (i) {
+      var dd = state.ddays[i] || { title: '', date: '' };
+      var on = !!(dd.title || dd.date);
+      var txt = dd.date ? ddayText(dd.date) : 'D-DAY';
+      var cls = 'dday-chip' + (on ? ' on' : '') + (dd.date && txt === 'D-DAY' ? ' today' : '');
+      cal += '<button class="' + cls + '" data-act="edit-dday" data-index="' + i + '"'
+        + ' aria-label="' + esc((dd.title || 'D-DAY ' + (i + 1)) + ' ' + txt + ' 수정') + '">';
+      cal += '<span class="dd-title">' + esc(dd.title || 'D-DAY') + '</span>';
+      cal += '<span class="dd-badge">' + esc(dd.date ? txt : '＋') + '</span>';
+      cal += '</button>';
+    });
+    cal += '</div>';
     parts.calendar = cal;
 
     /* 매일 할 일 */
@@ -6298,13 +6296,6 @@
       + '<input type="text" name="kwMain" maxlength="40" value="' + esc(v.kwMain || '') + '" placeholder="가장 중요한 키워드"></div>'
       + '<div class="field"><label>서브 키워드</label>'
       + '<input type="text" name="kwSub" maxlength="60" value="' + esc(v.kwSub || '') + '" placeholder="연관 키워드 입력"></div>'
-      + '<div class="field"><label>콘텐츠 유형</label>' + planChips('ctype', PLAN_CTYPES, v.ctype || PLAN_CTYPES[0])
-      + '<input type="hidden" name="ctype" value="' + esc(v.ctype || PLAN_CTYPES[0]) + '"></div>'
-      + '<div class="field"><label>글의 말투</label><select name="tone">' + PLAN_TONES.map(function (t) {
-        return '<option value="' + esc(t) + '"' + (t === (v.tone || PLAN_TONES[0]) ? ' selected' : '') + '>' + esc(t) + '</option>';
-      }).join('') + '</select></div>'
-      + '<div class="field"><label>원고 분량</label>' + planChips('length', PLAN_LENGTHS, v.length || PLAN_LENGTH_DEFAULT)
-      + '<input type="hidden" name="length" value="' + esc(v.length || PLAN_LENGTH_DEFAULT) + '"></div>'
       + '<div class="field"><label>대표님 실후기</label><textarea name="realReview" rows="3" placeholder="직접 써 보고 느낀 점을 적어 주세요. 글의 중심이 됩니다.">'
       + esc(v.realReview || '') + '</textarea></div>'
       + '<div class="field"><label>가이드라인</label><textarea name="guideline" rows="3" placeholder="광고주 요청사항·제품 특징·필수 문구·주의사항">'
@@ -6313,13 +6304,11 @@
   function workPlanFieldsHtml(v) {
     v = v || {};
     return '<div class="wl-duo">'
-      + '<div class="field"><label>제품 카테고리</label>'
-      + '<input type="text" name="category" maxlength="30" value="' + esc(v.category || '') + '" placeholder="예) 강아지 용품"></div>'
+      + '<div class="field"><label>브랜드명</label>'
+      + '<input type="text" name="brand" maxlength="30" value="' + esc(v.brand || '') + '" placeholder="브랜드명 입력"></div>'
       + '<div class="field"><label>제품명</label>'
       + '<input type="text" name="title" maxlength="60" value="' + esc(v.title || '') + '" placeholder="예) 강아지 이동장"></div>'
       + '</div>'
-      + '<div class="field"><label>브랜드명</label>'
-      + '<input type="text" name="brand" maxlength="30" value="' + esc(v.brand || '') + '" placeholder="브랜드명 입력"></div>'
       + workPlanExtraHtml(v)
       + '<div class="plan-mine"><span>내가 보는 용도</span></div>'
       + '<div class="wl-duo">'
@@ -6339,9 +6328,11 @@
     function val(n) { var el = form ? form.querySelector('[name="' + n + '"]') : null; return el ? String(el.value == null ? '' : el.value) : ''; }
     var instaEl = form ? form.querySelector('[name="insta"]') : null;
     var blogEl = form ? form.querySelector('[name="blog"]') : null;
+    /* 칸이 없는 값(카테고리·콘텐츠 유형·말투·분량)은 null로 넘겨 예전 저장값을 지우지 않아요 */
+    function maybe(n) { var el = form ? form.querySelector('[name="' + n + '"]') : null; return el ? String(el.value == null ? '' : el.value) : null; }
     return {
-      category: val('category'), title: val('title'), brand: val('brand'), kwMain: val('kwMain'), kwSub: val('kwSub'),
-      ctype: val('ctype'), tone: val('tone'), length: val('length'), realReview: val('realReview'),
+      category: maybe('category'), title: val('title'), brand: val('brand'), kwMain: val('kwMain'), kwSub: val('kwSub'),
+      ctype: maybe('ctype'), tone: maybe('tone'), length: maybe('length'), realReview: val('realReview'),
       platform: val('platform'), amount: val('amount'), due: val('due'), guideline: val('guideline'),
       insta: !!(instaEl && instaEl.checked),
       blog: blogEl ? !!blogEl.checked : true
@@ -6351,15 +6342,18 @@
     var plat = String(val.platform || '').replace(/\s+/g, ' ').trim().slice(0, 14);
     var dueV = String(val.due || '');
     target.platform = plat;
-    target.category = String(val.category || '').replace(/\s+/g, ' ').trim().slice(0, 30);
     target.title = String(val.title || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-    if (!target.title && target.category) { target.title = target.category.slice(0, 60); target.category = ''; }
+    /* 화면에서 뺀 칸은 저장값을 건드리지 않아요 (예전에 적은 값 보존) */
+    if (val.category != null) {
+      target.category = String(val.category || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (!target.title && target.category) { target.title = target.category.slice(0, 60); target.category = ''; }
+    }
     target.brand = String(val.brand || '').replace(/\s+/g, ' ').trim().slice(0, 30);
     target.kwMain = String(val.kwMain || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     target.kwSub = String(val.kwSub || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-    target.ctype = String(val.ctype || '').slice(0, 20);
-    target.tone = String(val.tone || '').slice(0, 40);
-    target.length = String(val.length || '').slice(0, 20);
+    if (val.ctype != null) target.ctype = String(val.ctype || '').slice(0, 20);
+    if (val.tone != null) target.tone = String(val.tone || '').slice(0, 40);
+    if (val.length != null) target.length = String(val.length || '').slice(0, 20);
     target.realReview = String(val.realReview || '').replace(/\r/g, '').trim().slice(0, 2000);
     target.amount = workAmountValue(val.amount);
     target.insta = !!val.insta;
@@ -7594,6 +7588,17 @@
     var d = diyState();
     var v = (d && d.botAis) ? d.botAis[code] : '';
     return (v && aiSlot(v)) ? v : '';
+  }
+  /* 직원별 주의사항(diy.botNotes) — 그 직원이 AI 일을 할 때 맨 앞에서 무조건 지킴 */
+  function botNoteOf(code) {
+    var d = diyState();
+    var v = (d && d.botNotes && code) ? d.botNotes[code] : '';
+    return String(v == null ? '' : v).replace(/\r/g, '').trim().slice(0, 600);
+  }
+  /* 프롬프트 앞에 붙이는 한 덩이 — 없으면 빈 글자 */
+  function botNoteBlock(code) {
+    var t = botNoteOf(code);
+    return t ? ('[사원 주의사항 — 무조건 지킬 것]\n' + t) : '';
   }
   /* 여러 봇이 함께 답할 때 — 가장 많이 지정된 AI 하나 */
   function aiMajority() {
@@ -9627,6 +9632,10 @@
     $all('.view').forEach(function (v) { v.classList.remove('active'); });
     view.classList.add('active');
     document.body.setAttribute('data-view', t);
+    /* 팝업칸이 곧 화면이라 하늘로 돌아오면 비우지 않고 기본 칸을 다시 열어요 */
+    if (t === 'home' && typeof kkPopOpen === 'function' && typeof kkPopIsOpen === 'function' && !kkPopIsOpen()) {
+      try { kkPopOpen(diyState().wing === 'office' ? 'work-boss' : 'daily-cal'); } catch (e) { /* 무시 */ }
+    }
     if (diyMode.on) paintRoomTools();
     if (t === 'home') { worldMeasure(); worldPlace(); worldStart(); }
     else worldStop();
@@ -12957,7 +12966,7 @@
     });
     return {
       v: 5, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {}, hiddenRooms: [],
-      pets: pets, botNames: {}, botLooks: {}, botRanks: {}, botDepts: {}, botAis: {}, botRoles: {}, wing: 'house',
+      pets: pets, botNames: {}, botLooks: {}, botRanks: {}, botDepts: {}, botAis: {}, botRoles: {}, botNotes: {}, wing: 'house',
       botGone: {}, deletedBots: {}, customBots: {}, botWings: {}, hiddenLooks: {},
       menuOrder: { office: [], house: [] }
     };
@@ -13077,6 +13086,10 @@
     if (!d.botAis || typeof d.botAis !== 'object') d.botAis = {};
     /* 2026-12-07 — 사용자가 고친 맡은 업무(불러오기·새로고침에서 날아가지 않게) */
     if (!d.botRoles || typeof d.botRoles !== 'object') d.botRoles = {};
+    /* 직원별 주의사항 — 그 직원이 AI 일을 할 때 프롬프트 맨 앞에서 무조건 지켜요 */
+    if (!d.botNotes || typeof d.botNotes !== 'object') d.botNotes = {};
+    /* 2026-12-07 — 케톡 친구 AI를 모두 '기본(자동)'으로 한 번 통일해요 */
+    if (!d.botAiAutoV1) { d.botAis = {}; d.botAiAutoV1 = true; }
     /* ≡ 메뉴 카테고리 순서 (하우스·오피스 따로) */
     if (!d.menuOrder || typeof d.menuOrder !== 'object') d.menuOrder = {};
     ['office', 'house'].forEach(function (k) {
@@ -13228,6 +13241,12 @@
       Object.keys(src.botAis).forEach(function (code) {
         var a = String(src.botAis[code] || '').replace(/\s+/g, '').slice(0, 4);
         if (a) base.botAis[code] = a;
+      });
+    }
+    if (src.botNotes && typeof src.botNotes === 'object') {
+      Object.keys(src.botNotes).forEach(function (code) {
+        var n = String(src.botNotes[code] == null ? '' : src.botNotes[code]).replace(/\r/g, '').trim().slice(0, 600);
+        if (code && n) base.botNotes[code] = n;
       });
     }
     /* 사용자가 고친 맡은 업무 — 새로고침·Gist·백업 복원에서도 그대로 남게 꼭 함께 실어요 */
@@ -14857,18 +14876,8 @@
       host.innerHTML = sns;
       return;
     }
-    /* 하우스 픽셀룸 아래 — D-DAY 작은 칸 */
-    var html = '';
-    ddayVisible().forEach(function (i) {
-      var dd = state.ddays[i] || { title: '', date: '' };
-      var on = !!(dd.title || dd.date);
-      var txt = dd.date ? ddayText(dd.date) : '＋';
-      html += '<button type="button" class="ow-link ow-dday' + (on ? ' on' : '') + '" data-act="edit-dday" data-index="' + i + '"'
-        + ' aria-label="' + esc((dd.title || 'D-DAY ' + (i + 1)) + ' ' + txt + ' 수정') + '">'
-        + '<span class="ow-dday-k">' + esc(dd.title || 'D-DAY') + '</span>'
-        + '<b class="ow-dday-v">' + esc(txt) + '</b></button>';
-    });
-    host.innerHTML = html;
+    /* 하우스는 D-DAY를 데일리 달력 아래로 옮겼어요 — 이 칸은 비워 둬요 */
+    host.innerHTML = '';
   }
 
   function applyWing() {
@@ -14880,8 +14889,11 @@
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     renderOfficeWing();
-    /* 오피스로 들어오면 오른쪽 칸에 업무지시를 바로 열어 둬요 (빈 칸으로 두지 않게) */
-    if (w === 'office' && !kkPopKind && (window.innerWidth || 0) >= 900) { try { kkPopOpen('work-boss'); } catch (e) { /* 무시 */ } }
+    /* 픽셀룸이 없어졌으니 팝업칸이 곧 화면이에요 — 빈 칸으로 두지 않고
+       하우스는 '데일리 달력', 오피스는 '리스트'를 바로 열어 둬요 */
+    if (!kkPopKind) {
+      try { kkPopOpen(w === 'office' ? 'work-boss' : 'daily-cal'); } catch (e) { /* 무시 */ }
+    }
     try { owCatsPaint(); } catch (e) { /* 무시 */ }
     renderWorldObjects();
     worldMeasure();
@@ -14996,6 +15008,7 @@
     autoBkClean: autoBkClean,
     aiUsageText: aiUsageText, aiUsagePct: aiUsagePct, aiUsageToday: usageToday,
     botAiOf: botAiOf, aiSlotInfo: aiSlotInfo, aiMajority: aiMajority,
+    botNoteOf: botNoteOf, botNoteBlock: botNoteBlock,
     gardenPanelsHtml: function () {
       var out = '';
       if (gardenKeyOpen) out += '<div class="garden-top-panel">' + aiKeyPanel() + '</div>';
@@ -15090,9 +15103,9 @@
 
   var KK_POP_TITLES = {
     'report-day': '일간보고서', 'report-m': '월간보고서', 'report-y': '년간보고서',
-    'work-tally': '워크집계', 'work-alerts': '알림', 'work-phrases': '자주 쓰는 문구',
-    'work-dog': '반려견', 'work-src': '소스', 'work-list': '리스트',
-    'work-boss': '업무지시', 'work-set': 'WORK 설정', 'wk-examples': '예시글',
+    'work-tally': '워크집계', 'work-alerts': '알림',
+    'work-dog': '반려견', 'work-list': '리스트',
+    'work-boss': '리스트', 'work-set': 'WORK 설정', 'wk-examples': '예시글',
     'wk-analysis:product': '제품 분석', 'wk-approved:product': '승인건', 'wk-set:product': '설정',
     'wk-analysis:seo': 'SEO 분석', 'wk-approved:seo': '승인건', 'wk-set:seo': '설정',
     'room:1': 'DAILY', 'room:4': '메모', 'room:5': 'NEW',
@@ -15107,16 +15120,14 @@
       { id: 'report', label: '보고서', subs: [
         { k: 'report-day', t: '일간보고서' }, { k: 'report-m', t: '월간보고서' }, { k: 'report-y', t: '년간보고서' }
       ] },
-      /* 오피스 메뉴 첫 줄 — 알림 · 문구 · 소스 · 집계 · 소재 */
+      /* 오피스 메뉴 첫 줄 — 알림 · 집계 · 소재 · 리스트 */
       { id: 'work-alerts', label: '알림', kind: 'work-alerts' },
-      { id: 'work-phrases', label: '자주 쓰는 문구', kind: 'work-phrases' },
-      { id: 'work-src', label: '소스', kind: 'work-src' },
       { id: 'work-tally', label: '워크집계', kind: 'work-tally' },
       { id: 'work-dog', label: '소재', subs: [
         { k: 'work-dog', t: '반려견' }
       ] },
-      /* WORK — 업무지시 → 제품 분석 · SEO 분석 (카드칸 결재) */
-      { id: 'work-boss', label: '업무지시', kind: 'work-boss' },
+      /* 리스트 — 업무지시하면 제품 분석 · SEO 분석 두 사원이 바로 맡아요 */
+      { id: 'work-boss', label: '리스트', kind: 'work-boss' },
       { id: 'work-product', label: '제품 및 브랜드 분석', subs: [
         { k: 'wk-analysis:product', t: '제품 분석' },
         { k: 'wk-approved:product', t: '승인건' },
@@ -15126,12 +15137,11 @@
         { k: 'wk-analysis:seo', t: 'SEO 분석' },
         { k: 'wk-approved:seo', t: '승인건' },
         { k: 'wk-set:seo', t: '설정' }
-      ] },
-      { id: 'settings', label: '설정', settings: true }
+      ] }
     ],
     house: [
       { id: 'daily', label: '데일리', subs: [
-        { k: 'room:1', t: 'DAILY' }, { k: 'daily-memo', t: '일기장' }
+        { k: 'daily-cal', t: '달력' }, { k: 'room:1', t: 'DAILY' }, { k: 'daily-memo', t: '일기장' }
       ] },
       { id: 'ledger', label: '가계부', kind: 'ledger', subs: [
         { k: 'shop-want', t: '살 것' }, { k: 'shop-bought', t: '산 것' }, { k: 'shop-cons', t: '소모품' }
@@ -15141,8 +15151,7 @@
       { id: 'challenge', label: '챌린지', kind: 'challenge' },
       { id: 'memo', label: '메모', kind: 'room:4' },
       { id: 'new', label: 'NEW', kind: 'room:5' },
-      { id: 'passport', label: '댕댕이수첩', kind: 'passport' },
-      { id: 'settings', label: '설정', settings: true }
+      { id: 'passport', label: '댕댕이수첩', kind: 'passport' }
     ]
   };
 
@@ -15171,7 +15180,7 @@
     var ids = cats.map(function (c) { return c.id; });
     var cur = Array.isArray(d.menuOrder[key]) ? d.menuOrder[key].filter(function (id) { return ids.indexOf(id) >= 0; }) : [];
     /* 업무 브리핑·보고서 옆 첫 줄에 들어가는 칸 — 저장된 차례에 없으면 그 자리에 끼워 넣어요 */
-    var firstRow = (wing === 'office' ? ['work-alerts', 'work-phrases', 'work-src', 'work-tally', 'work-dog', 'work-boss', 'work-product', 'work-seo'] : []);
+    var firstRow = (wing === 'office' ? ['work-alerts', 'work-tally', 'work-dog', 'work-boss', 'work-product', 'work-seo'] : []);
     var at = cur.indexOf('report');
     ids.forEach(function (id) {
       if (cur.indexOf(id) >= 0) return;
@@ -15551,17 +15560,25 @@
     if (kind.indexOf('wk-stage:') === 0) return (KH.workDoneHtml ? KH.workDoneHtml(kind.slice(9)) : '');
     if (kind === 'work-set') return (KH.workSetHtml ? KH.workSetHtml('team') : '');
     if (kind === 'wk-examples') return (KH.workExamplesHtml ? KH.workExamplesHtml() : '');
-    if (kind === 'work-alerts') return alarmCardHtml(true);
-    if (kind === 'work-phrases') return phraseCardHtml(true);
-    if (kind === 'work-dog') return workNoteCardHtml(kkEnsureNote('work-dog'), true);
-    if (kind === 'work-src') return workNoteCardHtml(kkEnsureNote('work-src'), true);
+    if (kind === 'work-alerts') {
+      /* 알림 — 예전 '자주 쓰는 문구'와 '소스' 메모까지 한 탭에 모아요 (저장값은 그대로) */
+      var wnCard = '<div class="kk-alert-notes">';
+      var srcNote = kkWorkNoteByWords(['소스', '소재']);
+      if (srcNote) wnCard += workNoteCardHtml(srcNote, false);
+      kkExtraNotes().forEach(function (n) { wnCard += workNoteCardHtml(n, false); });
+      wnCard += '</div>';
+      return alarmCardHtml(false) + phraseCardHtml(false) + wnCard;
+    }
+    if (kind === 'work-dog') return (KH.workSourceHtml ? KH.workSourceHtml(kkEnsureNote('work-dog').id) : workNoteCardHtml(kkEnsureNote('work-dog'), true));
+    if (kind === 'work-src') return alarmCardHtml(false) + phraseCardHtml(false) + '<div class="kk-alert-notes">' + workNoteCardHtml(kkEnsureNote('work-src'), false) + '</div>';
     if (kind === 'work-list') {
       /* 팝업 제목이 이미 '리스트'라 안의 제목 줄은 빼요 */
       return String(renderWorkList()).replace(/^<h2 class="sec-title">리스트<\/h2>/, '');
     }
     if (String(kind).indexOf('wn:') === 0) {
       var n = findById(state.workNotes || [], String(kind).slice(3));
-      return n ? workNoteCardHtml(n, true) : '';
+      if (!n) return '';
+      return KH.workSourceHtml ? KH.workSourceHtml(n.id) : workNoteCardHtml(n, true);
     }
     return '';
   }
@@ -15795,12 +15812,7 @@
       if (desk) desk.classList.add('with-pop');
       var ov = $('#kk-pop');
       if (ov) ov.hidden = true;
-      /* 좁은 화면에서는 3번 영역이 픽셀룸 밑으로 내려가니 그 칸으로 스크롤 */
-      if ((window.innerWidth || 0) < 900) {
-        window.setTimeout(function () {
-          try { host.root.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* 무시 */ }
-        }, 60);
-      }
+      /* 팝업칸이 곧 화면이라 따로 스크롤하지 않아요 — 늘 보이던 자리 그대로 */
       owPaintSoon();
     } else {
       host.root.hidden = false;
@@ -15859,8 +15871,8 @@
     if (!rid) return;
     /* 워크 기록은 방이 없어졌으니 ≡ 팝업에서 그 칸을 바로 열어요 */
     if (String(rid) === '3') {
-      var map = { '알림': 'work-alerts', '자주 쓰는 문구': 'work-phrases', '리스트': 'work-list' };
-      kkPopOpen(map[kind] || 'work-src');
+      var map = { '알림': 'work-alerts', '리스트': 'work-boss' };
+      kkPopOpen(map[kind] || 'work-alerts');
       return;
     }
     go(rid);
