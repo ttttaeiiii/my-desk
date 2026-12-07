@@ -13053,20 +13053,20 @@
       }
       d.dailyPinRemoveV1 = true;
     }
-    /* 2026-12-07 — 직원 외형: 픽셀 152종 → 동물 77종. 예전 번호는 새 번호로 한 번만 옮겨요 */
+    /* 2026-12-07 — 직원 외형: 픽셀 152종 → 동물 77종 → 동물 44종. 예전 번호는 새 번호로 한 번만 옮겨요 */
     if (!d.botLooks || typeof d.botLooks !== 'object') d.botLooks = {};
-    if (!d.botLooksPetV1) {
+    if (!d.botLooksPet44V1) {
       Object.keys(d.botLooks).forEach(function (code) {
         var n = Math.round(Number(d.botLooks[code]));
-        if (isFinite(n) && n >= 1) d.botLooks[code] = ((n - 1) % 77) + 1;
+        if (isFinite(n) && n >= 1) d.botLooks[code] = ((n - 1) % 44) + 1;
         else delete d.botLooks[code];
       });
-      d.botLooksPetV1 = true;
+      d.botLooksPet44V1 = true;
     } else {
       Object.keys(d.botLooks).forEach(function (code) {
         var n = Math.round(Number(d.botLooks[code]));
-        if (!(isFinite(n) && n >= 1 && n <= 77)) delete d.botLooks[code];
-        else d.botLooks[code] = n;
+        if (isFinite(n) && n >= 1) d.botLooks[code] = ((n - 1) % 44 + 44) % 44 + 1;
+        else delete d.botLooks[code];
       });
     }
     /* 2026-12-07 — 직급은 쓰지 않아요 (사용자가 적어 둔 직급 값도 한 번만 비워요) */
@@ -13208,7 +13208,7 @@
     if (src.botLooks && typeof src.botLooks === 'object') {
       Object.keys(src.botLooks).forEach(function (code) {
         var n = Math.round(Number(src.botLooks[code]));
-        if (isFinite(n) && n >= 1 && n <= 999) base.botLooks[code] = ((n - 1) % 77) + 1;
+        if (isFinite(n) && n >= 1 && n <= 9999) base.botLooks[code] = ((n - 1) % 44) + 1;
       });
     }
     if (src.botRanks && typeof src.botRanks === 'object') {
@@ -14900,13 +14900,13 @@
     applyWing();
   }
 
-  /* 직원 외형(151종)·직급 — 비어 있으면 기본 파스텔 아바타/기본 직급 */
+  /* 직원 외형(44종)·직급 — 비어 있으면 기본 파스텔 아바타/기본 직급 */
   function botLook(code) {
     var d = diyState();
     var n = Math.round(Number(d.botLooks && d.botLooks[code]));
-    return (isFinite(n) && n >= 1 && n <= 99) ? n : 0;  /* 1~77 — 예전 152종 값은 아래 lookOf가 새 번호로 옮겨요 */
+    return (isFinite(n) && n >= 1) ? (((n - 1) % 44) + 1) : 0;  /* 1~44 — 예전 152·77종 값은 44로 접어요 */
   }
-  /* 외형을 고르지 않은 직원은 이름에서 정해지는 151종 캐릭터로 서요 */
+  /* 외형을 고르지 않은 직원은 이름에서 정해지는 44종 캐릭터로 서요 */
   function lookOf(code) {
     var pick = botLook(code);
     if (pick) return pick;
@@ -14919,13 +14919,13 @@
     var rk = String((d.botRanks && d.botRanks[code]) || '').replace(/\s+/g, ' ').trim();
     return rk ? rk.slice(0, 10) : '';
   }
-  /* 동물 외형 77종 — 7열 × 11행 스프라이트(pets.webp) */
-  var PET_COLS = 7, PET_ROWS = 11, PET_CELL = 128;
-  var PET_COUNT = PET_COLS * PET_ROWS;
+  /* 동물 외형 44종 — 8열 × 6행 스프라이트(pets.webp, 칸 128px, 투명 배경) */
+  var PET_COLS = 8, PET_ROWS = 6, PET_CELL = 128;
+  var PET_COUNT = 44;
   function spriteStyle(n, size) {
     var s = Math.max(8, Math.round(Number(size) || 48));
     var CELL = PET_CELL, COLS = PET_COLS, ROWS = PET_ROWS;
-    var idx = ((Math.round(Number(n) || 1) - 1) % (COLS * ROWS) + (COLS * ROWS)) % (COLS * ROWS);
+    var idx = ((Math.round(Number(n) || 1) - 1) % PET_COUNT + PET_COUNT) % PET_COUNT;
     var col = idx % COLS, row = Math.floor(idx / COLS);
     var k = s / CELL;
     return 'width:' + s + 'px;height:' + s + 'px;'

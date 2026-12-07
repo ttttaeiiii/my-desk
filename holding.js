@@ -8219,8 +8219,8 @@
     K.toast('대화 내용을 지웠어요');
   }
 
-  /* 친구 목록에서 직원 수정 — 이름 · 외형(동물 77종) · 부서 · AI를 한 번에 */
-  var LOOK_COUNT = 77;
+  /* 친구 목록에서 직원 수정 — 이름 · 외형(동물 44종) · 부서 · AI를 한 번에 */
+  var LOOK_COUNT = 44;
   var RANK_CHIPS = [];
   /* 이 비서봇이 쓸 AI 칩 — 키가 등록된 칸만 고를 수 있어요 */
   function aiChipsHtml(code) {
