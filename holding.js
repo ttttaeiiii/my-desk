@@ -426,23 +426,36 @@
     });
     return best;
   }
-  /* 말할 순서 — 맡은 업무가 맞는 사원 → 아직 말 안 한 사원 → 팀장(부서장) → 첫 사원 */
+  /* 말할 순서 — 맡은 업무가 맞는 사원 → 말을 적게 한 사원 → 팀장(부서장) → 첫 사원 */
   function pickTalker(staff, words, spoke) {
     staff = staff || [];
     if (!staff.length) return '';
-    var hit = '', hitAny = '';
-    for (var i = 0; i < staff.length; i++) {
-      var c = staff[i];
-      if (!roleHits(c, words)) continue;
-      if (!hitAny) hitAny = c;
-      if (!spoke || !spoke[c]) { hit = c; break; }
+    var seq = num(spoke && spoke.__seq);
+    var used = function (c) {
+      var v = spoke ? spoke[c] : 0;
+      return (v && typeof v === 'object') ? v : { n: 0, at: 0 };
+    };
+    /* 적게 말한 사람 먼저, 같으면 오래전에 말한 사람 먼저 */
+    var better = function (a, b) {
+      if (!b) return true;
+      var va = used(a), vb = used(b);
+      if (va.n !== vb.n) return va.n < vb.n;
+      return va.at < vb.at;
+    };
+    var pick = '', i, c;
+    for (i = 0; i < staff.length; i++) {
+      c = staff[i];
+      if (roleHits(c, words) && better(c)) pick = c;
     }
-    var pick = hit || hitAny;
-    if (!pick && spoke) {
-      for (var j = 0; j < staff.length; j++) { if (!spoke[staff[j]]) { pick = staff[j]; break; } }
+    if (!pick) {
+      for (i = 0; i < staff.length; i++) { if (better(staff[i])) pick = staff[i]; }
     }
-    if (!pick) pick = leadOfStaff(staff) || staff[0];
-    if (spoke && pick) spoke[pick] = 1;
+    if (!pick) pick = staff[0];
+    if (spoke) {
+      seq += 1;
+      spoke.__seq = seq;
+      spoke[pick] = { n: used(pick).n + 1, at: seq };
+    }
     return pick;
   }
   function rankBadge(code) {
