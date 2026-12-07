@@ -5587,3 +5587,44 @@ body:not([data-wing="office"]) .office-wing{display:flex}
   .kk-ledger > #kh-budget,
   .kk-ledger .kk-ledger-body > *{margin-top:0;margin-bottom:0}
 }
+
+/* ===== 오피스 — 픽셀룸 없이 케톡이 메인 (2026-12-07) ===== */
+body[data-wing="office"] #po-floor-host,
+body[data-wing="office"] #po-tray-host{display:none}
+body:not([data-wing="office"]) .ow-talk{display:none}
+body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;overflow:hidden}
+.ow-talk{display:flex;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden}
+.ow-talk .kh-talk-root{width:100%;height:100%;min-height:0}
+@media (max-width:899px){
+  body[data-wing="office"] .ow-room{height:calc(100dvh - 190px);min-height:380px}
+  body[data-wing="office"] .ow-main{grid-template-columns:minmax(0,1fr)}
+}
+/* 카드칸 — 제품 분석 · SEO 분석 */
+.wk-cards{display:flex;flex-direction:column;gap:10px}
+.wk-cres{border:2px solid rgba(76,67,86,.16);border-radius:16px;background:#fffdfb;overflow:hidden}
+.wk-cres.ok{border-color:rgba(120,170,140,.5);background:#fbfffc}
+.wk-cres>summary{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;list-style:none}
+.wk-cres>summary::-webkit-details-marker{display:none}
+.wk-cres>summary b{font-size:12.5px;font-weight:900;color:#4f3d46;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wk-cres>summary em{font-style:normal;font-size:9.6px;font-weight:800;color:#a08d98;flex:none}
+.wk-cres-body{padding:0 12px 12px;display:flex;flex-direction:column;gap:8px}
+.wk-cres-who{display:flex;align-items:center;gap:6px;font-size:10px;color:#8d7b86}
+.wk-cres-who b{font-size:11px;font-weight:900;color:#5b4a55}
+.wk-cres-who em{font-style:normal;font-weight:800}
+.wk-cres-who .wk-cdel{margin-left:auto}
+.wk-cgrid{display:grid;grid-template-columns:1fr;gap:8px}
+@media (min-width:560px){.wk-cgrid{grid-template-columns:1fr 1fr}}
+.wk-ccell{border:1.6px solid rgba(120,90,130,.16);border-radius:13px;background:#fff;padding:8px 10px}
+.wk-ccell-h{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.wk-ccell-h b{flex:1;min-width:0;font-size:11px;font-weight:900;color:#7a5f86;letter-spacing:.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wk-ctitle,.wk-ccopy{flex:none;border:0;background:#f4eefb;border-radius:8px;font-size:9.5px;font-weight:900;color:#7a5f86;padding:3px 6px}
+.wk-ccopy{background:#eef5ff;color:#5f7fa6}
+.wk-ctext{margin:0;white-space:pre-wrap;word-break:break-word;font-size:11.5px;line-height:1.62;color:#4f3d46;font-family:inherit}
+.wk-cbtns{display:flex;gap:6px;flex-wrap:wrap}
+.wk-cok,.wk-cno,.wk-cdel{border:2px solid var(--px-ink,#4c4356);border-radius:11px;padding:6px 12px;font-size:11px;font-weight:900;box-shadow:0 2px 0 var(--px-ink,#4c4356)}
+.wk-cok{background:#d6f2e2;color:#3f6b52}
+.wk-cno{background:#fff3d8;color:#8a6a2f}
+.wk-cdel{background:#ffe3ea;color:#a24e63}
+.wk-cnote{display:flex;flex-direction:column;gap:6px}
+.wk-cnote textarea{width:100%;border:1.6px solid rgba(120,90,130,.22);border-radius:12px;padding:8px 10px;font-size:12px;font-family:inherit;resize:vertical}
+.wk-cnote-btns{display:flex;gap:6px}

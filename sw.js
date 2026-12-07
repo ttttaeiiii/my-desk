@@ -1,17 +1,17 @@
 /* 케로왕국 서비스 워커 — 화면은 늘 새로 받고, 인터넷이 없을 때만 저장본을 써요 */
-var KK_CACHE = 'kerokingdom-v254';
+var KK_CACHE = 'kerokingdom-v255';
 var KK_CORE = [
   './',
   './index.html',
-  './app.css?v=165',
-  './app.js?v=198',
-  './holding.js?v=122',
+  './app.css?v=167',
+  './app.js?v=199',
+  './holding.js?v=123',
   './mbti-core.js?v=4',
   './manifest.webmanifest',
   './data.json',
   './icon-192.png',
   './icon-512.png',
-  './assets/chars-151.png'
+  './assets/pets.webp'
 ];
 
 self.addEventListener('install', function (e) {

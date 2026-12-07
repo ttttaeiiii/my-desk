@@ -381,8 +381,8 @@
     list.forEach(function (c) { if (c && !gone[c] && out.indexOf(c) < 0) out.push(c); });
     return out;
   }
-  /* 이름 옆에 붙는 '팀장 · 재무 요약·결재' */
-  function botRoleText(code) { return botRank(code) + ' · ' + botRole(code); }
+  /* 이름 옆에 붙는 맡은 업무 — 직급은 쓰지 않아요 */
+  function botRoleText(code) { return botRole(code); }
 
   /* ---------------------------------------------------------
      2-1. 말하는 사원 고르기 — 지금 부서와 맡은 업무를 보고 정해요
@@ -471,11 +471,8 @@
     }
     return pick;
   }
-  function rankBadge(code) {
-    var r = botRank(code);
-    var lv = botLevel(code) >= 3 ? ' lv3' : (botLevel(code) === 2 ? ' lv2' : (botLevel(code) === 0 ? ' lv0' : ''));
-    return '<span class="kh-rank' + lv + '">' + esc(r) + '</span>';
-  }
+  /* 직급 배지는 없앴어요 (2026-12-07) */
+  function rankBadge(code) { return ''; }
   function saveH() { K.save(); }
   /* 픽셀룸 자리처럼 바로 굳혀야 하는 저장 — Gist에도 1.5초 안에 올려요 */
   function saveLayout() { if (K.saveLayout) K.saveLayout(); else K.save(); }
@@ -700,7 +697,7 @@
     var size = 0;
     try { size = JSON.stringify(K.state()).length; } catch (e) { size = 0; }
     out.push('저장 상태 ' + Math.round(size / 1024) + 'KB · AI ' + (K.aiOn() ? '연결됨' : '미연결'));
-    out.push('팀장 전달 — ' + teamLeadNotes());
+    out.push('부서 한 줄 — ' + teamLeadNotes());
     out.push(wait ? '총평: 결재 대기 ' + wait + '건부터 확인하겠습니다' : '총평: 오늘 결재는 모두 끝났습니다');
     return out;
   }
@@ -731,64 +728,64 @@
     return notes.join(' · ');
   }
 
-  /* 부서 보고서 맨 위에 붙는 비서실장 점검 한 줄 */
+  /* 부서 보고서 맨 위에 붙는 전체 점검 한 줄 */
   function secretaryNote(dept) {
     var t = K.todayKey(), h = H();
     if (dept === 'finance') {
       var ym2 = t.slice(0, 7);
       var sum3 = K.ledgerSum(ym2);
       var budget2 = K.ledgerBudgetOf() || sum3.income;
-      return '비서실장 점검: ' + (budget2 ? '이번 달 예산의 ' + Math.round(sum3.expense / budget2 * 100) + '% 사용' : '예산 미설정')
+      return '전체 점검: ' + (budget2 ? '이번 달 예산의 ' + Math.round(sum3.expense / budget2 * 100) + '% 사용' : '예산 미설정')
         + ' · 살 것 ' + h.shop.want.length + '개'
         + (debtOpenList().length ? ' · 미납·채무 ' + debtOpenList().length + '건' : '');
     }
     if (dept === 'beauty') {
       var d = dietToday();
-      return '비서실장 점검: 오늘 식단 ' + (d.n ? (d.n + '끼 · ' + kcalText(d.kcal) + 'kcal') : '기록 없음')
+      return '전체 점검: 오늘 식단 ' + (d.n ? (d.n + '끼 · ' + kcalText(d.kcal) + 'kcal') : '기록 없음')
         + ' · 수면 ' + (sleepLastNightMin() ? sleepDur(sleepLastNightMin()) : '기록 없음') + ' · 인바디 ' + (latestInbody() ? 'O' : 'X');
     }
     if (dept === 'daily') {
       var dd = (K.state().days || {})[t] || {};
       var tasks = K.state().tasks || [];
       var done = tasks.filter(function (x) { return dd.tasks && dd.tasks[x.id]; }).length;
-      return '비서실장 점검: 할 일 ' + done + '/' + tasks.length + ' · 일기 ' + (h.diary.some(function (e) { return e.date === t; }) ? 'O' : 'X');
+      return '전체 점검: 할 일 ' + done + '/' + tasks.length + ' · 일기 ' + (h.diary.some(function (e) { return e.date === t; }) ? 'O' : 'X');
     }
     if (dept === 'dog') {
-      return '비서실장 점검: ' + dogWeightLine('kero') + ' / ' + dogWeightLine('bero')
+      return '전체 점검: ' + dogWeightLine('kero') + ' / ' + dogWeightLine('bero')
         + ' · 건강 체크 ' + (h.dog.checks.some(function (c) { return c.date === t; }) ? 'O' : 'X');
     }
     if (dept === 'work') {
       var wd = workDayList();
       var wt = workTotals();
-      return '비서실장 점검: 오늘 리스트 ' + wd.todayDone.length + '/' + wd.today.length + ' · 오늘 금액 ' + won(wt.day);
+      return '전체 점검: 오늘 리스트 ' + wd.todayDone.length + '/' + wd.today.length + ' · 오늘 금액 ' + won(wt.day);
     }
     if (dept === 'office') {
       var reps = h.reports[t] || {};
       var wait = 0;
       REPORT_DEPTS.forEach(function (k) { if (k !== 'office' && reps[k] && reps[k].status !== 'ok') wait++; });
-      return '비서실장 점검: 결재 대기 ' + wait + '건 · 오류 ' + bugTodayCount() + '건';
+      return '전체 점검: 결재 대기 ' + wait + '건 · 오류 ' + bugTodayCount() + '건';
     }
     if (dept === 'news') {
       var nb = newRoomBrief();
-      return '비서실장 점검: 헤드라인 ' + nb.national.length + '건 · 부산 ' + nb.busan.length + '건'
+      return '전체 점검: 헤드라인 ' + nb.national.length + '건 · 부산 ' + nb.busan.length + '건'
         + (nb.weather ? ' · 날씨 ' + nb.weather : '') + ' · 브리핑 ' + (h.tipAt === t ? 'O' : 'X');
     }
     if (dept === 'blog') {
       var dsns = (K.diyState().sns || {});
-      return '비서실장 점검: 블로그 담당 칸 · 오늘 글 ' + (dsns.blog ? 'O' : 'X');
+      return '전체 점검: 블로그 담당 칸 · 오늘 글 ' + (dsns.blog ? 'O' : 'X');
     }
     if (dept === 'intern') {
       var nd = nearestDdays(3);
-      return '비서실장 점검: ' + (nd.length ? ('가까운 D-DAY ' + nd.length + '건 · ' + nd[0].title + ' ' + ddayText(nd[0].date)) : '가까운 D-DAY 없음');
+      return '전체 점검: ' + (nd.length ? ('가까운 D-DAY ' + nd.length + '건 · ' + nd[0].title + ' ' + ddayText(nd[0].date)) : '가까운 D-DAY 없음');
     }
-    return '비서실장 점검: 확인했어요';
+    return '전체 점검: 확인했어요';
   }
 
   /* 부서 보고서에서 단톡방에 공유할 앞부분만 */
   function deptReportSummary(dept) {
     try {
       var r = buildReport(dept, 1);
-      var lines = (r.lines || []).filter(function (l) { return l.indexOf('팀장 결론') < 0; });
+      var lines = (r.lines || []).filter(function (l) { return l.indexOf('부서 정리') < 0; });
       return lines.slice(0, 2).join(' · ');
     } catch (e) { return '오늘 기록을 정리하고 있어요'; }
   }
@@ -804,13 +801,13 @@
       var baseTxt = mb.has ? ('남은 예산 ' + won(mb.left) + ' 안에서 ') : '예산부터 정하고 ';
       var pickTxt = H().shop.want.length ? ('살 것 ' + H().shop.want.length + '개만 순서대로 ') : '지출 없이 ';
       var tailTxt = topExp ? (workShort(topExp.text, 10) + ' 지출은 이번 주에 줄이겠습니다') : '가겠습니다';
-      return '팀장 결론: ' + baseTxt + pickTxt + tailTxt;
+      return '부서 정리: ' + baseTxt + pickTxt + tailTxt;
     }
     if (dept === 'beauty') {
       var tail = d.n
         ? ('오늘 ' + kcalText(d.kcal) + 'kcal라 ' + (d.level > 0 ? '유산소 15분 추가하기로' : (d.level < 0 ? '단백질 보충하고 근력 위주로' : '계획한 운동 20분 그대로 가기로')) + ' 맞췄습니다')
         : '식단 기록부터 채우고 운동 강도를 맞추겠습니다';
-      return '팀장 결론: 이번 주는 하루 ' + kcalText(tgt.lo) + '~' + kcalText(tgt.hi) + 'kcal · 저녁 8시 전 마무리, ' + tail
+      return '부서 정리: 이번 주는 하루 ' + kcalText(tgt.lo) + '~' + kcalText(tgt.hi) + 'kcal · 저녁 8시 전 마무리, ' + tail
         + (chn.has ? (chn.weekCells ? (' · 챌린지 ' + (chn.weekPct || 0) + '% 유지') : ' · 챌린지 기록 시작') : '');
     }
     if (dept === 'daily') {
@@ -818,7 +815,7 @@
       var tasks = K.state().tasks || [];
       var left = tasks.filter(function (x) { return !(dd.tasks && dd.tasks[x.id]); }).length;
       var nd = nearestDdays(3);
-      return '팀장 결론: 오늘 남은 할 일 ' + left + '개를 저녁 전에 끝내고, 일기 한 줄을 남기겠습니다'
+      return '부서 정리: 오늘 남은 할 일 ' + left + '개를 저녁 전에 끝내고, 일기 한 줄을 남기겠습니다'
         + (nd.length ? ' · 가까운 D-DAY ' + nd[0].title + ' ' + ddayText(nd[0].date) + '부터 챙기겠습니다' : '');
     }
     if (dept === 'dog') {
@@ -827,11 +824,11 @@
       var dogTxt = (wK.kg !== null || wB.kg !== null)
         ? ('케로·베로 체중(케로 ' + (wK.kg !== null ? f1(wK.kg) + 'kg' : '기록 없음') + ' · 베로 ' + (wB.kg !== null ? f1(wB.kg) + 'kg' : '기록 없음') + ')을 계속 재고, ')
         : '케로·베로 체중을 계속 재고, ';
-      return '팀장 결론: ' + dogTxt + (gw ? '구충 ' + ddayText(gw) + '에 맞춰 챙기겠습니다' : '구충 일정을 적어 두겠습니다');
+      return '부서 정리: ' + dogTxt + (gw ? '구충 ' + ddayText(gw) + '에 맞춰 챙기겠습니다' : '구충 일정을 적어 두겠습니다');
     }
     if (dept === 'work') {
       var wd2 = workDayList();
-      return '팀장 결론: 오늘 남은 리스트 ' + (wd2.todayOpen.length + wd2.late.length) + '개를 먼저 끝내고, 금액은 대괄호로 적은 대로 계속 집계하겠습니다';
+      return '부서 정리: 오늘 남은 리스트 ' + (wd2.todayOpen.length + wd2.late.length) + '개를 먼저 끝내고, 금액은 대괄호로 적은 대로 계속 집계하겠습니다';
     }
     if (dept === 'intern') {
       var nd2 = nearestDdays(3);
@@ -852,11 +849,11 @@
     var miss = 0;
     var reps = H().reports[K.todayKey()] || {};
     REPORT_DEPTS.forEach(function (k) { if (k !== 'office' && reps[k] && reps[k].status !== 'ok') miss++; });
-    return '팀장 결론: 결재 대기 ' + miss + '건을 정리하고, 부서 보고 누락 없게 마무리하겠습니다';
+    return '부서 정리: 결재 대기 ' + miss + '건을 정리하고, 부서 보고 누락 없게 마무리하겠습니다';
   }
 
   function auditText() {
-    return '비서실장 점검 결과예요.\n' + auditLines().map(function (l) { return '· ' + l; }).join('\n');
+    return '전체 점검 결과예요.\n' + auditLines().map(function (l) { return '· ' + l; }).join('\n');
   }
 
   /* ---------------------------------------------------------
@@ -1107,7 +1104,7 @@
       lines = ['보고서를 정리하지 못했어요'];
     }
     if (version > 1) lines.unshift('지난 보고에서 지적된 부분을 다시 확인해 보완했습니다');
-    /* 비서실장 점검 → 부서 논의 → 팀장 결론 */
+    /* 전체 점검 → 부서 논의 → 부서 정리 */
     try {
       lines.unshift(secretaryNote(dept));
       lines.push(teamLeadFinal(dept));
@@ -1526,36 +1523,66 @@
     return rows;
   }
 
-  /* 하루 한 번 — 팀장 개인톡과 리스트머니 개인톡으로 브리핑 */
+  /* 하루 한 번 — 사원마다 자기 개인톡으로 오늘 맡은 업무 브리핑 + 한마디 */
+  var WK_SAY = {
+    advice: ['{r} 일은 한 번에 다 하려면 놓치는 게 생겨요. 오늘은 하나만 제대로 끝내 볼까요?',
+      '{r} 쪽은 순서를 정해 두면 훨씬 빨라요. 제가 먼저 손대 볼게요.',
+      '{r}에서 막히면 혼자 붙들고 있지 말고 저한테 넘겨 주세요.'],
+    idea: ['{r} 이야기, 지난번 것과 견줘서 한 줄만 붙여도 훨씬 좋아질 것 같아요.',
+      '{r}은 반대로 해보는 것도 재밌겠어요. 다음에 한번 보여 드릴게요.',
+      '{r}에 요즘 뜨는 말 하나만 얹어 보면 어때요? 제가 찾아 두었어요.'],
+    plan: ['다음 주 {r} 일은 미리 반나절 잡아 두면 덜 급해요.',
+      '{r}은 오전에 끝내 두면 오후가 편해요. 제가 순서대로 챙길게요.',
+      '{r} 마감 전에 한 번 같이 훑어보면 좋겠어요.'],
+    warn: ['{r}에서 숫자 하나만 틀려도 결과가 달라져요. 저장 전에 한 번만 다시 볼게요.',
+      '{r}에 없는 내용은 지어내지 않겠습니다. 확인된 것만 적어 둘게요.',
+      '{r}은 기한을 넘기면 다시 처음부터예요. 오늘 안에 손대 둘게요.'],
+    nag: ['{r} 미루면 밤에 몰아서 하게 돼요. 지금 10분만 손대면 끝나요.',
+      '{r} 오늘 안 하면 내일 두 배예요. 제가 옆에서 재촉할게요.',
+      '{r}… 이거 또 미루실 거죠? 저는 오늘 안에 끝내는 쪽에 걸게요.']
+  };
+  var WK_SAY_ORDER = ['advice', 'idea', 'plan', 'warn', 'nag'];
+  function wkOneLine(code) {
+    var role = String(botRole(code) || deptName(botDept(code)) || '맡은 일').replace(/\s+/g, ' ').trim();
+    var seed = 0;
+    var key = String(code) + K.todayKey();
+    for (var i = 0; i < key.length; i++) seed = (seed * 31 + key.charCodeAt(i)) % 100000;
+    var tone = WK_SAY_ORDER[seed % WK_SAY_ORDER.length];
+    var list = WK_SAY[tone] || WK_SAY.advice;
+    var line = list[Math.floor(seed / 7) % list.length];
+    return line.replace(/\{r\}/g, role);
+  }
   function ensureWorkBrief() {
-    /* 2026-12-06 — WORK 사원들은 이제 업무지시 파이프라인으로만 일해요 (옛 브리핑은 쉬어요) */
-    return false;
     var h = H();
     var t = K.todayKey();
     if (h.workBriefAt === t) return false;
     h.workBriefAt = t;
-    var lines = [];
-    try { lines = workBriefLines(); } catch (e) { lines = []; }
-    var lead = DEPT_MEMBERS.work[0];
-    var moneyCode = DEPT_MEMBERS.work[1] || lead;
-    if (lines.length) {
-      pushMsg('b:' + lead, {
-        who: 'bot', code: lead,
-        text: '[워크부서 오늘 브리핑]\n' + lines.map(function (l) { return '· ' + l; }).join('\n')
+    var reps = (h.reports || {})[t] || {};
+    var sent = 0;
+    reportDeptsLive().forEach(function (dept) {
+      var rep = reps[dept];
+      var lines = (rep && Array.isArray(rep.lines)) ? rep.lines.filter(Boolean) : [];
+      /* '전체 점검'·'부서 정리' 같은 총평 줄은 빼고 그 부서 일만 보내요 */
+      var own = lines.filter(function (l) { return !/^전체 점검|^부서 정리|^지난 보고/.test(String(l)); });
+      if (own.length) lines = own;
+      var staff = deptStaff(dept);
+      if (!lines.length || !staff.length) return;
+      staff.forEach(function (code, i) {
+        var mine = staff.length === 1 ? lines : [lines[i % lines.length]];
+        var text = '[오늘 업무 브리핑 · ' + deptName(dept) + ']\n'
+          + mine.map(function (l) { return '· ' + l; }).join('\n')
+          + '\n\n' + wkOneLine(code);
+        var key = 'b:' + code;
+        var chat = chatOf(key, false);
+        var last = chat[chat.length - 1];
+        if (last && last.who === 'bot' && last.text === text) return;
+        pushMsg(key, { who: 'bot', code: code, text: text });
+        bumpUnread(key);
+        sent += 1;
       });
-      bumpUnread('b:' + lead);
-    }
-    var moneyLines = workMoneyBrief();
-    if (moneyLines.length) {
-      pushMsg('b:' + moneyCode, {
-        who: 'bot', code: moneyCode,
-        text: '[리스트머니 금액 정리]\n' + moneyLines.map(function (l) { return '· ' + l; }).join('\n')
-        + '\n\n3번 방 리스트에 [50,000원]처럼 대괄호로 적으면 바로 집계해 둘게요.'
-      });
-      bumpUnread('b:' + moneyCode);
-    }
+    });
     saveH();
-    return true;
+    return sent > 0;
   }
 
   /* ---------------------------------------------------------
@@ -1934,6 +1961,8 @@
   }
 
   function pushMsg(key, msg, quiet) {
+    /* 2026-12-07 — 그룹톡(단톡방)은 없앴어요. g: 로 가는 말은 저장하지 않아요 */
+    if (String(key || '').indexOf('g:') === 0) return msg;
     var chat = chatOf(key, true);
     if (!msg.id) msg.id = K.uid('km-');
     if (!msg.at) msg.at = nowMs();
@@ -1941,7 +1970,7 @@
     if (chat.length > 100) chat.splice(0, chat.length - 100);
     /* 지금 열어 보고 있는 방에 온 메시지는 바로 읽은 것으로 */
     try {
-      if (openKey === key && msg.who !== 'me' && document.getElementById('briefing-body')) {
+      if (openKey === key && msg.who !== 'me' && talkBodyEl()) {
         markReadUpTo(key, num(msg.at) + 1);
       }
     } catch (e) { /* 무시 */ }
@@ -2356,7 +2385,7 @@
   function botPersona(code) {
     var bot = K.mbtiBot ? K.mbtiBot(code) : null;
     var trait = (bot && bot.trait) ? String(bot.trait) : '';
-    return '너는 케로왕국 ' + deptName(botDept(code)) + ' 부서의 ' + botRank(code) + ' ' + botName(code) + '다. '
+    return '너는 케로왕국 ' + deptName(botDept(code)) + ' 부서의 ' + botName(code) + '다. '
       + (trait ? trait + ' ' : '') + '맡은 일: ' + botRole(code) + '. '
       + '사장님에게 한국어 반말로 짧고 다정하게 답한다. 인사말 없이 바로 답하고 3줄을 넘기지 않는다.';
   }
@@ -2523,7 +2552,7 @@
     pushMsg(key, { who: 'bot', code: who, text: lines.join('\n') }, true);
     bumpUnread(key);
     saveH();
-    if (openKey === key && document.getElementById('briefing-body')) renderTalk();
+    if (openKey === key && talkBodyEl()) renderTalk();
     refreshPendingReports(['beauty']);
   }
   K.skinPlanShare = skinPlanShare;
@@ -2734,8 +2763,8 @@
     sayIn('beauty', ['운동', 'PT', '근력'], dietPairLine());
     if (n.tasksLeft) sayIn('intern', ['데일리', '할 일', '총괄'], '오늘 할 일 ' + n.tasksLeft + '개 남았어요. 저녁 전에 하나만 더 하면 좋겠어요.');
     if (n.top.length) sayIn('finance', ['절약', '소비', '분석'], '가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 이번 주는 여기부터 줄여 봐요.');
-    /* 비서실장 점검 → 각 팀장이 대화를 종합한 결론 */
-    sayIn('office', ['점검', '결재', '오류', '전체'], '비서실장 점검 공유합니다. ' + auditLines().slice(0, 3).join(' · '));
+    /* 전체 점검 → 각 팀장이 대화를 종합한 결론 */
+    sayIn('office', ['점검', '결재', '오류', '전체'], '전체 점검 공유합니다. ' + auditLines().slice(0, 3).join(' · '));
     ['finance', 'beauty', 'work'].forEach(function (dept) {
       var lead = teamLead(dept);
       if (lead) out.push([lead, teamLeadFinal(dept)]);
@@ -2781,7 +2810,7 @@
       say(['꿀팁', '브리핑', '소식', '뉴스'], TIPS[hashStr('d-' + K.todayKey()) % TIPS.length]);
       leadSay(teamLeadFinal('daily'));
     } else if (dept === 'beauty') {
-      /* 부서 보고서 → 식단·운동 PT쌤 맞춤 논의 → 팀장 결론 */
+      /* 부서 보고서 → 식단·운동 PT쌤 맞춤 논의 → 부서 정리 */
       leadSay('[부서 보고] ' + deptReportSummary('beauty'));
       var dT = dietToday();
       say(['식단', '칼로리', '끼니'], dietTodayLines(2)[0]);
@@ -3614,7 +3643,7 @@
       html += '<article class="kh-rep ' + status + '" data-rep="' + dept + '">';
       html += '<header><b style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</b>'
         + (teamLead(dept)
-          ? '<span class="kh-rep-who">' + esc(botName(teamLead(dept))) + ' ' + esc(botRank(teamLead(dept))) + '</span>'
+          ? '<span class="kh-rep-who">' + esc(botName(teamLead(dept))) + '</span>'
           : '<span class="kh-rep-who">' + esc(deptName(dept)) + '</span>')
         + '<em class="kh-rep-badge">' + esc(badge) + '</em></header>';
       html += '<ul>' + rep.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
@@ -4449,7 +4478,7 @@
       var next = buildReport(dept, num(day[dept].v, 1) + 1);
       next.status = 'pending';
       day[dept] = next;
-      K.toast(deptName(dept) + ' 반려 · 팀장이 다시 정리했어요');
+      K.toast(deptName(dept) + ' 반려 · 다시 정리했어요');
     }
     saveH();
     paintReports();
@@ -6691,7 +6720,7 @@
     var art = look
       ? '<i class="po-sprite" style="' + K.spriteStyle(look, SPR) + '"></i>'
       : '<span class="po-av" style="--b:' + bot.base + ';--bd:' + K.tone(bot).deep + '">' + K.avatar(bot, 'po' + code) + '</span>';
-    return '<div class="po-staff' + (desk ? ' seated' : '') + '" data-code="' + esc(code) + '" role="button" tabindex="0" aria-label="' + esc(botName(code) + ' ' + botRank(code)) + '"'
+    return '<div class="po-staff' + (desk ? ' seated' : '') + '" data-code="' + esc(code) + '" role="button" tabindex="0" aria-label="' + esc(botName(code)) + '"'
       + ' style="left:' + pos.x.toFixed(2) + '%;top:' + pos.y.toFixed(2) + '%;z-index:' + (6 + Math.round(pos.y / 4)) + '">'
       + (function () {
         var sy = poSayOf(code);
@@ -6790,12 +6819,13 @@
   function poTopHtml() {
     var o = poStoreNow();
     var t = K.todayKey();
+    var office = poWing() === 'office';
     return '<div class="po-bar">'
       + '<span class="po-date">' + K.md(t) + ' ' + weekdayOf(t) + '</span>'
-      + '<div class="po-modes" role="group" aria-label="출근 휴식">'
-      + '<button type="button" data-kh="po-mode" data-mode="in" class="' + (o.mode !== 'out' ? 'on' : '') + '">출근</button>'
-      + '<button type="button" data-kh="po-mode" data-mode="out" class="' + (o.mode === 'out' ? 'on' : '') + '">휴식</button>'
-      + '</div>'
+      + (office ? '' : '<div class="po-modes" role="group" aria-label="출근 휴식">'
+        + '<button type="button" data-kh="po-mode" data-mode="in" class="' + (o.mode !== 'out' ? 'on' : '') + '">출근</button>'
+        + '<button type="button" data-kh="po-mode" data-mode="out" class="' + (o.mode === 'out' ? 'on' : '') + '">휴식</button>'
+        + '</div>')
       + '<button type="button" class="po-save-btn" data-kh="po-save" aria-label="지금 저장" title="지금 저장">저장</button>'
       + '<button type="button" class="po-phone-btn" data-kh="po-talk" aria-label="케톡 열기" title="케톡">' + PO_PHONE_SVG + '</button>'
       + '</div>';
@@ -6804,6 +6834,17 @@
   function poPaintFloor() {
     var host = document.getElementById('po-floor-host');
     if (!host) return;
+    /* 오피스는 픽셀룸 없이 케톡이 메인 — 도면·가구·직원을 그리지 않아요 */
+    if (poWing() === 'office') {
+      host.innerHTML = '';
+      var tray0 = document.getElementById('po-tray-host');
+      if (tray0) tray0.innerHTML = '';
+      var bar0 = document.getElementById('po-bar-host');
+      if (bar0) bar0.innerHTML = poTopHtml();
+      poPaintDecorBar();
+      try { renderTalk(); } catch (e) { /* 무시 */ }
+      return;
+    }
     if (poSelFurn) {
       var hasSel = false;
       poStoreFurn(poWing()).furn.forEach(function (f) { if (f && f.id === poSelFurn) hasSel = true; });
@@ -6876,7 +6917,7 @@
     if (!el) return;
     var b = el.querySelector('.po-bub');
     if (!b) return;
-    b.innerHTML = '<b>' + esc(botName(code)) + ' · ' + esc(botRank(code)) + '</b><span>' + esc(bubbleLine(code)) + '</span>';
+    b.innerHTML = '<b>' + esc(botName(code)) + '</b><span>' + esc(bubbleLine(code)) + '</span>';
     el.classList.add('talking');
     window.clearTimeout(el._poT);
     el._poT = window.setTimeout(function () { el.classList.remove('talking'); }, 3400);
@@ -6995,7 +7036,7 @@
     allCodes().forEach(function (code) {
       html += '<button type="button" class="po-pick-row' + (cur === code ? ' on' : '') + '" data-kh="po-seat" data-desk="' + esc(deskId) + '" data-code="' + esc(code) + '">'
         + avatar(code, 28)
-        + '<span class="po-pick-body"><b>' + esc(botName(code)) + '</b><em>' + esc(botRank(code)) + '</em></span>'
+        + '<span class="po-pick-body"><b>' + esc(botName(code)) + '</b><em>' + esc(botRole(code)) + '</em></span>'
         + (cur === code ? '<i class="po-pick-on">지정됨</i>' : '')
         + '</button>';
     });
@@ -7444,6 +7485,14 @@
   /* ---------------------------------------------------------
      16. 케톡 — 친구 · 채팅
   --------------------------------------------------------- */
+  /* 케톡을 그릴 곳 — 📱 오버레이가 열려 있으면 거기, 아니면 오피스 안 케톡 칸 */
+  function talkBodyEl() {
+    var ov = document.getElementById('briefing');
+    if (ov && !ov.hidden) return document.getElementById('briefing-body');
+    var inline = document.getElementById('ow-talk-body');
+    if (inline && poWing() === 'office') return inline;
+    return document.getElementById('briefing-body');
+  }
   var talkTab = 'chats';
   var chatFilter = 'dm';
   var openKey = '';
@@ -7525,17 +7574,13 @@
           name: 'dept', label: '부서', type: 'select', value: firstDept,
           options: depts.map(function (k) { return { value: k, label: deptName(k) }; })
         },
-        {
-          name: 'rank', label: '직급', type: 'select', value: '사원',
-          options: RANK_CHIPS.map(function (r) { return { value: r, label: r }; })
-        },
         { name: 'role', label: '맡은 업무', value: '', placeholder: '예) 사진 → 텍스트 변환' }
       ],
       onSubmit: function (v) {
         var nm = String(v.name || '').replace(/\s+/g, ' ').trim().slice(0, 12);
         if (!nm) { K.toast('이름을 적어 주세요'); openStaffAdd(); return; }
         var dept = DEPTS[v.dept] ? v.dept : 'work';
-        var rank = String(v.rank || '사원').slice(0, 10);
+        var rank = '';
         var role = String(v.role || '').replace(/\s+/g, ' ').trim().slice(0, 30);
         var code = 'U' + Date.now().toString(36).toUpperCase().slice(-5);
         while (BOT_META[code] || customBots()[code]) code = 'U' + (Date.now() + Math.floor(Math.random() * 999)).toString(36).toUpperCase().slice(-5);
@@ -7581,25 +7626,23 @@
     poPaintFloor();
   }
 
+  /* 친구 목록과 똑같은 차례 — 부서 차례 × 그 부서에서 정한 친구 차례 */
+  function friendOrderKeys() {
+    ensureDeptMembers();
+    var out = [];
+    DEPT_ORDER.forEach(function (dept) {
+      if (!DEPT_MEMBERS[dept] || !DEPT_MEMBERS[dept].length) return;
+      botOrderOf(dept).forEach(function (code) { if (code) out.push('b:' + code); });
+    });
+    allCodes().forEach(function (c) { if (out.indexOf('b:' + c) < 0) out.push('b:' + c); });
+    return out;
+  }
   function chatRowsHtml() {
     var rows = [];
-    if (chatFilter === 'group') {
-      GROUPS.forEach(function (g) {
-        var last = lastMsgOf(g.key);
-        rows.push({ key: g.key, name: chatName(g.key), icon: g.icon, last: last, role: '그룹톡' });
-      });
-    } else {
-      dmKeys().forEach(function (key) {
-        var code = key.slice(2);
-        var dname = deptName(botDept(code));
-        rows.push({ key: key, name: botName(code), code: code, last: lastMsgOf(key), role: (dname === botRank(code) ? '' : dname + ' · ') + botRoleText(code) });
-      });
-      rows.sort(function (a, b) {
-        var ta = a.last ? num(a.last.at) : 0;
-        var tb = b.last ? num(b.last.at) : 0;
-        return tb - ta;
-      });
-    }
+    friendOrderKeys().forEach(function (key) {
+      var code = key.slice(2);
+      rows.push({ key: key, name: botName(code), code: code, last: lastMsgOf(key), role: botRoleText(code) });
+    });
     var html = '<div class="kh-chat-list">';
     rows.forEach(function (r) {
       var un = unreadOf(r.key);
@@ -7618,10 +7661,6 @@
 
   function chatsHtml() {
     var html = '<div class="kh-talk-head"><b>채팅</b><span>' + unreadTotal() + '</span></div>';
-    html += '<div class="kh-filter">'
-      + '<button type="button" data-kh="filter" data-v="dm" class="' + (chatFilter === 'dm' ? 'on' : '') + '">개인톡</button>'
-      + '<button type="button" data-kh="filter" data-v="group" class="' + (chatFilter === 'group' ? 'on' : '') + '">그룹톡</button>'
-+ '</div>';
     html += chatRowsHtml();
     return html;
   }
@@ -7659,8 +7698,8 @@
   }
 
   function chatScreenHtml(key) {
-    var isGroup = key.indexOf('g:') === 0;
-    var code = isGroup ? '' : key.slice(2);
+    var isGroup = false;   /* 개인톡만 */
+    var code = key.slice(2);
     var name = chatName(key);
     var html = '<div class="kh-chat-screen">';
     html += '<div class="kh-chat-top">'
@@ -7676,9 +7715,8 @@
         + '<button type="button" data-kh="bug-clear">최근 오류 지우기</button></div>';
     }
     html += '<div class="kh-msgs" id="kh-msgs">';
-    if (isGroup && key === GROUP_KEYS.vote) html += '<div id="kh-vote" class="kh-vote">' + voteHtml() + '</div>';
     var chat = chatOf(key, false);
-    if (!chat.length) html += '<div class="kh-msgs-empty">' + (isGroup && key === GROUP_KEYS.vote ? '' : (code === 'BUG' ? '아직 보고된 오류가 없어요 · 이상 없음' : '아직 대화가 없어요')) + '</div>';
+    if (!chat.length) html += '<div class="kh-msgs-empty">' + (code === 'BUG' ? '아직 보고된 오류가 없어요 · 이상 없음' : '아직 대화가 없어요') + '</div>';
     /* 카톡처럼 날짜가 바뀔 때마다 가운데에 날짜 구분선을 넣어요 */
     var prevDayKey = '';
     chat.forEach(function (m) {
@@ -7688,7 +7726,7 @@
     });
     html += '</div>';
     html += '<form class="kh-send" data-kh-form="talk" data-key="' + esc(key) + '">'
-      + '<textarea name="text" rows="1" maxlength="1200" data-kh-draft="' + esc(key) + '" placeholder="' + (key === GROUP_KEYS.vote ? '안건' : '메시지') + '" aria-label="메시지">' + esc(drafts[key] || '') + '</textarea>'
+      + '<textarea name="text" rows="1" maxlength="1200" data-kh-draft="' + esc(key) + '" placeholder="메시지" aria-label="메시지">' + esc(drafts[key] || '') + '</textarea>'
       + (key.indexOf('b:') === 0 && K.aiOn()
         ? '<button type="button" class="kh-send-ai" data-kh="ai-ask" data-key="' + esc(key) + '" aria-label="이 직원이 고른 AI에게 묻기" title="이 직원이 고른 AI에게 묻기">🤖</button>'
         : '')
@@ -7769,7 +7807,7 @@
   /* 케톡 스크롤 — 화면을 다시 그려도 보던 자리를 그대로 (맨 위로 튀지 않게) */
   var talkScrollPos = { msg: 0, friends: 0, chats: 0 };
   function talkScrollEl() {
-    var body = document.getElementById('briefing-body');
+    var body = talkBodyEl();
     if (!body) return null;
     if (openKey) return body.querySelector('.kh-msgs');
     return body.querySelector('.kh-friends') || body.querySelector('.kh-chat-list');
@@ -7783,7 +7821,7 @@
   }
 
   function renderTalk() {
-    var body = document.getElementById('briefing-body');
+    var body = talkBodyEl();
     if (!body) return;
     var title = document.getElementById('briefing-title');
     if (title) title.textContent = '케톡';
@@ -8086,7 +8124,7 @@
       /* 여러 봇이 이어 말하듯 조금씩 띄워요 */
       replies.slice(1).forEach(function (r, i) {
         window.setTimeout(function () {
-          if (!document.getElementById('briefing-body')) return;
+          if (!talkBodyEl()) return;
           pushMsg(key, { who: 'bot', code: r.code, text: r.text });
           saveH();
           if (openKey === key) renderTalk();
@@ -8179,9 +8217,9 @@
     K.toast('대화 내용을 지웠어요');
   }
 
-  /* 친구 목록에서 직원 수정 — 이름 · 외형(152종) · 직급 · 부서 · AI를 한 번에 */
-  var LOOK_COUNT = 152;
-  var RANK_CHIPS = ['인턴', '사원', '대리', '과장', '차장', '부장', '실장'];
+  /* 친구 목록에서 직원 수정 — 이름 · 외형(동물 77종) · 부서 · AI를 한 번에 */
+  var LOOK_COUNT = 77;
+  var RANK_CHIPS = [];
   /* 이 비서봇이 쓸 AI 칩 — 키가 등록된 칸만 고를 수 있어요 */
   function aiChipsHtml(code) {
     var list = (K.aiSlotInfo ? K.aiSlotInfo() : []) || [];
@@ -8212,7 +8250,7 @@
       + '<div class="kh-pop-head"><b>수정</b><em>' + esc(code + ' · ' + deptName(botDept(code))) + '</em></div>'
       + '<div class="kh-edit-preview">' +
         '<span class="kh-edit-av" id="kh-edit-av">' + avatar(code, 64) + '</span>' +
-        '<span class="kh-edit-name"><b>' + esc(cur) + '</b><em>' + esc(rank) + ' · ' + esc(botRole(code)) + '</em></span>' +
+        '<span class="kh-edit-name"><b>' + esc(cur) + '</b><em>' + esc(botRole(code)) + '</em></span>' +
       '</div>'
       + '<label class="kh-field"><span>이름</span><input type="text" name="name" maxlength="12" value="' + esc(cur) + '" placeholder="예: ' + esc((K.botDefaultName ? K.botDefaultName(code) : '') || '이름') + '"></label>'
       + '<label class="kh-field"><span>맡은 업무</span><input type="text" name="role" maxlength="30" value="' + esc((K.botRoleMine && K.botRoleMine(code)) || botRole(code)) + '" placeholder="예) 사진 → 텍스트 변환"></label>'
@@ -8235,12 +8273,6 @@
         var n = Object.keys(hid).filter(function (k) { return hid[k]; }).length;
         return n ? '<button type="button" class="kh-look-restore" data-kh="look-restore">숨긴 외형 ' + n + '개 되살리기</button>' : '';
       })()
-      + '</div>'
-      + '<label class="kh-field"><span>직급</span><input type="text" name="rank" maxlength="10" value="' + esc(rank) + '" placeholder="예: 과장"></label>'
-      + '<div class="kh-rank-chips">'
-      + RANK_CHIPS.map(function (r) {
-        return '<button type="button" class="kh-rank-chip' + (r === rank ? ' on' : '') + '" data-kh="rank-chip" data-r="' + esc(r) + '">' + esc(r) + '</button>';
-      }).join('')
       + '</div>'
       + '<div class="kh-field"><span>부서</span></div>'
       + '<div class="kh-dept-chips" id="kh-dept-chips">' + deptChipsHtml(code) + '</div>'
@@ -8456,7 +8488,7 @@
     var html = '<div class="kh-profile">'
       + '<div class="kh-profile-av">' + avatar(code, 76) + '</div>'
       + '<b class="kh-profile-name">' + esc(botName(code)) + '</b>'
-      + '<span class="kh-profile-role">' + esc((deptName(botDept(code)) === botRank(code) ? '' : deptName(botDept(code)) + ' · ') + botRoleText(code)) + '</span>'
+      + '<span class="kh-profile-role">' + esc(deptName(botDept(code)) + (botRole(code) ? ' · ' + botRole(code) : '')) + '</span>'
       + '<div class="kh-pop-btns"><button type="button" class="kh-pop-edit" data-kh="bot-chat" data-bot="' + code + '">1:1 채팅</button>'
       + '<button type="button" class="kh-pop-close" data-kh="bot-rename" data-bot="' + code + '">수정</button>'
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">닫기</button></div></div>';
@@ -8914,6 +8946,10 @@
         K.toast('리스트를 고쳤어요');
       }
       wkRender();
+      return;
+    }
+    if (kind === 'wk-card-rework') {
+      wkCardRework(form.getAttribute('data-id'), fd.get('note'));
       return;
     }
     if (kind === 'gi-rework') {
@@ -9681,13 +9717,14 @@
   };
   K.refreshPeople = function () {
     try {
-      var b = document.getElementById('briefing');
-      if (b && !b.hidden) renderTalk();
+      if (talkBodyEl()) renderTalk();
     } catch (e) { /* 무시 */ }
     rerenderHolding();
   };
 
   window.setTimeout(function () {
+    try { migrateGroupTalkOut(); } catch (e) { /* 무시 */ }
+    try { if (migrateWorkV2()) renderTalk(); } catch (e) { /* 무시 */ }
     try {
       ensureProactive();
       ensureDailyTip();
@@ -9710,14 +9747,13 @@
      · 단계별 결과물과 최종본은 '완성한 작업물'에 남아요
   --------------------------------------------------------- */
   /* WORK 단계 — 워크부장이 지시하면 이 차례대로 사원들이 이어서 일해요 */
+  /* 업무지시(워크부장) 다음에 남는 두 단계 — 2026-12-07 방향·제목·초안·검수·기안서는 없앴어요 */
   var WK_STAGES = [
-    { key: 'product', label: '제품 및 브랜드 분석', tokens: 1500 },
-    { key: 'seo', label: 'SEO 및 키워드 분석', tokens: 1500 },
-    { key: 'direction', label: '콘텐츠 방향 기획', tokens: 1800 },
-    { key: 'title', label: '제목 및 문단 작성', tokens: 2600 },
-    { key: 'draft', label: '본문구성 및 초안 작성', tokens: 6000 },
-    { key: 'review', label: '검수', tokens: 5500 }
+    { key: 'product', label: '제품 및 브랜드 분석', tokens: 1800 },
+    { key: 'seo', label: 'SEO 및 키워드 분석', tokens: 1800 }
   ];
+  /* 예전 단계 이름 — 그 일을 맡던 사원을 인턴으로 옮길 때 찾는 말 */
+  var WK_GONE_STAGES = ['콘텐츠방향기획', '제목및문단작성', '본문구성및초안작성', '검수'];
   function wkWantedStage(key) {
     for (var i = 0; i < WK_STAGES.length; i++) if (WK_STAGES[i].key === key) return WK_STAGES[i];
     return null;
@@ -9916,13 +9952,17 @@
   }
   /* 업무지시 — 워크부장이 사진·지시를 먼저 정리해 1~6단계로 넘겨요
      · 사진이 있으면 워크부장이 사진 → 글자로 뽑아 두고, 그 글이 다음 단계로 이어져요 */
-  function wkPlanSteps(hasPhoto) {
-    var out = [{
-      code: wkBossCode(), key: 'boss', stage: 'boss',
-      label: hasPhoto ? '사진 확인 · 업무 전달' : '업무 전달',
-      maxTokens: 1500, photo: !!hasPhoto
-    }];
+  function wkPlanSteps(hasPhoto, onlyStage) {
+    var out = [];
+    if (!onlyStage) {
+      out.push({
+        code: wkBossCode(), key: 'boss', stage: 'boss',
+        label: hasPhoto ? '사진 확인 · 업무 전달' : '업무 전달',
+        maxTokens: 1500, photo: !!hasPhoto
+      });
+    }
     WK_STAGES.forEach(function (st) {
+      if (onlyStage && st.key !== onlyStage) return;
       out.push({
         code: wkStageStaff(st.key), key: st.key, stage: st.key, label: st.label, maxTokens: st.tokens,
         photo: false
@@ -10019,7 +10059,7 @@
   });
   function wkBossOn() {
     var title = document.getElementById('ow-side-title');
-    return !!(title && /워크부장/.test(String(title.textContent || '')));
+    return !!(title && /업무지시|워크부장|리스트/.test(String(title.textContent || '')));
   }
 
   function wkRender() {
@@ -10256,7 +10296,7 @@
           + '</div>';
       });
       if (run.status === 'done') {
-        html += '<button type="button" class="wk-open-done" data-kh="wk-go-done">완성한 작업물에서 보기</button>';
+        html += '<button type="button" class="wk-open-done" data-kh="wk-go-done">제품 분석에서 보기</button>';
       }
       if (run.status === 'stopped') {
         html += '<div class="wk-halted">중지했어요 · 다시 하려면 위의 업무지시를 눌러 주세요</div>';
@@ -10357,6 +10397,285 @@
     html += '</div>';
     return html;
   }
+
+  /* ---------------------------------------------------------
+     WORK 카드칸 — 제품 분석 · SEO 분석 결과를 칸마다 담고 결재해요
+     · 수락 → 승인건(부제)으로 옮기고 5개까지만 남겨요(6번째면 가장 오래된 것부터)
+     · 보완요청 → 그 사원에게 다시 맡겨요 · 거절 → 지워요
+  --------------------------------------------------------- */
+  var wkCardNoteOpen = '';
+  var wkCardOpen = {};      /* 사용자가 펼쳐 둔 카드 결과 */
+  function wkStageLabel(stage) { return stage === 'seo' ? 'SEO 및 키워드 분석' : '제품 및 브랜드 분석'; }
+  function wkAnalyses() {
+    var w = workDesk();
+    if (!Array.isArray(w.analyses)) w.analyses = [];
+    w.analyses = w.analyses.filter(function (x) {
+      return x && typeof x === 'object' && x.id && (x.stage === 'product' || x.stage === 'seo');
+    });
+    w.analyses.forEach(function (x) {
+      if (!Array.isArray(x.cards)) x.cards = [];
+      if (x.status !== 'accepted') x.status = 'pending';
+    });
+    return w.analyses;
+  }
+  /* 제목 순서와 칸 수를 맞춰요 — AI가 빠뜨린 칸은 빈 칸으로 두고 제목만 세워 둬요 */
+  function wkNormCards(stage, list) {
+    var titles = wkCardTitles(stage);
+    var got = {};
+    var rest = [];
+    (list || []).forEach(function (it) {
+      if (!it) return;
+      var t = String(it.title || it.name || it.head || '').replace(/\s+/g, ' ').trim();
+      var body = String(it.text != null ? it.text : (it.body != null ? it.body : (it.content != null ? it.content : (it.desc != null ? it.desc : it.value != null ? it.value : '')))).trim();
+      var hit = -1;
+      for (var k = 0; k < titles.length; k++) {
+        if (wkNormName(titles[k]) === wkNormName(t)) { hit = k; break; }
+      }
+      if (hit < 0) { rest.push(body); return; }
+      if (got[hit] == null) got[hit] = body;
+    });
+    var ri = 0;
+    return titles.map(function (t, i) {
+      if (got[i] == null && ri < rest.length) { got[i] = rest[ri]; ri += 1; }
+      return { title: t, text: String(got[i] == null ? '' : got[i]).trim() };
+    });
+  }
+  /* AI 답을 카드로 — JSON이 아니면 제목 줄로 나눠 봐요 */
+  function wkParseCards(text, stage) {
+    var titles = wkCardTitles(stage);
+    var raw = String(text || '').trim();
+    var obj = null;
+    var a = raw.indexOf('{'), b = raw.lastIndexOf('}');
+    if (a >= 0 && b > a) { try { obj = JSON.parse(raw.slice(a, b + 1)); } catch (e) { obj = null; } }
+    var list = null;
+    if (obj && typeof obj === 'object') {
+      if (Array.isArray(obj.cards)) list = obj.cards;
+      else if (Array.isArray(obj.items)) list = obj.items;
+      else if (obj[stage]) list = obj[stage];
+    }
+    if (!list) {
+      var idxs = titles.map(function (t) { return raw.indexOf(t); });
+      var any = idxs.some(function (i) { return i >= 0; });
+      if (any) {
+        list = [];
+        for (var i = 0; i < titles.length; i++) {
+          var st = idxs[i];
+          var en = raw.length;
+          for (var j = 0; j < titles.length; j++) if (idxs[j] > st && idxs[j] < en) en = idxs[j];
+          list.push({ title: titles[i], text: st >= 0 ? raw.slice(st + titles[i].length, en).replace(/^[\s:·:—–\-]+/, '').trim() : '' });
+        }
+      } else {
+        list = [{ title: titles[0], text: raw }];
+      }
+    }
+    return wkNormCards(stage, list);
+  }
+  /* 단계가 끝나면 카드 결과를 저장해요 (같은 업무·같은 단계는 덮어써요) */
+  function wkSaveAnalysis(order, st, cards) {
+    var list = wkAnalyses();
+    var id = 'wa-' + order.id + '-' + st.stage;
+    var row = null;
+    list.forEach(function (x) { if (x.id === id) row = x; });
+    var it = wkItem(order.listId);
+    var parts = (it && K.workItemParts) ? K.workItemParts(it) : { title: (it && it.title) || order.title || '' };
+    if (!row) { row = { id: id, stage: st.stage, orderId: order.id, listId: order.listId, status: 'pending' }; list.unshift(row); }
+    row.title = parts.title || order.title || '제목 없음';
+    row.brand = (it && it.brand) || order.brand || '';
+    row.staff = st.code || '';
+    row.cards = wkNormCards(st.stage, cards);
+    row.at = Date.now();
+    row.round = num(st.round, 1);
+    if (list.length > 40) {
+      var keep = list.filter(function (x) { return x.status === 'accepted'; });
+      var pend = list.filter(function (x) { return x.status !== 'accepted'; });
+      var room = Math.max(0, 40 - keep.length);
+      list.length = 0;
+      Array.prototype.push.apply(list, keep.concat(pend.slice(0, room)));
+    }
+    return row;
+  }
+  function wkAnalysisOf(id) {
+    var hit = null;
+    wkAnalyses().forEach(function (x) { if (x.id === id) hit = x; });
+    return hit;
+  }
+  function wkAnalysisRows(stage, status) {
+    return wkAnalyses().filter(function (x) {
+      return x.stage === stage && (status === 'accepted' ? x.status === 'accepted' : x.status !== 'accepted');
+    }).sort(function (a, b) {
+      return (num(b.acceptedAt) || num(b.at)) - (num(a.acceptedAt) || num(a.at));
+    });
+  }
+  function wkCardGridHtml(row) {
+    var html = '<div class="wk-cgrid">';
+    (row.cards || []).forEach(function (c, i) {
+      html += '<div class="wk-ccell">'
+        + '<div class="wk-ccell-h"><b>' + esc(c.title) + '</b>'
+        + (row.status === 'accepted' ? '' : '<button type="button" class="wk-ctitle" data-kh="wk-card-title" data-id="' + esc(row.id) + '" data-i="' + i + '" aria-label="카드 제목 고치기">✎</button>')
+        + '<button type="button" class="wk-ccopy" data-kh="wk-card-copy" data-id="' + esc(row.id) + '" data-i="' + i + '" aria-label="이 칸 복사">복사</button>'
+        + '</div>'
+        + '<pre class="wk-ctext">' + esc(c.text || '—') + '</pre>'
+        + '</div>';
+    });
+    html += '</div>';
+    return html;
+  }
+  function workAnalysisHtml(stage) {
+    stage = stage === 'seo' ? 'seo' : 'product';
+    var rows = wkAnalysisRows(stage, 'pending');
+    var html = '<div class="wk-cards">';
+    if (!rows.length) html += '<p class="kh-empty-row">아직 올라온 분석이 없어요 · 업무지시를 보내면 여기로 올라와요</p>';
+    rows.forEach(function (row) {
+      html += '<details class="wk-cres" data-wkc="' + esc(row.id) + '"' + (wkCardOpen[row.id] || rows.length === 1 ? ' open' : '') + '>'
+        + '<summary><b>' + esc(row.title) + '</b><em>' + esc((row.brand ? row.brand + ' · ' : '') + fileTime(row.at)) + '</em></summary>'
+        + '<div class="wk-cres-body">'
+        + '<div class="wk-cres-who">' + avatar(row.staff, 28) + '<b>' + esc(botName(row.staff) || '사원') + '</b><em>' + esc(wkStageLabel(stage)) + '</em></div>'
+        + wkCardGridHtml(row)
+        + '<div class="wk-cbtns">'
+        + '<button type="button" class="wk-cok" data-kh="wk-card-ok" data-id="' + esc(row.id) + '">수락</button>'
+        + '<button type="button" class="wk-cno" data-kh="wk-card-no" data-id="' + esc(row.id) + '">보완요청</button>'
+        + '<button type="button" class="wk-cdel" data-kh="wk-card-del" data-id="' + esc(row.id) + '">거절</button>'
+        + '</div>'
+        + (wkCardNoteOpen === row.id
+          ? '<form class="wk-cnote" data-kh-form="wk-card-rework" data-id="' + esc(row.id) + '" autocomplete="off">'
+            + '<textarea name="note" rows="3" maxlength="600" placeholder="보완할 내용을 적어 주세요"></textarea>'
+            + '<div class="wk-cnote-btns"><button type="submit" class="wk-cok">보낼게요</button>'
+            + '<button type="button" class="wk-cno" data-kh="wk-card-no-cancel">취소</button></div></form>'
+          : '')
+        + '</div></details>';
+    });
+    html += '</div>';
+    return html;
+  }
+  function workApprovedCardsHtml(stage) {
+    stage = stage === 'seo' ? 'seo' : 'product';
+    var rows = wkAnalysisRows(stage, 'accepted');
+    var html = '<div class="wk-cards wk-approved">';
+    if (!rows.length) html += '<p class="kh-empty-row">아직 수락한 분석이 없어요 · 수락을 누르면 여기로 와요</p>';
+    rows.forEach(function (row) {
+      html += '<details class="wk-cres ok" data-wkc="' + esc(row.id) + '"' + (wkCardOpen[row.id] ? ' open' : '') + '>'
+        + '<summary><b>' + esc(row.title) + '</b><em>' + esc(fileTime(row.acceptedAt || row.at) + ' 수락') + '</em></summary>'
+        + '<div class="wk-cres-body">'
+        + '<div class="wk-cres-who">' + avatar(row.staff, 28) + '<b>' + esc(botName(row.staff) || '사원') + '</b><em>' + esc(wkStageLabel(stage)) + '</em>'
+        + '<button type="button" class="wk-cdel" data-kh="wk-card-del" data-id="' + esc(row.id) + '">지우기</button></div>'
+        + wkCardGridHtml(row)
+        + '</div></details>';
+    });
+    html += '</div>';
+    return html;
+  }
+  function wkCardAccept(id) {
+    var row = wkAnalysisOf(id);
+    if (!row) return;
+    row.status = 'accepted';
+    row.acceptedAt = Date.now();
+    wkCardNoteOpen = '';
+    /* 승인건은 그 영역마다 5개까지만 — 넘치면 가장 오래된 것부터 지워요 */
+    var acc = wkAnalysisRows(row.stage, 'accepted');
+    if (acc.length > 5) {
+      var drop = {};
+      acc.slice(5).forEach(function (x) { drop[x.id] = 1; delete wkCardOpen[x.id]; });
+      var list = wkAnalyses();
+      var w = workDesk();
+      w.analyses = list.filter(function (x) { return !drop[x.id]; });
+    }
+    saveH();
+    wkRender();
+    K.toast('승인건에 넣었어요');
+  }
+  function wkCardReject(id) {
+    var row = wkAnalysisOf(id);
+    if (!row) return;
+    var w = workDesk();
+    var name = row.title || '이 분석';
+    K.askConfirm({
+      text: '「' + name + '」 ' + wkStageLabel(row.stage) + ' 결과를 지울까요?',
+      ok: '지우기', cancel: '취소', tone: 'danger', ico: '🗑',
+      onOk: function () {
+        w.analyses = wkAnalyses().filter(function (x) { return x.id !== id; });
+        delete wkCardOpen[id];
+        if (wkCardNoteOpen === id) wkCardNoteOpen = '';
+        saveH();
+        wkRender();
+        K.toast('결과를 지웠어요');
+      }
+    });
+  }
+  /* 보완요청 — 그 사원에게 다시 맡겨요 (사진 없이 기획서와 이전 결과만으로) */
+  function wkCardRework(id, note) {
+    var row = wkAnalysisOf(id);
+    if (!row) return;
+    var text = String(note || '').replace(/\r/g, '').trim().slice(0, 600);
+    if (!text) { K.toast('보낼 내용을 적어 주세요'); return; }
+    if (wkBusy) { K.toast('지금 작업하고 있어요'); return; }
+    if (!(K.aiOn && K.aiOn())) { K.toast('제미나이 키를 먼저 등록해 주세요'); return; }
+    var staff = row.staff || wkStageStaff(row.stage);
+    if (staff) {
+      pushMsg('b:' + staff, {
+        who: 'bot', code: staff,
+        text: '[' + wkStageLabel(row.stage) + ' 보완요청] ' + (row.title || '') + '\n' + text + '\n\n다시 맡아서 고쳐 올릴게요.'
+      }, true);
+      bumpUnread('b:' + staff);
+    }
+    wkCardNoteOpen = '';
+    saveH();
+    var order = wkOrderOf(row.orderId);
+    if (order) {
+      order.reworkNote = text;
+      order.status = 'run';
+      if (!Array.isArray(order.steps)) order.steps = [];
+      var st0 = order.steps.filter(function (s) { return s && s.stage === row.stage; }).pop();
+      order.steps.push({
+        code: staff || (st0 && st0.code) || wkStageStaff(row.stage),
+        name: wkStepName(staff || (st0 && st0.code) || ''), role: wkStepRole(staff || (st0 && st0.code) || ''),
+        label: '보완 · ' + wkStageLabel(row.stage), key: row.stage, stage: row.stage, maxTokens: 1800,
+        photo: false, status: 'wait', text: '', err: '', round: num(st0 && st0.round, 1) + 1
+      });
+      wkRunId = order.id;
+      wkSetBusy(true);
+      saveH();
+      wkRender();
+      wkRunOrder(order, null, function () {
+        wkSetBusy(false);
+        saveH();
+        wkRender();
+      });
+      K.toast('보완요청을 보냈어요 · 다시 분석해서 올려요');
+      return;
+    }
+    var it = wkItem(row.listId);
+    if (!it) { wkRender(); K.toast('리스트를 찾지 못했어요 · 보완요청만 적어 두었어요'); return; }
+    wkBeginOrder(it, { reworkNote: text, noPhoto: true, onlyStage: row.stage });
+    K.toast('보완요청을 보냈어요 · 다시 분석해서 올려요');
+  }
+  K.workAnalysisHtml = workAnalysisHtml;
+  K.workApprovedCardsHtml = workApprovedCardsHtml;
+  function wkCardTitleSheet(id, i) {
+    var row = wkAnalysisOf(id);
+    if (!row) return;
+    var card = (row.cards || [])[i];
+    if (!card) return;
+    K.openSheet({
+      title: '카드 제목 고치기',
+      fields: [{ name: 'title', label: '제목', value: card.title, placeholder: '예) 주 타깃 · 서브 타깃' }],
+      onSubmit: function (v) {
+        var t = String(v.title || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+        if (!t) { K.toast('제목을 적어 주세요'); return; }
+        card.title = t;
+        saveH();
+        wkRender();
+        K.toast('제목을 고쳤어요');
+      }
+    });
+  }
+  document.addEventListener('toggle', function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute) return;
+    var id = el.getAttribute('data-wkc');
+    if (!id) return;
+    if (el.open) wkCardOpen[id] = 1;
+    else delete wkCardOpen[id];
+  }, true);
 
   /* ---- WORK 설정 › 예시글 — 직접 쓴 블로그 글을 붙여 두면 제목·본문·검수가 그 말투를 따라요 ---- */
   var wkExOpen = {};   /* 펼쳐 둔 예시글 카드 */
@@ -10546,7 +10865,7 @@
     if (!(K.aiOn && K.aiOn())) { K.toast('제미나이 키를 먼저 등록해 주세요'); return; }
     var w = workDesk();
     var usePhoto = !!wkPhoto && !opt.noPhoto;
-    var steps = wkPlanSteps(usePhoto).map(function (s) {
+    var steps = wkPlanSteps(usePhoto, opt.onlyStage).map(function (s) {
       return {
         code: s.code, name: wkStepName(s.code), role: wkStepRole(s.code),
         label: s.label, key: s.key, stage: s.stage || '', maxTokens: s.maxTokens,
@@ -10640,6 +10959,7 @@
       lines.push('답은 반드시 JSON 하나만 쓴다. 인사말·설명·코드블록 표시(```)를 붙이지 않는다.');
     } else {
       lines.push('워크부장이 내린 업무지시를 받아 네가 맡은 한 단계만 정확히 끝낸다. 앞 단계 사원이 넘긴 결과를 이어받아 일한다.');
+      if (st.key === 'product' || st.key === 'seo') lines.push('답은 정해진 카드칸으로 나눠 JSON 하나로만 쓴다.');
     }
     var caut = wkCautionText(st.stage || '');
     if (caut) lines.push('아래 주의사항은 반드시 지킨다.\n' + caut);
@@ -10651,26 +10971,35 @@
     + '문단마다 마지막 문장을 "~해서 좋았어요", "~한 점이 인상적이었어요"처럼 예쁘게 요약해 닫지 마. 문단 끝은 말하듯 흘려도 되고, 다음 문단으로 그냥 넘어가도 돼. '
     + '사람이 쓴 블로그처럼 문단 길이와 호흡을 불규칙하게 섞어. "솔직히 처음엔 별 기대 안 했거든요?", "근데 진짜 웃긴 게" 같은 1~2줄짜리 짧은 속마음·감탄·질문을 중간중간 끼우고, 사용 장면을 길게 풀어 쓴 문단과 번갈아 놓아. 문단마다 길이가 비슷하게 나란히 서면 AI 티가 나. '
     + '앞 단계(제품 분석·SEO)에 적힌 딱딱한 보고서 문장을 그대로 베끼지 마. 그 내용을 내 말투로 풀어서, 읽는 사람에게 말 걸듯 다시 써. 어미(~해요, ~거든요, ~더라고요 등)도 기획서 말투에 맞게 자연스럽게 섞어 써.';
+  /* 카드칸 기본 제목 — 결과는 이 칸들로 나눠 담아요 */
+  var WK_CARDS = {
+    product: ['주 타깃 · 서브 타깃', '장점 및 차별점', '경쟁 제품과의 비교', '블로그 강조 포인트'],
+    seo: ['서브키워드 · 롱테일키워드', '검색 의도 파악', '경쟁 콘텐츠 분석', '차별화 & 독창적 방향 제시', '제목 추천 5가지']
+  };
+  function wkCardTitles(stage) { return (WK_CARDS[stage] || []).slice(); }
+  /* 카드 JSON을 쓰게 하는 안내 — 세 단계 모두 같은 모양으로 받아요 */
+  function wkCardJsonRule(stage) {
+    var t = wkCardTitles(stage);
+    return '답은 아래 모양의 JSON 하나만 쓴다. 인사말·설명·코드블록 표시(```)를 붙이지 않는다.\n'
+      + '{"cards":[' + t.map(function (x) { return '{"title":"' + x + '","text":"..."}'; }).join(',') + ']}\n'
+      + '· cards 는 반드시 ' + t.length + '칸이고 title 은 위 제목을 글자 그대로 쓴다.\n'
+      + '· text 는 그 칸에 들어갈 내용만 2~5줄로 쓴다. 줄바꿈은 \\n 으로 적는다. JSON 밖에 다른 글자를 붙이지 않는다.';
+  }
   var WK_TASK = {
     photo: '첨부한 사진에 적힌 글자와 상품 정보(제품명·브랜드·키워드·특징·요청사항·가격·주의사항)를 빠짐없이 읽어 정리해. 사진에 없는 건 지어내지 마.',
-    product: '제품과 브랜드를 분석해. (1) 제품 특징·성분·사양 (2) 타깃 고객 (3) 장점과 단점 (4) 비슷한 제품과 다른 점 (5) 블로그에서 강조할 포인트를 정리해.',
-    seo: 'SEO와 키워드를 분석해. (1) 메인 키워드 (2) 서브 키워드와 연관 키워드 (3) 검색 의도 (4) 키워드를 넣을 자리 (5) 제목·소제목에 쓸 키워드 조합을 정리해.',
-    direction: '콘텐츠 방향을 기획해. (1) 글의 목적과 한 줄 컨셉 (2) 독자가 얻어 갈 것 (3) 소제목 순서와 각 소제목에서 다룰 내용 (4) 첫 문단 후킹 방향 (5) 기획서 [대표님 실후기]에서 어떤 장면·느낌을 어느 소제목에 살릴지 (6) 빼야 할 말을 정리해.',
-    title: '제목 후보 5개와 첫 문단을 써. 제목에는 메인 키워드를 넣고, 말투는 기획서의 [글의 말투]와 [작성자 실제 말투 예시글]의 어미·감탄사·리듬을 첫 글자부터 그대로 따라. 첫 문단은 250자 이상(5~7문장)으로 요약하지 말고 기획서 [대표님 실후기]의 사용 장면부터 후킹하게 길게 써. 소제목 첫 두 개의 문단도 함께 써 — 문단마다 350자 이상, 구체적인 사용 장면·질감·장단점을 4~6문장으로 풀어 써. 문장은 짧은 것과 긴 것을 섞고, 문단 끝을 예쁘게 요약해 닫지 마. ' + WK_NO_AI,
-    draft: '기획서의 콘텐츠 유형·원고 분량·글의 말투에 맞춰 블로그 본문을 완성해. 마크다운 기호 없이 소제목과 본문만 써.\n\n'
-      + '[글의 중심 — 대표님 실후기]\n'
-      + '기획서의 [대표님 실후기](대표님이 직접 써 보고 느낀 점)를 글의 중심으로 삼아 써. 제품 설명은 실후기를 받쳐 주는 재료야. 실후기에 적힌 사용 장면·느낌·좋았던 점·불편했던 점·비교를 그대로 살리고, 실후기에 없는 체험을 지어내거나 보태지 마. 실후기가 비어 있으면 가이드라인과 제품 정보 안에서만 쓰고, 써 본 것처럼 꾸며 내지 마.\n'
-      + '[가이드라인은 반드시 지킬 것]\n'
-      + '기획서의 [가이드라인]에 적힌 필수 문구·제품 특징·성분·가격·금지 사항·주의사항은 하나도 빠짐없이 지켜. 가이드라인과 실후기가 부딪히면 가이드라인을 먼저 지키되, 실후기의 경험담이 살아나게 풀어 써.\n\n'
-      + '[분량 — 절대 줄이지 마]\n'
-      + '분량 미달 절대 금지! 기획서의 [원고 분량]이 목표야. 500자 이상이면 공백 제외 550~650자, 1,000자 이상이면 1,100~1,250자, 1,500자 이상이면 1,650~1,750자, 2,000자 이상이면 2,200~2,300자, 3,000자 이상이면 3,300~3,400자처럼 공백 제외(띄어쓰기·줄바꿈 뺀 글자수) 기준으로 목표보다 10~15% 더 넉넉히 써.\n'
-      + '요약하거나 일찍 끝내지 마. 총 공백 제외 분량은 목표보다 10~15% 넉넉히 채우되, 소제목별 분량과 문단 길이는 자연스럽게 길고 짧게 섞어 사람 글처럼 불규칙하게 써. 1,500자 이상이면 도입부 + 소제목 4~5개 + 마무리 구조로, 1,000자 이하로 짧은 원고는 도입부 + 소제목 2~3개 + 마무리 구조로 구체적인 사용 장면·질감·장단점을 풀어 써.\n'
-      + '다 쓰고 나서 스스로 글자수를 세 봐. 목표에 모자라면 장면·비교·꿀팁 문단을 더 붙여 다시 채워.\n\n'
-      + '[내용 누락 금지]\n'
-      + '기획서([제품명], [키워드], [가이드라인], [대표님 실후기], [강조 포인트]), [워크부장] 사진 추출 내용, [주의사항]에 적힌 조건과 정보를 단 하나도 빼먹지 말고 전부 본문에 자연스럽게 녹여 넣어. 쓰기 전에 빠진 항목이 없는지 체크해.\n\n'
-      + '[말투 — 첫 문장부터 마지막 문장까지]\n'
-      + '기획서의 [글의 말투](예: MZ 갸루 말투, 반말, 수다체 등)와 [작성자 실제 말투 예시글]의 어미·감탄사·리듬을 첫 문장부터 마지막 문장까지 100% 밀고 나가. 중간에 얌전한 AI 설명투(~입니다, ~할 수 있습니다, ~해보세요)로 절대 풀리지 마.\n'
-      + '분량이 길어져도 말투는 끝까지 유지해. 마지막 마무리 문단까지 같은 어미와 리듬으로 써. ' + WK_NO_AI
+    product: '제품과 브랜드를 분석해. 기획서와 사진에서 읽은 내용만 가지고 쓰고, 없는 성분·수치·후기를 지어내지 마.\n\n'
+      + '1) 주 타깃 · 서브 타깃 — 누가 왜 사는지, 주 타깃과 서브 타깃을 나눠서\n'
+      + '2) 장점 및 차별점 — 이 제품이 다른 것보다 나은 점을 구체적으로\n'
+      + '3) 경쟁 제품과의 비교 — 경쟁사·브랜드 이름은 쓰지 말고 특징만으로 비교\n'
+      + '4) 블로그 강조 포인트 — 글에서 앞세울 장면·표현·정보\n\n'
+      + wkCardJsonRule('product'),
+    seo: 'SEO와 키워드를 분석해.\n\n'
+      + '1) 서브키워드 · 롱테일키워드 — 2~4개 추천하고 각각 왜 고르는지 한 줄\n'
+      + '2) 검색 의도 파악 — 이 키워드로 찾는 사람이 알고 싶은 것\n'
+      + '3) 경쟁 콘텐츠 분석 — 상위 글들이 다루는 내용과 빈 곳\n'
+      + '4) 차별화 & 독창적 방향 제시 — 남들과 겹치지 않게 쓸 방향\n'
+      + '5) 제목 추천 5가지 — 메인 키워드를 넣은 제목 5개\n\n'
+      + wkCardJsonRule('seo')
   };
   /* 검수 실장이 보는 문제 — 앞 단계 결과물 · 기획서 · WORK 설정을 다 대조해요 */
   var WK_REVIEW_TASK = [
@@ -11208,7 +11537,13 @@
       if (!st.text) {
         st.err = '빈 답을 받았어요';
         wkBugOnce(order, st);
-      } else wkCountDone(st.code);
+      } else {
+        wkCountDone(st.code);
+        /* 제품·SEO는 답을 카드칸으로 나눠 저장해요 */
+        if ((st.stage === 'product' || st.stage === 'seo') && st.text) {
+          try { wkSaveAnalysis(order, st, wkParseCards(st.text, st.stage)); } catch (e) { /* 무시 */ }
+        }
+      }
       saveH();
       poSayText(st.code, '완료했습니다!', 2800);
       wkRender();
@@ -11291,34 +11626,19 @@
   }
 
   function wkFinishOrder(order, done) {
-    var rev = wkLatestReview(order);
-    var draftTxt = wkLatestStageText(order, 'draft');
     var okSteps = order.steps.filter(function (s) { return s.status === 'done' && s.text; });
-    var passed = !!(rev && rev.pass);
-    order.final = passed ? (rev.final || wkLatestStageText(order, 'review') || draftTxt) : draftTxt;
-    order.issues = passed ? [] : wkIssueList(order);
-    order.status = (okSteps.length && rev) ? 'done' : 'fail';
+    var stages = order.steps.filter(function (s) { return s.stage === 'product' || s.stage === 'seo'; });
+    var stageOk = stages.filter(function (s) { return s.status === 'done' && s.text; });
+    order.issues = [];
+    order.status = stageOk.length ? 'done' : 'fail';
     saveH();
-    if (order.status === 'done') {
-      var made = wkMakeDraft(order);
-      saveH();
-      wkRender();
-      /* 검수 답에 점수표가 없었으면 원고로 한 번 더 물어 기안서에 붙여요 */
-      if (made && !made.quality) {
-        wkScoreRun(order, made.final, function (q) {
-          if (!q) return;
-          made.quality = q;
-          made.qualityAt = Date.now();
-          saveH();
-          wkRender();
-        });
-      }
-      if (done) done();
-      K.toast(passed ? '검수를 마치고 기안서로 올렸어요' : '기안서로 올렸어요 · 빨간 글씨를 확인해 주세요');
-      return;
-    }
     wkRender();
     if (done) done();
+    if (order.status === 'done') {
+      saveH();
+      K.toast(stageOk.length === stages.length ? '분석을 마쳐 카드로 올렸어요' : '한 단계만 올렸어요 · 나머지는 설정을 확인해 주세요');
+      return;
+    }
     K.toast('작업을 끝내지 못했어요 · 키와 한도를 확인해 주세요');
   }
 
@@ -11779,6 +12099,31 @@
     if (act === 'wk-ex-del') { wkExampleDel(el.getAttribute('data-id') || ''); return; }
     if (act === 'wk-order') { wkStartOrder(); return; }
     if (act === 'wk-stop') { wkStopOrder(); return; }
+    /* 카드칸 결재 — 수락 · 보완요청 · 거절 */
+    if (act === 'wk-card-ok') { wkCardAccept(el.getAttribute('data-id')); return; }
+    if (act === 'wk-card-del') { wkCardReject(el.getAttribute('data-id')); return; }
+    if (act === 'wk-card-no') {
+      var cid = el.getAttribute('data-id') || '';
+      wkCardNoteOpen = (wkCardNoteOpen === cid) ? '' : cid;
+      if (cid) wkCardOpen[cid] = 1;
+      wkRender();
+      if (wkCardNoteOpen) {
+        window.setTimeout(function () {
+          var ta = document.querySelector('form[data-kh-form="wk-card-rework"] textarea');
+          if (ta && ta.focus) { try { ta.focus(); } catch (e) { /* 무시 */ } }
+        }, 80);
+      }
+      return;
+    }
+    if (act === 'wk-card-no-cancel') { wkCardNoteOpen = ''; wkRender(); return; }
+    if (act === 'wk-card-title') { wkCardTitleSheet(el.getAttribute('data-id'), Number(el.getAttribute('data-i')) || 0); return; }
+    if (act === 'wk-card-copy') {
+      var crow = wkAnalysisOf(el.getAttribute('data-id'));
+      var cIdx = Number(el.getAttribute('data-i')) || 0;
+      var ccard = crow && crow.cards ? crow.cards[cIdx] : null;
+      if (ccard && K.copyText) K.copyText(ccard.title + '\n' + ccard.text, '이 칸을 복사했어요');
+      return;
+    }
     /* 기안서 결재 */
     if (act === 'bk-clean') { storageClean(); return; }
     if (act === 'gi-ok') { giAccept(el.getAttribute('data-id')); return; }
@@ -11812,7 +12157,7 @@
       return;
     }
     if (act === 'rv-score') { wkDraftQualityFill(el.getAttribute('data-id')); return; }
-    if (act === 'wk-go-done') { if (K.kkPopOpen) K.kkPopOpen('wk-done:boss'); return; }
+    if (act === 'wk-go-done') { if (K.kkPopOpen) K.kkPopOpen('wk-analysis:product'); return; }
     if (act === 'wk-copy') {
       var o = wkOrderOf(el.getAttribute('data-oid'));
       if (!o) return;
@@ -11981,6 +12326,80 @@
   })();
 
 
+  /* ---------------------------------------------------------
+     2026-12-07 한 번만 하는 정리
+     · 그룹톡(단톡방) 자료를 지워요 — 개인톡만 남겨요
+     · WORK에서 없앤 단계(방향·제목·초안·검수·기안서)를 정리하고,
+       그 일을 맡던 사원은 인턴으로 옮겨요 (작업물·실수·카운트도 지워요)
+  --------------------------------------------------------- */
+  function migrateGroupTalkOut() {
+    var h = H();
+    if (h.noGroupTalkV1) return false;
+    var changed = false;
+    Object.keys(h.chats || {}).forEach(function (k) {
+      if (String(k).indexOf('g:') === 0) { delete h.chats[k]; changed = true; }
+    });
+    Object.keys(h.readAt || {}).forEach(function (k) {
+      if (String(k).indexOf('g:') === 0) { delete h.readAt[k]; changed = true; }
+    });
+    if (h.unread && typeof h.unread === 'object') {
+      Object.keys(h.unread).forEach(function (k) { if (String(k).indexOf('g:') === 0) delete h.unread[k]; });
+    }
+    if (h.votes) { h.votes = null; changed = true; }
+    if (h.talkSeed && Object.keys(h.talkSeed).length) { h.talkSeed = {}; changed = true; }
+    h.noGroupTalkV1 = true;
+    saveH();
+    return changed;
+  }
+  function migrateWorkV2() {
+    var w = workDesk();
+    if (w.v2) return false;
+    /* 기존 작업물·기안서·카드 내용 비우기 */
+    w.orders = [];
+    w.drafts = [];
+    w.analyses = [];
+    Object.keys(w.stageStaff || {}).forEach(function (k) {
+      if (k !== 'boss' && k !== 'product' && k !== 'seo') delete w.stageStaff[k];
+    });
+    Object.keys(w.stageNotes || {}).forEach(function (k) {
+      if (k !== 'boss' && k !== 'product' && k !== 'seo') delete w.stageNotes[k];
+    });
+    /* 없앤 단계를 이름으로 맡던 사원 → 인턴 (직접 고친 작업물·실수·카운트는 지워요) */
+    var d = null;
+    try { d = K.diyState(); } catch (e) { d = null; }
+    var moved = [];
+    allCodes().forEach(function (code) {
+      var nm = wkNormName(botName(code));
+      if (WK_GONE_STAGES.indexOf(nm) < 0) return;
+      if (d) {
+        if (!d.botDepts || typeof d.botDepts !== 'object') d.botDepts = {};
+        d.botDepts[code] = 'intern';
+      }
+      delete w.stats[code];
+      moved.push(code);
+    });
+    Object.keys(w.stageStaff || {}).forEach(function (k) {
+      if (moved.indexOf(w.stageStaff[k]) >= 0) delete w.stageStaff[k];
+    });
+    w.v2 = true;
+    deptMemberSig = '';
+    saveH();
+    if (d && K.save) K.save();
+    if (moved.length) {
+      try {
+        moved.forEach(function (code) {
+          var key = 'b:' + code;
+          pushMsg(key, {
+            who: 'bot', code: code,
+            text: '이번에 WORK 단계가 정리되어서 저는 인턴으로 옮겨 왔어요. 맡길 일이 있으면 이름과 맡은 업무를 고쳐서 불러 주세요.'
+          }, true);
+          bumpUnread(key);
+        });
+        saveH();
+      } catch (e) { /* 무시 */ }
+    }
+    return true;
+  }
   /* ---------------------------------------------------------
      오류 감시 — 실제로 난 오류만 전담 인턴(BUG) 개인톡으로 보내요
      · window.onerror · unhandledrejection · 같은 출처 네트워크 오류

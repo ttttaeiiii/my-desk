@@ -2353,6 +2353,8 @@
     if (briefingEl) briefingEl.hidden = true;
     /* 안에 열려 있던 프로필·수정창과 대화방도 같이 정리해요 */
     try { if (window.KH && KH.talkReset) KH.talkReset(); } catch (e) { /* 무시 */ }
+    /* 오피스 안 케톡 칸도 새로 그려 둬요 (오버레이에서 읽은 상태 그대로) */
+    try { if (window.KH && KH.renderTalk) KH.renderTalk(); } catch (e) { /* 무시 */ }
     document.body.style.overflow = (sheet && !sheet.hidden) ? 'hidden' : '';
   }
   function closeBriefing() {
@@ -13051,8 +13053,24 @@
       }
       d.dailyPinRemoveV1 = true;
     }
-    /* 2026-12-05 — 직원 외형(151종 스프라이트 번호)과 직급 */
+    /* 2026-12-07 — 직원 외형: 픽셀 152종 → 동물 77종. 예전 번호는 새 번호로 한 번만 옮겨요 */
     if (!d.botLooks || typeof d.botLooks !== 'object') d.botLooks = {};
+    if (!d.botLooksPetV1) {
+      Object.keys(d.botLooks).forEach(function (code) {
+        var n = Math.round(Number(d.botLooks[code]));
+        if (isFinite(n) && n >= 1) d.botLooks[code] = ((n - 1) % 77) + 1;
+        else delete d.botLooks[code];
+      });
+      d.botLooksPetV1 = true;
+    } else {
+      Object.keys(d.botLooks).forEach(function (code) {
+        var n = Math.round(Number(d.botLooks[code]));
+        if (!(isFinite(n) && n >= 1 && n <= 77)) delete d.botLooks[code];
+        else d.botLooks[code] = n;
+      });
+    }
+    /* 2026-12-07 — 직급은 쓰지 않아요 (사용자가 적어 둔 직급 값도 한 번만 비워요) */
+    if (!d.rankGoneV1) { d.botRanks = {}; d.rankGoneV1 = true; }
     if (!d.botRanks || typeof d.botRanks !== 'object') d.botRanks = {};
     /* 2026-12-06 — 직원이 옮긴 부서와 직원별 AI */
     if (!d.botDepts || typeof d.botDepts !== 'object') d.botDepts = {};
@@ -13190,7 +13208,7 @@
     if (src.botLooks && typeof src.botLooks === 'object') {
       Object.keys(src.botLooks).forEach(function (code) {
         var n = Math.round(Number(src.botLooks[code]));
-        if (isFinite(n) && n >= 1 && n <= 999) base.botLooks[code] = n;
+        if (isFinite(n) && n >= 1 && n <= 999) base.botLooks[code] = ((n - 1) % 77) + 1;
       });
     }
     if (src.botRanks && typeof src.botRanks === 'object') {
@@ -14808,7 +14826,7 @@
 
   /* 오피스 문 앞을 지나가는 직원들 — 151종 스프라이트 */
   function officeWalkerHtml() {
-    var picks = [25, 52, 4, 133, 63];
+    var picks = [25, 52, 4, 41, 63];
     return picks.map(function (n, i) {
       return '<span class="ow-walker w' + i + '" style="' + spriteStyle(n, 40) + '"></span>';
     }).join('');
@@ -14862,6 +14880,8 @@
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
     renderOfficeWing();
+    /* 오피스로 들어오면 오른쪽 칸에 업무지시를 바로 열어 둬요 (빈 칸으로 두지 않게) */
+    if (w === 'office' && !kkPopKind) { try { kkPopOpen('work-boss'); } catch (e) { /* 무시 */ } }
     try { owCatsPaint(); } catch (e) { /* 무시 */ }
     renderWorldObjects();
     worldMeasure();
@@ -14884,7 +14904,7 @@
   function botLook(code) {
     var d = diyState();
     var n = Math.round(Number(d.botLooks && d.botLooks[code]));
-    return (isFinite(n) && n >= 1 && n <= 999) ? n : 0;
+    return (isFinite(n) && n >= 1 && n <= 99) ? n : 0;  /* 1~77 — 예전 152종 값은 아래 lookOf가 새 번호로 옮겨요 */
   }
   /* 외형을 고르지 않은 직원은 이름에서 정해지는 151종 캐릭터로 서요 */
   function lookOf(code) {
@@ -14892,22 +14912,25 @@
     if (pick) return pick;
     var s = String(code || 'KK'), h = 7;
     for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100003;
-    return (h % 152) + 1;
+    return (h % PET_COUNT) + 1;
   }
   function botRankOf(code) {
     var d = diyState();
     var rk = String((d.botRanks && d.botRanks[code]) || '').replace(/\s+/g, ' ').trim();
     return rk ? rk.slice(0, 10) : '';
   }
+  /* 동물 외형 77종 — 7열 × 11행 스프라이트(pets.webp) */
+  var PET_COLS = 7, PET_ROWS = 11, PET_CELL = 128;
+  var PET_COUNT = PET_COLS * PET_ROWS;
   function spriteStyle(n, size) {
     var s = Math.max(8, Math.round(Number(size) || 48));
-    var CELL = 128, COLS = 13;
-    var idx = Math.max(1, Math.round(Number(n) || 1)) - 1;
+    var CELL = PET_CELL, COLS = PET_COLS, ROWS = PET_ROWS;
+    var idx = ((Math.round(Number(n) || 1) - 1) % (COLS * ROWS) + (COLS * ROWS)) % (COLS * ROWS);
     var col = idx % COLS, row = Math.floor(idx / COLS);
     var k = s / CELL;
     return 'width:' + s + 'px;height:' + s + 'px;'
-      + 'background-image:url(assets/chars-151.png);'
-      + 'background-size:' + (COLS * CELL * k).toFixed(2) + 'px ' + (13 * CELL * k).toFixed(2) + 'px;'
+      + 'background-image:url(assets/pets.webp);'
+      + 'background-size:' + (COLS * CELL * k).toFixed(2) + 'px ' + (ROWS * CELL * k).toFixed(2) + 'px;'
       + 'background-position:' + (-col * CELL * k).toFixed(2) + 'px ' + (-row * CELL * k).toFixed(2) + 'px;'
       + 'background-repeat:no-repeat;';
   }
@@ -15066,22 +15089,12 @@
   var kkPopKind = '';
 
   var KK_POP_TITLES = {
-    brief: '업무 브리핑',
     'report-day': '일간보고서', 'report-m': '월간보고서', 'report-y': '년간보고서',
     'work-tally': '워크집계', 'work-alerts': '알림', 'work-phrases': '자주 쓰는 문구',
-    'work-dog': '반려견 글감', 'work-src': '소스', 'work-list': '리스트',
-    'work-boss': '리스트', 'work-set': 'WORK 설정', 'wk-examples': '예시글',
-    'wk-done:boss': '완성한 작업물', 'wk-set:boss': '설정',
-    'wk-stage:product': '제품 및 브랜드 분석', 'wk-done:product': '완성한 작업물',
-    'wk-set:product': '설정', 'wk-stage:seo': 'SEO 및 키워드 분석',
-    'wk-done:seo': '완성한 작업물', 'wk-set:seo': '설정',
-    'wk-stage:direction': '콘텐츠 방향 기획', 'wk-done:direction': '완성한 작업물',
-    'wk-set:direction': '설정', 'wk-stage:title': '제목 및 문단 작성',
-    'wk-done:title': '완성한 작업물', 'wk-set:title': '설정',
-    'wk-stage:draft': '본문구성 및 초안 작성', 'wk-done:draft': '완성한 작업물',
-    'wk-set:draft': '설정', 'wk-stage:review': '검수',
-    'wk-done:review': '완성한 작업물', 'wk-set:review': '설정',
-    'wk-approval': '기안서', 'wk-review': '원고 검수 결과', 'wk-approved': '완료건',
+    'work-dog': '반려견', 'work-src': '소스', 'work-list': '리스트',
+    'work-boss': '업무지시', 'work-set': 'WORK 설정', 'wk-examples': '예시글',
+    'wk-analysis:product': '제품 분석', 'wk-approved:product': '승인건', 'wk-set:product': '설정',
+    'wk-analysis:seo': 'SEO 분석', 'wk-approved:seo': '승인건', 'wk-set:seo': '설정',
     'room:1': 'DAILY', 'room:4': '메모', 'room:5': 'NEW',
     'daily-memo': '일기장', 'daily-cal': '달력', 'daily-list': '리스트',
     ledger: '가계부', 'shop-want': '살 것', 'shop-bought': '산 것', 'shop-cons': '소모품',
@@ -15091,47 +15104,28 @@
   /* ≡ 메뉴 — 오피스와 하우스가 서로 다른 차례를 써요 */
   var KK_CATS = {
     office: [
-      { id: 'brief', label: '브리핑', tab: '브리핑', kind: 'brief' },
       { id: 'report', label: '보고서', subs: [
         { k: 'report-day', t: '일간보고서' }, { k: 'report-m', t: '월간보고서' }, { k: 'report-y', t: '년간보고서' }
       ] },
-      /* 업무 브리핑 옆 첫 줄로 옮긴 칸 — WORK 안은 워크부장·6단계·설정만 남겨요 */
+      /* 오피스 메뉴 첫 줄 — 알림 · 문구 · 소스 · 집계 · 소재 */
       { id: 'work-alerts', label: '알림', kind: 'work-alerts' },
       { id: 'work-phrases', label: '자주 쓰는 문구', kind: 'work-phrases' },
-      { id: 'work-dog', label: '반려견 글감', kind: 'work-dog' },
       { id: 'work-src', label: '소스', kind: 'work-src' },
       { id: 'work-tally', label: '워크집계', kind: 'work-tally' },
-      { id: 'work', label: 'WORK', tab: 'WORK', subs: [
-        { k: 'work-boss', t: '리스트', kids: [
-          { k: 'wk-done:boss', t: '완성한 작업물' }, { k: 'wk-set:boss', t: '설정' }
-        ] },
-        { k: 'wk-stage:product', t: '제품 및 브랜드 분석', kids: [
-          { k: 'wk-done:product', t: '완성한 작업물' }, { k: 'wk-set:product', t: '설정' }
-        ] },
-        { k: 'wk-stage:seo', t: 'SEO 및 키워드 분석', kids: [
-          { k: 'wk-done:seo', t: '완성한 작업물' }, { k: 'wk-set:seo', t: '설정' }
-        ] },
-        { k: 'wk-stage:direction', t: '콘텐츠 방향 기획', kids: [
-          { k: 'wk-done:direction', t: '완성한 작업물' }, { k: 'wk-set:direction', t: '설정' }
-        ] },
-        { k: 'wk-stage:title', t: '제목 및 문단 작성', kids: [
-          { k: 'wk-done:title', t: '완성한 작업물' }, { k: 'wk-set:title', t: '설정' }
-        ] },
-        { k: 'wk-stage:draft', t: '본문구성 및 초안 작성', kids: [
-          { k: 'wk-done:draft', t: '완성한 작업물' }, { k: 'wk-set:draft', t: '설정' }
-        ] },
-        { k: 'wk-stage:review', t: '검수', kids: [
-          { k: 'wk-done:review', t: '완성한 작업물' }, { k: 'wk-set:review', t: '설정' }
-        ] },
-        { k: 'wk-approval', t: '기안서', kids: [
-          { k: 'wk-approval', t: '결재대기건' },
-          { k: 'wk-review', t: '원고 검수 결과' },
-          { k: 'wk-approved', t: '완료건' }
-        ] },
-        { k: 'work-set', t: '설정', kids: [
-          { k: 'work-set', t: '주의사항' },
-          { k: 'wk-examples', t: '예시글' }
-        ] }
+      { id: 'work-dog', label: '소재', subs: [
+        { k: 'work-dog', t: '반려견' }
+      ] },
+      /* WORK — 업무지시 → 제품 분석 · SEO 분석 (카드칸 결재) */
+      { id: 'work-boss', label: '업무지시', kind: 'work-boss' },
+      { id: 'work-product', label: '제품 및 브랜드 분석', subs: [
+        { k: 'wk-analysis:product', t: '제품 분석' },
+        { k: 'wk-approved:product', t: '승인건' },
+        { k: 'wk-set:product', t: '설정' }
+      ] },
+      { id: 'work-seo', label: 'SEO 및 키워드 분석', subs: [
+        { k: 'wk-analysis:seo', t: 'SEO 분석' },
+        { k: 'wk-approved:seo', t: '승인건' },
+        { k: 'wk-set:seo', t: '설정' }
       ] },
       { id: 'settings', label: '설정', settings: true }
     ],
@@ -15160,10 +15154,10 @@
       if (c.subs) copy.subs = c.subs.slice();
       return copy;
     });
-    /* 워크(업무)에는 사용자가 만든 메모 칸도 함께 */
+    /* 소재에는 사용자가 만든 다른 소재 칸도 함께 */
     if (wing !== 'office') return list;
     list.forEach(function (c) {
-      if (c.id !== 'work') return;
+      if (c.id !== 'work-dog') return;
       kkExtraNotes().forEach(function (n) {
         c.subs.push({ k: 'wn:' + n.id, t: n.title || '메모' });
       });
@@ -15177,7 +15171,7 @@
     var ids = cats.map(function (c) { return c.id; });
     var cur = Array.isArray(d.menuOrder[key]) ? d.menuOrder[key].filter(function (id) { return ids.indexOf(id) >= 0; }) : [];
     /* 업무 브리핑·보고서 옆 첫 줄에 들어가는 칸 — 저장된 차례에 없으면 그 자리에 끼워 넣어요 */
-    var firstRow = (wing === 'office' ? ['work-alerts', 'work-phrases', 'work-dog', 'work-src', 'work-tally'] : []);
+    var firstRow = (wing === 'office' ? ['work-alerts', 'work-phrases', 'work-src', 'work-tally', 'work-dog', 'work-boss', 'work-product', 'work-seo'] : []);
     var at = cur.indexOf('report');
     ids.forEach(function (id) {
       if (cur.indexOf(id) >= 0) return;
@@ -15467,7 +15461,7 @@
     return null;
   }
   function kkEnsureNote(kind) {
-    var title = kind === 'work-dog' ? '반려견 글감' : '글감 소재';
+    var title = kind === 'work-dog' ? '반려견' : '글감 소재';
     var n = kind === 'work-dog' ? kkWorkNoteByWords(['반려견']) : kkWorkNoteByWords(['소스', '소재']);
     if (n) return n;
     n = { id: uid('wn-'), title: title, type: 'note', text: '', items: [] };
@@ -15530,6 +15524,8 @@
         + '<div class="kk-room-slot" data-room="2"></div></div>';
     }
     if (kkRoomKind(kind)) return '<div class="kk-room-slot" data-room="' + kkRoomKind(kind).room + '"></div>';
+    if (kind === 'wk-analysis:product' || kind === 'wk-analysis:seo') return (KH.workAnalysisHtml ? KH.workAnalysisHtml(kind.split(':')[1]) : '');
+    if (kind === 'wk-approved:product' || kind === 'wk-approved:seo') return (KH.workApprovedCardsHtml ? KH.workApprovedCardsHtml(kind.split(':')[1]) : '');
     if (kind === 'brief') {
       var depts = null;
       try {
