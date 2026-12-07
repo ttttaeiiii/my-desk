@@ -5639,10 +5639,11 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .ow-desk{flex:1 1 auto;min-height:0;gap:0}
 .ow-main,.ow-main:not(.pop-on),.ow-main.pop-on{display:flex;flex-direction:column;min-height:0;gap:6px}
 .ow-split{display:none !important}
-.ow-room{
+#ow-main .ow-room{
   border:0;box-shadow:none;border-radius:0;background:none;padding:0;overflow:visible;
-  flex:none;
+  flex:0 0 auto;height:auto;min-height:0;max-height:none;aspect-ratio:auto;
 }
+#ow-main .ow-room:before{display:none}
 .ow-room:before{display:none !important}
 .ow-room #po-floor-host,.ow-room .ow-talk,#po-tray-host{display:none !important}
 .ow-room .ow-links{display:flex;gap:8px;flex-wrap:wrap}

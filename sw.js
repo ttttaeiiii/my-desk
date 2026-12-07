@@ -3,7 +3,7 @@ var KK_CACHE = 'kerokingdom-v260';
 var KK_CORE = [
   './',
   './index.html',
-  './app.css?v=169',
+  './app.css?v=170',
   './app.js?v=203',
   './holding.js?v=127',
   './mbti-core.js?v=4',
