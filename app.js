@@ -14881,7 +14881,7 @@
     });
     renderOfficeWing();
     /* 오피스로 들어오면 오른쪽 칸에 업무지시를 바로 열어 둬요 (빈 칸으로 두지 않게) */
-    if (w === 'office' && !kkPopKind) { try { kkPopOpen('work-boss'); } catch (e) { /* 무시 */ } }
+    if (w === 'office' && !kkPopKind && (window.innerWidth || 0) >= 900) { try { kkPopOpen('work-boss'); } catch (e) { /* 무시 */ } }
     try { owCatsPaint(); } catch (e) { /* 무시 */ }
     renderWorldObjects();
     worldMeasure();
