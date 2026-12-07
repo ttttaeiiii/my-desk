@@ -12011,7 +12011,7 @@
     try { if (typeof kkPopRepaint === 'function') kkPopRepaint(); } catch (e4) { /* 무시 */ }
     try { if (window.KH && KH.paintTopBar) KH.paintTopBar(); } catch (e5) { /* 무시 */ }
     try { if (window.KH && KH.paintUsageWins) KH.paintUsageWins(); } catch (e6) { /* 무시 */ }
-    try { if (window.KH && KH.renderTalkRefresh) KH.renderTalkRefresh(); } catch (e7) { /* 무시 */ }
+    try { if (window.KH && KH.renderTalk) KH.renderTalk(); } catch (e7) { /* 무시 */ }
     try { owCatsPaint(); } catch (e8) { /* 무시 */ }
   }
 

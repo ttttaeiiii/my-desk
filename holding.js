@@ -12128,7 +12128,7 @@
 
   function wkFinishOrder(order, done) {
     var okSteps = order.steps.filter(function (s) { return s.status === 'done' && s.text; });
-    var stages = order.steps.filter(function (s) { return s.stage === 'product' || s.stage === 'seo'; });
+    var stages = order.steps.filter(function (s) { return s.stage === 'product' || s.stage === 'seo' || s.stage === 'idea'; });
     var stageOk = stages.filter(function (s) { return s.status === 'done' && s.text; });
     order.issues = [];
     order.status = stageOk.length ? 'done' : 'fail';
