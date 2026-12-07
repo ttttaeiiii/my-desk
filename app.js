@@ -2142,10 +2142,6 @@
       lines.push('오늘 뉴스: ' + keroTrim(news.national[0].title, 26));
     }
 
-    if (state.mbtiChat && state.mbtiChat.topic) {
-      lines.push('정원 단톡방에서 「' + keroTrim(state.mbtiChat.topic, 14) + '」 이야기 중이에요 🌿');
-    }
-
     var cream = creamLabel(day().cream);
     if (cream) lines.push('오늘 밤 크림은 「' + keroTrim(cream, 16) + '」! 🧴');
 
@@ -2202,10 +2198,6 @@
     var ideas = ideaStore();
     if (ideas && ideas.items && ideas.items[0]) {
       lines.push('5번 방에 「' + keroTrim(ideas.items[0].idea, 16) + '」 아이디어가 떴어요! ✨');
-    }
-
-    if (state.mbtiChat && state.mbtiChat.topic) {
-      lines.push('정원에서 「' + keroTrim(state.mbtiChat.topic, 12) + '」 이야기해요~ 베로도 낄래요 🌿');
     }
 
     var w = fortuneData && fortuneData.weather;
@@ -9309,127 +9301,6 @@
     if (veroOpen()) renderVero();
   }
 
-  /* ---- 안건 올리기 ---- */
-  function sendMbtiTopic(text) {
-    var topic = String(text || '').replace(/\s+/g, ' ').trim();
-    if (!topic) { toast('안건을 먼저 적어 주세요'); return; }
-    if (topic.length > 200) topic = topic.slice(0, 200);
-    if (mbtiBusy) { toast('16마리가 아직 답하는 중이에요'); return; }
-    var c = mbtiChatStore();
-    c.messages.push({ id: uid('m-'), role: 'me', text: topic, at: nowStamp() });
-    c.topic = topic;
-    c.round = Number(c.round || 0) + 1;
-    c.tally = { yes: 0, hold: 0, no: 0 };
-    c.updated = nowStamp();
-    mbtiDraft = '';
-    save();
-    renderVero();
-    tgScroll(false);
-
-    if (!aiOn()) {
-      c.messages.push({
-        id: uid('m-'), role: 'sys', kind: 'fallback', topic: topic, at: nowStamp(),
-        text: 'AI 키가 아직 연결되지 않았어요. 🔑 키를 연결하시면 16마리가 바로 답해 드려요. 지금은 이 안건을 복사해서 피클에게 보내 주세요.'
-      });
-      save(); renderVero(); tgScroll(false);
-      return;
-    }
-    runMbtiRound(c.round, topic);
-  }
-
-  function runMbtiRound(round, topic) {
-    mbtiBusy = true;
-    renderVero();
-    tgScroll(false);
-    callGemini(Mbti.systemPrompt(), [], '안건: ' + topic, { maxTokens: 1600, temperature: 0.9, ai: aiMajority() }).then(function (raw) {
-      var c = mbtiChatStore();
-      if (c.round !== round) return; /* 새 대화로 바뀌면 이 응답은 버려요 */
-      mbtiBusy = false;
-      revealMbti(Mbti.parseReply(raw), round);
-    }).catch(function (err) {
-      var c = mbtiChatStore();
-      if (c.round !== round) return;
-      mbtiBusy = false;
-      c.messages.push({
-        id: uid('m-'), role: 'sys', kind: 'error', topic: topic, at: nowStamp(),
-        text: 'AI에 연결하지 못했어요 · ' + geminiErrorText(err)
-          + '\n키를 확인하시거나, 이 안건을 복사해서 피클에게 보내 주세요.'
-      });
-      c.updated = nowStamp();
-      save(); renderVero(); tgScroll(false);
-    });
-  }
-
-  function stopReveal() {
-    if (mbtiReveal) { window.clearInterval(mbtiReveal); mbtiReveal = null; }
-  }
-
-  function revealMbti(list, round) {
-    stopReveal();
-    var i = 0;
-    function step() {
-      var c = mbtiChatStore();
-      if (c.round !== round) { stopReveal(); return; }
-      if (i >= list.length) {
-        stopReveal();
-        c.messages.push({
-          id: uid('m-'), role: 'sys', kind: 'done', at: nowStamp(),
-          text: '16마리 투표가 끝났어요 · 찬성 ' + Number(c.tally.yes || 0)
-            + ' · 보류 ' + Number(c.tally.hold || 0) + ' · 반대 ' + Number(c.tally.no || 0)
-        });
-        c.updated = nowStamp();
-        save();
-        renderVero();
-        tgScroll(true);
-        return;
-      }
-      var p = list[i++];
-      var bot = mbtiBot(p.mbti);
-      var msg = {
-        id: uid('m-'), role: 'bot', mbti: bot.mbti, name: bot.name,
-        vote: p.vote, text: p.reason, at: nowStamp()
-      };
-      c.messages.push(msg);
-      var k = voteKey(p.vote);
-      c.tally[k] = Number(c.tally[k] || 0) + 1;
-      save();
-      appendTgBubble(msg);
-      tgScroll(false);
-    }
-    step();
-    mbtiReveal = window.setInterval(step, 130);
-  }
-
-  function resetMbtiChat(all) {
-    var c = mbtiChatStore();
-    if (c.messages.length && !window.confirm(all ? '저장된 단톡방 대화를 모두 지울까요?' : '대화를 지우고 새로 시작할까요?')) return;
-    var nextRound = Number(c.round || 0) + 1;
-    stopReveal();
-    mbtiBusy = false;
-    state.mbtiChat = emptyChat();
-    state.mbtiChat.round = nextRound;
-    mbtiDraft = '';
-    save();
-    renderVero();
-    toast(all ? '단톡방을 비웠어요' : '새 대화를 시작했어요');
-  }
-
-  /* ---- 제미나이 키가 없을 때 피클에게 보내는 요청문 ---- */
-  function pickleCopyText(topic) {
-    var t = String(topic || mbtiChatStore().topic || '').trim();
-    var lines = Mbti.BOTS.map(function (b) {
-      return '- ' + b.mbti + ' ' + b.name + ': ' + b.trait;
-    });
-    return '[MBTI 비서 단톡방 · 16마리 회의 요청]\n'
-      + '안건: "' + (t || '(안건을 적어 주세요)') + '"\n\n'
-      + '아래 16마리 MBTI 비서봇이 각자 성격과 말투로 찬성·보류·반대 의견을 내고, 이유를 1~2문장으로 답해 주세요.\n'
-      + '- 모두 정중한 한국어 존댓말(해요체)로 쓸 것\n'
-      + '- "대표님" 호칭은 16명 중 2~3명만 자연스럽게 쓰고, 나머지는 호칭 없이 바로 본론으로 말할 것\n'
-      + '- 안건의 핵심 주제에서 벗어나지 말고, 뜬구름 잡는 말이나 엉뚱한 딴소리 없이 현실적이고 구체적인 이유만 쓸 것\n'
-      + '- vote는 "찬성", "보류", "반대" 중 하나\n'
-      + '- 결과는 JSON 배열로: [{"mbti":"ISTJ","vote":"찬성","reason":"..."}, ... 16개]\n\n'
-      + '[16마리]\n' + lines.join('\n');
-  }
 
   /* ---------------------------------------------------------
      13. 화면 이동 · 창모드 히스토리
@@ -10969,32 +10840,12 @@
       case 'gist-disconnect':
         if (window.confirm('이 기기에서 동기화 연결을 해제할까요? Gist에 저장된 내용은 지워지지 않아요.')) gistDisconnect();
         break;
-      case 'mbti-new':
-        resetMbtiChat(false);
-        break;
-      case 'mbti-clear':
-        resetMbtiChat(true);
-        break;
-      case 'copy-pickle':
-        copyText(pickleCopyText(), '피클에게 보낼 회의 요청을 복사했어요 · 붙여 넣어 주세요');
-        break;
       case 'ai-ideas':
         requestIdeas();
         break;
       case 'ai-topics':
         requestBlogTopics();
         break;
-      case 'retry-round': {
-        var rc = mbtiChatStore();
-        if (!rc.topic) { toast('다시 시도할 안건이 없어요'); break; }
-        if (!aiOn()) { gardenKeyOpen = true; renderVero(); toast('먼저 AI 키를 연결해 주세요'); break; }
-        if (mbtiBusy) { toast('16마리가 아직 답하는 중이에요'); break; }
-        rc.round = Number(rc.round || 0) + 1;
-        rc.tally = { yes: 0, hold: 0, no: 0 };
-        save();
-        runMbtiRound(rc.round, rc.topic);
-        break;
-      }
 
       /* ---- AI 키 (제미나이 1 · 2) ---- */
       case 'clear-key': {
@@ -11498,15 +11349,6 @@
       e.preventDefault();
       var gistInput = $('#gist-token-input');
       gistConnect(gistInput ? gistInput.value : '');
-      return;
-    }
-    if (form.id === 'mbti-chat-form') {
-      e.preventDefault();
-      var inp = $('#mbti-input');
-      var text = inp ? String(inp.value || '').trim() : '';
-      if (!text) { toast('안건을 먼저 적어 주세요'); return; }
-      mbtiDraft = '';
-      sendMbtiTopic(text);
       return;
     }
   });
@@ -12973,7 +12815,7 @@
     });
     return {
       v: 5, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {}, hiddenRooms: [],
-      pets: pets, botNames: {}, botLooks: {}, botRanks: {}, botDepts: {}, botAis: {}, wing: 'house',
+      pets: pets, botNames: {}, botLooks: {}, botRanks: {}, botDepts: {}, botAis: {}, botRoles: {}, wing: 'house',
       botGone: {}, deletedBots: {}, customBots: {}, botWings: {}, hiddenLooks: {},
       menuOrder: { office: [], house: [] }
     };
@@ -13075,6 +12917,8 @@
     /* 2026-12-06 — 직원이 옮긴 부서와 직원별 AI */
     if (!d.botDepts || typeof d.botDepts !== 'object') d.botDepts = {};
     if (!d.botAis || typeof d.botAis !== 'object') d.botAis = {};
+    /* 2026-12-07 — 사용자가 고친 맡은 업무(불러오기·새로고침에서 날아가지 않게) */
+    if (!d.botRoles || typeof d.botRoles !== 'object') d.botRoles = {};
     /* ≡ 메뉴 카테고리 순서 (하우스·오피스 따로) */
     if (!d.menuOrder || typeof d.menuOrder !== 'object') d.menuOrder = {};
     ['office', 'house'].forEach(function (k) {
@@ -13226,6 +13070,13 @@
       Object.keys(src.botAis).forEach(function (code) {
         var a = String(src.botAis[code] || '').replace(/\s+/g, '').slice(0, 4);
         if (a) base.botAis[code] = a;
+      });
+    }
+    /* 사용자가 고친 맡은 업무 — 새로고침·Gist·백업 복원에서도 그대로 남게 꼭 함께 실어요 */
+    if (src.botRoles && typeof src.botRoles === 'object') {
+      Object.keys(src.botRoles).forEach(function (code) {
+        var role = String(src.botRoles[code] == null ? '' : src.botRoles[code]).replace(/\s+/g, ' ').trim().slice(0, 30);
+        if (code && role) base.botRoles[code] = role;
       });
     }
     /* 뻔 사원(botGone·deletedBots) — Gist에서 받아도 지운 사원이 되살아나지 않게 꼭 함께 실어요 */

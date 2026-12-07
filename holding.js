@@ -279,6 +279,7 @@
     if (typeof h.monthlyAt !== 'string') h.monthlyAt = '';
     if (!h.talkSeed || typeof h.talkSeed !== 'object') h.talkSeed = {};
     if (!h.talkSig || typeof h.talkSig !== 'object') h.talkSig = {};
+    migrateTalkReset(h);
     purgeDiary(h);
     /* 식단은 최근 두 달(60일)치만 — 오래된 기록은 자동으로 지워요 (하루 한 번만 확인) */
     if (mealPurgeDay !== K.todayKey()) {
@@ -288,6 +289,22 @@
     /* 직원이 부서를 옮겼으면 부서 명단도 같이 맞춰요 */
     ensureDeptMembers();
     return h;
+  }
+
+  /* 2026-12-07 — 옛 MBTI 코드로 쌓인 단톡방 대화를 한 번만 비우고 오늘 대화로 새로 채워요
+     · 개인톡(b:)·사용자가 고친 이름·부서·맡은 업무·지운 사원은 건드리지 않아요 */
+  function migrateTalkReset(h) {
+    if (h.talkReset20261207) return;
+    h.talkReset20261207 = true;
+    [GROUP_KEYS.company, GROUP_KEYS.finance, GROUP_KEYS.beauty, GROUP_KEYS.daily, GROUP_KEYS.work].forEach(function (key) {
+      h.chats[key] = [];
+      h.unread[key] = 0;
+      if (!h.readAt || typeof h.readAt !== 'object') h.readAt = {};
+      /* 새로 채울 오늘 대화가 안 읽음으로 잡히지 않게 지금 시각으로 맞춰 둬요 */
+      h.readAt[key] = nowMs();
+    });
+    h.talkSeed = {};
+    h.talkSig = {};
   }
 
   /* 일기는 작성일 기준 60일(두 달치)을 보관해요 */
@@ -364,6 +381,70 @@
   }
   /* 이름 옆에 붙는 '팀장 · 재무 요약·결재' */
   function botRoleText(code) { return botRank(code) + ' · ' + botRole(code); }
+
+  /* ---------------------------------------------------------
+     2-1. 말하는 사원 고르기 — 지금 부서와 맡은 업무를 보고 정해요
+     · 부서를 옮긴 사원·지운 사원은 그 방에서 부르지 않아요
+     · 데일리 자리는 2026-12-05 인턴 자리로 옮겨서, 데일리 부서에 사원이 없으면 인턴 사원이 봐요
+  --------------------------------------------------------- */
+  var DEPT_STAFF_ALIAS = { daily: 'intern' };
+  function deptStaff(dept) {
+    if (!dept || !DEPTS[dept]) return [];
+    ensureDeptMembers();
+    var gone = botGone();
+    var pick = function (k) {
+      return (DEPT_MEMBERS[k] || []).filter(function (c) { return c && !gone[c] && botDept(c) === k; });
+    };
+    var out = pick(dept);
+    if (!out.length && DEPT_STAFF_ALIAS[dept]) out = pick(DEPT_STAFF_ALIAS[dept]);
+    return out;
+  }
+  function allStaff() {
+    var gone = botGone();
+    return allCodes().filter(function (c) { return c && !gone[c]; });
+  }
+  /* 맡은 업무에 이 낱말이 들어 있으면 그 일을 맡은 사원이에요 */
+  var LEAD_ROLE_WORDS = ['팀장', '총괄', '실장', '결재', '요약', '담당'];
+  function roleHits(code, words) {
+    if (!words || !words.length) return false;
+    var role = String(botRole(code) || '');
+    var name = String(botName(code) || '');
+    for (var i = 0; i < words.length; i++) {
+      var w = words[i];
+      if (!w) continue;
+      if (role.indexOf(w) >= 0) return true;
+      /* 이름을 맡은 일처럼 쓰는 사원(예: '제목 및 첫 문단 작성')도 같은 자리에서 찾아요 */
+      if (name.indexOf(w) >= 0) return true;
+    }
+    return false;
+  }
+  function leadOfStaff(staff) {
+    var best = '', score = -1;
+    (staff || []).forEach(function (c) {
+      var s = botLevel(c) * 10 + (roleHits(c, LEAD_ROLE_WORDS) ? 1 : 0);
+      if (s > score) { score = s; best = c; }
+    });
+    return best;
+  }
+  /* 말할 순서 — 맡은 업무가 맞는 사원 → 아직 말 안 한 사원 → 팀장(부서장) → 첫 사원 */
+  function pickTalker(staff, words, spoke) {
+    staff = staff || [];
+    if (!staff.length) return '';
+    var hit = '', hitAny = '';
+    for (var i = 0; i < staff.length; i++) {
+      var c = staff[i];
+      if (!roleHits(c, words)) continue;
+      if (!hitAny) hitAny = c;
+      if (!spoke || !spoke[c]) { hit = c; break; }
+    }
+    var pick = hit || hitAny;
+    if (!pick && spoke) {
+      for (var j = 0; j < staff.length; j++) { if (!spoke[staff[j]]) { pick = staff[j]; break; } }
+    }
+    if (!pick) pick = leadOfStaff(staff) || staff[0];
+    if (spoke && pick) spoke[pick] = 1;
+    return pick;
+  }
   function rankBadge(code) {
     var r = botRank(code);
     var lv = botLevel(code) >= 3 ? ' lv3' : (botLevel(code) === 2 ? ' lv2' : (botLevel(code) === 0 ? ' lv0' : ''));
@@ -406,7 +487,9 @@
     });
     if (!lines.length) return false;
     saveH();
-    return sendBotPing('INFJ', '체중이 확 변했어요\n' + lines.join('\n')
+    var doc = deptRoleCode('dog', ['주치의', '건강', '체중', '구충']);
+    if (!doc) return false;
+    return sendBotPing(doc, '체중이 확 변했어요\n' + lines.join('\n')
       + '\n\n밥·물·배변·활동량을 오늘 한 번 봐 주세요. 계속 이대로면 병원에 물어보는 게 좋아요.');
   }
 
@@ -1007,10 +1090,8 @@
   }
 
   function teamLead(dept) {
-    if (dept === 'daily') dept = 'intern';
-    ensureDeptMembers();
-    var m = (DEPT_MEMBERS[dept] || []).filter(function (c) { return !botGone()[c]; });
-    return m[0] || allCodes()[0] || '';
+    /* 그 부서 사원 중에서만 골라요 — 다른 부서 사원을 끌어오지 않아요 */
+    return leadOfStaff(deptStaff(dept));
   }
 
   /* 결재 전 보고서는 자료가 바뀌면 같은 날 안에서 조용히 다시 정리해요 */
@@ -1064,13 +1145,15 @@
   function pushDailyGroup(dept, rep) {
     /* WORK·블로그는 단톡방 선톡도 쉬어요 */
     if (dept === 'work' || dept === 'blog') return;
+    var lead = teamLead(dept);
+    if (!lead) return;
     var key = GROUP_KEYS.report;
     var mark = 'r:' + K.todayKey() + ':' + dept;
     var chat = chatOf(key, true);
     var has = chat.some(function (m) { return m.mark === mark; });
     if (has) return;
     pushMsg(key, {
-      who: 'bot', code: teamLead(dept), mark: mark,
+      who: 'bot', code: lead, mark: mark,
       text: '[' + deptName(dept) + ' 일간 보고]\n' + rep.lines.map(function (l) { return '· ' + l; }).join('\n')
     }, true);
     bumpUnread(key);
@@ -2383,7 +2466,9 @@
     lines.push('모닝: ' + (plan.morning || []).map(function (x) { return x.t; }).join(' → '));
     lines.push('나이트: ' + (plan.night || []).map(function (x) { return x.t; }).join(' → '));
     if (plan.note) lines.push(plan.note);
-    pushMsg(key, { who: 'bot', code: 'COCO', text: lines.join('\n') }, true);
+    var who = deptRoleCode('beauty', ['화장품', '피부', '루틴']);
+    if (!who) return;
+    pushMsg(key, { who: 'bot', code: who, text: lines.join('\n') }, true);
     bumpUnread(key);
     saveH();
     if (openKey === key && document.getElementById('briefing-body')) renderTalk();
@@ -2557,84 +2642,123 @@
     return '체중 ' + f1(n.ib.weight) + 'kg · 체지방률 ' + f1(n.ib.bodyFat) + '%로 기록돼 있어요.';
   }
 
-  /* 회사 단톡방 — 하루 한 번, 실제 데이터로 짧은 아침 회의 */
+  /* 맡은 업무가 맞는 사원을 찾아요 (없으면 빈 값) */
+  function staffMatch(staff, words) {
+    for (var i = 0; i < (staff || []).length; i++) if (roleHits(staff[i], words)) return staff[i];
+    return '';
+  }
+  /* 그 부서에서 이 일을 맡은 사원 — 없으면 팀장(부서장), 부서가 비었으면 빈 값 */
+  function deptRoleCode(dept, words) {
+    var staff = deptStaff(dept);
+    if (!staff.length) return '';
+    return staffMatch(staff, words) || leadOfStaff(staff) || staff[0];
+  }
+
+  /* 회사 단톡방 — 하루 한 번, 실제 데이터로 짧은 아침 회의
+     · 말하는 사원은 그때그때 지금 부서·맡은 업무를 보고 골라요 */
   function companyThread() {
     var n = todayData();
     var out = [];
-    out.push(['ENFP', '다들 오늘 챙길 것만 짧게 공유해 주세요.']);
-    out.push(['ISTJ', moneyLine(n)]);
-    out.push(['ESTJ', wantLine(n)]);
-    if (n.dw || n.hw) out.push(['INFJ', dogLine(n)]);
+    var spoke = {};
+    var all = allStaff();
+    var sayIn = function (dept, words, text) {
+      if (!text) return;
+      var staff = deptStaff(dept);
+      var c = staffMatch(staff, words) ? pickTalker(staff, words, spoke) : '';
+      /* 그 부서에 그 일을 맡은 사원이 없으면 회사 전체에서 찾아요 */
+      if (!c && staffMatch(all, words)) c = pickTalker(all, words, spoke);
+      /* 그래도 없으면 그 부서 사원이 돌아가며 말해요 (부서가 비었으면 회사 전체) */
+      if (!c) c = pickTalker(staff.length ? staff : all, [], spoke);
+      if (c) out.push([c, text]);
+    };
+    /* 회의를 여는 사원 — 비서실이 있으면 비서실장, 없으면 가장 높은 직급 */
+    var chair = leadOfStaff(deptStaff('office')) || leadOfStaff(all);
+    if (chair) out.push([chair, '다들 오늘 챙길 것만 짧게 공유해 주세요.']);
+    sayIn('finance', ['재무', '가계부', '예산', '지출', '결재', '요약'], moneyLine(n));
+    sayIn('intern', ['쇼핑', '소모품', '구매', '살 것'], wantLine(n));
+    if (n.dw || n.hw) sayIn('dog', ['주치의', '건강', '체중', '구충'], dogLine(n));
     /* 식단 PT쌤 ↔ 운동 PT쌤 — 오늘 칼로리와 목표 체중으로 강도를 맞춰요 */
-    out.push(['ISFP', '오늘 식단 — ' + dietTodayLines(2)[0]]);
-    out.push(['ESTP', dietPairLine()]);
-    if (n.tasksLeft) out.push(['ENFP', '오늘 할 일 ' + n.tasksLeft + '개 남았어요. 저녁 전에 하나만 더 하면 좋겠어요.']);
-    if (n.top.length) out.push(['ENTJ', '가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 이번 주는 여기부터 줄여 봐요.']);
+    sayIn('beauty', ['식단', '칼로리', '끼니'], '오늘 식단 — ' + dietTodayLines(2)[0]);
+    sayIn('beauty', ['운동', 'PT', '근력'], dietPairLine());
+    if (n.tasksLeft) sayIn('intern', ['데일리', '할 일', '총괄'], '오늘 할 일 ' + n.tasksLeft + '개 남았어요. 저녁 전에 하나만 더 하면 좋겠어요.');
+    if (n.top.length) sayIn('finance', ['절약', '소비', '분석'], '가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 이번 주는 여기부터 줄여 봐요.');
     /* 비서실장 점검 → 각 팀장이 대화를 종합한 결론 */
-    out.push(['ISTP', '비서실장 점검 공유합니다. ' + auditLines().slice(0, 3).join(' · ')]);
-    out.push([teamLead('finance'), teamLeadFinal('finance')]);
-    out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
-    out.push([teamLead('work'), teamLeadFinal('work')]);
-    out.push(['ISTP', '정리되면 보고서에 그대로 올릴게요.']);
+    sayIn('office', ['점검', '결재', '오류', '전체'], '비서실장 점검 공유합니다. ' + auditLines().slice(0, 3).join(' · '));
+    ['finance', 'beauty', 'work'].forEach(function (dept) {
+      var lead = teamLead(dept);
+      if (lead) out.push([lead, teamLeadFinal(dept)]);
+    });
+    if (chair) out.push([chair, '정리되면 보고서에 그대로 올릴게요.']);
     return out.slice(0, 12);
   }
 
-  /* 부서 단톡방 — 부서원끼리 업무 분담 */
+  /* 부서 단톡방 — 그 부서 사원끼리만 업무 분담 (다른 부서 사원은 부르지 않아요) */
   function deptThread(dept) {
     var n = todayData();
     var out = [];
+    var staff = deptStaff(dept);
+    if (!staff.length) return out;
+    var spoke = {};
+    var say = function (words, text) {
+      if (!text) return;
+      var c = pickTalker(staff, words, spoke);
+      if (c) out.push([c, text]);
+    };
+    var lead = teamLead(dept);
+    var leadSay = function (text) { if (lead && text) out.push([lead, text]); };
     if (dept === 'finance') {
-      out.push([teamLead('finance'), '[부서 보고] ' + deptReportSummary('finance')]);
-      out.push(['ISTJ', moneyLine(n)]);
-      out.push(['ENTJ', n.top.length ? ('가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 다음 주엔 이 항목부터 줄여 볼게요.') : '이번 달 지출이 아직 적어요. 고정지출부터 채워 두면 분석이 쉬워져요.']);
-      out.push(['ISFJ', fixedLine(n)]);
-      out.push(['ESTJ', wantLine(n)]);
+      leadSay('[부서 보고] ' + deptReportSummary('finance'));
+      say(['재무', '가계부', '예산', '지출', '결재', '요약'], moneyLine(n));
+      say(['절약', '소비', '분석'], n.top.length ? ('가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 다음 주엔 이 항목부터 줄여 볼게요.') : '이번 달 지출이 아직 적어요. 고정지출부터 채워 두면 분석이 쉬워져요.');
+      say(['고정지출', '구독', '정기', '결제'], fixedLine(n));
+      say(['살 것', '쇼핑', '구매', '소모품', '위시', '우선순위'], wantLine(n));
       if (n.bought.length) {
         var b = n.bought[n.bought.length - 1];
-        out.push(['ESFJ', "'" + b.text + "'은 '" + (boughtLike(b) ? '좋아' : '싫어') + "'로 남겨 뒀어요." + (boughtLike(b) ? '' : ' 다시 사지는 않을게요.')]);
+        say(['만족', '후기', '산 것'], "'" + b.text + "'은 '" + (boughtLike(b) ? '좋아' : '싫어') + "'로 남겨 뒀어요." + (boughtLike(b) ? '' : ' 다시 사지는 않을게요.'));
       } else {
-        out.push(['ESFJ', '산 것 목록이 비어 있어요. 사고 나면 좋아·싫어만 남겨 주세요.']);
+        say(['만족', '후기', '산 것'], '산 것 목록이 비어 있어요. 사고 나면 좋아·싫어만 남겨 주세요.');
       }
-      if (n.want.length) out.push(['ISFJ', '그럼 ' + n.want[0].text + '은 이번 주 안에 주문하는 걸로 정리할게요.']);
-      out.push([teamLead('finance'), teamLeadFinal('finance')]);
+      if (n.want.length) say(['결제', '구독', '고정지출'], '그럼 ' + n.want[0].text + '은 이번 주 안에 주문하는 걸로 정리할게요.');
+      leadSay(teamLeadFinal('finance'));
     } else if (dept === 'daily') {
-      out.push([teamLead('daily'), '[부서 보고] ' + deptReportSummary('daily')]);
-      out.push(['ENFP', n.tasksAll ? ('오늘 할 일 ' + n.tasksAll + '개 중 ' + (n.tasksAll - n.tasksLeft) + '개 했어요.') : '오늘 할 일이 아직 없어요.']);
-      out.push(['INFP', n.diaryToday ? '오늘 일기는 이미 남겨 뒀어요. 밤에 정리해서 올릴게요.' : '오늘 있었던 일 한 줄만 남겨 주시면 밤에 정리해 둘게요.']);
+      leadSay('[부서 보고] ' + deptReportSummary('daily'));
+      say(['데일리', '할 일', '총괄'], n.tasksAll ? ('오늘 할 일 ' + n.tasksAll + '개 중 ' + (n.tasksAll - n.tasksLeft) + '개 했어요.') : '오늘 할 일이 아직 없어요.');
+      say(['일기', '기록'], n.diaryToday ? '오늘 일기는 이미 남겨 뒀어요. 밤에 정리해서 올릴게요.' : '오늘 있었던 일 한 줄만 남겨 주시면 밤에 정리해 둘게요.');
       var ndd = nearestDdays(3);
-      out.push([teamLead('daily'), ndd.length ? ('가까운 D-DAY — ' + ndd.map(ddayLine).join(' · ')) : 'D-DAY 칸에 일정을 적어 두면 가까운 순서로 매일 브리핑할게요.']);
-      out.push(['INTP', TIPS[hashStr('d-' + K.todayKey()) % TIPS.length]]);
-      out.push([teamLead('daily'), teamLeadFinal('daily')]);
+      say(['D-DAY', '디데이', '일정'], ndd.length ? ('가까운 D-DAY — ' + ndd.map(ddayLine).join(' · ')) : 'D-DAY 칸에 일정을 적어 두면 가까운 순서로 매일 브리핑할게요.');
+      say(['꿀팁', '브리핑', '소식', '뉴스'], TIPS[hashStr('d-' + K.todayKey()) % TIPS.length]);
+      leadSay(teamLeadFinal('daily'));
     } else if (dept === 'beauty') {
       /* 부서 보고서 → 식단·운동 PT쌤 맞춤 논의 → 팀장 결론 */
-      out.push([teamLead('beauty'), '[부서 보고] ' + deptReportSummary('beauty')]);
+      leadSay('[부서 보고] ' + deptReportSummary('beauty'));
       var dT = dietToday();
-      out.push(['ISFP', dietTodayLines(2)[0]]);
-      out.push(['ISFP', dietTodayLines(3)[2] || '오늘 식단 흐름은 제가 계속 볼게요.']);
-      out.push(['ISFP', dietMonthLines(2)[0]]);
-      out.push(['ESTP', dietPairLine()]);
+      say(['식단', '칼로리', '끼니'], dietTodayLines(2)[0]);
+      say(['식단', '칼로리', '끼니'], dietTodayLines(3)[2] || '오늘 식단 흐름은 제가 계속 볼게요.');
+      say(['식단', '칼로리', '끼니'], dietMonthLines(2)[0]);
+      say(['운동', 'PT', '근력'], dietPairLine());
       var fit = fitnessLines(3);
-      out.push(['ESTP', fit[1] || '오늘 운동은 가볍게 20분부터 가요.']);
-      if (!dT.n) out.push(['ENFJ', '식단이 비어 있으면 제가 강도를 못 맞춰요. 저녁이라도 한 끼만 적어 주세요.']);
-      out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
+      say(['운동', 'PT', '근력'], fit[1] || '오늘 운동은 가볍게 20분부터 가요.');
+      if (!dT.n) say(['건강', '인바디', '체크'], '식단이 비어 있으면 제가 강도를 못 맞춰요. 저녁이라도 한 끼만 적어 주세요.');
+      leadSay(teamLeadFinal('beauty'));
     } else if (dept === 'work') {
-      out.push([teamLead('work'), '[부서 보고] ' + deptReportSummary('work')]);
+      leadSay('[부서 보고] ' + deptReportSummary('work'));
       var wd = workDayList();
+      var wWords = ['리스트', '워크', '기한', '할 일'];
       if (wd.today.length) {
-        out.push(['ESFP', '오늘 리스트 ' + wd.todayDone.length + '/' + wd.today.length + ' 끝났어요.' + (wd.todayOpen.length ? ' 남은 ' + wd.todayOpen.length + '개부터 보면 좋겠어요.' : ' 오늘 몫은 다 했어요!')]);
+        say(wWords, '오늘 리스트 ' + wd.todayDone.length + '/' + wd.today.length + ' 끝났어요.' + (wd.todayOpen.length ? ' 남은 ' + wd.todayOpen.length + '개부터 보면 좋겠어요.' : ' 오늘 몫은 다 했어요!'));
       } else {
-        out.push(['ESFP', '오늘 기한으로 잡힌 리스트가 없어요. 3번 방에 기한을 넣어 두면 제가 챙길게요.']);
+        say(wWords, '오늘 기한으로 잡힌 리스트가 없어요. 3번 방에 기한을 넣어 두면 제가 챙길게요.');
       }
-      if (wd.late.length) out.push(['ESFP', '지난 리스트 ' + wd.late.length + '개가 남아 있어요. 하나만 오늘 안에 정리해 봐요.']);
+      if (wd.late.length) say(wWords, '지난 리스트 ' + wd.late.length + '개가 남아 있어요. 하나만 오늘 안에 정리해 봐요.');
       var wm = workAlarmHits(wd);
-      if (wm.length) out.push(['ESFP', '알림에 「' + workShort(wm[0].alarm, 22) + '」가 올라와 있어요. 오늘 리스트 「' + workShort(wm[0].item, 18) + '」와 ' + wm[0].tokens.join('·') + '가 겹쳐요.']);
+      if (wm.length) say(['알림', '리스트', '워크'], '알림에 「' + workShort(wm[0].alarm, 22) + '」가 올라와 있어요. 오늘 리스트 「' + workShort(wm[0].item, 18) + '」와 ' + wm[0].tokens.join('·') + '가 겹쳐요.');
       var wt = workTotals();
-      out.push(['ENTP', '금액은 오늘 ' + won(wt.day) + ' · 이번 달 ' + won(wt.month) + ' · 올해 ' + won(wt.year) + '이에요.']);
-      out.push(['ENTP', '리스트에 [50,000원]처럼 대괄호로 적으면 제가 바로 더해 둘게요.']);
-      out.push([teamLead('work'), teamLeadFinal('work')]);
+      say(['금액', '집계', '매출', '수익'], '금액은 오늘 ' + won(wt.day) + ' · 이번 달 ' + won(wt.month) + ' · 올해 ' + won(wt.year) + '이에요.');
+      say(['금액', '집계', '매출', '수익'], '리스트에 [50,000원]처럼 대괄호로 적으면 제가 바로 더해 둘게요.');
+      leadSay(teamLeadFinal('work'));
     } else {
-      out.push(['ISTP', '확인했어요. 부서에서 챙길게요.']);
-      out.push(['ISTJ', '가계부와 기록에 같이 반영해 둘게요.']);
+      say([], '확인했어요. 부서에서 챙길게요.');
+      say([], '기록에 같이 반영해 둘게요.');
     }
     return out;
   }
@@ -2681,62 +2805,82 @@
     if (changed) saveH();
   }
 
-  /* 사용자 말에 여러 봇이 이어서 답하는 회사 단톡방 */
+  /* 사용자 말에 여러 사원이 이어서 답하는 회사 단톡방 */
   function companyReply(text) {
     var low = String(text || '');
     var n = todayData();
     var out = [];
-    var heads = ['ISTJ', 'ENFJ', 'ENFP'];
+    var spoke = {};
+    var all = allStaff();
+    var sayIn = function (dept, words, text2) {
+      if (!text2) return;
+      var staff = deptStaff(dept);
+      var c = staffMatch(staff, words) ? pickTalker(staff, words, spoke) : '';
+      if (!c && staffMatch(all, words)) c = pickTalker(all, words, spoke);
+      if (!c) c = pickTalker(staff.length ? staff : all, [], spoke);
+      if (c) out.push([c, text2]);
+    };
 
     if (/샴푸|사료|패드|물티슈|소모품|부족|떨어|약|영양제|사다|주문|장보/.test(low)) {
       var known = ['약용샴푸', '샴푸', '사료', '배변패드', '물티슈', '영양제', '구충제', '심장사상충약'];
       var item = known.filter(function (k) { return low.indexOf(k) >= 0; })[0] || low.replace(/샀|사야|사야지|주문|부족|떨어|필요|해줘|해 줘|좀|것|거|[^\w가-힣 ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 18);
       if (item) addWant(item, 'high');
-      out.push(['ESTJ', "'" + item + "' 살 것에 올렸어요. 우선순위 높음으로요."]);
-      out.push(['ISFJ', '고정지출은 ' + (n.fixed.length ? n.fixed.length + '개예요. 이번 주 결제일만 피해서 주문하면 돼요.' : '아직 없어요. 이번 주에는 부담 없어요.')]);
-      out.push(['ISTJ', '이번 달 소모품 지출에 같이 넣어 둘게요.']);
+      sayIn('intern', ['소모품', '쇼핑', '구매', '살 것'], "'" + item + "' 살 것에 올렸어요. 우선순위 높음으로요.");
+      sayIn('finance', ['고정지출', '구독', '결제'], '고정지출은 ' + (n.fixed.length ? n.fixed.length + '개예요. 이번 주 결제일만 피해서 주문하면 돼요.' : '아직 없어요. 이번 주에는 부담 없어요.'));
+      sayIn('finance', ['재무', '가계부', '예산', '지출'], '이번 달 소모품 지출에 같이 넣어 둘게요.');
     } else if (/지출|예산|돈|절약|저금|가계부/.test(low)) {
-      out.push(['ISTJ', moneyLine(n)]);
-      out.push(['ENTJ', n.top.length ? ('가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 이번 주는 이 항목만 줄여도 차이가 커요.') : '지출이 아직 적어서 지금이 기준 잡기 좋아요.']);
-      out.push(['ISFJ', fixedLine(n)]);
+      sayIn('finance', ['재무', '가계부', '예산', '지출'], moneyLine(n));
+      sayIn('finance', ['절약', '소비', '분석'], n.top.length ? ('가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요. 이번 주는 이 항목만 줄여도 차이가 커요.') : '지출이 아직 적어서 지금이 기준 잡기 좋아요.');
+      sayIn('finance', ['고정지출', '구독', '결제'], fixedLine(n));
     } else if (/강아지|케로|베로|댕댕|구충|심장|샴푸|산책|사료/.test(low)) {
-      out.push(['INFJ', dogLine(n)]);
-      out.push(['ESTJ', '필요한 게 있으면 살 것에 바로 올릴게요.']);
-      out.push(['ENFP', '산책은 오늘 할 일에도 들어 있어요.']);
+      sayIn('dog', ['주치의', '건강', '체중', '구충'], dogLine(n));
+      sayIn('intern', ['쇼핑', '소모품', '살 것'], '필요한 게 있으면 살 것에 바로 올릴게요.');
+      sayIn('intern', ['데일리', '할 일', '총괄'], '산책은 오늘 할 일에도 들어 있어요.');
     } else if (/체중|운동|식단|다이어트|인바디|체지방/.test(low)) {
-      out.push(['ENFJ', beautyLine(n)]);
-      out.push(['ESTP', '오늘은 「' + todayWorkout().title + '」 20분 어때요?']);
-      out.push(['ISFP', n.meals.length ? ('오늘 ' + n.meals.length + '끼 기록됐어요.') : '먹은 것은 한 줄만 적어도 계산해 둘게요.']);
+      sayIn('beauty', ['건강', '인바디', '체크'], beautyLine(n));
+      sayIn('beauty', ['운동', 'PT', '근력'], '오늘은 「' + todayWorkout().title + '」 20분 어때요?');
+      sayIn('beauty', ['식단', '칼로리', '끼니'], n.meals.length ? ('오늘 ' + n.meals.length + '끼 기록됐어요.') : '먹은 것은 한 줄만 적어도 계산해 둘게요.');
     } else if (/일기|할일|할 일|스터디|공부|공부|시험/.test(low)) {
-      out.push(['ENFP', '오늘 할 일 ' + (n.tasksAll - n.tasksLeft) + '/' + n.tasksAll + ' 했어요.']);
-      out.push(['INFP', '오늘 있었던 일도 한 줄 남겨 주시면 밤에 정리해 둘게요.']);
+      sayIn('intern', ['데일리', '할 일', '총괄'], '오늘 할 일 ' + (n.tasksAll - n.tasksLeft) + '/' + n.tasksAll + ' 했어요.');
+      sayIn('intern', ['일기', '기록'], '오늘 있었던 일도 한 줄 남겨 주시면 밤에 정리해 둘게요.');
       var st0 = n.study[0];
-      if (st0) out.push(['INTJ', '스터디는 ' + st0.name + ' ' + ddayText(st0.date) + '이에요.']);
+      if (st0) sayIn('intern', ['스터디', '공부', '시험'], '스터디는 ' + st0.name + ' ' + ddayText(st0.date) + '이에요.');
     } else if (/점검|감사|평가|보고|결재|오류|확인해|체크/.test(low)) {
-      out.push(['ISTP', auditText()]);
-      out.push(['BUG', bugStatusLines()[0] + ' · ' + bugStatusLines()[1]]);
-      out.push(['ENFP', '저희 쪽도 오늘 보고는 다 올려 뒀어요.']);
-      out.push(['ISTJ', '대기 중인 결재는 제가 다시 확인할게요.']);
+      sayIn('office', ['점검', '결재', '전체'], auditText());
+      sayIn('office', ['오류', '시스템'], bugStatusLines()[0] + ' · ' + bugStatusLines()[1]);
+      sayIn('intern', ['데일리', '총괄', '보고'], '저희 쪽도 오늘 보고는 다 올려 뒀어요.');
+      sayIn('finance', ['결재', '재무', '요약'], '대기 중인 결재는 제가 다시 확인할게요.');
     } else if (/회의|안건|정하|어때|할까|괜찮|될까|의견/.test(low)) {
-      /* 회의 주제 — 팀장들이 각자 관점으로 의견 */
+      /* 회의 주제 — 부서별로 각자 관점으로 의견 */
       var topic = low.replace(/\s+/g, ' ').trim().slice(0, 40);
-      out.push(['ISTJ', '「' + topic + '」 말씀이시죠. 예산부터 보면 이번 달 남은 돈은 ' + won(Math.max(0, n.left)) + '이에요.']);
-      out.push(['ENFJ', '몸 쪽 일정과 겹치지 않게만 잡으면 좋겠어요.']);
-      out.push(['ENFP', '오늘 할 일 ' + n.tasksLeft + '개는 오전에 끝내 두고 오후에 붙는 걸 추천해요.']);
-      out.push(['INTP', '한 번에 다 하기보다 두 번에 나눠서 해 보는 쪽이 나아 보여요.']);
+      sayIn('finance', ['재무', '예산', '지출'], '「' + topic + '」 말씀이시죠. 예산부터 보면 이번 달 남은 돈은 ' + won(Math.max(0, n.left)) + '이에요.');
+      sayIn('beauty', ['건강', '인바디', '체크'], '몸 쪽 일정과 겹치지 않게만 잡으면 좋겠어요.');
+      sayIn('intern', ['데일리', '할 일', '총괄'], '오늘 할 일 ' + n.tasksLeft + '개는 오전에 끝내 두고 오후에 붙는 걸 추천해요.');
+      sayIn('news', ['브리핑', '꿀팁', '소식'], '한 번에 다 하기보다 두 번에 나눠서 해 보는 쪽이 나아 보여요.');
     } else {
-      out.push(['ENFP', '확인했어요. 오늘 할 일에 넣어 둘까요?']);
-      out.push(['INTP', TIPS[hashStr('g-' + low) % TIPS.length]]);
-      out.push(['ESFP', '저는 자리 비우지 않고 있을게요.']);
+      sayIn('intern', ['데일리', '할 일', '총괄'], '확인했어요. 오늘 할 일에 넣어 둘까요?');
+      sayIn('news', ['브리핑', '꿀팁', '소식'], TIPS[hashStr('g-' + low) % TIPS.length]);
+      sayIn('work', ['리스트', '워크', '기한'], '저는 자리 비우지 않고 있을게요.');
     }
     return out;
   }
 
-  /* 부서 단톡방 답장 — 부서원이 역할을 나눠 이어 말해요 */
+  /* 부서 단톡방 답장 — 그 부서 사원이 맡은 일을 나눠 이어 말해요 */
   function deptReply(dept, text) {
     var low = String(text || '');
     var n = todayData();
     var out = [];
+    var staff = deptStaff(dept);
+    if (!staff.length) return out;
+    var spoke = {};
+    var say = function (words, text2) {
+      if (!text2) return;
+      var c = pickTalker(staff, words, spoke);
+      if (c) out.push([c, text2]);
+    };
+    var lead = teamLead(dept);
+    var leadSay = function (text2) { if (lead && text2) out.push([lead, text2]); };
+    var moneyWords = ['재무', '가계부', '예산', '지출', '결재', '요약'];
     if (dept === 'finance') {
       if (/샴푸|사료|패드|사다|주문|부족|떨어|소모품/.test(low)) {
         var known2 = ['약용샴푸', '샴푸', '사료', '배변패드', '물티슈', '영양제', '구충제', '심장사상충약'];
@@ -2744,80 +2888,79 @@
           || low.replace(/샀|사야|사야지|주문|부족|떨어|필요|해줘|해 줘|좀|것|거|[^\w가-힣 ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 18)
           || '소모품';
         addWant(item, 'high');
-        out.push(['ESTJ', "'" + item + "' 살 것에 올렸어요."]);
-        out.push(['ISFJ', '이번 주 결제일은 피해서 넣을게요.']);
-        out.push(['ISTJ', moneyLine(n)]);
+        say(['소모품', '쇼핑', '구매', '살 것'], "'" + item + "' 살 것에 올렸어요.");
+        say(['고정지출', '구독', '결제'], '이번 주 결제일은 피해서 넣을게요.');
+        say(moneyWords, moneyLine(n));
       } else if (/예산|절약|지출|저금/.test(low)) {
-        out.push(['ISTJ', moneyLine(n)]);
-        out.push(['ENTJ', n.top.length ? ('가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요.') : '지출이 적어서 지금 기준을 잡아 두면 좋아요.']);
-        out.push(['ESFJ', '쓴 것 좋아·싫어도 같이 남겨 두면 다음 선택이 쉬워져요.']);
+        say(moneyWords, moneyLine(n));
+        say(['절약', '소비', '분석'], n.top.length ? ('가장 큰 지출은 ' + n.top[0].text + ' ' + won(n.top[0].amount) + '이에요.') : '지출이 적어서 지금 기준을 잡아 두면 좋아요.');
+        say(['만족', '후기', '산 것'], '쓴 것 좋아·싫어도 같이 남겨 두면 다음 선택이 쉬워져요.');
       } else {
-        out.push(['ISTJ', '네, 가계부에 반영해 둘게요. ' + moneyLine(n)]);
-        out.push(['ENTJ', '필요하면 이번 주 줄일 항목도 같이 골라 드릴게요.']);
-        out.push(['ESTJ', wantLine(n)]);
+        say(moneyWords, '네, 가계부에 반영해 둘게요. ' + moneyLine(n));
+        say(['절약', '소비', '분석'], '필요하면 이번 주 줄일 항목도 같이 골라 드릴게요.');
+        say(['살 것', '쇼핑', '구매', '소모품', '우선순위'], wantLine(n));
       }
     } else if (dept === 'daily') {
       if (/일기|기록/.test(low)) {
-        out.push(['INFP', '오늘 일기로 남겨 둘게요.']);
-        out.push(['ENFP', '밤에 한 번에 정리해 올릴게요.']);
+        say(['일기', '기록'], '오늘 일기로 남겨 둘게요.');
+        say(['데일리', '할 일', '총괄'], '밤에 한 번에 정리해 올릴게요.');
       } else if (/공부|스터디|시험/.test(low)) {
-        out.push(['INTJ', '일정에 넣어 두고 D-day로 챙길게요.']);
-        out.push(['ENFP', '할 일에도 같이 올려 둘게요.']);
+        say(['스터디', '공부', '시험'], '일정에 넣어 두고 D-day로 챙길게요.');
+        say(['데일리', '할 일', '총괄'], '할 일에도 같이 올려 둘게요.');
       } else {
-        out.push(['ENFP', '오늘 할 일에 넣어 둘게요. 지금 ' + n.tasksLeft + '개 남아 있어요.']);
-        out.push(['INTP', TIPS[hashStr('d2-' + low) % TIPS.length]]);
-        out.push(['INFP', '밤에 정리해서 올릴게요.']);
+        say(['데일리', '할 일', '총괄'], '오늘 할 일에 넣어 둘게요. 지금 ' + n.tasksLeft + '개 남아 있어요.');
+        say(['꿀팁', '브리핑', '소식', '뉴스'], TIPS[hashStr('d2-' + low) % TIPS.length]);
+        say(['일기', '기록'], '밤에 정리해서 올릴게요.');
       }
     } else if (dept === 'beauty') {
       if (/피부|루틴|체크|화장품|크림|세럼|토너|앰플|미스트|에센스|선크림|트러블|건조|유분|칙칙|민감|각질/.test(low)) {
         var smB = K.skinSummary ? K.skinSummary() : null;
         if (smB) {
-          skinPlanLines(false).forEach(function (l) { out.push(['COCO', l]); });
+          skinPlanLines(false).forEach(function (l) { say(['화장품', '피부', '루틴'], l); });
           if (/화장품|크림|세럼|토너|앰플|미스트|에센스|선크림/.test(low)) {
-            out.push(['COCO', '새로 산 화장품은 보유 화장품에 종류·성분을 적어 두면 다음 추천부터 같이 봐요.']);
+            say(['화장품', '피부', '루틴'], '새로 산 화장품은 보유 화장품에 종류·성분을 적어 두면 다음 추천부터 같이 봐요.');
           }
         } else {
-          out.push(['COCO', '2번 방 [오늘 피부 체크]를 5개 다 채우면 보유 화장품 종류·성분으로 모닝·나이트를 골라 드려요.']);
+          say(['화장품', '피부', '루틴'], '2번 방 [오늘 피부 체크]를 5개 다 채우면 보유 화장품 종류·성분으로 모닝·나이트를 골라 드려요.');
         }
-        out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
+        leadSay(teamLeadFinal('beauty'));
       } else if (/운동|홈트|스트레칭/.test(low)) {
-        out.push(['ESTP', '「' + todayWorkout().title + '」 20분으로 잡아 둘게요.']);
-        out.push(['ISFP', dietPairLine()]);
-        out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
+        say(['운동', 'PT', '근력'], '「' + todayWorkout().title + '」 20분으로 잡아 둘게요.');
+        say(['식단', '칼로리', '끼니'], dietPairLine());
+        leadSay(teamLeadFinal('beauty'));
       } else if (/식단|먹|칼로리|한 달|한달/.test(low)) {
-        var dR = dietToday();
-        out.push(['ISFP', dietTodayLines(2)[0]]);
-        out.push(['ISFP', dietTodayLines(3)[2] || '오늘 식단 흐름은 제가 볼게요.']);
-        out.push(['ISFP', dietMonthLines(1)[0]]);
-        out.push(['ESTP', dietPairLine()]);
-        out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
+        say(['식단', '칼로리', '끼니'], dietTodayLines(2)[0]);
+        say(['식단', '칼로리', '끼니'], dietTodayLines(3)[2] || '오늘 식단 흐름은 제가 볼게요.');
+        say(['식단', '칼로리', '끼니'], dietMonthLines(1)[0]);
+        say(['운동', 'PT', '근력'], dietPairLine());
+        leadSay(teamLeadFinal('beauty'));
       } else {
-        out.push([teamLead('beauty'), '[부서 보고] ' + deptReportSummary('beauty')]);
-        out.push(['ISFP', dietTodayLines(2)[0]]);
-        out.push(['ESTP', dietPairLine()]);
+        leadSay('[부서 보고] ' + deptReportSummary('beauty'));
+        say(['식단', '칼로리', '끼니'], dietTodayLines(2)[0]);
+        say(['운동', 'PT', '근력'], dietPairLine());
         var cntB = skinCheckedCount();
-        out.push(['COCO', cntB >= 5 ? '오늘 피부 추천 루틴 준비됐어요 · 2번 방에서 볼 수 있어요.' : ('오늘 피부 체크 ' + cntB + '/5 · 2번 방에서 채울 수 있어요.')]);
-        out.push([teamLead('beauty'), teamLeadFinal('beauty')]);
+        say(['화장품', '피부', '루틴'], cntB >= 5 ? '오늘 피부 추천 루틴 준비됐어요 · 2번 방에서 볼 수 있어요.' : ('오늘 피부 체크 ' + cntB + '/5 · 2번 방에서 채울 수 있어요.'));
+        leadSay(teamLeadFinal('beauty'));
       }
     } else if (dept === 'work') {
       var wdr = workDayList();
       if (/금액|원|돈|매출|수익|원고료|합계|얼마|통계|보고/.test(low)) {
-        out.push(['ENTP', workMoneyBrief().join('\n')]);
-        out.push(['ESFP', '금액은 제가 리스트와 같이 맞춰 볼게요.']);
+        say(['금액', '집계', '매출', '수익'], workMoneyBrief().join('\n'));
+        say(['리스트', '워크', '기한'], '금액은 제가 리스트와 같이 맞춰 볼게요.');
       } else if (/알림|겹|매칭|브랜드|제품/.test(low)) {
         var alarms = (K.state().alarms || []).filter(function (a) { return a && String(a.text || '').trim(); });
-        out.push(['ESFP', alarms.length
+        say(['알림', '리스트', '워크'], alarms.length
           ? ('알림은 ' + alarms.length + '개 적혀 있어요. 리스트와 겹치는지 맞춰 보는 건 잠시 쉬고 있어요.')
-          : '3번 방 알림 칸이 비어 있어요. 알림을 적어 두면 목록으로 정리해 둘게요.']);
-        out.push(['ENTP', '금액은 리스트와 같이 맞춰 볼게요.']);
+          : '3번 방 알림 칸이 비어 있어요. 알림을 적어 두면 목록으로 정리해 둘게요.');
+        say(['금액', '집계', '매출', '수익'], '금액은 리스트와 같이 맞춰 볼게요.');
       } else {
-        out.push(['ESFP', wdr.today.length ? ('오늘 리스트 ' + wdr.todayDone.length + '/' + wdr.today.length + ' 끝났어요.' + (wdr.todayOpen.length ? ' 남은 ' + wdr.todayOpen.length + '개부터 볼게요.' : '')) : '오늘 기한 리스트는 없어요.']);
+        say(['리스트', '워크', '기한'], wdr.today.length ? ('오늘 리스트 ' + wdr.todayDone.length + '/' + wdr.today.length + ' 끝났어요.' + (wdr.todayOpen.length ? ' 남은 ' + wdr.todayOpen.length + '개부터 볼게요.' : '')) : '오늘 기한 리스트는 없어요.');
         var wtr = workTotals();
-        out.push(['ENTP', '금액은 오늘 ' + won(wtr.day) + ' · 이번 달 ' + won(wtr.month) + ' · 올해 ' + won(wtr.year) + '이에요.']);
+        say(['금액', '집계', '매출', '수익'], '금액은 오늘 ' + won(wtr.day) + ' · 이번 달 ' + won(wtr.month) + ' · 올해 ' + won(wtr.year) + '이에요.');
       }
     } else {
-      out.push(['ISTP', '확인했어요. 부서에서 챙길게요.']);
-      out.push(['ISTJ', '기록에 같이 반영해 둘게요.']);
+      say([], '확인했어요. 부서에서 챙길게요.');
+      say([], '기록에 같이 반영해 둘게요.');
     }
     return out;
   }
@@ -2865,8 +3008,10 @@
     var ym = K.todayKey().slice(0, 7);
     if (!force && h.monthlyAt === ym) return;
     var lines = monthlyLines();
+    var mWho = teamLead('finance') || allStaff()[0] || '';
+    if (!mWho) return;
     pushMsg(GROUP_KEYS.monthly, {
-      who: 'bot', code: 'ISTJ', mark: 'm:' + ym,
+      who: 'bot', code: mWho, mark: 'm:' + ym,
       text: '[' + Number(ym.slice(5, 7)) + '월 월간 보고]\n' + lines.map(function (l) { return '· ' + l; }).join('\n')
     });
     h.monthlyAt = ym;
@@ -2929,40 +3074,44 @@
     if (h.lastProactive === t) return;
     h.lastProactive = t;
     var list = [];
+    /* 말을 거는 사원도 지금 부서·맡은 업무에서 골라요 */
+    var who = function (dept, words) { return deptRoleCode(dept, words); };
     try {
       var dw = K.dewormNextKey();
       if (dw) {
         var nd = K.diffDays(t, dw);
-        if (nd >= 0 && nd <= 5) list.push({ code: 'INFJ', text: '구충제 ' + ddayText(dw) + '이에요. ' + K.shortDate(dw) + '에 챙길게요.' });
+        if (nd >= 0 && nd <= 5) list.push({ code: who('dog', ['주치의', '건강', '체중', '구충']), text: '구충제 ' + ddayText(dw) + '이에요. ' + K.shortDate(dw) + '에 챙길게요.' });
       }
       var hw = K.heartNextKey();
       if (hw) {
         var nh = K.diffDays(t, hw);
-        if (nh >= 0 && nh <= 5) list.push({ code: 'INFJ', text: '심장사상충 ' + ddayText(hw) + ' · ' + K.shortDate(hw) + ' 잊지 않게 챙겨요.' });
+        if (nh >= 0 && nh <= 5) list.push({ code: who('dog', ['주치의', '건강', '체중', '구충']), text: '심장사상충 ' + ddayText(hw) + ' · ' + K.shortDate(hw) + ' 잊지 않게 챙겨요.' });
       }
       var ym = t.slice(0, 7);
       var sum = K.ledgerSum(ym);
       var budget = K.ledgerBudgetOf() || sum.income;
       if (budget && sum.expense / budget >= 0.8) {
-        list.push({ code: 'ISTJ', text: '이번 달 예산의 ' + Math.round(sum.expense / budget * 100) + '%를 썼어요. 남은 ' + won(Math.max(0, budget - sum.expense)) + '으로 마무리해요.' });
+        list.push({ code: who('finance', ['재무', '가계부', '예산', '지출']), text: '이번 달 예산의 ' + Math.round(sum.expense / budget * 100) + '%를 썼어요. 남은 ' + won(Math.max(0, budget - sum.expense)) + '으로 마무리해요.' });
       }
       var d = (K.state().days || {})[t] || {};
       var tasks = K.state().tasks || [];
       var done = tasks.filter(function (x) { return d.tasks && d.tasks[x.id]; }).length;
       if (tasks.length && done < tasks.length && new Date().getHours() >= 17) {
-        list.push({ code: 'ENFP', text: '오늘 할 일이 ' + (tasks.length - done) + '개 남았어요. 하나만 더 해 볼까요?' });
+        list.push({ code: who('intern', ['데일리', '할 일', '총괄']), text: '오늘 할 일이 ' + (tasks.length - done) + '개 남았어요. 하나만 더 해 볼까요?' });
       }
       var lastIb = latestInbody();
       if (lastIb && lastIb.verdicts && lastIb.verdicts.bodyFat) {
-        list.push({ code: 'ENFJ', text: '최근 체지방률 ' + f1(lastIb.bodyFat) + '%예요. 오늘 물은 충분히 마셨나요?' });
+        list.push({ code: who('beauty', ['건강', '인바디', '체크']), text: '최근 체지방률 ' + f1(lastIb.bodyFat) + '%예요. 오늘 물은 충분히 마셨나요?' });
       }
       if (!H().diary.filter(function (e) { return e.date === t; }).length && new Date().getHours() >= 20) {
-        list.push({ code: 'INFP', text: '오늘 있었던 일, 한 줄만 적어 두실래요? 밤 브리핑으로 정리해 둘게요.' });
+        list.push({ code: who('intern', ['일기', '기록']), text: '오늘 있었던 일, 한 줄만 적어 두실래요? 밤 브리핑으로 정리해 둘게요.' });
       }
     } catch (e) { /* 무시 */ }
+    list = list.filter(function (m) { return m && m.code && m.text; });
     /* 하루에 세 통까지만 */
     if (!list.length) {
-      list.push({ code: 'ENFP', text: '오늘도 회사 열었어요. 챙길 일이 있으면 불러 주세요.' });
+      var hi = teamLead('office') || teamLead('intern');
+      if (hi) list.push({ code: hi, text: '오늘도 회사 열었어요. 챙길 일이 있으면 불러 주세요.' });
     }
     list.slice(0, 3).forEach(function (m) {
       var key = 'b:' + m.code;
@@ -3126,7 +3275,8 @@
       var full = specialBriefingText(text);
       h.tipAt = t;
       h.tipText = full;
-      sendBotPing('INTP', full);
+      var newsWho = deptRoleCode('news', ['브리핑', '꿀팁', '소식']);
+      if (newsWho) sendBotPing(newsWho, full);
     };
     var fallback = function () {
       tipBusy = false;
@@ -3173,7 +3323,9 @@
     h.trendSeen = top.concat(seen).slice(0, 80);
     h.trendCount = num(h.trendCount) + 1;
     saveH();
-    return sendBotPing('INTP', '지금 뜨는 이슈예요 🔥\n· ' + fresh.slice(0, 4).join('\n· ') +
+    var trendWho = deptRoleCode('news', ['브리핑', '꿀팁', '소식']);
+    if (!trendWho) return false;
+    return sendBotPing(trendWho, '지금 뜨는 이슈예요 🔥\n· ' + fresh.slice(0, 4).join('\n· ') +
       '\n\n궁금한 거 있으면 말해 주세요, 더 파볼게요.');
   }
 
@@ -3189,7 +3341,9 @@
     fresh.forEach(function (x) { h.consPing[x.c.id] = t; });
     saveH();
     var lines = fresh.map(function (x) { return '· ' + x.c.text + ' ' + consDdayText(x.c) + ' (' + x.c.cycle + '일 주기)'; });
-    return sendBotPing('ESTJ', '교체할 때가 된 소모품이 있어요 🧴\n' + lines.join('\n') +
+    var consWho = deptRoleCode('intern', ['소모품', '쇼핑', '구매']) || deptRoleCode('finance', ['고정지출', '지출']);
+    if (!consWho) return false;
+    return sendBotPing(consWho, '교체할 때가 된 소모품이 있어요 🧴\n' + lines.join('\n') +
       '\n\n교체하셨으면 CALCULATE 서랍 [소모품]에서 [교체 완료]만 눌러 주세요. 다음 날짜는 제가 다시 세어 둘게요.');
   }
 
@@ -3407,7 +3561,9 @@
       var badge = status === 'ok' ? '승인 완료' : (rep.v > 1 ? '재보고 v' + rep.v : '결재 대기');
       html += '<article class="kh-rep ' + status + '" data-rep="' + dept + '">';
       html += '<header><b style="color:' + DEPTS[dept].deep + '">' + esc(deptName(dept)) + '</b>'
-        + '<span class="kh-rep-who">' + esc(botName(teamLead(dept))) + ' ' + esc(botRank(teamLead(dept))) + '</span>'
+        + (teamLead(dept)
+          ? '<span class="kh-rep-who">' + esc(botName(teamLead(dept))) + ' ' + esc(botRank(teamLead(dept))) + '</span>'
+          : '<span class="kh-rep-who">' + esc(deptName(dept)) + '</span>')
         + '<em class="kh-rep-badge">' + esc(badge) + '</em></header>';
       html += '<ul>' + rep.lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>';
       if (status !== 'ok') {
@@ -7555,9 +7711,13 @@
     var dept = deptOfGroupKey(key);
     if (dept) return deptReply(dept, text);
     if (key === GROUP_KEYS.monthly) {
-      return [{ code: 'ISTJ', text: '[이번 달 다시 계산]\n' + monthlyLines().map(function (l) { return '· ' + l; }).join('\n') }];
+      var mLead = teamLead('finance') || allStaff()[0] || '';
+      if (!mLead) return [];
+      return [{ code: mLead, text: '[이번 달 다시 계산]\n' + monthlyLines().map(function (l) { return '· ' + l; }).join('\n') }];
     }
-    return [{ code: 'ENFP', text: '오늘 일간 보고는 위에 정리해 두었어요. ' + nightBrief() }];
+    var rLead = teamLead('office') || teamLead('intern') || '';
+    if (!rLead) return [];
+    return [{ code: rLead, text: '오늘 일간 보고는 위에 정리해 두었어요. ' + nightBrief() }];
   }
 
   /* ---------------------------------------------------------
@@ -8426,7 +8586,9 @@
           break;
         }
         if (cMode === 'plan') {
-          pushMsg(cKey, { who: 'bot', code: 'COCO', text: skinPlanDetailText() || '오늘 피부 체크를 먼저 해 주세요.' });
+          var cPick = deptRoleCode('beauty', ['화장품', '피부', '루틴']);
+          if (!cPick) break;
+          pushMsg(cKey, { who: 'bot', code: cPick, text: skinPlanDetailText() || '오늘 피부 체크를 먼저 해 주세요.' });
           saveH();
           if (openKey === cKey) renderTalk();
           break;
@@ -8813,13 +8975,12 @@
       var rankDefault = (BOT_META[fcode] && BOT_META[fcode].rank) || '';
       if (rankIn && rankIn !== rankDefault) df.botRanks[fcode] = rankIn;
       else delete df.botRanks[fcode];
-      /* 맡은 업무 — 비어 있으면 기본 업무로
-         (BOT_ROLES는 app.js 안에만 있는 이름이라 여기서는 화면에 보이던 값과 비교해요) */
+      /* 맡은 업무 — 사용자가 적은 값은 화면에 보이던 값과 같아도 그대로 저장해요
+         (불러오기·새로고침에서 기본 업무로 되돌아가지 않게) */
       if (!df.botRoles || typeof df.botRoles !== 'object') df.botRoles = {};
       var roleIn = String(fd.get('role') || '').replace(/\s+/g, ' ').trim().slice(0, 30);
-      var roleShown = String((K.botRoleMine && K.botRoleMine(fcode)) || (K.botRole && K.botRole(fcode)) || (BOT_META[fcode] && BOT_META[fcode].role) || '').trim();
       if (!roleIn) delete df.botRoles[fcode];
-      else if (roleIn !== roleShown) df.botRoles[fcode] = roleIn;
+      else df.botRoles[fcode] = roleIn;
       /* 부서 — 기본 부서와 같으면 지워요 (diy.botDepts는 Gist 동기화에 함께 실려요) */
       if (!df.botDepts || typeof df.botDepts !== 'object') df.botDepts = {};
       var deptIn = String(fd.get('dept') || '');
@@ -9485,7 +9646,10 @@
     for (var i = 0; i < staff.length; i++) {
       if (!gone[staff[i]] && wkNormName(botName(staff[i])) === '워크부장') return staff[i];
     }
-    if (!gone.ESFP) return 'ESFP';
+    /* WORK 팀장(기본은 ESFP) — 그 사원이 아직 WORK에 있을 때만 */
+    if (!gone.ESFP && botDept('ESFP') === 'work') return 'ESFP';
+    var wLead = teamLead('work');
+    if (wLead) return wLead;
     var pick = wkPickStaff();
     return pick.length ? pick[0] : '';
   }
