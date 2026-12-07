@@ -6298,9 +6298,9 @@
       }).join('') + '</select></div>'
       + '<div class="field"><label>원고 분량</label>' + planChips('length', PLAN_LENGTHS, v.length || PLAN_LENGTH_DEFAULT)
       + '<input type="hidden" name="length" value="' + esc(v.length || PLAN_LENGTH_DEFAULT) + '"></div>'
-      + '<div class="field"><label>대표님 실후기</label><textarea name="realReview" rows="4" placeholder="직접 써 보고 느낀 점을 적어 주세요. 글의 중심이 됩니다.">'
+      + '<div class="field"><label>대표님 실후기</label><textarea name="realReview" rows="3" placeholder="직접 써 보고 느낀 점을 적어 주세요. 글의 중심이 됩니다.">'
       + esc(v.realReview || '') + '</textarea></div>'
-      + '<div class="field"><label>가이드라인</label><textarea name="guideline" rows="4" placeholder="광고주 요청사항·제품 특징·필수 문구·주의사항">'
+      + '<div class="field"><label>가이드라인</label><textarea name="guideline" rows="3" placeholder="광고주 요청사항·제품 특징·필수 문구·주의사항">'
       + esc(v.guideline || '') + '</textarea></div>';
   }
   function workPlanFieldsHtml(v) {

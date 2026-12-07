@@ -10042,7 +10042,7 @@
     html += '</div>';
     /* 리스트 — 새 리스트 입력칸은 페이지에 그대로 꺼내 두고 접었다 펼 수 있어요 */
     html += '<div class="wk-list"><div class="wk-list-h"><b>리스트</b></div>';
-    html += '<details class="wk-addbox" id="wk-addbox" open>'
+    html += '<details class="wk-addbox" id="wk-addbox">'
       + '<summary>새 리스트</summary>'
       + '<form data-kh-form="wk-plan-new" autocomplete="off">'
       + '<div class="wk-quick wk-quick-two">'
@@ -10058,11 +10058,11 @@
       + '<input type="date" name="due" aria-label="기간">'
       + '<label class="wk-insta-pick"><input type="checkbox" name="insta"><span>인스타</span></label>'
       + '<label class="wk-insta-pick"><input type="checkbox" name="blog" checked><span>블로그</span></label>'
-      + '<button type="submit" class="wk-plan-save">등록</button>'
       + '</div>'
-      + '<details class="wk-plan-more" id="wk-plan-more"><summary>기획서 더 적기</summary>'
+      + '<div class="wk-plan-more">'
       + (K.workPlanExtraHtml ? K.workPlanExtraHtml({}) : '')
-      + '</details>'
+      + '</div>'
+      + '<div class="wk-add-save"><button type="submit" class="wk-plan-save">등록</button></div>'
       + '</form></details>';
     /* 검색 + 업무지시(돌고 있을 땐 중지) — 검색창 바로 오른쪽 */
     var run = wkRunId ? wkOrderOf(wkRunId) : null;
