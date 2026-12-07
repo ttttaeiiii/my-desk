@@ -5867,10 +5867,8 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   /* 하우스 메모 — 한 칸에만 갇히던 메모장 묶음을 팝업 전체 폭으로 */
   .ow-side .kk-pop-body .kk-room-slot[data-room="4"] .diy-stack{display:block}
   .ow-side .kk-pop-body .kk-room-slot[data-room="4"] .diy-block{min-width:0;margin-bottom:0}
-  .ow-side .kk-pop-body .kk-room-slot[data-room="4"] .memo-list{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media (min-width:1240px){
-  .ow-side .kk-pop-body .kk-room-slot[data-room="4"] .memo-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+  /* 메모장은 화면 폭에 맞춰 몇 칸이든 — 2개면 두 칸이 넓게, 많으면 여러 칸으로 */
+  .ow-side .kk-pop-body .kk-room-slot[data-room="4"] .memo-list{grid-template-columns:repeat(auto-fit,minmax(400px,1fr))}
 }
 
 /* =========================================================
