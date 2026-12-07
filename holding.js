@@ -11135,8 +11135,8 @@
       maxTokens: st.maxTokens || 2000,
       temperature: st.key === 'draft' ? 0.9 : 0.7,
       timeoutMs: WK_CALL_TIMEOUT_MS,
-      /* 앞 네 단계(분석·SEO·방향·제목)는 짧게 끝나야 해서 빠른 모드로 불러요 (초안·검수는 품질 우선) */
-      fast: st.key === 'product' || st.key === 'seo' || st.key === 'direction' || st.key === 'title',
+      /* 워크부장(사진 확인)·앞 네 단계(분석·SEO·방향·제목)는 짧게 끝나야 해서 빠른 모드로 불러요 (초안·검수는 품질 우선) */
+      fast: isBoss || st.key === 'product' || st.key === 'seo' || st.key === 'direction' || st.key === 'title',
       /* 이 단계를 맡은 사원이 고른 AI 칸(제미나이1·제미나이2)을 먼저 써요 */
       ai: (K.botAiOf ? K.botAiOf(st.code) : '')
     };

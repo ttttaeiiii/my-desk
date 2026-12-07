@@ -8021,6 +8021,8 @@
         aiProviderUsed = item.slot.label;
         return text;
       }).catch(function (err) {
+        /* 중지·시간 초과로 멈춘 작업은 다음 키로 이어 가지 않아요 */
+        if (err && err.aborted) throw err;
         if (err && !err.provider) err.provider = item.slot.label;
         if (!firstErr) firstErr = err;
         return attempt(i + 1);
@@ -8160,16 +8162,69 @@
     var lastErr = null;
     var studioErr = null; /* AI Studio가 준 원래 에러 — Vertex 에러로 덮어쓰지 않아요 */
 
-    /* mode 'header'면 x-goog-api-key 하나만, 'query'면 주소의 ?key= 하나만 */
+    /* 중지·바깥 시간 초과로 끝난 요청 — 다시 시도하지 않고 그대로 멈춰요 */
+    function abortErr() {
+      var e = new Error('aborted');
+      e.aborted = true;
+      e.stop = true;
+      return e;
+    }
+
+    /* mode 'header'면 x-goog-api-key 하나만, 'query'면 주소의 ?key= 하나만
+       요청 하나에 따로 시간을 걸어, 응답 없이 매달리면 그 요청만 끊고 다음 모델·키로 넘어가요.
+       바깥(opts._signal: 단계 90초·중지)이 끊기면 같이 끊기고, 그때는 재시도 없이 멈춰요. */
     function post(url, mode, bodyStr) {
       var headers = { 'Content-Type': 'application/json' };
       if (mode === 'header') headers['x-goog-api-key'] = key;
+      var outer = opts._signal || null;
+      if (outer && outer.aborted) return Promise.reject(abortErr());
       if (!opts.quiet) bumpCall(opts.slot);
-      return fetch(url, { method: 'POST', headers: headers, body: bodyStr || body, signal: opts._signal || undefined }).then(function (res) {
+      var ctl = null;
+      try { if (typeof AbortController !== 'undefined') ctl = new AbortController(); } catch (e0) { ctl = null; }
+      /* 빠른 단계는 30초, 보통 45초, 초안·검수처럼 답이 긴 단계는 80초까지 */
+      var perMs = opts.fast ? 30000 : 45000;
+      if (!opts.fast && Number(opts.maxTokens) >= 4000) perMs = 80000;
+      var timer = 0;
+      var timedOut = false;
+      var onOuter = null;
+      if (ctl && outer) {
+        onOuter = function () { try { ctl.abort(); } catch (e1) { /* 무시 */ } };
+        try { outer.addEventListener('abort', onOuter); } catch (e2) { onOuter = null; }
+      }
+      if (ctl) {
+        timer = window.setTimeout(function () {
+          timedOut = true;
+          try { ctl.abort(); } catch (e3) { /* 무시 */ }
+        }, perMs);
+      }
+      function unwatch() {
+        if (timer) { window.clearTimeout(timer); timer = 0; }
+        if (outer && onOuter) {
+          try { outer.removeEventListener('abort', onOuter); } catch (e4) { /* 무시 */ }
+          onOuter = null;
+        }
+      }
+      return fetch(url, {
+        method: 'POST', headers: headers, body: bodyStr || body,
+        signal: ctl ? ctl.signal : (outer || undefined)
+      }).then(function (res) {
         if (!res.ok) {
           return geminiResponseError(res).then(function (err) { throw err; });
         }
         return res.json();
+      }).then(function (json) {
+        unwatch();
+        return json;
+      }).catch(function (err) {
+        unwatch();
+        if (outer && outer.aborted && !timedOut) throw abortErr();
+        if (timedOut || (err && err.name === 'AbortError')) {
+          var te = new Error('timeout');
+          te.timeout = true;
+          te.status = 408;
+          throw te;
+        }
+        throw err;
       });
     }
 
@@ -8191,6 +8246,8 @@
       return post(url, 'header', bodyStr).catch(function (err) {
         lastErr = err;
         if (err && err.status === 429) markSlotOver(opts.slot);
+        /* 중지·시간 초과는 주소를 바꿔 다시 해도 같아요 — 바로 다음 모델·키로 넘겨요 */
+        if (err && (err.aborted || err.timeout)) throw err;
         /* 한도 초과(429)·서버 오류(5xx)·모델 없음(404)은 키 방식 문제가 아니라 쿼리로 다시 해도 같아요 */
         if (err && (err.status === 429 || err.status === 404 || err.status >= 500)) throw err;
         return post(urlQuery, 'query', bodyStr);
@@ -8215,6 +8272,7 @@
 
       if (stage === 'vertex') {
         return postKeyOnly(ep.vertex, ep.vertexQuery).then(okReply).catch(function (err) {
+          if (err && err.aborted) throw err;
           lastErr = err;
           /* Vertex까지 실패해도 화면에는 AI Studio가 준 원래 에러를 보여 줘요 */
           if (studioErr) throw studioErr;
@@ -8223,6 +8281,7 @@
       }
 
       return postKeyOnly(ep.studio, ep.studioQuery, bodyFor(model)).then(okReply).catch(function (err) {
+        if (err && err.aborted) throw err;
         lastErr = err;
         studioErr = err;
         /* 없는 모델(404)이면 목록에서 빼서 다음 단계가 같은 모델을 다시 찌르지 않게 해요 */
