@@ -5494,3 +5494,15 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .gi-search-x{position:absolute;right:5px;display:none;width:16px;height:16px;border:0;border-radius:50%;
   background:#efe6ff;color:#7a5fa8;font-size:9px;font-weight:900;line-height:1;cursor:pointer;padding:0}
 .gi-search-x.on{display:inline-flex;align-items:center;justify-content:center}
+
+/* ---------- PC 좌우 너비 조절 — 픽셀룸과 팝업칸 사이 경계선 ---------- */
+.ow-split{display:none}
+@media (min-width:900px){
+  .ow-main,.ow-main:not(.pop-on){grid-template-columns:minmax(0,var(--ow-left,57.3%)) 12px minmax(0,1fr)}
+  .ow-split{display:block;align-self:stretch;width:12px;cursor:col-resize;touch-action:none;position:relative;margin:0 -5px}
+  .ow-split::before{content:'';position:absolute;left:4px;top:40%;bottom:40%;width:4px;border-radius:999px;
+    background:rgba(120,100,140,.18);transition:top .12s,bottom .12s,background .12s}
+  .ow-split:hover::before,.ow-split.on::before{top:16%;bottom:16%;background:rgba(138,111,184,.55)}
+  .ow-split:focus-visible{outline:none}
+  .ow-split:focus-visible::before{background:rgba(138,111,184,.7)}
+}

@@ -15831,10 +15831,85 @@
   }
 
   /* ---------------------------------------------------------
+     19-5. PC 좌우 너비 조절 — 픽셀룸 ↔ 팝업칸 경계선
+       · 드래그한 비율만 localStorage에 남겨 다시 열어도 그 너비로 열려요
+  --------------------------------------------------------- */
+  var SPLIT_KEY = 'kk-split-left-v1';
+  var SPLIT_MIN = 28;      /* 픽셀룸 최소 — 전체의 28% */
+  var SPLIT_MAX = 68;      /* 픽셀룸 최대 — 전체의 68% (팝업칸이 32%는 남게) */
+  function splitSaved() {
+    var v = 0;
+    try { v = Number(window.localStorage.getItem(SPLIT_KEY)); } catch (e) { v = 0; }
+    if (!isFinite(v) || v <= 0) return 0;
+    return Math.max(SPLIT_MIN, Math.min(SPLIT_MAX, v));
+  }
+  function splitApply(pct) {
+    var main = $('#ow-main');
+    if (!main) return 0;
+    var v = Math.max(SPLIT_MIN, Math.min(SPLIT_MAX, Number(pct) || 0));
+    if (!v) return 0;
+    main.style.setProperty('--ow-left', (Math.round(v * 10) / 10) + '%');
+    return Math.round(v * 10) / 10;
+  }
+  function splitStore(v) {
+    try {
+      if (v) window.localStorage.setItem(SPLIT_KEY, String(v));
+      else window.localStorage.removeItem(SPLIT_KEY);
+    } catch (e) { /* 무시 */ }
+  }
+  function splitInit() {
+    /* 새로고침·다시 열기 — 저장해 둔 너비로 바로 */
+    var saved = splitSaved();
+    if (saved) splitApply(saved);
+    var bar = $('#ow-split');
+    if (!bar || bar.getAttribute('data-split')) return;
+    bar.setAttribute('data-split', '1');
+    var drag = false;
+    var last = 0;
+    function at(x) {
+      var main = $('#ow-main');
+      if (!main) return 0;
+      var r = main.getBoundingClientRect();
+      if (!r.width) return 0;
+      return splitApply((x - r.left) / r.width * 100);
+    }
+    bar.addEventListener('pointerdown', function (e) {
+      if (e.button && e.button > 0) return;
+      drag = true;
+      bar.classList.add('on');
+      try { bar.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
+      e.preventDefault();
+    });
+    bar.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      last = at(e.clientX) || last;
+      e.preventDefault();
+    });
+    function done(e) {
+      if (!drag) return;
+      drag = false;
+      bar.classList.remove('on');
+      if (e && isFinite(Number(e.clientX))) last = at(e.clientX) || last;
+      /* 손을 뗀 그 순간 저장 — 다음에 열어도 이 너비 */
+      var main = $('#ow-main');
+      var v = main ? parseFloat(main.style.getPropertyValue('--ow-left')) : 0;
+      if (isFinite(v) && v > 0) splitStore(Math.round(v * 10) / 10);
+      else if (last) splitStore(last);
+    }
+    bar.addEventListener('pointerup', done);
+    bar.addEventListener('pointercancel', done);
+    /* 창 밖에서 손을 떼도 놓친 채로 남지 않게 */
+    window.addEventListener('pointerup', function (e) { if (drag) done(e); });
+    window.addEventListener('pointercancel', function (e) { if (drag) done(e); });
+  }
+  window.KK_SPLIT = { init: splitInit, apply: splitApply, saved: splitSaved };
+
+  /* ---------------------------------------------------------
      20. 시작
   --------------------------------------------------------- */
   function init() {
     kkLockBoot();
+    try { splitInit(); } catch (e) { /* 무시 */ }
     gistLoadCfg();
     day();
     autoBkRun(false);
