@@ -1104,6 +1104,11 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .wl-form2 .wl-title-in{font-size:13.5px;font-weight:700;border-bottom:1px solid rgba(150,180,150,.16);padding-bottom:7px}
 .wl-plat-in{flex:1 1 30%;min-width:0}
 .wl-frow2{margin-top:1px}
+/* 인스타·블로그 알약 — 좁은 화면에서는 알약 두 개만 다음 줄로 내려요 */
+.wl-form2 .wl-frow:first-of-type{flex-wrap:wrap}
+.wl-form2 .wl-frow:first-of-type .wl-input{flex:1 1 86px}
+.field label.wl-insta-pick + label.wl-insta-pick{margin-left:6px}
+@media (max-width:430px){.wl-form2 .wl-insta-pick{padding:4px 8px;font-size:10.5px}}
 /* 인스타 체크 — 연보라 알약, 브랜드명 칸 맨 오른쪽 */
 .wl-insta-pick{flex:none;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;
   background:rgba(190,176,235,.22);color:#6f5da8;font-size:11px;font-weight:900;line-height:1;

@@ -1462,10 +1462,17 @@
       if (typeof it.ctype === 'string') out.ctype = it.ctype.slice(0, 20);
       if (typeof it.tone === 'string') out.tone = it.tone.slice(0, 40);
       if (typeof it.length === 'string') out.length = it.length.slice(0, 20);
-      if (typeof it.brief === 'string') out.brief = it.brief.slice(0, 2000);
-      if (typeof it.guideline === 'string') out.guideline = it.guideline.slice(0, 2000);
+      /* 2026-12-07 — '광고주 요청사항 및 제품 특징'(brief) 칸을 없애고 가이드라인으로 합쳐요 (적어 둔 글은 잃지 않게) */
+      var guide0 = (typeof it.guideline === 'string') ? it.guideline.replace(/\r/g, '').trim() : '';
+      var brief0 = (typeof it.brief === 'string') ? it.brief.replace(/\r/g, '').trim() : '';
+      if (brief0) guide0 = guide0 ? (guide0 + '\n' + brief0) : brief0;
+      if (guide0) out.guideline = guide0.slice(0, 4000);
+      /* 대표님 실후기 — 직접 써 보고 느낀 점 (글의 중심) */
+      if (typeof it.realReview === 'string' && it.realReview.trim()) out.realReview = it.realReview.replace(/\r/g, '').trim().slice(0, 2000);
       if (typeof it.amount === 'number' && isFinite(it.amount) && it.amount >= 0) out.amount = Math.round(it.amount);
       if (it.insta) out.insta = true;
+      /* 인스타·블로그 — 예전 항목은 인스타가 아니면 블로그로 보고, 직접 끈 항목은 끈 대로 둬요 */
+      out.blog = (it.blog === true) ? true : (it.blog === false ? false : !it.insta);
       if (!out.text && (out.title || out.platform || out.amount)) out.text = workTextOf(out);
       return out;
     });
@@ -6109,7 +6116,7 @@
   /* ---------------------------------------------------------
      9-2. 3번 방 — 리스트 (할 일 · 기한 · 체크하면 내려갔다가 다음 날 자동 삭제)
   --------------------------------------------------------- */
-  var workDraft = { platform: '', amount: '', category: '', title: '', due: '', dueAt: 0, insta: false, guideline: '', guideOpen: false };
+  var workDraft = { platform: '', amount: '', category: '', title: '', due: '', dueAt: 0, insta: false, blog: true, guideline: '', guideOpen: false };
 
   /* 리스트 한 줄의 금액 — amount 칸을 먼저 쓰고, 예전 글의 [50,000원]도 읽어요 */
   function workItemAmount(it) {
@@ -6252,6 +6259,7 @@
     if (it.brand) html += '<em class="wl-brand">' + esc(it.brand) + '</em>';
     if (it.ctype) html += '<em class="wl-type">' + esc(String(it.ctype).replace('실사용 후기형', '후기형')) + '</em>';
     if (it.insta) html += '<em class="wl-insta-chip">인스타</em>';
+    if (it.blog) html += '<em class="wl-insta-chip">블로그</em>';
     if (parts.amount) html += '<b class="wl-amt">' + esc(wonText(parts.amount)) + '</b>';
     html += '<button class="wl-due" data-act="wl-due" data-id="' + esc(it.id) + '" aria-label="' + esc(label) + ' 기한 바꾸기" title="기한 바꾸기">';
     html += it.due ? workDueBadge(it.due) : '<span class="wl-date add">＋ 날짜</span>';
@@ -6269,7 +6277,8 @@
      · 플랫폼 · 금액 · 인스타 · 기간은 내가 보는 용도로만 저장하고 AI 업무지시에는 넘기지 않아요 */
   var PLAN_CTYPES = ['실사용 후기형', '정보 전달형', '문제 해결형', '비교 분석형', '구매 가이드형'];
   var PLAN_TONES = ['전문적이면서 자연스러운 구어체', '정보 전달 중심의 전문가형', '친근하고 편안한 후기형', '깔끔하고 객관적인 설명형'];
-  var PLAN_LENGTHS = ['1,500자 이상', '2,000자 이상', '3,000자 이상'];
+  var PLAN_LENGTHS = ['500자 이상', '1,000자 이상', '1,500자 이상', '2,000자 이상', '3,000자 이상'];
+  var PLAN_LENGTH_DEFAULT = '2,000자 이상';
   function planChips(name, list, cur) {
     return '<div class="plan-chips" data-plan-group="' + esc(name) + '">' + list.map(function (v) {
       return '<button type="button" class="plan-chip' + (String(v) === String(cur) ? ' on' : '') + '" data-act="plan-pick" data-name="' + esc(name) + '" data-v="' + esc(v) + '" aria-pressed="' + (String(v) === String(cur)) + '">' + esc(v) + '</button>';
@@ -6287,11 +6296,11 @@
       + '<div class="field"><label>글의 말투</label><select name="tone">' + PLAN_TONES.map(function (t) {
         return '<option value="' + esc(t) + '"' + (t === (v.tone || PLAN_TONES[0]) ? ' selected' : '') + '>' + esc(t) + '</option>';
       }).join('') + '</select></div>'
-      + '<div class="field"><label>원고 분량</label>' + planChips('length', PLAN_LENGTHS, v.length || PLAN_LENGTHS[1])
-      + '<input type="hidden" name="length" value="' + esc(v.length || PLAN_LENGTHS[1]) + '"></div>'
-      + '<div class="field"><label>광고주 요청사항 및 제품 특징</label><textarea name="brief" rows="4" placeholder="필수 문구, 제품 특징, 성분, 가격, 주의사항, 실제 사용 내용 등을 입력하세요.">'
-      + esc(v.brief || '') + '</textarea></div>'
-      + '<div class="field"><label>가이드라인</label><textarea name="guideline" rows="3" placeholder="가이드라인">'
+      + '<div class="field"><label>원고 분량</label>' + planChips('length', PLAN_LENGTHS, v.length || PLAN_LENGTH_DEFAULT)
+      + '<input type="hidden" name="length" value="' + esc(v.length || PLAN_LENGTH_DEFAULT) + '"></div>'
+      + '<div class="field"><label>대표님 실후기</label><textarea name="realReview" rows="4" placeholder="직접 써 보고 느낀 점을 적어 주세요. 글의 중심이 됩니다.">'
+      + esc(v.realReview || '') + '</textarea></div>'
+      + '<div class="field"><label>가이드라인</label><textarea name="guideline" rows="4" placeholder="광고주 요청사항·제품 특징·필수 문구·주의사항">'
       + esc(v.guideline || '') + '</textarea></div>';
   }
   function workPlanFieldsHtml(v) {
@@ -6315,16 +6324,20 @@
       + '<div class="field"><label>기간</label><input type="date" name="due" value="' + esc(v.due || '') + '"></div>'
       + '<div class="field"><label>인스타 여부</label>'
       + '<label class="wl-insta-pick sheet-insta"><input type="checkbox" name="insta"' + (v.insta ? ' checked' : '')
-      + '><span>인스타</span></label></div>';
+      + '><span>인스타</span></label>'
+      + '<label class="wl-insta-pick sheet-insta"><input type="checkbox" name="blog"' + (v.blog === false ? '' : ' checked')
+      + '><span>블로그</span></label></div>';
   }
   function workPlanValues(form) {
     function val(n) { var el = form ? form.querySelector('[name="' + n + '"]') : null; return el ? String(el.value == null ? '' : el.value) : ''; }
     var instaEl = form ? form.querySelector('[name="insta"]') : null;
+    var blogEl = form ? form.querySelector('[name="blog"]') : null;
     return {
       category: val('category'), title: val('title'), brand: val('brand'), kwMain: val('kwMain'), kwSub: val('kwSub'),
-      ctype: val('ctype'), tone: val('tone'), length: val('length'), brief: val('brief'),
+      ctype: val('ctype'), tone: val('tone'), length: val('length'), realReview: val('realReview'),
       platform: val('platform'), amount: val('amount'), due: val('due'), guideline: val('guideline'),
-      insta: !!(instaEl && instaEl.checked)
+      insta: !!(instaEl && instaEl.checked),
+      blog: blogEl ? !!blogEl.checked : true
     };
   }
   function workPlanApply(target, val) {
@@ -6340,9 +6353,12 @@
     target.ctype = String(val.ctype || '').slice(0, 20);
     target.tone = String(val.tone || '').slice(0, 40);
     target.length = String(val.length || '').slice(0, 20);
-    target.brief = String(val.brief || '').replace(/\r/g, '').trim().slice(0, 2000);
+    target.realReview = String(val.realReview || '').replace(/\r/g, '').trim().slice(0, 2000);
     target.amount = workAmountValue(val.amount);
     target.insta = !!val.insta;
+    target.blog = (val.blog === undefined) ? !target.insta : !!val.blog;
+    /* 예전 '광고주 요청사항 및 제품 특징'(brief)은 가이드라인으로 합쳤어요 — 다시 쓰지 않아요 */
+    delete target.brief;
     target.guideline = String(val.guideline || '').replace(/\r/g, '').trim().slice(0, 2000);
     target.due = /^\d{4}-\d{2}-\d{2}$/.test(dueV) ? dueV : '';
     target.text = workTextOf(target);
@@ -6373,12 +6389,12 @@
     if (!title) return { ok: false, msg: '제품명을 적어 주세요' };
     if (!Array.isArray(state.workList)) state.workList = [];
     var it = { id: uid('wl-'), platform: '', amount: 0, brand: '', kwMain: '', kwSub: '',
-      ctype: PLAN_CTYPES[0], tone: PLAN_TONES[0], length: PLAN_LENGTHS[1], brief: '', guideline: '',
+      ctype: PLAN_CTYPES[0], tone: PLAN_TONES[0], length: PLAN_LENGTH_DEFAULT, realReview: '', guideline: '', blog: true,
       created: Date.now(), text: '' };
     workPlanApply(it, val);
     if (!it.ctype) it.ctype = PLAN_CTYPES[0];
     if (!it.tone) it.tone = PLAN_TONES[0];
-    if (!it.length) it.length = PLAN_LENGTHS[1];
+    if (!it.length) it.length = PLAN_LENGTH_DEFAULT;
     state.workList.push(it);
     workAfterPlanSave();
     return { ok: true, id: it.id };
@@ -6396,12 +6412,13 @@
       kwSub: String(it.kwSub || ''),
       ctype: String(it.ctype || ''),
       tone: String(it.tone || PLAN_TONES[0]),
-      length: String(it.length || PLAN_LENGTHS[1]),
-      brief: String(it.brief || ''),
+      length: String(it.length || PLAN_LENGTH_DEFAULT),
+      realReview: String(it.realReview || ''),
       platform: parts.platform,
       amount: parts.amount ? String(parts.amount) : '',
       due: it.due || '',
       insta: !!it.insta,
+      blog: it.blog !== false,
       guideline: String(it.guideline || '')
     };
     openSheet({
@@ -6411,8 +6428,8 @@
         var keep = {
           category: String(val.category || ''), title: String(val.title || ''), brand: String(val.brand || '').slice(0, 30), kwMain: String(val.kwMain || '').slice(0, 40),
           kwSub: String(val.kwSub || '').slice(0, 60), ctype: String(val.ctype || ''), tone: String(val.tone || ''),
-          length: String(val.length || ''), brief: String(val.brief || ''), platform: String(val.platform || ''), amount: String(val.amount || ''),
-          due: String(val.due || ''), insta: !!val.insta, guideline: String(val.guideline || '')
+          length: String(val.length || ''), realReview: String(val.realReview || ''), platform: String(val.platform || ''), amount: String(val.amount || ''),
+          due: String(val.due || ''), insta: !!val.insta, blog: val.blog !== false, guideline: String(val.guideline || '')
         };
         var res = workPlanSave(id, val);
         if (!res.ok) {
@@ -6446,7 +6463,7 @@
   function workMatch(it, q) {
     if (!q) return true;
     var hay = [it.text, it.platform, it.title, it.category].filter(function (x) { return x; }).join(' ').toLowerCase()
-      + ' ' + String(it.due || '') + (it.due ? ' ' + md(it.due) : '') + (it.insta ? ' 인스타' : '');
+      + ' ' + String(it.due || '') + (it.due ? ' ' + md(it.due) : '') + (it.insta ? ' 인스타' : '') + (it.blog ? ' 블로그' : '');
     var words = q.split(/\s+/);
     for (var i = 0; i < words.length; i++) {
       if (words[i] && hay.indexOf(words[i]) < 0) return false;
@@ -6627,6 +6644,7 @@
       + '<input class="wl-input wl-cat-in" type="text" name="category" maxlength="30" value="' + esc(workDraft.category) + '" placeholder="제품 카테고리" aria-label="제품 카테고리">'
       + '<input class="wl-input wl-title-in" type="text" name="title" maxlength="60" value="' + esc(workDraft.title) + '" placeholder="제품명" aria-label="제품명">'
       + '<label class="wl-insta-pick"><input type="checkbox" name="insta"' + (workDraft.insta ? ' checked' : '') + '><span>인스타</span></label>'
+      + '<label class="wl-insta-pick"><input type="checkbox" name="blog"' + (workDraft.blog === false ? '' : ' checked') + '><span>블로그</span></label>'
       + '</div>';
     html += '<div class="wl-frow">'
       + '<input class="wl-input wl-plat-in" type="text" name="platform" maxlength="14" value="' + esc(workDraft.platform) + '" placeholder="플랫폼" aria-label="플랫폼" data-plat-pick="1" autocomplete="off" spellcheck="false">'
@@ -11286,8 +11304,10 @@
       var wlCatEl = form.querySelector('[name=category]');
       var wlDueEl = form.querySelector('[name=due]');
       var wlInstaEl = form.querySelector('[name=insta]');
+      var wlBlogEl = form.querySelector('[name=blog]');
       var wlGuideEl = form.querySelector('[name=guideline]');
       var wlInsta = !!(wlInstaEl && wlInstaEl.checked);
+      var wlBlog = wlBlogEl ? !!wlBlogEl.checked : !wlInsta;
       var wlPlat = wlPlatEl ? String(wlPlatEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 14) : '';
       var wlTitle = wlTitleEl ? String(wlTitleEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 60) : '';
       var wlCategory = wlCatEl ? String(wlCatEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 30) : '';
@@ -11308,6 +11328,7 @@
         title: wlTitle,
         amount: wlAmount,
         insta: wlInsta,
+        blog: wlBlog,
         guideline: wlGuide,
         text: workTextOf({ platform: wlPlat, title: wlTitle, amount: wlAmount }),
         due: wlDue, done: false, checkedAt: '', created: Date.now()
@@ -11317,6 +11338,7 @@
       workDraft.category = '';
       workDraft.title = '';
       workDraft.insta = false;
+      workDraft.blog = true;
       workDraft.guideline = '';
       /* 고른 기한은 그대로 남겨 연달아 등록할 수 있게 해요 (1시간 뒤 자동으로 비워짐) */
       if (workDraft.due) workDraft.dueAt = Date.now();
@@ -11451,6 +11473,7 @@
     else if (el.name === 'category') workDraft.category = el.value;
     else if (el.name === 'title') workDraft.title = el.value;
     else if (el.name === 'insta') workDraft.insta = !!el.checked;
+    else if (el.name === 'blog') workDraft.blog = !!el.checked;
     else if (el.name === 'guideline') workDraft.guideline = el.value;
     else if (el.name === 'due') { workDraft.due = el.value; workDraft.dueAt = Date.now(); }
   });
@@ -11458,6 +11481,7 @@
     var el = e.target;
     if (!el || !el.form || el.form.id !== 'work-list-form') return;
     if (el.name === 'insta') { workDraft.insta = !!el.checked; return; }
+    if (el.name === 'blog') { workDraft.blog = !!el.checked; return; }
     if (el.name !== 'due') return;
     workDraft.due = el.value;
     workDraft.dueAt = Date.now();

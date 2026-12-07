@@ -7881,6 +7881,7 @@
       title: p.title,
       amount: p.amount,
       insta: !!p.insta,
+      blog: !p.insta,
       guideline: p.guideline || '',
       text: K.workTextOf ? K.workTextOf({ platform: p.platform, title: p.title, amount: p.amount }) : p.title,
       due: p.due || '',
@@ -7899,6 +7900,7 @@
     var sub = [];
     if (item.due) sub.push(K.md(item.due) + ' ' + ddayText(item.due));
     if (item.insta) sub.push('인스타');
+    if (item.blog) sub.push('블로그');
     if (item.guideline) sub.push('가이드라인 저장');
     if (sub.length) lines.push('· ' + sub.join(' · '));
     return lines.join('\n');
@@ -9685,9 +9687,9 @@
     return {
       category: it.category || '',
       title: parts.title || '', brand: it.brand || '', kwMain: it.kwMain || '', kwSub: it.kwSub || '',
-      ctype: it.ctype || '', tone: it.tone || '', length: it.length || '', brief: it.brief || '',
+      ctype: it.ctype || '', tone: it.tone || '', length: it.length || '', realReview: it.realReview || '',
       platform: parts.platform || '', amount: parts.amount ? String(parts.amount) : '',
-      due: it.due || '', insta: !!it.insta, guideline: it.guideline || ''
+      due: it.due || '', insta: !!it.insta, blog: it.blog !== false, guideline: it.guideline || ''
     };
   }
   /* 자세히 — 기획서 전체 내용을 한눈에 */
@@ -9702,12 +9704,13 @@
     add('콘텐츠 유형', it.ctype);
     add('말투', it.tone);
     add('분량', it.length);
-    add('요청사항', it.brief);
     add('가이드라인', it.guideline);
+    add('대표님 실후기', it.realReview);
     add('플랫폼', parts.platform);
     add('금액', parts.amount ? K.wonText(parts.amount) : '');
     add('기간', it.due ? K.md(it.due) : '');
     if (it.insta) add('인스타', '표시');
+    if (it.blog) add('블로그', '표시');
     if (!rows.length) rows.push('<p>아직 적은 내용이 없어요</p>');
     return rows.join('');
   }
@@ -9743,8 +9746,8 @@
     add('콘텐츠 유형', it.ctype);
     add('글의 말투', it.tone);
     add('원고 분량', it.length);
-    if (it.brief) lines.push('광고주 요청사항 및 제품 특징: ' + String(it.brief).trim());
-    if (it.guideline) lines.push('가이드라인: ' + String(it.guideline).trim());
+    if (it.guideline) lines.push('[가이드라인 — 반드시 지킬 것]\n' + String(it.guideline).trim());
+    if (it.realReview) lines.push('[대표님 실후기 — 직접 써 보고 느낀 점, 글의 중심]\n' + String(it.realReview).trim());
     return '[블로그 콘텐츠 기획서]\n' + lines.join('\n');
   }
   /* 워크부장 설정 + WORK 전체 설정 + 그 단계 설정을 모두 모아요 */
@@ -9935,9 +9938,10 @@
       + (it.due ? '<i class="wk-badge due">' + esc(K.md(it.due)) + '</i>' : '')
       + (dday ? '<i class="wk-badge dday ' + esc(wkDDayTone(it.due)) + '">' + esc(dday) + '</i>' : '')
       + (it.insta ? '<i class="wk-badge insta">인스타</i>' : '')
+      + (it.blog ? '<i class="wk-badge insta">블로그</i>' : '')
       + '</span>'
       + (sub.length ? '<span class="wk-row-sub">' + esc(sub.join(' · ')) + '</span>' : '')
-      + (it.brief ? '<span class="wk-row-brief">' + esc(String(it.brief).replace(/\s+/g, ' ').trim().slice(0, 90)) + '</span>' : '')
+      + (it.realReview ? '<span class="wk-row-brief">' + esc(String(it.realReview).replace(/\s+/g, ' ').trim().slice(0, 90)) + '</span>' : '')
       + '</span>'
       + '</button>'
       + '<button type="button" class="wk-row-e" data-kh="wk-edit" data-id="' + esc(it.id) + '" aria-label="기획서 고치기">✎</button>'
@@ -9975,7 +9979,7 @@
   function wkSearchMatch(it, q) {
     if (!q) return true;
     var parts = K.workItemParts ? K.workItemParts(it) : { title: it.title || '', platform: it.platform || '', amount: it.amount || 0 };
-    var hay = [parts.title, it.title, it.category, it.brand, it.kwMain, it.kwSub, it.ctype, it.tone, it.length, it.brief, it.guideline,
+    var hay = [parts.title, it.title, it.category, it.brand, it.kwMain, it.kwSub, it.ctype, it.tone, it.length, it.realReview, it.guideline,
       parts.platform, it.due, it.due ? K.md(it.due) : '', it.insta ? '인스타' : ''].filter(Boolean).join(' ').toLowerCase();
     var words = q.split(/\s+/);
     for (var i = 0; i < words.length; i++) {
@@ -10048,6 +10052,7 @@
       + '<input type="text" name="amount" inputmode="numeric" maxlength="12" placeholder="금액" aria-label="금액">'
       + '<input type="date" name="due" aria-label="기간">'
       + '<label class="wk-insta-pick"><input type="checkbox" name="insta"><span>인스타</span></label>'
+      + '<label class="wk-insta-pick"><input type="checkbox" name="blog" checked><span>블로그</span></label>'
       + '<button type="submit" class="wk-plan-save">등록</button>'
       + '</div>'
       + '<details class="wk-plan-more" id="wk-plan-more"><summary>기획서 더 적기</summary>'
@@ -10385,7 +10390,7 @@
       title: (it.title || '') + (it.brand ? '' : ''), brand: it.brand || '',
       form: {
         category: it.category || '', title: it.title || '', brand: it.brand || '', kwMain: it.kwMain || '', kwSub: it.kwSub || '',
-        ctype: it.ctype || '', tone: it.tone || '', length: it.length || '', brief: it.brief || '',
+        ctype: it.ctype || '', tone: it.tone || '', length: it.length || '', realReview: it.realReview || '',
         guideline: it.guideline || ''
       },
       /* 썸네일은 기기에 남기지 않아요 — 사진은 이 화면에서 잠깐 보기만 하고, 저장엔 안 실어요 */
@@ -10479,15 +10484,19 @@
     photo: '첨부한 사진에 적힌 글자와 상품 정보(제품명·브랜드·키워드·특징·요청사항·가격·주의사항)를 빠짐없이 읽어 정리해. 사진에 없는 건 지어내지 마.',
     product: '제품과 브랜드를 분석해. (1) 제품 특징·성분·사양 (2) 타깃 고객 (3) 장점과 단점 (4) 비슷한 제품과 다른 점 (5) 블로그에서 강조할 포인트를 정리해.',
     seo: 'SEO와 키워드를 분석해. (1) 메인 키워드 (2) 서브 키워드와 연관 키워드 (3) 검색 의도 (4) 키워드를 넣을 자리 (5) 제목·소제목에 쓸 키워드 조합을 정리해.',
-    direction: '콘텐츠 방향을 기획해. (1) 글의 목적과 한 줄 컨셉 (2) 독자가 얻어 갈 것 (3) 소제목 순서와 각 소제목에서 다룰 내용 (4) 첫 문단 후킹 방향 (5) 빼야 할 말을 정리해.',
-    title: '제목 후보 5개와 첫 문단을 써. 제목에는 메인 키워드를 넣고, 말투는 기획서의 [글의 말투]와 [작성자 실제 말투 예시글]의 어미·감탄사·리듬을 첫 글자부터 그대로 따라. 첫 문단은 250자 이상(5~7문장)으로 요약하지 말고 장면부터 후킹하게 길게 써. 소제목 첫 두 개의 문단도 함께 써 — 문단마다 350자 이상, 구체적인 사용 장면·질감·장단점을 4~6문장으로 풀어 써. ' + WK_NO_AI,
+    direction: '콘텐츠 방향을 기획해. (1) 글의 목적과 한 줄 컨셉 (2) 독자가 얻어 갈 것 (3) 소제목 순서와 각 소제목에서 다룰 내용 (4) 첫 문단 후킹 방향 (5) 기획서 [대표님 실후기]에서 어떤 장면·느낌을 어느 소제목에 살릴지 (6) 빼야 할 말을 정리해.',
+    title: '제목 후보 5개와 첫 문단을 써. 제목에는 메인 키워드를 넣고, 말투는 기획서의 [글의 말투]와 [작성자 실제 말투 예시글]의 어미·감탄사·리듬을 첫 글자부터 그대로 따라. 첫 문단은 250자 이상(5~7문장)으로 요약하지 말고 기획서 [대표님 실후기]의 사용 장면부터 후킹하게 길게 써. 소제목 첫 두 개의 문단도 함께 써 — 문단마다 350자 이상, 구체적인 사용 장면·질감·장단점을 4~6문장으로 풀어 써. ' + WK_NO_AI,
     draft: '기획서의 콘텐츠 유형·원고 분량·글의 말투에 맞춰 블로그 본문을 완성해. 마크다운 기호 없이 소제목과 본문만 써.\n\n'
+      + '[글의 중심 — 대표님 실후기]\n'
+      + '기획서의 [대표님 실후기](대표님이 직접 써 보고 느낀 점)를 글의 중심으로 삼아 써. 제품 설명은 실후기를 받쳐 주는 재료야. 실후기에 적힌 사용 장면·느낌·좋았던 점·불편했던 점·비교를 그대로 살리고, 실후기에 없는 체험을 지어내거나 보태지 마. 실후기가 비어 있으면 가이드라인과 제품 정보 안에서만 쓰고, 써 본 것처럼 꾸며 내지 마.\n'
+      + '[가이드라인은 반드시 지킬 것]\n'
+      + '기획서의 [가이드라인]에 적힌 필수 문구·제품 특징·성분·가격·금지 사항·주의사항은 하나도 빠짐없이 지켜. 가이드라인과 실후기가 부딪히면 가이드라인을 먼저 지키되, 실후기의 경험담이 살아나게 풀어 써.\n\n'
       + '[분량 — 절대 줄이지 마]\n'
-      + '분량 미달 절대 금지! 기획서의 [원고 분량](예: 1,500자 이상, 2,000자 이상)은 공백 제외(띄어쓰기·줄바꿈 뺀 글자수) 기준이야! 공백 제외 글자수로 목표보다 150~250자 더 넉넉히 써(공백 포함으로는 최소 2,000~2,500자 이상 나와야 공백 제외 1,500자를 넘어).\n'
-      + '요약하거나 일찍 끝내지 마. 분량을 채우려면 도입부(250자 이상) + 소제목 4~5개(소제목 하나당 350~450자, 구체적인 사용 장면·질감·장단점·비교·꿀팁을 4~6문장으로 길게 풀어쓰기) + 마무리(200자 이상) 구조로 써.\n'
-      + '다 쓰고 나서 스스로 글자수를 세 봐. 목표보다 200~300자 모자라면 장면·비교·꿀팁 문단을 더 붙여 다시 채워.\n\n'
+      + '분량 미달 절대 금지! 기획서의 [원고 분량]이 목표야. 500자 이상이면 공백 제외 550~650자, 1,000자 이상이면 1,100~1,250자, 1,500자 이상이면 1,650~1,750자, 2,000자 이상이면 2,200~2,300자, 3,000자 이상이면 3,300~3,400자처럼 공백 제외(띄어쓰기·줄바꿈 뺀 글자수) 기준으로 목표보다 10~15% 더 넉넉히 써.\n'
+      + '요약하거나 일찍 끝내지 마. 1,500자 이상이면 도입부(250자 이상) + 소제목 4~5개(소제목 하나당 350~450자) + 마무리(200자 이상) 구조로, 1,000자 이하로 짧은 원고는 도입부 + 소제목 2~3개 + 마무리 구조로 구체적인 사용 장면·질감·장단점을 풀어 써.\n'
+      + '다 쓰고 나서 스스로 글자수를 세 봐. 목표에 모자라면 장면·비교·꿀팁 문단을 더 붙여 다시 채워.\n\n'
       + '[내용 누락 금지]\n'
-      + '기획서([제품명], [키워드], [광고주 요청사항], [강조 포인트]), [워크부장] 사진 추출 내용, [주의사항]에 적힌 조건과 정보를 단 하나도 빼먹지 말고 전부 본문에 자연스럽게 녹여 넣어. 쓰기 전에 빠진 항목이 없는지 체크해.\n\n'
+      + '기획서([제품명], [키워드], [가이드라인], [대표님 실후기], [강조 포인트]), [워크부장] 사진 추출 내용, [주의사항]에 적힌 조건과 정보를 단 하나도 빼먹지 말고 전부 본문에 자연스럽게 녹여 넣어. 쓰기 전에 빠진 항목이 없는지 체크해.\n\n'
       + '[말투 — 첫 문장부터 마지막 문장까지]\n'
       + '기획서의 [글의 말투](예: MZ 갸루 말투, 반말, 수다체 등)와 [작성자 실제 말투 예시글]의 어미·감탄사·리듬을 첫 문장부터 마지막 문장까지 100% 밀고 나가. 중간에 얌전한 AI 설명투(~입니다, ~할 수 있습니다, ~해보세요)로 절대 풀리지 마.\n'
       + '분량이 길어져도 말투는 끝까지 유지해. 마지막 마무리 문단까지 같은 어미와 리듬으로 써. ' + WK_NO_AI
@@ -10498,7 +10507,8 @@
     '기획서와 설정, 단계별 결과물을 서로 대조해서 문제가 있는지 검사해.',
     '· 메인/서브 키워드가 빠진 곳',
     '· 기획서의 콘텐츠 유형·말투·원고 분량에 못 미친 곳',
-    '· 광고주 요청사항·가이드라인·주의사항을 어긴 곳',
+    '· 가이드라인·주의사항을 어긴 곳',
+    '· 대표님 실후기가 글의 중심이 되지 못한 곳 (실후기가 없는데 써 본 것처럼 지어낸 곳 포함)',
     '· 앞 단계 분석과 본문이 서로 다른 곳',
     '[채점 기준 — 깐깐한 네이버 블로그 편집장]',
     '너는 원고를 그냥 통과시키는 사람이 아니다. 발행을 맡은 15년차 네이버 블로그 편집장처럼, 사람이 읽었을 때 걸리는 곳을 찾아 냉정하게 깎는다. 잘 썼다는 칭찬부터 하지 마.',
@@ -10506,7 +10516,8 @@
     '· 구체성 감점: 실제 사용감이나 구체적 장면 없이 뜬구름 잡는 칭찬만 있으면 콘텐츠 구성·정보 정확성·발행 적합성을 70점대 이하로 깎는다.',
     '· 키워드 감점: 메인·서브 키워드를 어색하게 도배했거나 빠짐없이 넣지 못했으면 SEO 최적화를 70점 이하로 깎는다.',
     '· 분량·말투 감점: 기획서의 원고 분량·글의 말투를 못 맞췄으면 발행 적합성·콘텐츠 구성을 70점대 이하로 깎는다.',
-    '· 분량 확인: 반드시 [초안 실제 글자 수]의 "공백 제외" 숫자를 기획서의 [원고 분량]과 맞대 봐. 공백 제외 글자 수가 목표에 100자 이상 모자라면 발행 적합성·콘텐츠 구성을 70점대 이하로 깎고, reason에 실제 공백 제외 글자 수를 적어.',
+    '· 실후기 감점: 대표님 실후기의 경험이 살아 있지 않고 제품 설명만 나열했거나, 실후기에 없는 체험을 지어냈으면 정보 정확성·콘텐츠 구성·중복 및 독창성을 70점대 이하로 깎는다.',
+    '· 분량 확인: 반드시 [초안 실제 글자 수]의 "공백 제외" 숫자를 기획서의 [원고 분량](500자 이상·1,000자 이상·1,500자 이상·2,000자 이상·3,000자 이상 중 고른 값)과 맞대 봐. 공백 제외 글자 수가 목표의 10%(최소 50자) 이상 모자라면 발행 적합성·콘텐츠 구성을 70점대 이하로 깎고, reason에 실제 공백 제외 글자 수를 적어.',
     '· 변별력: 90점 이상은 사람이 쓴 것처럼 자연스럽고 흠잡을 데가 없을 때만 준다. 보통 초안은 냉정하게 70~84점(수정 권장)이나 69점 이하(수정 필요)가 나오게 매긴다.',
     '· 점수를 후하게 주지 마. 잘 쓴 부분이 있어도 한 항목이라도 크게 걸리면 종합 점수에 그대로 반영한다.',
     '아래 두 예시의 숫자는 형식만 보여 주는 것이야. 실제 점수는 위 채점 기준대로 매겨. 예시의 86·72나 68점 같은 고정 점수를 습관처럼 따라 찍지 마.',
@@ -11478,7 +11489,7 @@
         var list = wkList();
         var it = {
           id: K.uid('wl-'), category: cat, title: t, platform: '', amount: 0, brand: '', kwMain: '', kwSub: '',
-          ctype: '실사용 후기형', tone: '친근하고 편안한 후기형', length: '2,000자 이상', brief: '',
+          ctype: '실사용 후기형', tone: '친근하고 편안한 후기형', length: '2,000자 이상', realReview: '', blog: true,
           created: Date.now(), text: ''
         };
         list.push(it);
