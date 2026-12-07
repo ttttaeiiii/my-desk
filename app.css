@@ -5766,3 +5766,77 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   .kk-alert-wrap{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;align-items:start}
   .kk-alert-wrap .kk-alert-notes{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;align-items:start;margin-top:0}
 }
+
+/* =========================================================
+   2026-12-08 — 상단바(사용량·저장 아이콘·↻) · 제품리뷰/글감분석 2열 · 하우스 PC 2열
+   ========================================================= */
+/* 상단바 — 왼쪽 탭 · 가운데 꾸미기바 · 오른쪽 사용량/날짜/저장/↻/📱 */
+.kk-topbar{gap:8px}
+.kk-topbar .wing-bar{flex:0 0 auto}
+.kk-topbar .ow-hall{flex:1 1 auto;min-width:80px;max-width:none}
+.kk-topbar.decor .ow-hall{display:none}
+.kk-topbar .ow-decor{flex:1 1 auto;min-width:0}
+.kk-topbar .ow-decor[hidden]{display:none}
+.kk-topbar .ow-ctrls{flex:0 0 auto;margin-left:0}
+/* 제미나이 사용량 — % 숫자만 */
+.po-use{
+  flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:30px;
+  padding:0 7px;border-radius:10px;border:2px solid rgba(76,67,86,.45);
+  font-size:11.5px;font-weight:900;letter-spacing:-.02em;color:#5d4f60;
+  background:linear-gradient(180deg,#fffdfb,#f4f1fb);box-shadow:0 1.5px 0 rgba(76,67,86,.35);
+}
+.po-use.u2{background:linear-gradient(180deg,#fffdf7,#fdf1e6)}
+.po-save-btn,.po-reload-btn{
+  flex:none;display:grid;place-items:center;width:34px;height:32px;padding:0;
+  border-radius:11px;border:2px solid var(--px-ink);background:#fffdf7;
+  box-shadow:0 2px 0 var(--px-ink);color:#4c4356;font-size:16px;font-weight:900;line-height:1;
+}
+.po-save-btn svg{width:19px;height:19px;display:block}
+.po-save-btn:active,.po-reload-btn:active{transform:translateY(2px);box-shadow:0 0 0 var(--px-ink)}
+.po-date{font-variant-numeric:tabular-nums}
+
+/* 제품리뷰 · 글감분석 — 왼쪽 제품분석 / 오른쪽 SEO분석 (PC 2열, 폰은 세로) */
+.wk-cols{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+@media (min-width:1000px){
+  .wk-cols-review{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+}
+.wk-col{min-width:0;display:flex;flex-direction:column;gap:8px}
+.wk-col-h{display:flex;align-items:center;gap:6px;padding:2px 2px 0}
+.wk-col-h b{font-size:12.5px;font-weight:900;color:#6b5b73;letter-spacing:-.01em}
+.wk-col-h:before{content:"";width:6px;height:6px;border-radius:50%;background:#b9a7d6}
+.wk-col-seo .wk-col-h:before{background:#8fc7b0}
+.wk-col .wk-cards,.ow-side .kk-pop-body .wk-col .wk-cards{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+.wk-col-idea{max-width:1240px}
+
+/* 하우스 PC — DAILY를 왼쪽(달력·할 일) / 오른쪽(특별한 일정·루틴) 두 칸으로 */
+@media (min-width:1000px){
+  .ow-side .kk-room-slot[data-room="1"] .diy-stack{
+    display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);
+    gap:12px 16px;align-items:start;
+  }
+  .ow-side .kk-room-slot[data-room="1"] .diy-block[data-block="calendar"]{grid-column:1;grid-row:1;min-width:0}
+  .ow-side .kk-room-slot[data-room="1"] .diy-block[data-block="specials"]{grid-column:2;grid-row:1}
+  .ow-side .kk-room-slot[data-room="1"] .diy-block[data-block="tasks"]{grid-column:1;grid-row:2}
+  .ow-side .kk-room-slot[data-room="1"] .diy-block[data-block="routines"]{grid-column:2;grid-row:2}
+  .ow-side .kk-room-slot[data-room="1"] .cal-card{max-width:none}
+}
+/* 하우스 PC — 팝업 내용이 화면 끝까지 늘어나지 않게 (읽기 좋은 폭) */
+@media (min-width:1500px){
+  .ow-side .kk-pop-body{padding-left:18px;padding-right:22px}
+}
+
+/* 폰 — 상단바 두 줄: (하우스·오피스 · 복도 띠 · ≡) / (사용량·날짜·저장·↻·📱) */
+@media (max-width:899px){
+  .kk-topbar{flex-wrap:wrap;row-gap:6px}
+  .kk-topbar .wing-bar{order:1;flex:0 0 auto}
+  .kk-topbar .ow-hall{order:2;flex:1 1 auto;min-width:56px;height:34px}
+  .kk-topbar .top-menu-btn{order:3}
+  .kk-topbar .ow-ctrls{order:4;flex:1 1 100%;margin-left:0}
+  .kk-topbar .ow-ctrls .po-bar{justify-content:flex-end;gap:6px}
+  .kk-topbar .ow-ctrls .po-use{min-width:36px;height:28px}
+  .kk-topbar .ow-ctrls .po-date{margin-right:auto}
+  .kk-topbar.decor .ow-hall{display:none}
+  .kk-topbar.decor .ow-decor{order:2;flex:1 1 100%}
+}
+
+.ow-links:empty{display:none}

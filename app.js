@@ -1931,77 +1931,7 @@
   }
   function worldStop() { /* 2D라 멈출 회전이 없어요 */ }
 
-  /* ---------- 메인 빈 하늘을 아래로 당기면 새로고침 (70px) ---------- */
-  var PTR_LIMIT = 70;
-  var ptrStart = null;
-  var ptrPull = 0;
-  var ptrLoading = false;
-  function ptrEl() { return document.getElementById('ptr'); }
-  function ptrPaint() {
-    var el = ptrEl();
-    if (!el) return;
-    el.style.setProperty('--ptr-y', Math.round(ptrPull) + 'px');
-    el.classList.toggle('on', ptrPull > 4);
-    el.classList.toggle('ready', ptrPull >= PTR_LIMIT);
-    var tx = el.querySelector('.ptr-tx');
-    if (tx) tx.textContent = ptrLoading ? '새로고침 중…' : (ptrPull >= PTR_LIMIT ? '놓으면 새로고침' : '당겨서 새로고침');
-  }
-  function ptrReset() {
-    ptrPull = 0;
-    var el = ptrEl();
-    if (el) el.classList.remove('on', 'ready', 'loading');
-    ptrPaint();
-  }
-  function ptrMaybeReload() {
-    if (ptrLoading) return;
-    ptrLoading = true;
-    var el = ptrEl();
-    if (el) el.classList.add('loading', 'ready');
-    ptrPaint();
-    window.setTimeout(function () {
-      try { window.location.reload(); } catch (e) { ptrLoading = false; ptrReset(); }
-    }, 220);
-  }
-  document.addEventListener('touchstart', function (e) {
-    if (!homeOn() || ptrLoading) return;
-    if (!e.touches || e.touches.length !== 1) { ptrStart = null; return; }
-    var t = e.target;
-    /* 별·케로·베로·땅콩 꾹 눌러 드래그와는 손대지 않아요 — 빈 하늘만 */
-    if (t && t.closest && t.closest('.wobj, #kero-stage, #vero-stage, #peanut-stage, .diy-home-bar, button, a, input, textarea, select, .sheet-wrap, .kk-lock, .trend-pop')) {
-      ptrStart = null;
-      return;
-    }
-    ptrStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-    ptrPull = 0;
-  }, { passive: true });
-  document.addEventListener('touchmove', function (e) {
-    if (!ptrStart || ptrLoading) return;
-    var t = e.touches && e.touches[0];
-    if (!t) return;
-    var dy = t.clientY - ptrStart.y;
-    var dx = t.clientX - ptrStart.x;
-    if ((window.scrollY || document.documentElement.scrollTop || 0) > 0) { ptrStart = null; ptrReset(); return; }
-    if (dy <= 4) {
-      if (ptrPull > 0) ptrReset();
-      return;
-    }
-    if (Math.abs(dx) > Math.abs(dy) * 0.9) { ptrStart = null; ptrReset(); return; }
-    skyHoldCancel();
-    ptrPull = Math.min(110, dy);
-    if (e.cancelable) e.preventDefault();
-    ptrPaint();
-  }, { passive: false });
-  document.addEventListener('touchend', function () {
-    if (!ptrStart) return;
-    var pull = ptrPull;
-    ptrStart = null;
-    if (pull >= PTR_LIMIT) ptrMaybeReload();
-    else ptrReset();
-  });
-  document.addEventListener('touchcancel', function () {
-    ptrStart = null;
-    if (!ptrLoading) ptrReset();
-  });
+  /* 당겨서 새로고침(pull-to-refresh)은 없앴어요 — 상단 ↻ 버튼이 그 자리를 대신해요 */
 
   /* ---------- 메인 별·클로버·구름 그리기 ---------- */
   function renderWorldObjects() {
@@ -3502,10 +3432,9 @@
     var otherOn = isOtherWeekOn(now);
     var parts = {};
 
-    /* 달력 + 달력 바로 아래 D-DAY 세 칸 (제목 + 남은 날만)
-       · 하우스 데일리 달력이 곧 첫 화면이라 팝업에서도 D-DAY를 함께 보여 줘요 */
-    var cal = renderCalendar();
-    cal += '<div class="dday-grid" aria-label="D-DAY 세 칸">';
+    /* DAILY 맨 위 D-DAY 세 칸 (제목 + 남은 날만), 그 아래 달력
+       · 데일리에서 '달력' 부제를 없앴어요 — D-DAY가 DAILY 첫 화면에 바로 보이게 위로 올렸어요 */
+    var cal = '<div class="dday-grid" aria-label="D-DAY 세 칸">';
     ddayVisible().forEach(function (i) {
       var dd = state.ddays[i] || { title: '', date: '' };
       var on = !!(dd.title || dd.date);
@@ -3518,6 +3447,7 @@
       cal += '</button>';
     });
     cal += '</div>';
+    cal += renderCalendar();
     parts.calendar = cal;
 
     /* 매일 할 일 */
@@ -7521,6 +7451,9 @@
      (2026-12-01부터 gemini-2.5-flash는 gemini-3.5-flash-lite로 자동 연결돼서 뒤로 내렸어요.) 실제로 이 키가 쓸 수 있는 모델은
      아래 discoverGeminiModels가 구글 ListModels로 확인해서 이 목록을 대신해요. */
   var GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite'];
+  /* 2026-12-08 — 제품리뷰(제품·SEO 분석)·글감분석처럼 머리를 써야 하는 한 단계만 이 순서로 먼저 불러요
+     (판단이 긴 모델은 pro 부터. 없거나 느리면 아래 GEMINI_MODELS의 flash로 자동으로 내려와요) */
+  var GEMINI_SMART_MODELS = ['gemini-2.5-pro', 'gemini-3-pro-preview', 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-2.5-flash'];
   var GEMINI_LIST_URL = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100';
   /* 텍스트 대화에 못 쓰는 모델(임베딩·이미지·영상·음성 등)은 목록에서 걸러요 */
   var GEMINI_MODEL_SKIP = ['embedding', 'imagen', 'veo', 'tts', 'audio', 'native-audio', 'image', 'robotics', 'computer-use'];
@@ -8159,24 +8092,23 @@
         maxOutputTokens: Number(opts.maxTokens) || 300
       }
     };
-    var body = JSON.stringify(payload);
     /* 빠른 단계(opts.fast)의 2.5 모델은 thinking을 꺼서 몇 초 안에 답하게 해요.
-       thinkingConfig를 안 받는 키·모델이면 400이 나므로, 그때는 이 모델을 thinkingConfig 없이 한 번 더 불러요. */
+       thinkingConfig·responseMimeType을 안 받는 키·모델이면 400이 나므로,
+       그때는 그 칸만 빼고 같은 모델을 한 번 더 불러요. */
     var thinkingOff = false;
+    var jsonOff = false;
     function bodyFor(model) {
       var gen = payload.generationConfig;
-      if (!opts.fast || thinkingOff || !/^gemini-2\.5/.test(String(model || ''))) return body;
-      return JSON.stringify({
-        systemInstruction: payload.systemInstruction,
-        contents: payload.contents,
-        generationConfig: {
-          temperature: gen.temperature,
-          topP: gen.topP,
-          maxOutputTokens: gen.maxOutputTokens,
-          thinkingConfig: { thinkingBudget: 0 }
-        }
-      });
+      var out = {
+        temperature: gen.temperature,
+        topP: gen.topP,
+        maxOutputTokens: gen.maxOutputTokens
+      };
+      if (opts.json && !jsonOff) out.responseMimeType = 'application/json';
+      if (opts.fast && !thinkingOff && /^gemini-2\.5/.test(String(model || ''))) out.thinkingConfig = { thinkingBudget: 0 };
+      return JSON.stringify({ systemInstruction: payload.systemInstruction, contents: payload.contents, generationConfig: out });
     }
+    var body = bodyFor('');
     var lastErr = null;
     var studioErr = null; /* AI Studio가 준 원래 에러 — Vertex 에러로 덮어쓰지 않아요 */
 
@@ -8199,9 +8131,11 @@
       if (!opts.quiet) bumpCall(opts.slot);
       var ctl = null;
       try { if (typeof AbortController !== 'undefined') ctl = new AbortController(); } catch (e0) { ctl = null; }
-      /* 빠른 단계는 30초, 보통 45초, 초안·검수처럼 답이 긴 단계는 80초까지 */
+      /* 빠른 단계는 30초, 보통 45초, 머리를 쓰는 분석은 한 모델에 55초,
+         초안·검수처럼 답이 긴 단계는 80초까지 (넘으면 다음 모델로 내려와요) */
       var perMs = opts.fast ? 30000 : 45000;
-      if (!opts.fast && Number(opts.maxTokens) >= 4000) perMs = 80000;
+      if (opts.smart) perMs = Number(opts.perModelMs) || 55000;
+      else if (!opts.fast && Number(opts.maxTokens) >= 4000) perMs = 80000;
       var timer = 0;
       var timedOut = false;
       var onOuter = null;
@@ -8263,7 +8197,7 @@
     function postKeyOnly(url, urlQuery, bodyStr) {
       return post(url, 'header', bodyStr).catch(function (err) {
         lastErr = err;
-        if (err && err.status === 429) markSlotOver(opts.slot);
+        if (err && err.status === 429 && !/pro/.test(String(tryingModel || ''))) markSlotOver(opts.slot);
         /* 중지·시간 초과는 주소를 바꿔 다시 해도 같아요 — 바로 다음 모델·키로 넘겨요 */
         if (err && (err.aborted || err.timeout)) throw err;
         /* 한도 초과(429)·서버 오류(5xx)·모델 없음(404)은 키 방식 문제가 아니라 쿼리로 다시 해도 같아요 */
@@ -8272,9 +8206,17 @@
       });
     }
 
-    /* 지금 시도할 모델 목록 — 이 세션에서 404로 확인된 모델은 빼요 (없으면 GEMINI_MODELS 기준) */
+    /* 지금 시도할 모델 목록 — 이 세션에서 404로 확인된 모델은 빼요 (없으면 GEMINI_MODELS 기준)
+       · opts.smart 면 pro부터( GEMINI_SMART_MODELS ), 그 뒤에 flash 목록을 이어 붙여요 */
+    var tryingModel = '';
     function liveModels() {
       var base = geminiActiveModels.length ? geminiActiveModels : GEMINI_MODELS;
+      if (opts.smart) {
+        var smart = [];
+        GEMINI_SMART_MODELS.forEach(function (m) { if (smart.indexOf(m) < 0) smart.push(m); });
+        base.forEach(function (m) { if (smart.indexOf(m) < 0) smart.push(m); });
+        base = smart;
+      }
       var list = [];
       for (var n = 0; n < base.length; n++) { if (!geminiDeadModels[base[n]]) list.push(base[n]); }
       return list;
@@ -8285,6 +8227,7 @@
       var models = liveModels();
       if (i >= models.length) return Promise.reject(studioErr || lastErr || new Error('all-failed'));
       var model = models[i];
+      tryingModel = model;
       var ep = geminiEndpoints(model, key);
       var okReply = function (json) { geminiModelUsed = model; aiModelUsed = model; return readReply(json); };
 
@@ -8307,9 +8250,10 @@
           geminiMarkDead(model);
           return tryModel(i, 'studio');
         }
-        /* thinkingConfig를 못 받는 경우(400) — 이 모델을 thinking 없이 한 번 더 */
-        if (err && err.status === 400 && opts.fast && !thinkingOff && /^gemini-2\.5/.test(model)) {
-          thinkingOff = true;
+        /* thinkingConfig·responseMimeType을 못 받는 경우(400) — 그 칸만 빼고 이 모델을 한 번 더 */
+        if (err && err.status === 400 && ((opts.fast && !thinkingOff && /^gemini-2\.5/.test(model)) || (opts.json && !jsonOff))) {
+          if (opts.fast && !thinkingOff && /^gemini-2\.5/.test(model)) thinkingOff = true;
+          if (opts.json && !jsonOff) jsonOff = true;
           return tryModel(i, 'studio');
         }
         /* 400·401·403은 키 자체 문제라 모델을 바꿔도 같아요 — Vertex Express를 한 번 더 */
@@ -9645,7 +9589,7 @@
     document.body.setAttribute('data-view', t);
     /* 팝업칸이 곧 화면이라 하늘로 돌아오면 비우지 않고 기본 칸을 다시 열어요 */
     if (t === 'home' && typeof kkPopOpen === 'function' && typeof kkPopIsOpen === 'function' && !kkPopIsOpen()) {
-      try { kkPopOpen(diyState().wing === 'office' ? 'work-boss' : 'daily-cal'); } catch (e) { /* 무시 */ }
+      try { kkPopOpen(diyState().wing === 'office' ? 'work-boss' : 'room:1'); } catch (e) { /* 무시 */ }
     }
     if (diyMode.on) paintRoomTools();
     if (t === 'home') { worldMeasure(); worldPlace(); worldStart(); }
@@ -11913,17 +11857,18 @@
   var GIST_TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=kerokingdom-sync';
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
   var SYNC_KEYS = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
-    'quads', 'ddays', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
+    'quads', 'ddays', 'ddayOrder', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
     'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo',
     'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder', 'officeV2'];
+  /* 사용량(USAGE_KEY)은 이 기기가 오늘 부른 횟수라 기기마다 따로 세요 — 동기화하지 않아요 */
 
   var gist = {
     token: '', id: '', login: '', stamp: '', at: '', base: '', checkedAt: 0,
     panelOpen: false, busy: false, applying: false, pushing: false, pushAgain: false,
     /* dirty — 이 기기에서 고쳤는데 아직 Gist에 안 올라간 상태.
        올리기 전에는 Gist 내용으로 이 기기를 절대 덮어쓰지 않아요. */
-    dirty: false, dirtyAt: 0, flushedAt: 0,
+    dirty: false, dirtyAt: 0, flushedAt: 0, baseSig: '', checkedAt: 0,
     state: '', text: '', timer: null
   };
 
@@ -11999,6 +11944,16 @@
     return { app: 'kerokingdom', version: 1, updatedAt: stamp || new Date().toISOString(), data: data };
   }
   function gistStampOf(g) { return String((g && (g.updated_at || g.updatedAt)) || ''); }
+  /* 지금 이 기기의 데이터만(시각 빼고) 글자로 — 마지막으로 맞춘 내용과 같은지 비교할 때 써요 */
+  function gistDataJson() {
+    try { return JSON.stringify(gistPayload('').data); } catch (e) { return ''; }
+  }
+  /* 정말로 바뀐 게 있는가 — 읽음 표시·날짜 넘김 같은 곁저장으로만 "내가 고쳤다"가 되지 않게 */
+  function gistLocalUnchanged() {
+    if (!gist.baseSig) return false;
+    var cur = gistDataJson();
+    return !!cur && cur === gist.baseSig;
+  }
 
   /* 원격 내용을 이 기기에 앉히고 다시 그려요 (로컬 저장 → 다시 읽어 정리) */
   function gistApplyRemote(payload, rev) {
@@ -12033,7 +11988,14 @@
     gist.dirty = false;
     var rs = String((payload && payload.updatedAt) || '');
     if (rs) { gist.at = rs; gist.stamp = rs; }
+    gist.baseSig = gistDataJson();
     gistSaveCfg();
+    /* 받은 내용을 화면 곳곳에 바로 다시 그려요 (팝업·상단바·케톡까지) */
+    try { if (typeof kkPopRepaint === 'function') kkPopRepaint(); } catch (e4) { /* 무시 */ }
+    try { if (window.KH && KH.paintTopBar) KH.paintTopBar(); } catch (e5) { /* 무시 */ }
+    try { if (window.KH && KH.paintUsageWins) KH.paintUsageWins(); } catch (e6) { /* 무시 */ }
+    try { if (window.KH && KH.renderTalkRefresh) KH.renderTalkRefresh(); } catch (e7) { /* 무시 */ }
+    try { owCatsPaint(); } catch (e8) { /* 무시 */ }
   }
 
   /* 이 기기가 마지막으로 맞춘 상태와 다른 원격 상태면 "새 내용"이에요
@@ -12082,7 +12044,9 @@
     if (gist.pushing) { gist.pushAgain = true; return Promise.resolve(false); }
     var stamp = new Date().toISOString();
     var body = { description: GIST_DESC, files: {} };
-    body.files[GIST_FILE] = { content: JSON.stringify(gistPayload(stamp)) };
+    var sentContent = '';
+    try { sentContent = JSON.stringify(gistPayload(stamp)); } catch (e0) { sentContent = ''; }
+    body.files[GIST_FILE] = { content: sentContent };
     gist.pushing = true;
     if (!silent) {
       gist.busy = true;
@@ -12098,6 +12062,9 @@
       /* 방금 올린 revision을 이 기기의 기준으로 — 다음에 제 것을 다시 내려받지 않게 */
       var rev = gistStampOf(g);
       if (rev) gist.base = rev;
+      /* 방금 올린 내용을 기준으로 적어 둬요 — 다음에 '바뀐 게 있는지' 판단에 써요 */
+      gist.baseSig = gistDataJson();
+      gist.checkedAt = Date.now();
       gistSaveCfg();
       gist.busy = false;
       gist.state = 'ok';
@@ -12494,23 +12461,80 @@
   }
 
   /* 앱을 열 때 — Gist에 이 기기가 모르는 새 내용이 있으면 가만히 불러와요 */
+  /* 2026-12-08 — 앱을 열거나 화면이 돌아올 때 Gist부터 확인해요.
+     · 예전에는 앱을 열 때 Gist에 다녀오지 않아서, PC에서 '저장'한 내용이
+       폰에 안 내려오고 그대로 멈춰 있었어요. 이제는 열 때·돌아올 때 바로 확인해요.
+     · 15초 안에 이미 확인했으면 다시 다녀오지 않아요 (화면을 오가도 요청이 몰리지 않게)
+     · 내가 진짜 고친 게 있으면(마지막으로 맞춘 내용과 다르면) 내 것을 올리고,
+       곁다리 저장(읽음·날짜 넘김)만 있으면 Gist 내용을 받아요 — 남의 새 내용을 덮지 않게. */
+  var GIST_CHECK_MIN_MS = 15000;
+  function gistCheckRemote(force) {
+    if (!gistOn()) return;
+    if (gist.busy || gist.pushing || gist.applying) return;
+    if (gistPaused()) return;
+    if (gistHoldOff()) return;
+    var now = Date.now();
+    if (!force && gist.checkedAt && (now - gist.checkedAt) < GIST_CHECK_MIN_MS) return;
+    gist.checkedAt = now;
+    gistFetchMeta().then(function (out) {
+      gist.checkedAt = Date.now();
+      if (gistRemoteIsNew(out)) {
+        if (gist.dirty && !gistLocalUnchanged()) { gistPush(true); return; }
+        gistApplyRemote(out.payload, out.rev);
+        gist.state = 'ok';
+        gist.text = '다른 기기의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
+        renderGistPanel();
+        toast('☁️ 다른 기기의 최신 내용을 불러왔어요');
+        return;
+      }
+      /* Gist가 그대로면 — 이 기기에만 있는 진짜 수정이 있을 때만 올려요 */
+      if (gist.dirty && !gistLocalUnchanged()) gistPush(true);
+      else if (gist.dirty) { gist.dirty = false; }
+    }).catch(function (err) {
+      gist.checkedAt = Date.now();
+      if (!gistTransient(err)) khBug('동기화', gistTroubleText(err), '앱 열 때 확인');
+    });
+  }
+  try { window.KH.gistCheckRemote = gistCheckRemote; } catch (e) { /* 무시 */ }
+
+  /* ↻ 새로고침 — Gist와 바로 맞추고, 연결이 없으면 화면을 새로 열어요 */
+  function kkRefreshNow() {
+    try { save(); } catch (e) { /* 무시 */ }
+    if (gistOn()) {
+      gist.checkedAt = 0;
+      gist.lastAutoAt = Date.now();
+      gistAutoPush(0, true);
+      toast('새로고침 · Gist와 맞추는 중…');
+      return;
+    }
+    toast('새로고침 중…');
+    window.setTimeout(function () { try { window.location.reload(); } catch (e) { /* 무시 */ } }, 160);
+  }
+
   /* 앱을 열 때 — 설정만 읽고 화면을 바로 그려요.
      · 2026-12-06부터 앱을 열 때·화면이 돌아올 때마다 Gist에 다녀오지 않아요.
        손을 60초 넘게 멈춘 조용한 때에 1시간 간격으로만 조용히 맞춰요. */
   function gistBoot() {
     gistLoadCfg();
     if (!gistOn()) return;
+    /* 마지막으로 맞춘 내용을 기준점으로 적어 둬요 (없으면 지금 내용) */
+    if (!gist.baseSig) gist.baseSig = gistDataJson();
     gist.state = 'ok';
-    gist.text = (gist.at ? '마지막 저장 ' + gistClock(gist.at) + ' · ' : '') + '손을 멈추면 1시간마다 조용히 맞춰요';
+    gist.text = (gist.at ? '마지막 저장 ' + gistClock(gist.at) + ' · ' : '') + '열 때마다 최신 내용을 확인해요';
     renderGistPanel();
+    /* 첫 화면이 뜨면 Gist에 새 내용이 있는지 한 번 확인해요 */
+    window.setTimeout(function () { gistCheckRemote(true); }, 900);
   }
 
-  /* 앱이 화면에 다시 돌아올 때 — Gist에 다녀오지 않고, 조용한 때 규칙만 다시 확인해요 */
+  /* 앱이 화면에 다시 돌아올 때 — Gist에 새 내용이 있는지 바로 확인해요 */
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible') return;
     gistMarkAct();
     gistAutoTick();
+    gistCheckRemote(false);
   });
+  window.addEventListener('pageshow', function () { gistCheckRemote(false); });
+  window.addEventListener('focus', function () { gistCheckRemote(false); });
 
   /* ---------------------------------------------------------
      18-0. ☁️ 최근 자동 백업 — 앱을 열거나 바뀐 뒤 하루 한 번, 최근 2장만 이 기기에 남겨요
@@ -14870,24 +14894,10 @@
     paintOwLinks();
   }
 
-  /* 픽셀룸 바로 아래 — 블로그 · 클립 · 인스타 작은 칸 */
+  /* 픽셀룸 아래 작은 칸 — 블로그·클립·인스타 버튼은 없앴어요 (2026-12-08) */
   function paintOwLinks() {
     var host = $('#ow-links');
     if (!host) return;
-    if (wingNow() === 'office') {
-      var d = day();
-      if (!('sns' in d) || !d.sns) d.sns = {};
-      var sns = '';
-      SNS_ITEMS.forEach(function (s) {
-        var on = !!d.sns[s.id];
-        sns += '<button type="button" class="ow-link' + (on ? ' on' : '') + '" data-act="toggle-sns" data-id="' + s.id + '" aria-pressed="' + on + '">'
-          + '<span aria-hidden="true">' + s.emoji + '</span><b>' + esc(s.label) + '</b>'
-          + '<i aria-hidden="true">' + (on ? '✓' : '') + '</i></button>';
-      });
-      host.innerHTML = sns;
-      return;
-    }
-    /* 하우스는 D-DAY를 데일리 달력 아래로 옮겼어요 — 이 칸은 비워 둬요 */
     host.innerHTML = '';
   }
 
@@ -14903,7 +14913,7 @@
     /* 픽셀룸이 없어졌으니 팝업칸이 곧 화면이에요 — 빈 칸으로 두지 않고
        하우스는 '데일리 달력', 오피스는 '리스트'를 바로 열어 둬요 */
     if (!kkPopKind) {
-      try { kkPopOpen(w === 'office' ? 'work-boss' : 'daily-cal'); } catch (e) { /* 무시 */ }
+      try { kkPopOpen(w === 'office' ? 'work-boss' : 'room:1'); } catch (e) { /* 무시 */ }
     }
     try { owCatsPaint(); } catch (e) { /* 무시 */ }
     renderWorldObjects();
@@ -15015,6 +15025,8 @@
     aiOn: aiOn, callGemini: callGemini, geminiErrorText: geminiErrorText,
     gistNudge: function () { if (!gistOn() || gist.busy || gist.pushing || gist.applying) return; gistAutoPush(); },
     saveNow: gistSaveNow,
+    refreshNow: kkRefreshNow,
+    gistSyncNow: gistSyncNow,
     autoBkPrune: autoBkPrune,
     autoBkClean: autoBkClean,
     aiUsageText: aiUsageText, aiUsagePct: aiUsagePct, aiUsageToday: usageToday,
@@ -15114,11 +15126,14 @@
 
   var KK_POP_TITLES = {
     'report-day': '일간보고서', 'report-m': '월간보고서', 'report-y': '년간보고서',
-    'work-tally': '워크집계', 'work-alerts': '알림',
+    'work-tally': '워크집계', 'work-alerts': '메모',
     'work-dog': '반려견', 'work-list': '리스트',
     'work-boss': '리스트', 'work-set': 'WORK 설정', 'wk-examples': '예시글',
+    /* 2026-12-08 — 제품 및 브랜드 분석 + SEO 및 키워드 분석 → 제품리뷰 한 탭 */
+    'wk-analysis:review': '제품리뷰 · 분석', 'wk-approved:review': '제품리뷰 · 승인건', 'wk-set:review': '제품리뷰 · 설정',
     'wk-analysis:product': '제품 분석', 'wk-approved:product': '승인건', 'wk-set:product': '설정',
     'wk-analysis:seo': 'SEO 분석', 'wk-approved:seo': '승인건', 'wk-set:seo': '설정',
+    'wk-analysis:idea': '글감분석', 'wk-approved:idea': '글감분석 · 승인건', 'wk-set:idea': '글감분석 · 설정',
     'room:1': 'DAILY', 'room:4': '메모', 'room:5': 'NEW',
     'daily-memo': '일기장', 'daily-cal': '달력', 'daily-list': '리스트',
     ledger: '가계부', 'shop-want': '살 것', 'shop-bought': '산 것', 'shop-cons': '소모품',
@@ -15131,28 +15146,31 @@
       { id: 'report', label: '보고서', subs: [
         { k: 'report-day', t: '일간보고서' }, { k: 'report-m', t: '월간보고서' }, { k: 'report-y', t: '년간보고서' }
       ] },
-      /* 오피스 메뉴 첫 줄 — 알림 · 집계 · 소재 · 리스트 */
-      { id: 'work-alerts', label: '알림', kind: 'work-alerts' },
+      /* 오피스 메뉴 첫 줄 — 메모 · 워크집계 · 소재 · 리스트 */
+      { id: 'work-alerts', label: '메모', kind: 'work-alerts' },
       { id: 'work-tally', label: '워크집계', kind: 'work-tally' },
       { id: 'work-dog', label: '소재', subs: [
         { k: 'work-dog', t: '반려견' }
       ] },
-      /* 리스트 — 업무지시하면 제품 분석 · SEO 분석 두 사원이 바로 맡아요 */
+      /* 리스트 — 업무지시하면 제품리뷰(제품분석 + SEO분석) 사원이 바로 맡아요 */
       { id: 'work-boss', label: '리스트', kind: 'work-boss' },
-      { id: 'work-product', label: '제품 및 브랜드 분석', subs: [
-        { k: 'wk-analysis:product', t: '제품 분석' },
-        { k: 'wk-approved:product', t: '승인건' },
-        { k: 'wk-set:product', t: '설정' }
+      /* 제품리뷰 — 옛 두 탭을 하나로 (왼쪽 제품분석 · 오른쪽 SEO분석) */
+      { id: 'work-review', label: '제품리뷰', subs: [
+        { k: 'wk-analysis:review', t: '분석' },
+        { k: 'wk-approved:review', t: '승인건' },
+        { k: 'wk-set:review', t: '설정' }
       ] },
-      { id: 'work-seo', label: 'SEO 및 키워드 분석', subs: [
-        { k: 'wk-analysis:seo', t: 'SEO 분석' },
-        { k: 'wk-approved:seo', t: '승인건' },
-        { k: 'wk-set:seo', t: '설정' }
+      /* 글감분석 — 소재 > 반려견 업무지시가 여기로 올려요 */
+      { id: 'work-idea', label: '글감분석', subs: [
+        { k: 'wk-analysis:idea', t: '글감분석' },
+        { k: 'wk-approved:idea', t: '승인건' },
+        { k: 'wk-set:idea', t: '설정' }
       ] }
     ],
     house: [
+      /* 달력 부제는 없앴어요 — DAILY 안에 D-DAY와 달력이 함께 있어요 */
       { id: 'daily', label: '데일리', subs: [
-        { k: 'daily-cal', t: '달력' }, { k: 'room:1', t: 'DAILY' }, { k: 'daily-memo', t: '일기장' }
+        { k: 'room:1', t: 'DAILY' }, { k: 'daily-memo', t: '일기장' }
       ] },
       { id: 'ledger', label: '가계부', kind: 'ledger', subs: [
         { k: 'shop-want', t: '살 것' }, { k: 'shop-bought', t: '산 것' }, { k: 'shop-cons', t: '소모품' }
@@ -15191,7 +15209,7 @@
     var ids = cats.map(function (c) { return c.id; });
     var cur = Array.isArray(d.menuOrder[key]) ? d.menuOrder[key].filter(function (id) { return ids.indexOf(id) >= 0; }) : [];
     /* 업무 브리핑·보고서 옆 첫 줄에 들어가는 칸 — 저장된 차례에 없으면 그 자리에 끼워 넣어요 */
-    var firstRow = (wing === 'office' ? ['work-alerts', 'work-tally', 'work-dog', 'work-boss', 'work-product', 'work-seo'] : []);
+    var firstRow = (wing === 'office' ? ['work-alerts', 'work-tally', 'work-dog', 'work-boss', 'work-review', 'work-idea'] : []);
     var at = cur.indexOf('report');
     ids.forEach(function (id) {
       if (cur.indexOf(id) >= 0) return;
@@ -15293,6 +15311,10 @@
           var giN = 0;
           try { giN = (window.KH && KH.workApprovalCount) ? KH.workApprovalCount() : 0; } catch (e) { giN = 0; }
           if (giN > 0) badge = '<i class="ow-cats-badge">' + giN + '</i>';
+        } else if (sub.k === 'wk-analysis:review' || sub.k === 'wk-analysis:idea') {
+          var pn = 0;
+          try { pn = (window.KH && KH.workPendingCount) ? KH.workPendingCount(sub.k === 'wk-analysis:idea' ? 'idea' : 'review') : 0; } catch (e2) { pn = 0; }
+          if (pn > 0) badge = '<i class="ow-cats-badge">' + pn + '</i>';
         }
         html += '<button type="button" class="ow-cats-sub' + (on2 ? ' on' : (open2 ? ' open' : '')) + '" data-act="kk-pop" data-kind="' + esc(sub.k) + '">' + esc(sub.t) + badge + '</button>';
       });
@@ -15544,6 +15566,11 @@
         + '<div class="kk-room-slot" data-room="2"></div></div>';
     }
     if (kkRoomKind(kind)) return '<div class="kk-room-slot" data-room="' + kkRoomKind(kind).room + '"></div>';
+    if (kind === 'wk-analysis:review') return (KH.workReviewHtml ? KH.workReviewHtml('pending') : '');
+    if (kind === 'wk-approved:review') return (KH.workReviewHtml ? KH.workReviewHtml('accepted') : '');
+    if (kind === 'wk-set:review') return (KH.workReviewSettingsHtml ? KH.workReviewSettingsHtml() : '');
+    if (kind === 'wk-analysis:idea') return (KH.workIdeaHtml ? KH.workIdeaHtml('pending') : '');
+    if (kind === 'wk-approved:idea') return (KH.workIdeaHtml ? KH.workIdeaHtml('accepted') : '');
     if (kind === 'wk-analysis:product' || kind === 'wk-analysis:seo') return (KH.workAnalysisHtml ? KH.workAnalysisHtml(kind.split(':')[1]) : '');
     if (kind === 'wk-approved:product' || kind === 'wk-approved:seo') return (KH.workApprovedCardsHtml ? KH.workApprovedCardsHtml(kind.split(':')[1]) : '');
     if (kind === 'brief') {
@@ -15567,7 +15594,7 @@
     if (kind === 'wk-review') return (KH.workReviewResultHtml ? KH.workReviewResultHtml() : '');
     if (kind === 'wk-approved') return (KH.workApprovedHtml ? KH.workApprovedHtml() : '');
     if (kind.indexOf('wk-done:') === 0) return (KH.workDoneHtml ? KH.workDoneHtml(kind.slice(8)) : '');
-    if (kind.indexOf('wk-set:') === 0) return (KH.workSetHtml ? KH.workSetHtml(kind.slice(7)) : '');
+    if (kind.indexOf('wk-set:') === 0) return (kind === 'wk-set:idea' && KH.workIdeaSettingsHtml ? KH.workIdeaSettingsHtml() : (KH.workSetHtml ? KH.workSetHtml(kind.slice(7)) : ''));
     if (kind.indexOf('wk-stage:') === 0) return (KH.workDoneHtml ? KH.workDoneHtml(kind.slice(9)) : '');
     if (kind === 'work-set') return (KH.workSetHtml ? KH.workSetHtml('team') : '');
     if (kind === 'wk-examples') return (KH.workExamplesHtml ? KH.workExamplesHtml() : '');
