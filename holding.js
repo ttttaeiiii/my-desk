@@ -2006,7 +2006,7 @@
     }
     if (key === GROUP_KEYS.vote) return '16마리 투표';
     var g = groupByKey(key);
-    if (g && g.dept) return deptName(g.dept) + ' · ' + botKeys(g.dept).length + '명';
+    if (g && g.dept) return deptName(g.dept) + ' · ' + deptStaff(g.dept).length + '명';
     if (key === GROUP_KEYS.company) return '부서 간 업무 전달';
     return '그룹톡';
   }
