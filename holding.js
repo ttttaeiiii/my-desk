@@ -388,6 +388,21 @@
   /* 이름 옆에 붙는 맡은 업무 — 직급은 쓰지 않아요 */
   function botRoleText(code) { return botRole(code); }
 
+  /* 예전에 저장된 '[오늘 업무 브리핑 · 부서]' 머리말은 보여 줄 때 걷어내요 */
+  function briefHeadless(text) {
+    var t = String(text == null ? '' : text);
+    return t.replace(/^\s*\[[^\]\n]*브리핑[^\]\n]*\]\s*/i, '');
+  }
+  /* 이름 밑 한 줄 — 마지막 채팅 내용 (머리말·줄바꿈 없이) */
+  function lastPreviewOf(key) {
+    var chat = chatOf(key, false);
+    for (var i = chat.length - 1; i >= 0; i--) {
+      var t = briefHeadless(chat[i] && chat[i].text).replace(/\s+/g, ' ').trim();
+      if (t) return t;
+    }
+    return '';
+  }
+
   /* ---------------------------------------------------------
      2-1. 말하는 사원 고르기 — 지금 부서와 맡은 업무를 보고 정해요
      · 부서를 옮긴 사원·지운 사원은 그 방에서 부르지 않아요
@@ -1573,8 +1588,8 @@
       if (!lines.length || !staff.length) return;
       staff.forEach(function (code, i) {
         var mine = staff.length === 1 ? lines : [lines[i % lines.length]];
-        var text = '[오늘 업무 브리핑 · ' + deptName(dept) + ']\n'
-          + mine.map(function (l) { return '· ' + l; }).join('\n')
+        /* 머리말('[오늘 업무 브리핑 · 부서]') 없이 맡은 일만 깔끔하게 보내요 */
+        var text = mine.map(function (l) { return '· ' + l; }).join('\n')
           + '\n\n' + wkOneLine(code);
         var key = 'b:' + code;
         var chat = chatOf(key, false);
@@ -2077,7 +2092,7 @@
     return chat.length ? chat[chat.length - 1] : null;
   }
   function preview(text) {
-    return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 34);
+    return briefHeadless(text).replace(/\s+/g, ' ').trim().slice(0, 34);
   }
 
   function chatName(key) {
@@ -7529,7 +7544,7 @@
         html += '<div class="kh-frow" data-bot="' + code + '">'
           + '<button type="button" class="kh-frow-main" data-kh="open-chat" data-key="b:' + esc(code) + '" title="' + esc(botName(code) + ' · 누르면 채팅') + '">'
           + avatar(code, 38)
-          + '<span class="kh-frow-body"><b>' + esc(botName(code)) + '</b><em>' + esc(botRoleText(code)) + '</em></span>'
+          + '<span class="kh-frow-body"><b>' + esc(botName(code)) + '</b><em>' + esc(lastPreviewOf('b:' + code)) + '</em></span>'
           + (un ? '<span class="kh-unread">' + un + '</span>' : '')
           + '</button>'
           + '<button type="button" class="kh-frow-e" data-kh="friend-edit" data-bot="' + esc(code) + '" aria-label="' + esc(botName(code)) + ' 수정">✎</button>'
@@ -7792,7 +7807,7 @@
       : '';
     return '<div class="kh-m bot">' + avatar(m.code, 28)
       + '<div class="kh-m-side">' + (isGroup ? '<em class="kh-m-name">' + esc(botName(m.code)) + '</em>' : '')
-      + '<div class="kh-mb bot">' + linkify(m.text) + '</div>' + acts + '</div>' + timeTag + '</div>';
+      + '<div class="kh-mb bot">' + linkify(briefHeadless(m.text)) + '</div>' + acts + '</div>' + timeTag + '</div>';
   }
 
   function talkHtml() {
@@ -10156,7 +10171,7 @@
       + (it.due ? '<i class="wk-badge due">' + esc(K.md(it.due)) + '</i>' : '')
       + (dday ? '<i class="wk-badge dday ' + esc(wkDDayTone(it.due)) + '">' + esc(dday) + '</i>' : '')
       + (it.insta ? '<i class="wk-badge insta">인스타</i>' : '')
-      + (it.blog ? '<i class="wk-badge insta">블로그</i>' : '')
+      + (it.blog ? '<i class="wk-badge blog">블로그</i>' : '')
       + '</span>'
       + (sub.length ? '<span class="wk-row-sub">' + esc(sub.join(' · ')) + '</span>' : '')
       + (it.realReview ? '<span class="wk-row-brief">' + esc(String(it.realReview).replace(/\s+/g, ' ').trim().slice(0, 90)) + '</span>' : '')
@@ -10284,8 +10299,8 @@
       + '<input type="text" name="platform" maxlength="14" placeholder="플랫폼" aria-label="플랫폼" data-plat-pick="1" autocomplete="off">'
       + '<input type="text" name="amount" inputmode="numeric" maxlength="12" placeholder="금액" aria-label="금액">'
       + '<input type="date" name="due" aria-label="기간">'
-      + '<label class="wk-insta-pick"><input type="checkbox" name="insta"><span>인스타</span></label>'
-      + '<label class="wk-insta-pick"><input type="checkbox" name="blog" checked><span>블로그</span></label>'
+      + '<label class="wk-insta-pick pick-insta"><input type="checkbox" name="insta"><span>인스타</span></label>'
+      + '<label class="wk-insta-pick pick-blog"><input type="checkbox" name="blog" checked><span>블로그</span></label>'
       + '</div>'
       + '<div class="wk-plan-more">'
       + (K.workPlanExtraHtml ? K.workPlanExtraHtml({}) : '')

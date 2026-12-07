@@ -5217,6 +5217,9 @@
     state.wnOrder = out;
     state.workNotes = notes;
     save();
+    /* 바꾼 차례가 폰·PC 어디서나 같게 보이도록 바로 올려요 */
+    try { toast('순서를 저장했어요'); } catch (e1) { /* 무시 */ }
+    try { if (gistOn()) gistPush(true); } catch (e2) { /* 무시 */ }
   }
   function saveChGoalOrder(list) {
     if (!list) return;
@@ -6193,8 +6196,8 @@
     if (parts.platform) html += '<em class="wl-plat">' + esc(parts.platform) + '</em>';
     if (it.brand) html += '<em class="wl-brand">' + esc(it.brand) + '</em>';
     if (it.ctype) html += '<em class="wl-type">' + esc(String(it.ctype).replace('실사용 후기형', '후기형')) + '</em>';
-    if (it.insta) html += '<em class="wl-insta-chip">인스타</em>';
-    if (it.blog) html += '<em class="wl-insta-chip">블로그</em>';
+    if (it.insta) html += '<em class="wl-insta-chip wl-insta">인스타</em>';
+    if (it.blog) html += '<em class="wl-insta-chip wl-blog">블로그</em>';
     if (parts.amount) html += '<b class="wl-amt">' + esc(wonText(parts.amount)) + '</b>';
     html += '<button class="wl-due" data-act="wl-due" data-id="' + esc(it.id) + '" aria-label="' + esc(label) + ' 기한 바꾸기" title="기한 바꾸기">';
     html += it.due ? workDueBadge(it.due) : '<span class="wl-date add">＋ 날짜</span>';
@@ -6610,53 +6613,42 @@
     if (btn) btn.classList.toggle('on', !!workSearchNorm());
   }
 
-  /* 3번 방 '자주 쓰는 문구' 접힘 상태 — 이 기기에 기억해 둬요 (기본은 접힘)
-     · 기본이 펼침이던 예전 기억(v1)은 쓰지 않고, 처음엔 둘 다 접힌 채로 시작해요 */
+  /* 3번 방 '자주 쓰는 문구' 접힘 상태 — 2026-12-08부터 기본은 늘 접힘이에요
+     · 펼침은 이번에 앱을 켜 둔 동안만 기억하고, 다시 열면 전부 접힌 채로 시작해요 */
   var PHRASES_OPEN_KEY = 'kk-phrases-open-v2';
   var phrasesOpenMemo = null;
   function phrasesOpen() {
-    if (phrasesOpenMemo !== null) return phrasesOpenMemo;
-    var v = null;
-    try { v = window.localStorage.getItem(PHRASES_OPEN_KEY); } catch (e) { v = null; }
-    phrasesOpenMemo = (v === null) ? false : (v === '1');
-    return phrasesOpenMemo;
+    return phrasesOpenMemo === true;
   }
   function setPhrasesOpen(on) {
     phrasesOpenMemo = !!on;
-    try { window.localStorage.setItem(PHRASES_OPEN_KEY, on ? '1' : '0'); } catch (e) { /* 무시 */ }
   }
 
   /* ---------- 3번 방 접이식 메모 칸 (자주 쓰는 문구 · 글감 소재 · 내가 만든 칸) ---------- */
   var WN_OPEN_KEY = 'kk-wn-open-v2';
   var wnOpenMap = null;
   var wnDraft = {};
-  /* 2026-12-07 — '자주 쓰는 문구'·'소스'가 알림 탭으로 옮겨졌어요.
-     옮겨 온 메모장이 처음엔 접혀 보이도록 열림 기억을 한 번만 비워요. */
+  /* 2026-12-08 — 메모장은 늘 접힌 채로 시작해요.
+     예전에 저장해 둔 펼침 기억이 기본을 덮어쓰지 않게 앱을 열 때마다 비워요. */
   try {
-    if (!window.localStorage.getItem('kk-alert-fold-v1')) {
-      window.localStorage.setItem('kk-alert-fold-v1', '1');
-      window.localStorage.removeItem(PHRASES_OPEN_KEY);
-      window.localStorage.removeItem(WN_OPEN_KEY);
-      phrasesOpenMemo = null;
-      wnOpenMap = null;
-    }
+    window.localStorage.removeItem(PHRASES_OPEN_KEY);
+    window.localStorage.removeItem(WN_OPEN_KEY);
+    window.localStorage.removeItem('kk-cbmemo-open-v1');
+    phrasesOpenMemo = null;
+    wnOpenMap = null;
   } catch (e) { /* 무시 */ }
+  /* 메모장 펼침은 이번에 앱을 켜 둔 동안만 — 다시 열면 전부 접힌 채로 시작해요 */
   function wnOpenAll() {
-    if (wnOpenMap) return wnOpenMap;
-    var raw = null;
-    try { raw = window.localStorage.getItem(WN_OPEN_KEY); } catch (e) { raw = null; }
-    try { wnOpenMap = raw ? (JSON.parse(raw) || {}) : {}; } catch (e) { wnOpenMap = {}; }
     if (!wnOpenMap || typeof wnOpenMap !== 'object') wnOpenMap = {};
     return wnOpenMap;
   }
   function wnOpen(id) {
     var m = wnOpenAll();
-    return m[id] === undefined ? false : !!m[id];
+    return m[id] === true;
   }
   function setWnOpen(id, on) {
     var m = wnOpenAll();
     m[id] = !!on;
-    try { window.localStorage.setItem(WN_OPEN_KEY, JSON.stringify(m)); } catch (e) { /* 무시 */ }
   }
   function workNoteById(id) {
     for (var i = 0; i < state.workNotes.length; i++) if (state.workNotes[i].id === id) return state.workNotes[i];
@@ -7633,6 +7625,21 @@
     try { aiUsageWatch(slotId); } catch (e) { /* 무시 */ }
     try { if (window.KH && KH.paintUsageWins) KH.paintUsageWins(); } catch (e) { /* 무시 */ }
   }
+  /* 429 본문이 '하루 한도'를 말할 때만 그 칸을 오늘 100%로 (분당 제한은 잠깐이라 100%로 두지 않아요) */
+  function geminiDailyQuota(err) {
+    var t = String((err && (err.detail || err.message)) || '');
+    if (!t) return false;
+    return /per\s*day|perday|daily|일일|하루|day\s*quota/i.test(t);
+  }
+  function clearSlotOver(slotId) {
+    if (!slotId) return;
+    var u = usageToday();
+    if (!u.over[slotId]) return;
+    delete u.over[slotId];
+    saveUsage(u);
+    try { if (window.KH && KH.paintUsageWins) KH.paintUsageWins(); } catch (e) { /* 무시 */ }
+    try { if (window.KH && KH.paintTopBar) KH.paintTopBar(); } catch (e2) { /* 무시 */ }
+  }
   /* 429를 받은 칸은 오늘 100%로 */
   function markSlotOver(slotId) {
     if (!slotId) return;
@@ -7644,10 +7651,11 @@
   }
   function aiUsagePct(slotId) {
     var u = usageToday();
-    if (u.over[slotId]) return 100;
     var n = Number(u.slots[slotId] || 0);
-    if (!n) return 0;
-    return Math.max(1, Math.min(100, Math.round((n / GEMINI_DAY_CAP) * 100)));
+    var pct = n ? Math.max(1, Math.min(99, Math.round((n / GEMINI_DAY_CAP) * 100))) : 0;
+    /* 그 칸이 오늘 일일 한도를 넘겨 429를 받았을 때만 100% — 다시 성공하면 풀려요 */
+    if (u.over[slotId]) return 100;
+    return pct;
   }
   function aiUsageText(slotId) {
     var p = aiUsagePct(slotId);
@@ -7970,6 +7978,7 @@
         : callGeminiWithKey(item.key, systemText, history, userText, o2);
       return run.then(function (text) {
         aiProviderUsed = item.slot.label;
+        clearSlotOver(item.slot.id);
         return text;
       }).catch(function (err) {
         /* 중지·시간 초과로 멈춘 작업은 다음 키로 이어 가지 않아요 */
@@ -8038,7 +8047,6 @@
         top_p: 0.95,
         max_tokens: Math.max(16, Number(opts.maxTokens) || 300)
       };
-      if (!opts.quiet) bumpCall();
       return fetch(GROQ_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
@@ -8071,6 +8079,8 @@
 
   function callGeminiRun(key, systemText, history, userText, opts) {
     opts = opts || {};
+    /* 이 키로 부른 횟수 — 모델·주소를 여러 번 시도해도 한 번만 세요 */
+    if (!opts.quiet) bumpCall(opts.slot);
     var contents = (history || []).slice(-8).map(function (m) {
       return { role: m.role === 'model' ? 'model' : 'user', parts: [{ text: String(m.text || '') }] };
     });
@@ -8128,7 +8138,6 @@
       if (mode === 'header') headers['x-goog-api-key'] = key;
       var outer = opts._signal || null;
       if (outer && outer.aborted) return Promise.reject(abortErr());
-      if (!opts.quiet) bumpCall(opts.slot);
       var ctl = null;
       try { if (typeof AbortController !== 'undefined') ctl = new AbortController(); } catch (e0) { ctl = null; }
       /* 빠른 단계는 30초, 보통 45초, 머리를 쓰는 분석은 한 모델에 55초,
@@ -8197,7 +8206,7 @@
     function postKeyOnly(url, urlQuery, bodyStr) {
       return post(url, 'header', bodyStr).catch(function (err) {
         lastErr = err;
-        if (err && err.status === 429 && !/pro/.test(String(tryingModel || ''))) markSlotOver(opts.slot);
+        if (err && err.status === 429 && !/pro/.test(String(tryingModel || '')) && geminiDailyQuota(err)) markSlotOver(opts.slot);
         /* 중지·시간 초과는 주소를 바꿔 다시 해도 같아요 — 바로 다음 모델·키로 넘겨요 */
         if (err && (err.aborted || err.timeout)) throw err;
         /* 한도 초과(429)·서버 오류(5xx)·모델 없음(404)은 키 방식 문제가 아니라 쿼리로 다시 해도 같아요 */
@@ -14154,10 +14163,6 @@
   var cbMemoOpenMap = null;
   var CB_MEMO_OPEN_KEY = 'kk-cbmemo-open-v1';
   function cbMemoOpenAll() {
-    if (cbMemoOpenMap) return cbMemoOpenMap;
-    var raw = null;
-    try { raw = window.localStorage.getItem(CB_MEMO_OPEN_KEY); } catch (e) { raw = null; }
-    try { cbMemoOpenMap = raw ? (JSON.parse(raw) || {}) : {}; } catch (e) { cbMemoOpenMap = {}; }
     if (!cbMemoOpenMap || typeof cbMemoOpenMap !== 'object') cbMemoOpenMap = {};
     return cbMemoOpenMap;
   }
@@ -14169,7 +14174,6 @@
   function setCbMemoOpen(id, on) {
     var m = cbMemoOpenAll();
     m[id] = !!on;
-    try { window.localStorage.setItem(CB_MEMO_OPEN_KEY, JSON.stringify(m)); } catch (e) { /* 무시 */ }
   }
   document.addEventListener('toggle', function (e) {
     var el = e.target;
@@ -15412,6 +15416,8 @@
   function owCatsPaint() {
     var host = $('#ow-cats');
     if (!host) return;
+    /* 꾹 눌러 옮기는 중에는 다시 그리지 않아요 (잡고 있던 탭이 사라지면 순서가 저장되지 않아요) */
+    if (owCatDrag && owCatDrag.active) return;
     /* 팝업이 열려 있어도 큰 제목 바는 늘 맨 위에 그대로 둬요 */
     var kind = kkPopKind || '';
     if (kind !== owCatKindSeen) {
@@ -15445,46 +15451,67 @@
     }
   }
 
-  /* 큰 제목을 꾹 눌러 순서 바꾸기 */
+  /* 큰 제목을 꾹 눌러(350ms) 옮기기 — 폰 터치·PC 마우스 모두 같은 길로 다뤄요.
+     · 꾹 누르는 동안 손가락을 잡아 두어(포인터 캡처) 스크롤에 뺏기지 않게 해요
+     · 옮기는 중에 화면이 다시 그려져도 잡고 있던 탭을 같은 이름으로 다시 찾아 이어요 */
   var owCatDrag = null, owCatMoved = false;
+  function owCatChipById(id) {
+    var row = document.getElementById('ow-cats-row');
+    return row && id ? row.querySelector('[data-owcat="' + id + '"]') : null;
+  }
   document.addEventListener('pointerdown', function (e) {
     var row = document.getElementById('ow-cats-row');
     if (!row || !e.target.closest) return;
     var chip = e.target.closest('[data-owcat]');
     if (!chip || !row.contains(chip)) return;
     if (e.pointerType === 'mouse' && e.button > 0) return;
+    if (e.isPrimary === false) return;
     owCatMoved = false;
-    owCatDrag = {
-      el: chip, x: e.clientX, y: e.clientY, active: false,
-      timer: window.setTimeout(function () {
-        if (!owCatDrag) return;
-        owCatDrag.active = true;
-        chip.classList.add('dragging');
-        try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) { /* 무시 */ }
-      }, 350)
+    var d = {
+      id: chip.getAttribute('data-owcat') || '',
+      el: chip, x: e.clientX, y: e.clientY, active: false, pid: e.pointerId,
+      timer: 0
     };
+    d.timer = window.setTimeout(function () {
+      if (owCatDrag !== d) return;
+      d.active = true;
+      owCatMoved = true;
+      if (d.el && d.el.classList) d.el.classList.add('dragging');
+      try { if (d.pid !== undefined && d.el.setPointerCapture) d.el.setPointerCapture(d.pid); } catch (err) { /* 무시 */ }
+      try { if (navigator.vibrate) navigator.vibrate(8); } catch (err2) { /* 무시 */ }
+    }, 350);
+    owCatDrag = d;
+    chip.classList.add('pressing');
   });
   document.addEventListener('pointermove', function (e) {
-    if (!owCatDrag) return;
     var d = owCatDrag;
+    if (!d) return;
     if (!d.active) {
       if (Math.abs(e.clientX - d.x) > 9 || Math.abs(e.clientY - d.y) > 9) {
         window.clearTimeout(d.timer);
+        if (d.el && d.el.classList) d.el.classList.remove('pressing');
         owCatDrag = null;
       }
       return;
     }
     if (e.cancelable) e.preventDefault();
     owCatMoved = true;
-    var row = d.el.parentNode;
+    var row = document.getElementById('ow-cats-row');
     if (!row) return;
+    /* 화면이 다시 그려져 잡고 있던 칸이 사라졌으면 같은 이름으로 다시 찾아요 */
+    if (!d.el || !d.el.isConnected) {
+      var again = owCatChipById(d.id);
+      if (!again) return;
+      d.el = again;
+      again.classList.add('dragging');
+    }
     var chips = Array.prototype.slice.call(row.querySelectorAll('[data-owcat]'));
     var target = null;
     chips.forEach(function (c) {
       if (c === d.el) return;
       var r = c.getBoundingClientRect();
       if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
-        target = { el: c, after: e.clientX > r.left + r.width / 2 };
+        target = { el: c, after: (e.clientY > r.top + r.height * 0.6) || (e.clientX > r.left + r.width / 2) };
       }
     });
     if (target) {
@@ -15493,22 +15520,37 @@
     }
   }, { passive: false });
   function owCatDragEnd() {
-    if (!owCatDrag) return;
     var d = owCatDrag;
-    window.clearTimeout(d.timer);
+    if (!d) return;
     owCatDrag = null;
-    d.el.classList.remove('dragging');
-    if (!d.active) return;
-    var row = d.el.parentNode;
+    window.clearTimeout(d.timer);
+    if (!d.active) {
+      if (d.el && d.el.classList) d.el.classList.remove('pressing');
+      return;
+    }
+    if (d.el && d.el.classList) { d.el.classList.remove('dragging'); d.el.classList.remove('pressing'); }
+    var row = document.getElementById('ow-cats-row');
     if (!row) return;
     var ids = Array.prototype.slice.call(row.querySelectorAll('[data-owcat]')).map(function (c) { return c.getAttribute('data-owcat'); });
+    if (!ids.length) return;
     var wing = wingNow();
     var full = ids.slice();
     kkMenuOrder(wing, kkCats(wing)).forEach(function (id) { if (full.indexOf(id) < 0) full.push(id); });
     kkMenuSaveOrder(wing, full);
+    /* 바꾼 순서가 폰·PC에서 똑같이 보이도록 바로 올려요 */
+    try { toast('탭 순서를 저장했어요'); } catch (e1) { /* 무시 */ }
+    try { if (gistOn()) gistPush(true); } catch (e2) { /* 무시 */ }
   }
   document.addEventListener('pointerup', owCatDragEnd);
-  document.addEventListener('pointercancel', owCatDragEnd);
+  document.addEventListener('pointercancel', function () {
+    /* 손가락이 끊겨도 옮긴 자리는 그대로 저장해요 */
+    owCatDragEnd();
+  });
+  /* 꾹 누를 때 뜨는 브라우저 메뉴는 막아요 */
+  document.addEventListener('contextmenu', function (e) {
+    var chip = e.target && e.target.closest ? e.target.closest('[data-owcat]') : null;
+    if (chip && document.getElementById('ow-cats-row') && document.getElementById('ow-cats-row').contains(chip)) e.preventDefault();
+  });
   /* 끌어 옮긴 뒤에는 누르기를 삼켜요 */
   document.addEventListener('click', function (e) {
     if (!owCatMoved) return;
@@ -15667,13 +15709,19 @@
     if (kind === 'work-set') return (KH.workSetHtml ? KH.workSetHtml('team') : '');
     if (kind === 'wk-examples') return (KH.workExamplesHtml ? KH.workExamplesHtml() : '');
     if (kind === 'work-alerts') {
-      /* 알림 — 예전 '자주 쓰는 문구'와 '소스' 메모까지 한 탭에 모아요 (저장값은 그대로) */
-      var wnCard = '<div class="kk-alert-notes">';
-      var srcNote = kkWorkNoteByWords(['소스', '소재']);
-      if (srcNote) wnCard += workNoteCardHtml(srcNote, false);
-      kkExtraNotes().forEach(function (n) { wnCard += workNoteCardHtml(n, false); });
+      /* 알림 — 예전 '자주 쓰는 문구'와 '소스' 메모까지 한 탭에 모아요 (저장값은 그대로)
+         · 저장된 차례(state.wnOrder)대로 그려서 꾹 눌러 바꾼 순서가 다시 열어도 그대로 남아요 */
+      var kkCards = { alerts: alarmCardHtml(false), phrases: phraseCardHtml(false) };
+      var dogNote = kkWorkNoteByWords(['반려견']);
+      (state.workNotes || []).forEach(function (n) {
+        if (!n || n.hr) return;                       /* 구분선은 메모 탭에 두지 않아요 */
+        if (dogNote && n.id === dogNote.id) return;   /* 반려견은 소재 > 반려견에서 봐요 */
+        kkCards[n.id] = workNoteCardHtml(n, false);
+      });
+      var wnCard = '<div class="kk-alert-wrap">';
+      workCardOrder().forEach(function (k) { if (kkCards[k]) wnCard += kkCards[k]; });
       wnCard += '</div>';
-      return '<div class="kk-alert-wrap">' + alarmCardHtml(false) + phraseCardHtml(false) + wnCard + '</div>';
+      return wnCard;
     }
     if (kind === 'work-dog') return (KH.workSourceHtml ? KH.workSourceHtml(kkEnsureNote('work-dog').id) : workNoteCardHtml(kkEnsureNote('work-dog'), true));
     if (kind === 'work-src') return '<div class="kk-alert-wrap">' + alarmCardHtml(false) + phraseCardHtml(false) + '<div class="kk-alert-notes">' + workNoteCardHtml(kkEnsureNote('work-src'), false) + '</div></div>';

@@ -5840,3 +5840,67 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 }
 
 .ow-links:empty{display:none}
+
+/* =========================================================
+   2026-12-08 — ① 하우스 PT PC 균형 2열 · ② 하우스 메모 전체 폭
+   ========================================================= */
+@media (min-width:760px){
+  /* PT — 화면 끝까지 늘어나던 카드를 1180px 안에서 두 칸으로 */
+  .ow-side .kk-pop-body .kk-pt{
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px 16px;align-items:start;
+    max-width:1180px;
+  }
+  .ow-side .kk-pop-body .kk-pt > .pt-weight{grid-column:1;grid-row:1;margin:0;min-width:0}
+  .ow-side .kk-pop-body .kk-pt > .pt-weight .pt-w-cell b{font-size:15px}
+  .ow-side .kk-pop-body .kk-pt > .pt-weight .pt-w-cell span{font-size:9.5px}
+  /* 방 칸·스택은 격자에 그대로 풀어 놓고, 수면 타이머는 체중 상태 옆에 */
+  .ow-side .kk-pop-body .kk-pt > .kk-room-slot{display:contents}
+  .ow-side .kk-pop-body .kk-pt .diy-stack{display:contents}
+  .ow-side .kk-pop-body .kk-pt .diy-block[data-block="sleep"]{grid-column:2;grid-row:1;min-width:0;margin:0}
+  .ow-side .kk-pop-body .kk-pt .diy-block[data-block="diet"]{grid-column:1 / -1;min-width:0;margin:0}
+  .ow-side .kk-pop-body .kk-pt .diy-block[data-block="diet"] .dz-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .ow-side .kk-pop-body .kk-pt .diy-block[data-block="diet"] .dz-grid .dz-weigh{grid-column:auto}
+  .ow-side .kk-pop-body .kk-pt .diy-block[data-block="sleep"] .sleep-card{height:100%}
+
+  /* 하우스 메모 — 한 칸에만 갇히던 메모장 묶음을 팝업 전체 폭으로 */
+  .ow-side .kk-pop-body .kk-room-slot[data-room="4"] .diy-stack{display:block}
+  .ow-side .kk-pop-body .kk-room-slot[data-room="4"] .diy-block{min-width:0;margin-bottom:0}
+  .ow-side .kk-pop-body .kk-room-slot[data-room="4"] .memo-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:1240px){
+  .ow-side .kk-pop-body .kk-room-slot[data-room="4"] .memo-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+/* =========================================================
+   2026-12-08 — ⑥ 리스트 블로그 / 인스타 색 구분 (민트 · 로즈)
+   ========================================================= */
+.wk-badge.blog{background:#e3f6ec;color:#2f7a58;border:1px solid rgba(120,185,150,.55)}
+.wk-badge.insta{background:#ffe3ee;color:#b0446a;border:1px solid rgba(228,148,180,.55)}
+/* 목록 줄의 옛 칩(wl)도 같은 색으로 */
+.wl-insta-chip.wl-blog{background:#e3f6ec;color:#2f7a58}
+.wl-insta-chip.wl-insta{background:#ffe3ee;color:#b0446a}
+
+/* 작성·수정 폼 — 블로그 칸은 민트, 인스타 칸은 로즈 */
+.wk-insta-pick{color:#7a6a80}
+.wk-insta-pick:has(input[name="blog"]){color:#2f7a58}
+.wk-insta-pick:has(input[name="insta"]){color:#b0446a}
+.wk-insta-pick input[name="blog"]{accent-color:#6cc39a}
+.wk-insta-pick input[name="insta"]{accent-color:#e291b3}
+.wl-insta-pick:has(input[name="blog"]){background:#eefaf3;border-color:rgba(120,185,150,.6)}
+.wl-insta-pick:has(input[name="insta"]){background:#fff1f6;border-color:rgba(228,148,180,.6)}
+.wl-insta-pick:has(input[name="blog"]) span{color:#2f7a58}
+.wl-insta-pick:has(input[name="insta"]) span{color:#b0446a}
+.wl-insta-pick input[name="blog"]:checked{background:#5fbb92;border-color:#5fbb92}
+.wl-insta-pick input[name="insta"]:checked{background:#dd7fa6;border-color:#dd7fa6}
+.wl-insta-pick input[name="blog"]:checked + span{color:#2f7a58}
+.wl-insta-pick input[name="insta"]:checked + span{color:#b0446a}
+
+/* =========================================================
+   2026-12-08 — ③ 오피스 상단 메뉴 탭 꾹 눌러 옮기기
+   ========================================================= */
+.ow-cats-row{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ow-cat{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ow-cat.pressing{transform:scale(.96);background:#efe6fa}
+.ow-cat.dragging{opacity:.55;box-shadow:0 4px 12px rgba(120,90,140,.25);transform:scale(1.02)}
