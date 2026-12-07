@@ -11035,7 +11035,7 @@
   var wkRunToken = 0;
   var wkRunStopped = false;
   var wkAbort = null;              /* 지금 돌고 있는 AI 호출을 끊는 장치 */
-  var WK_CALL_TIMEOUT_MS = 45000;  /* 한 단계는 45초까지만 기다려요 */
+  var WK_CALL_TIMEOUT_MS = 90000;  /* 한 단계는 90초까지 기다려요 */
 
   /* WORK가 돌고 있는지 — app.js가 Gist 자동 불러오기를 미룰 때 봐요 */
   function wkIsBusy() { return !!wkBusy; }

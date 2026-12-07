@@ -7523,6 +7523,14 @@
   /* ListModels로 찾은 목록 — 이 탭이 열려 있는 동안만 기억해요 (폰에는 저장하지 않음) */
   var geminiDiscovery = { stamp: '', models: null, pending: null, pendingStamp: '', failStamp: '', failAt: 0 };
   var geminiActiveModels = GEMINI_MODELS.slice();
+  /* 이 세션에서 404(모델 없음)로 확인된 모델 — 다음 단계들이 같은 없는 모델을 다시 찌르지 않게 */
+  var geminiDeadModels = {};
+  function geminiMarkDead(model) {
+    if (!model) return;
+    geminiDeadModels[model] = true;
+    var at = geminiActiveModels.indexOf(model);
+    if (at >= 0 && geminiActiveModels.length > 1) geminiActiveModels.splice(at, 1);
+  }
   var geminiModelUsed = '';
   var aiProviderUsed = '';   /* 마지막으로 답한 키 — 제미나이 1·제미나이 2·Groq */
   var aiModelUsed = '';
@@ -7547,6 +7555,7 @@
     geminiCheck = { state: '', text: '' };
     geminiDiscovery = { stamp: '', models: null, pending: null, pendingStamp: '', failStamp: '', failAt: 0 };
     geminiActiveModels = GEMINI_MODELS.slice();
+    geminiDeadModels = {};
     geminiModelUsed = '';
     aiProviderUsed = '';
     aiModelUsed = '';
@@ -7942,7 +7951,7 @@
       });
   }
 
-  /* 응답이 오지 않을 때 그만 기다리기 — opts.timeoutMs(예: 45초)를 주면
+  /* 응답이 오지 않을 때 그만 기다리기 — opts.timeoutMs(예: 90초)를 주면
      그 시간이 지나면 요청을 끊고 'timeout' 오류로 끝내요 (진행중...에서 멈추지 않게) */
   function withCallTimeout(make, ms) {
     return new Promise(function (resolve, reject) {
@@ -8165,15 +8174,23 @@
       return post(url, 'header').catch(function (err) {
         lastErr = err;
         if (err && err.status === 429) markSlotOver(opts.slot);
-        /* 한도 초과(429)·서버 오류(5xx)는 키 방식 문제가 아니라 쿼리로 다시 해도 같아요 */
-        if (err && (err.status === 429 || err.status >= 500)) throw err;
+        /* 한도 초과(429)·서버 오류(5xx)·모델 없음(404)은 키 방식 문제가 아니라 쿼리로 다시 해도 같아요 */
+        if (err && (err.status === 429 || err.status === 404 || err.status >= 500)) throw err;
         return post(urlQuery, 'query');
       });
     }
 
+    /* 지금 시도할 모델 목록 — 이 세션에서 404로 확인된 모델은 빼요 (없으면 GEMINI_MODELS 기준) */
+    function liveModels() {
+      var base = geminiActiveModels.length ? geminiActiveModels : GEMINI_MODELS;
+      var list = [];
+      for (var n = 0; n < base.length; n++) { if (!geminiDeadModels[base[n]]) list.push(base[n]); }
+      return list;
+    }
+
     /* 한 모델을 AI Studio → (키·권한 문제면) Vertex Express 순서로 시도하고, 안 되면 다음 모델 */
     function tryModel(i, stage) {
-      var models = geminiActiveModels.length ? geminiActiveModels : GEMINI_MODELS;
+      var models = liveModels();
       if (i >= models.length) return Promise.reject(studioErr || lastErr || new Error('all-failed'));
       var model = models[i];
       var ep = geminiEndpoints(model, key);
@@ -8191,6 +8208,11 @@
       return postKeyOnly(ep.studio, ep.studioQuery).then(okReply).catch(function (err) {
         lastErr = err;
         studioErr = err;
+        /* 없는 모델(404)이면 목록에서 빼서 다음 단계가 같은 모델을 다시 찌르지 않게 해요 */
+        if (err && (err.status === 404 || err.code === 'NOT_FOUND')) {
+          geminiMarkDead(model);
+          return tryModel(i, 'studio');
+        }
         /* 400·401·403은 키 자체 문제라 모델을 바꿔도 같아요 — Vertex Express를 한 번 더 */
         var keyIssue = err && (err.status === 400 || err.status === 401 || err.status === 403);
         /* 빈 답(안전 필터)은 주소 문제가 아니에요 */
