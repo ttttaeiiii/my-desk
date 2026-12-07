@@ -7612,6 +7612,12 @@
     if (!raw.bots || typeof raw.bots !== 'object') raw.bots = {};
     if (!raw.slots || typeof raw.slots !== 'object') raw.slots = {};
     if (!raw.over || typeof raw.over !== 'object') raw.over = {};
+    /* 2026-12-08 이전의 429 표시는 100%로 고정되던 값이라 한 번 지우고 다시 세요 */
+    if (Number(raw.overV) < 2) {
+      raw.over = {};
+      raw.overV = 2;
+      try { window.localStorage.setItem(USAGE_KEY, JSON.stringify(raw)); } catch (e) { /* 무시 */ }
+    }
     return raw;
   }
   function saveUsage(u) {
