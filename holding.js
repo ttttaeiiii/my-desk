@@ -10056,7 +10056,7 @@
     if (it.brand) sub.push(it.brand);
     if (kw.length) sub.push(kw.join(' '));
     if (typeTxt) sub.push(typeTxt);
-    html += '<div class="wk-row' + (wkSel === it.id ? ' on' : '') + '">'
+    html += '<div class="wk-row' + (it.done ? ' done' : '') + (wkSel === it.id ? ' on' : '') + '">'
       + '<button type="button" class="wk-pick" data-kh="wk-sel" data-id="' + esc(it.id) + '">'
       + '<i class="wk-radio" aria-hidden="true"></i>'
       + '<span class="wk-row-t">'
@@ -10075,6 +10075,9 @@
       + (it.realReview ? '<span class="wk-row-brief">' + esc(String(it.realReview).replace(/\s+/g, ' ').trim().slice(0, 90)) + '</span>' : '')
       + '</span>'
       + '</button>'
+      + '<button type="button" class="wk-done' + (it.done ? ' on' : '') + '" data-kh="wk-toggle" data-id="' + esc(it.id) + '"'
+      + ' aria-pressed="' + !!it.done + '" title="' + (it.done ? '완료 취소' : '완료 — 다음 날 리스트에서 지워져요') + '">'
+      + (it.done ? '완료됨' : '완료') + '</button>'
       + '<button type="button" class="wk-row-e" data-kh="wk-edit" data-id="' + esc(it.id) + '" aria-label="기획서 고치기">✎</button>'
       + '</div>';
     /* ✎ 를 누르면 그 줄 바로 아래에 기획서가 접이식으로 펼쳐져요 */
@@ -10118,21 +10121,30 @@
     }
     return true;
   }
-  /* 리스트 결과 — 검색 중이면 걸러낸 것만 · 기한별 3묶음은 그대로 */
+  /* 리스트 결과 — 검색 중이면 걸러낸 것만 · 기한별 3묶음 뒤에 완료 묶음 */
   function wkListResultsHtml(list) {
     var q = wkQueryNorm();
     var items = q ? (list || []).filter(function (it) { return wkSearchMatch(it, q); }) : (list || []);
+    var openItems = items.filter(function (it) { return !it.done; });
+    var doneItems = items.filter(function (it) { return !!it.done; }).sort(function (a, b) {
+      if (String(a.checkedAt || '') !== String(b.checkedAt || '')) return String(a.checkedAt || '') < String(b.checkedAt || '') ? 1 : -1;
+      return (b.created || 0) - (a.created || 0);
+    });
     var html = '';
     if (q) html += '<p class="wk-hit">🔍 <b>' + esc(String(wkQuery).trim()) + '</b> · ' + items.length + '건</p>';
     if (!items.length) {
       return html + '<p class="kh-empty-row">' + (q ? '맞는 리스트가 없어요 · 다른 글자로 찾아보세요' : '리스트가 비었어요 · 위에 적고 추가해 보세요') + '</p>';
     }
     /* 기한별 3묶음 — 오늘(지난 마감 포함) · 이번 주 남은 날 · 다음(다음 주 이후·기한 없음) */
-    wkDueGroups(items).forEach(function (g) {
+    wkDueGroups(openItems).forEach(function (g) {
       if (!g.items.length) return;
       html += '<div class="wk-group-h ' + g.key + '"><b>' + g.label + '</b><i>' + g.items.length + '</i></div>';
       g.items.forEach(function (it) { html += wkRowHtml(it); });
     });
+    if (doneItems.length) {
+      html += '<div class="wk-group-h done"><b>완료</b><i>' + doneItems.length + '</i></div>';
+      doneItems.forEach(function (it) { html += wkRowHtml(it); });
+    }
     return html;
   }
   function wkPaintResults() {
@@ -10152,8 +10164,11 @@
   }
 
   function workBossHtml() {
-    var list = wkList().filter(function (it) { return it && !it.done; });
-    if (!wkSel && list.length) wkSel = list[0].id;
+    var list = wkList().filter(function (it) { return !!it; });
+    var openList = list.filter(function (it) { return !it.done; });
+    var sel = wkSel ? wkItem(wkSel) : null;
+    if (sel && sel.done) { sel = null; wkSel = ''; }
+    if (!wkSel && openList.length) wkSel = openList[0].id;
     if (wkSel && !wkItem(wkSel)) wkSel = '';
     var html = '<div class="wk">';
     html += '<input type="file" id="wk-file-input" accept="image/*" hidden>';
@@ -11678,6 +11693,17 @@
     }
     if (act === 'wk-photo-clear') { wkPhoto = null; wkRender(); return; }
     if (act === 'wk-sel') { wkSel = el.getAttribute('data-id') || ''; wkRender(); return; }
+    if (act === 'wk-toggle') {
+      var wt = wkItem(el.getAttribute('data-id'));
+      if (!wt) return;
+      wt.done = !wt.done;
+      wt.checkedAt = wt.done ? K.todayKey() : '';
+      K.save();
+      if (wkSel === wt.id && wt.done) wkSel = '';
+      wkRender();
+      if (wt.done) K.toast('다음 날 자동으로 지워질게요');
+      return;
+    }
     if (act === 'wk-edit') {
       var eid = el.getAttribute('data-id') || '';
       wkPlanOpen = (wkPlanOpen === eid) ? '' : eid;

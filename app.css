@@ -5128,6 +5128,15 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .wk-row-t em{display:block;font-style:normal;font-size:9.4px;font-weight:800;color:#a2909a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wk-row-t em.wk-row-insta{display:inline-block;margin-top:2px;padding:1px 7px;border-radius:999px;background:#efe6ff;color:#7a5bb5;font-size:9px;font-weight:900}
 .wk-row-e{width:32px;flex:0 0 auto;background:#f7f2fb;border:0;border-left:1px solid rgba(76,67,86,.12);color:#7a6a80;font-size:13px;cursor:pointer}
+/* 리스트 줄의 완료 버튼 — 누르면 아래 완료 묶음으로 내려가고 다음 날 지워져요 */
+.wk-done{flex:0 0 auto;align-self:center;margin:0 2px;padding:5px 9px;border-radius:8px;font-size:9.6px;font-weight:900;
+  color:#4f7d69;background:#eef8f1;border:1.4px solid rgba(120,180,145,.45);cursor:pointer;white-space:nowrap}
+.wk-done:active{transform:scale(.94)}
+.wk-done.on{background:linear-gradient(120deg,#a9dfb5,#79c092);color:#fff;border-color:transparent}
+.wk-row.done{background:#f8f9f6;border-color:rgba(76,67,86,.1)}
+.wk-row.done .wk-row-t b{color:#9aa79b;text-decoration:line-through}
+.wk-row.done .wk-row-t .wk-row-meta{opacity:.6}
+.wk-group-h.done b{color:#7d8a7f;background:#eef1ec}
 .wk-go{display:flex}
 .wk-order{flex:1;padding:12px;border-radius:14px;border:2px solid rgba(76,67,86,.2);background:#f2edf5;color:#9a8a96;font-size:13.5px;font-weight:900;cursor:pointer}
 .wk-order.on{background:linear-gradient(180deg,#e9dcff,#dcc9fb);border-color:#8a6fb8;color:#4d327a;box-shadow:0 3px 0 rgba(122,90,170,.3)}
