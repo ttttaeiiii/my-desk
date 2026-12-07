@@ -8140,15 +8140,32 @@
       }
     };
     var body = JSON.stringify(payload);
+    /* 빠른 단계(opts.fast)의 2.5 모델은 thinking을 꺼서 몇 초 안에 답하게 해요.
+       thinkingConfig를 안 받는 키·모델이면 400이 나므로, 그때는 이 모델을 thinkingConfig 없이 한 번 더 불러요. */
+    var thinkingOff = false;
+    function bodyFor(model) {
+      var gen = payload.generationConfig;
+      if (!opts.fast || thinkingOff || !/^gemini-2\.5/.test(String(model || ''))) return body;
+      return JSON.stringify({
+        systemInstruction: payload.systemInstruction,
+        contents: payload.contents,
+        generationConfig: {
+          temperature: gen.temperature,
+          topP: gen.topP,
+          maxOutputTokens: gen.maxOutputTokens,
+          thinkingConfig: { thinkingBudget: 0 }
+        }
+      });
+    }
     var lastErr = null;
     var studioErr = null; /* AI Studio가 준 원래 에러 — Vertex 에러로 덮어쓰지 않아요 */
 
     /* mode 'header'면 x-goog-api-key 하나만, 'query'면 주소의 ?key= 하나만 */
-    function post(url, mode) {
+    function post(url, mode, bodyStr) {
       var headers = { 'Content-Type': 'application/json' };
       if (mode === 'header') headers['x-goog-api-key'] = key;
       if (!opts.quiet) bumpCall(opts.slot);
-      return fetch(url, { method: 'POST', headers: headers, body: body, signal: opts._signal || undefined }).then(function (res) {
+      return fetch(url, { method: 'POST', headers: headers, body: bodyStr || body, signal: opts._signal || undefined }).then(function (res) {
         if (!res.ok) {
           return geminiResponseError(res).then(function (err) { throw err; });
         }
@@ -8170,13 +8187,13 @@
     }
 
     /* 같은 주소를 헤더 키 하나 → 쿼리 키 하나 순서로만 시도해요 (키가 두 번 실리지 않게) */
-    function postKeyOnly(url, urlQuery) {
-      return post(url, 'header').catch(function (err) {
+    function postKeyOnly(url, urlQuery, bodyStr) {
+      return post(url, 'header', bodyStr).catch(function (err) {
         lastErr = err;
         if (err && err.status === 429) markSlotOver(opts.slot);
         /* 한도 초과(429)·서버 오류(5xx)·모델 없음(404)은 키 방식 문제가 아니라 쿼리로 다시 해도 같아요 */
         if (err && (err.status === 429 || err.status === 404 || err.status >= 500)) throw err;
-        return post(urlQuery, 'query');
+        return post(urlQuery, 'query', bodyStr);
       });
     }
 
@@ -8205,12 +8222,17 @@
         });
       }
 
-      return postKeyOnly(ep.studio, ep.studioQuery).then(okReply).catch(function (err) {
+      return postKeyOnly(ep.studio, ep.studioQuery, bodyFor(model)).then(okReply).catch(function (err) {
         lastErr = err;
         studioErr = err;
         /* 없는 모델(404)이면 목록에서 빼서 다음 단계가 같은 모델을 다시 찌르지 않게 해요 */
         if (err && (err.status === 404 || err.code === 'NOT_FOUND')) {
           geminiMarkDead(model);
+          return tryModel(i, 'studio');
+        }
+        /* thinkingConfig를 못 받는 경우(400) — 이 모델을 thinking 없이 한 번 더 */
+        if (err && err.status === 400 && opts.fast && !thinkingOff && /^gemini-2\.5/.test(model)) {
+          thinkingOff = true;
           return tryModel(i, 'studio');
         }
         /* 400·401·403은 키 자체 문제라 모델을 바꿔도 같아요 — Vertex Express를 한 번 더 */
