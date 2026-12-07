@@ -405,19 +405,24 @@
   }
   /* 맡은 업무에 이 낱말이 들어 있으면 그 일을 맡은 사원이에요 */
   var LEAD_ROLE_WORDS = ['팀장', '총괄', '실장', '결재', '요약', '담당'];
-  /* 몇 번째 낱말이 맞았는지 돌려줘요 — 앞에 쓴 낱말이 더 그 일다운 사원이에요 (없으면 -1) */
-  function roleHitRank(code, words) {
-    if (!words || !words.length) return -1;
-    var role = String(botRole(code) || '');
-    var name = String(botName(code) || '');
+  /* 몇 번째 낱말이 맞았는지 돌려줘요 — 앞에 쓴 낱말이 더 그 일다운 사원이에요 (없으면 -1)
+     · 이름을 맡은 일처럼 쓰는 사원(예: '제목 및 첫 문단 작성')은 이름을 먼저 보고, 없으면 맡은 업무를 봐요 */
+  function wordsRankIn(text, words) {
+    if (!text || !words || !words.length) return -1;
+    var s = String(text);
     for (var i = 0; i < words.length; i++) {
-      var w = words[i];
-      if (!w) continue;
-      if (role.indexOf(w) >= 0) return i;
-      /* 이름을 맡은 일처럼 쓰는 사원(예: '제목 및 첫 문단 작성')도 같은 자리에서 찾아요 */
-      if (name.indexOf(w) >= 0) return i;
+      if (words[i] && s.indexOf(words[i]) >= 0) return i;
     }
     return -1;
+  }
+  function roleHitRank(code, words) {
+    if (!words || !words.length) return -1;
+    var byName = wordsRankIn(botName(code), words);
+    var byRole = wordsRankIn(botRole(code), words);
+    if (byName < 0) return byRole;
+    if (byRole < 0) return byName;
+    /* 같으면 이름을 먼저 — WORK처럼 이름을 맡은 일로 쓰는 자리도 있어요 */
+    return (byName <= byRole) ? byName : byRole;
   }
   function roleHits(code, words) { return roleHitRank(code, words) >= 0; }
   function leadOfStaff(staff) {
@@ -2762,7 +2767,7 @@
     } else if (dept === 'work') {
       leadSay('[부서 보고] ' + deptReportSummary('work'));
       var wd = workDayList();
-      var wWords = ['리스트', '워크', '기한', '할 일'];
+      var wWords = ['리스트', '기한', '할 일', '일정'];
       if (wd.today.length) {
         say(wWords, '오늘 리스트 ' + wd.todayDone.length + '/' + wd.today.length + ' 끝났어요.' + (wd.todayOpen.length ? ' 남은 ' + wd.todayOpen.length + '개부터 보면 좋겠어요.' : ' 오늘 몫은 다 했어요!'));
       } else {
@@ -2770,7 +2775,7 @@
       }
       if (wd.late.length) say(wWords, '지난 리스트 ' + wd.late.length + '개가 남아 있어요. 하나만 오늘 안에 정리해 봐요.');
       var wm = workAlarmHits(wd);
-      if (wm.length) say(['알림', '리스트', '워크'], '알림에 「' + workShort(wm[0].alarm, 22) + '」가 올라와 있어요. 오늘 리스트 「' + workShort(wm[0].item, 18) + '」와 ' + wm[0].tokens.join('·') + '가 겹쳐요.');
+      if (wm.length) say(['알림', '리스트'], '알림에 「' + workShort(wm[0].alarm, 22) + '」가 올라와 있어요. 오늘 리스트 「' + workShort(wm[0].item, 18) + '」와 ' + wm[0].tokens.join('·') + '가 겹쳐요.');
       var wt = workTotals();
       say(['금액', '집계', '매출', '수익'], '금액은 오늘 ' + won(wt.day) + ' · 이번 달 ' + won(wt.month) + ' · 올해 ' + won(wt.year) + '이에요.');
       say(['금액', '집계', '매출', '수익'], '리스트에 [50,000원]처럼 대괄호로 적으면 제가 바로 더해 둘게요.');
@@ -2879,7 +2884,7 @@
     } else {
       sayIn('intern', ['데일리', '할 일', '총괄'], '확인했어요. 오늘 할 일에 넣어 둘까요?');
       sayIn('news', ['브리핑', '꿀팁', '소식'], TIPS[hashStr('g-' + low) % TIPS.length]);
-      sayIn('work', ['리스트', '워크', '기한'], '저는 자리 비우지 않고 있을게요.');
+      sayIn('work', ['리스트', '기한', '할 일'], '저는 자리 비우지 않고 있을게요.');
     }
     return out;
   }
@@ -2965,15 +2970,15 @@
       var wdr = workDayList();
       if (/금액|원|돈|매출|수익|원고료|합계|얼마|통계|보고/.test(low)) {
         say(['금액', '집계', '매출', '수익'], workMoneyBrief().join('\n'));
-        say(['리스트', '워크', '기한'], '금액은 제가 리스트와 같이 맞춰 볼게요.');
+        say(['리스트', '기한', '할 일'], '금액은 제가 리스트와 같이 맞춰 볼게요.');
       } else if (/알림|겹|매칭|브랜드|제품/.test(low)) {
         var alarms = (K.state().alarms || []).filter(function (a) { return a && String(a.text || '').trim(); });
-        say(['알림', '리스트', '워크'], alarms.length
+        say(['알림', '리스트'], alarms.length
           ? ('알림은 ' + alarms.length + '개 적혀 있어요. 리스트와 겹치는지 맞춰 보는 건 잠시 쉬고 있어요.')
           : '3번 방 알림 칸이 비어 있어요. 알림을 적어 두면 목록으로 정리해 둘게요.');
         say(['금액', '집계', '매출', '수익'], '금액은 리스트와 같이 맞춰 볼게요.');
       } else {
-        say(['리스트', '워크', '기한'], wdr.today.length ? ('오늘 리스트 ' + wdr.todayDone.length + '/' + wdr.today.length + ' 끝났어요.' + (wdr.todayOpen.length ? ' 남은 ' + wdr.todayOpen.length + '개부터 볼게요.' : '')) : '오늘 기한 리스트는 없어요.');
+        say(['리스트', '기한', '할 일'], wdr.today.length ? ('오늘 리스트 ' + wdr.todayDone.length + '/' + wdr.today.length + ' 끝났어요.' + (wdr.todayOpen.length ? ' 남은 ' + wdr.todayOpen.length + '개부터 볼게요.' : '')) : '오늘 기한 리스트는 없어요.');
         var wtr = workTotals();
         say(['금액', '집계', '매출', '수익'], '금액은 오늘 ' + won(wtr.day) + ' · 이번 달 ' + won(wtr.month) + ' · 올해 ' + won(wtr.year) + '이에요.');
       }
