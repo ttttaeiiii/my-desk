@@ -1952,6 +1952,8 @@
      8. 톡 저장 · 읽음
   --------------------------------------------------------- */
   function chatOf(key, create) {
+    /* 그룹톡(단톡방)은 없앴어요 — g: 키는 만들지도, 읽지도 않아요 */
+    if (String(key || '').indexOf('g:') === 0) return [];
     var h = H();
     if (!Array.isArray(h.chats[key])) {
       if (!create) return [];
@@ -6827,7 +6829,7 @@
         + '<button type="button" data-kh="po-mode" data-mode="out" class="' + (o.mode === 'out' ? 'on' : '') + '">휴식</button>'
         + '</div>')
       + '<button type="button" class="po-save-btn" data-kh="po-save" aria-label="지금 저장" title="지금 저장">저장</button>'
-      + '<button type="button" class="po-phone-btn" data-kh="po-talk" aria-label="케톡 열기" title="케톡">' + PO_PHONE_SVG + '</button>'
+      + (office ? '' : '<button type="button" class="po-phone-btn" data-kh="po-talk" aria-label="케톡 열기" title="케톡">' + PO_PHONE_SVG + '</button>')
       + '</div>';
   }
 
@@ -10445,8 +10447,11 @@
     var titles = wkCardTitles(stage);
     var raw = String(text || '').trim();
     var obj = null;
-    var a = raw.indexOf('{'), b = raw.lastIndexOf('}');
-    if (a >= 0 && b > a) { try { obj = JSON.parse(raw.slice(a, b + 1)); } catch (e) { obj = null; } }
+    try { obj = wkJsonObjectAt(raw, 0); } catch (e) { obj = null; }
+    if (!obj) {
+      var a = raw.indexOf('{'), b = raw.lastIndexOf('}');
+      if (a >= 0 && b > a) { try { obj = JSON.parse(raw.slice(a, b + 1)); } catch (e) { obj = null; } }
+    }
     var list = null;
     if (obj && typeof obj === 'object') {
       if (Array.isArray(obj.cards)) list = obj.cards;
@@ -12334,7 +12339,6 @@
   --------------------------------------------------------- */
   function migrateGroupTalkOut() {
     var h = H();
-    if (h.noGroupTalkV1) return false;
     var changed = false;
     Object.keys(h.chats || {}).forEach(function (k) {
       if (String(k).indexOf('g:') === 0) { delete h.chats[k]; changed = true; }
@@ -12345,10 +12349,13 @@
     if (h.unread && typeof h.unread === 'object') {
       Object.keys(h.unread).forEach(function (k) { if (String(k).indexOf('g:') === 0) delete h.unread[k]; });
     }
-    if (h.votes) { h.votes = null; changed = true; }
-    if (h.talkSeed && Object.keys(h.talkSeed).length) { h.talkSeed = {}; changed = true; }
-    h.noGroupTalkV1 = true;
-    saveH();
+    if (!h.noGroupTalkV1) {
+      if (h.votes) { h.votes = null; changed = true; }
+      if (h.talkSeed && Object.keys(h.talkSeed).length) { h.talkSeed = {}; changed = true; }
+      h.noGroupTalkV1 = true;
+      changed = true;
+    }
+    if (changed) saveH();
     return changed;
   }
   function migrateWorkV2() {
@@ -12364,19 +12371,26 @@
     Object.keys(w.stageNotes || {}).forEach(function (k) {
       if (k !== 'boss' && k !== 'product' && k !== 'seo') delete w.stageNotes[k];
     });
-    /* 없앤 단계를 이름으로 맡던 사원 → 인턴 (직접 고친 작업물·실수·카운트는 지워요) */
+    /* 없앤 단계를 이름으로 맡던 사원, 또는 그 단계에 직접 배정해 둔 사원 → 인턴
+       (제품·SEO·업무지시에 함께 배정된 사원은 WORK에 그대로 둬요) */
     var d = null;
     try { d = K.diyState(); } catch (e) { d = null; }
     var moved = [];
+    var keep = [w.stageStaff.boss, w.stageStaff.product, w.stageStaff.seo].filter(Boolean);
+    ['direction', 'title', 'draft', 'review'].forEach(function (k) {
+      var c = String(w.stageStaff[k] || '');
+      if (c && keep.indexOf(c) < 0 && moved.indexOf(c) < 0) moved.push(c);
+    });
     allCodes().forEach(function (code) {
       var nm = wkNormName(botName(code));
-      if (WK_GONE_STAGES.indexOf(nm) < 0) return;
+      if (WK_GONE_STAGES.indexOf(nm) < 0 && moved.indexOf(code) < 0) return;
+      if (keep.indexOf(code) >= 0) return;
+      if (moved.indexOf(code) < 0) moved.push(code);
       if (d) {
         if (!d.botDepts || typeof d.botDepts !== 'object') d.botDepts = {};
         d.botDepts[code] = 'intern';
       }
       delete w.stats[code];
-      moved.push(code);
     });
     Object.keys(w.stageStaff || {}).forEach(function (k) {
       if (moved.indexOf(w.stageStaff[k]) >= 0) delete w.stageStaff[k];
