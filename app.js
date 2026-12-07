@@ -1455,6 +1455,8 @@
       };
       /* 플랫폼 · 브랜드명+물품명 · 금액 칸 — 있는 항목만 남기고, 예전 한 줄 글은 그대로 둬요 */
       if (typeof it.platform === 'string') out.platform = it.platform.slice(0, 14);
+      /* 제품 카테고리 — 새로고침·동기화로 다시 읽을 때도 그대로 남겨요 */
+      if (typeof it.category === 'string') out.category = it.category.slice(0, 30);
       if (typeof it.title === 'string') out.title = it.title.slice(0, 60);
       if (typeof it.brand === 'string') out.brand = it.brand.slice(0, 30);
       if (typeof it.kwMain === 'string') out.kwMain = it.kwMain.slice(0, 40);
