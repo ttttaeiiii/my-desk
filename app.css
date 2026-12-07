@@ -5760,3 +5760,9 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   .wk-acts{max-width:720px}
   .wk-acts .wk-order,.wk-acts .wk-stop,.wk-acts .wk-copy-btn{flex:0 0 auto;min-width:96px}
 }
+/* 알림 탭 — 알림 · 자주 쓰는 문구 · 메모장을 한 칸에, PC에서는 2열 */
+.kk-alert-wrap{display:flex;flex-direction:column;gap:8px}
+@media (min-width:760px){
+  .kk-alert-wrap{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;align-items:start}
+  .kk-alert-wrap .kk-alert-notes{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;align-items:start;margin-top:0}
+}

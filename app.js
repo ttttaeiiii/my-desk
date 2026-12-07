@@ -15578,10 +15578,10 @@
       if (srcNote) wnCard += workNoteCardHtml(srcNote, false);
       kkExtraNotes().forEach(function (n) { wnCard += workNoteCardHtml(n, false); });
       wnCard += '</div>';
-      return alarmCardHtml(false) + phraseCardHtml(false) + wnCard;
+      return '<div class="kk-alert-wrap">' + alarmCardHtml(false) + phraseCardHtml(false) + wnCard + '</div>';
     }
     if (kind === 'work-dog') return (KH.workSourceHtml ? KH.workSourceHtml(kkEnsureNote('work-dog').id) : workNoteCardHtml(kkEnsureNote('work-dog'), true));
-    if (kind === 'work-src') return alarmCardHtml(false) + phraseCardHtml(false) + '<div class="kk-alert-notes">' + workNoteCardHtml(kkEnsureNote('work-src'), false) + '</div>';
+    if (kind === 'work-src') return '<div class="kk-alert-wrap">' + alarmCardHtml(false) + phraseCardHtml(false) + '<div class="kk-alert-notes">' + workNoteCardHtml(kkEnsureNote('work-src'), false) + '</div></div>';
     if (kind === 'work-list') {
       /* 팝업 제목이 이미 '리스트'라 안의 제목 줄은 빼요 */
       return String(renderWorkList()).replace(/^<h2 class="sec-title">리스트<\/h2>/, '');
@@ -15805,7 +15805,8 @@
     /* 팝업 안에서는 접힌 보고서 칸도 펼쳐서 보여 줘요 — 메모장 칸과 접이 카드는 접은 그대로 둡니다 */
     var keepMemo = (kkPopKind === 'room:4' || kkPopKind === 'room:1' || kkPopKind === 'daily-memo');
     Array.prototype.forEach.call(host.body.querySelectorAll('details'), function (d) {
-      if (keepMemo || (d.classList && (d.classList.contains('memo-board') || d.classList.contains('kh-fold') || d.classList.contains('wk-done-card')
+      /* 알림 탭으로 모인 메모장(자주 쓰는 문구·소스·내 메모)은 접힌 채로 둬요 */
+      if (keepMemo || (d.classList && (d.classList.contains('phrase-acc') || d.classList.contains('wn-card') || d.classList.contains('memo-board') || d.classList.contains('kh-fold') || d.classList.contains('wk-done-card')
         || d.classList.contains('wk-more') || d.classList.contains('wk-plan-more') || d.classList.contains('wk-plan') || d.classList.contains('wk-addbox') || d.classList.contains('gi-card')
         || d.classList.contains('rv-card') || d.classList.contains('wk-ex-card')))) return;
       try { d.open = true; } catch (e) { /* 무시 */ }
