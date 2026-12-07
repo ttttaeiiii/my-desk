@@ -11853,6 +11853,8 @@
   /* Gist 서버가 매긴 revision(updated_at) — 이 기기가 마지막으로 맞춘 원격 상태.
      기기 시계끼리 비교하지 않고 서버 시각으로만 비교해요. */
   var GIST_BASE_KEY = 'kk-gist-base-v1';
+  /* 마지막으로 Gist와 맞춘 내용의 지문 — 곁저장(읽음·날짜 넘김)으로 "내가 고쳤다"가 되지 않게 */
+  var GIST_SIG_KEY = 'kk-gist-sig-v1';
   var GIST_API = 'https://api.github.com';
   var GIST_TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=kerokingdom-sync';
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
@@ -11868,7 +11870,7 @@
     panelOpen: false, busy: false, applying: false, pushing: false, pushAgain: false,
     /* dirty — 이 기기에서 고쳤는데 아직 Gist에 안 올라간 상태.
        올리기 전에는 Gist 내용으로 이 기기를 절대 덮어쓰지 않아요. */
-    dirty: false, dirtyAt: 0, flushedAt: 0, baseSig: '', checkedAt: 0,
+    dirty: false, dirtyAt: 0, flushedAt: 0, baseSig: '', checkedAt: 0, graceUntil: 0,
     state: '', text: '', timer: null
   };
 
@@ -11880,6 +11882,7 @@
       gist.stamp = window.localStorage.getItem(GIST_STAMP_KEY) || '';
       gist.at = window.localStorage.getItem(GIST_AT_KEY) || '';
       gist.base = window.localStorage.getItem(GIST_BASE_KEY) || '';
+      gist.baseSig = window.localStorage.getItem(GIST_SIG_KEY) || '';
     } catch (e) { /* 무시 */ }
   }
   function gistSaveCfg() {
@@ -11891,6 +11894,7 @@
       if (gist.stamp) LS.setItem(GIST_STAMP_KEY, gist.stamp); else LS.removeItem(GIST_STAMP_KEY);
       if (gist.at) LS.setItem(GIST_AT_KEY, gist.at); else LS.removeItem(GIST_AT_KEY);
       if (gist.base) LS.setItem(GIST_BASE_KEY, gist.base); else LS.removeItem(GIST_BASE_KEY);
+      if (gist.baseSig) LS.setItem(GIST_SIG_KEY, gist.baseSig); else LS.removeItem(GIST_SIG_KEY);
     } catch (e) { /* 무시 */ }
   }
   function gistOn() { return !!(gist.token && gist.id); }
@@ -11944,9 +11948,21 @@
     return { app: 'kerokingdom', version: 1, updatedAt: stamp || new Date().toISOString(), data: data };
   }
   function gistStampOf(g) { return String((g && (g.updated_at || g.updatedAt)) || ''); }
-  /* 지금 이 기기의 데이터만(시각 빼고) 글자로 — 마지막으로 맞춘 내용과 같은지 비교할 때 써요 */
+  /* 지금 이 기기의 데이터만(시각 빼고) 글자로 — 마지막으로 맞춘 내용과 같은지 비교할 때 써요
+     · 대화 읽음(readAt)·안 읽음 배지·봇 알림 기록은 '곁저장'이라 빼요.
+       폰에서 케톡을 읽기만 해도 이 기기가 '고쳤다'고 판단해 남의 새 내용을 덮어쓰면 안 되니까요. */
   function gistDataJson() {
-    try { return JSON.stringify(gistPayload('').data); } catch (e) { return ''; }
+    try {
+      var d = gistPayload('').data || {};
+      var h = d.holding;
+      if (h && typeof h === 'object') {
+        var c = {};
+        Object.keys(h).forEach(function (k) { c[k] = h[k]; });
+        delete c.readAt; delete c.unread; delete c.aiSeen; delete c.bugSeen;
+        d.holding = c;
+      }
+      return JSON.stringify(d);
+    } catch (e) { return ''; }
   }
   /* 정말로 바뀐 게 있는가 — 읽음 표시·날짜 넘김 같은 곁저장으로만 "내가 고쳤다"가 되지 않게 */
   function gistLocalUnchanged() {
@@ -11989,6 +12005,7 @@
     var rs = String((payload && payload.updatedAt) || '');
     if (rs) { gist.at = rs; gist.stamp = rs; }
     gist.baseSig = gistDataJson();
+    gist.graceUntil = Date.now() + 6000;
     gistSaveCfg();
     /* 받은 내용을 화면 곳곳에 바로 다시 그려요 (팝업·상단바·케톡까지) */
     try { if (typeof kkPopRepaint === 'function') kkPopRepaint(); } catch (e4) { /* 무시 */ }
@@ -12062,9 +12079,12 @@
       /* 방금 올린 revision을 이 기기의 기준으로 — 다음에 제 것을 다시 내려받지 않게 */
       var rev = gistStampOf(g);
       if (rev) gist.base = rev;
-      /* 방금 올린 내용을 기준으로 적어 둬요 — 다음에 '바뀐 게 있는지' 판단에 써요 */
-      gist.baseSig = gistDataJson();
+      /* 방금 올린 내용을 기준으로 적어 둬요 — 올리는 사이 더 고쳤으면 다시 dirty */
+      try { gist.baseSig = gistDataJson(); } catch (e9) { /* 무시 */ }
       gist.checkedAt = Date.now();
+      gist.dirty = false;
+      gistSaveCfg();
+      try { gistSigCheck(); } catch (e10) { /* 무시 */ }
       gistSaveCfg();
       gist.busy = false;
       gist.state = 'ok';
@@ -12237,13 +12257,14 @@
     gistFetchMeta().then(function (out) {
       if (gistRemoteIsNew(out)) {
         /* 이 기기에서 방금 고친 게 아직 안 올라갔으면 덮어쓰지 않고 올려요 */
-        if (gist.dirty) { gistPush(true); return; }
+        if (gistHasUnpushed()) { gistPush(true); return; }
         if (gistHoldOff()) {
           gist.waiting = true;
           gist.text = '다른 기기의 새 내용이 있어요 · 작업이 끝나면 불러올게요';
           renderGistPanel();
           return;
         }
+        try { autoBkRun(true); } catch (e0) { /* 무시 */ }
         gistApplyRemote(out.payload, out.rev);
         gist.state = 'ok';
         gist.text = '다른 기기의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
@@ -12293,15 +12314,50 @@
     }, 1500);
   }
 
-  /* 어느 기기에서든 저장할 때마다 — 로컬 시각을 남기고 연결돼 있으면 짧게 모아 올려요 */
+  /* 어느 기기에서든 저장할 때마다 — 로컬 시각을 남기고 연결돼 있으면 짧게 모아 올려요
+     · 2026-12-08: 진짜 내용이 바뀌었는지(지문 비교)를 보고 dirty를 정해요.
+       앱을 열며 생기는 곁저장(오늘 날짜 칸 만들기·읽음 표시)은 dirty가 아니에요. */
+  var gistSigT = 0;
   function gistLocalChanged() {
     if (gist.applying) return;
     gist.stamp = new Date().toISOString();
-    gist.dirty = true;
-    gist.dirtyAt = Date.now();
     try { window.localStorage.setItem(GIST_STAMP_KEY, gist.stamp); } catch (e) { /* 무시 */ }
+    gistSigSoon();
     if (!gistOn()) return;
     gistQueuePush();
+  }
+  function gistSigSoon() {
+    if (gistSigT) return;
+    gistSigT = window.setTimeout(function () {
+      gistSigT = 0;
+      try { gistSigCheck(); } catch (e) { /* 무시 */ }
+    }, 700);
+  }
+  /* 지금 내용과 마지막으로 맞춘 내용을 비교해 dirty를 정해요 */
+  function gistSigCheck() {
+    var cur = gistDataJson();
+    if (!cur) return false;
+    /* 앱을 열거나 Gist 내용을 받은 직후 — 화면을 그리며 채우는 기본값(오늘 칸·부서 이름 등)은
+       '내가 고친 것'이 아니에요. 잠깐(6초)은 지금 상태를 기준으로 다시 적어 둬요. */
+    if (gist.graceUntil && Date.now() < gist.graceUntil) {
+      gist.baseSig = cur;
+      gistSaveCfg();
+      return false;
+    }
+    if (!gist.baseSig) {
+      /* 처음 한 번은 지금 상태를 기준으로 적어 둬요 */
+      gist.baseSig = cur;
+      gistSaveCfg();
+      return false;
+    }
+    if (cur === gist.baseSig) return false;
+    if (!gist.dirty) { gist.dirty = true; gist.dirtyAt = Date.now(); }
+    return true;
+  }
+  /* 아직 Gist로 안 올라간 진짜 수정이 있는가 */
+  function gistHasUnpushed() {
+    try { gistSigCheck(); } catch (e) { /* 무시 */ }
+    return !gistLocalUnchanged();
   }
 
   /* Ctrl+S · Cmd+S — 브라우저의 '페이지 저장' 창 대신 수동 저장을 해요 */
@@ -12479,7 +12535,13 @@
     gistFetchMeta().then(function (out) {
       gist.checkedAt = Date.now();
       if (gistRemoteIsNew(out)) {
-        if (gist.dirty && !gistLocalUnchanged()) { gistPush(true); return; }
+        if (gistHasUnpushed()) {
+          toast('☁️ 이 기기의 새 내용을 Gist에 올렸어요');
+          gistPush(true);
+          return;
+        }
+        /* 덮어쓰기 전에 지금 이 기기 상태를 자동 백업에 한 장 남겨 둬요 */
+        try { autoBkRun(true); } catch (e0) { /* 무시 */ }
         gistApplyRemote(out.payload, out.rev);
         gist.state = 'ok';
         gist.text = '다른 기기의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
@@ -12488,8 +12550,8 @@
         return;
       }
       /* Gist가 그대로면 — 이 기기에만 있는 진짜 수정이 있을 때만 올려요 */
-      if (gist.dirty && !gistLocalUnchanged()) gistPush(true);
-      else if (gist.dirty) { gist.dirty = false; }
+      if (gistHasUnpushed()) gistPush(true);
+      else gist.dirty = false;
     }).catch(function (err) {
       gist.checkedAt = Date.now();
       if (!gistTransient(err)) khBug('동기화', gistTroubleText(err), '앱 열 때 확인');
@@ -12516,9 +12578,8 @@
        손을 60초 넘게 멈춘 조용한 때에 1시간 간격으로만 조용히 맞춰요. */
   function gistBoot() {
     gistLoadCfg();
+    gist.graceUntil = Date.now() + 6000;
     if (!gistOn()) return;
-    /* 마지막으로 맞춘 내용을 기준점으로 적어 둬요 (없으면 지금 내용) */
-    if (!gist.baseSig) gist.baseSig = gistDataJson();
     gist.state = 'ok';
     gist.text = (gist.at ? '마지막 저장 ' + gistClock(gist.at) + ' · ' : '') + '열 때마다 최신 내용을 확인해요';
     renderGistPanel();
@@ -15026,6 +15087,13 @@
     gistNudge: function () { if (!gistOn() || gist.busy || gist.pushing || gist.applying) return; gistAutoPush(); },
     saveNow: gistSaveNow,
     refreshNow: kkRefreshNow,
+    gistInfo: function () {
+      return {
+        on: gistOn(), dirty: !!gist.dirty, base: gist.base, at: gist.at,
+        baseSig: String(gist.baseSig || '').length, unpushed: gistHasUnpushed(),
+        busy: !!(gist.busy || gist.pushing || gist.applying)
+      };
+    },
     gistSyncNow: gistSyncNow,
     autoBkPrune: autoBkPrune,
     autoBkClean: autoBkClean,
