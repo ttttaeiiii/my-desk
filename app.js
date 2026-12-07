@@ -14929,7 +14929,7 @@
     var col = idx % COLS, row = Math.floor(idx / COLS);
     var k = s / CELL;
     return 'width:' + s + 'px;height:' + s + 'px;'
-      + 'background-image:url(assets/pets.webp);'
+      + 'background-image:url(assets/pets.webp?v=44);'
       + 'background-size:' + (COLS * CELL * k).toFixed(2) + 'px ' + (ROWS * CELL * k).toFixed(2) + 'px;'
       + 'background-position:' + (-col * CELL * k).toFixed(2) + 'px ' + (-row * CELL * k).toFixed(2) + 'px;'
       + 'background-repeat:no-repeat;';
