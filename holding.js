@@ -10238,7 +10238,7 @@
     if (wkSel && !wkItem(wkSel)) wkSel = '';
     var html = '<div class="wk">';
     /* 리스트 — 새 리스트 입력칸은 페이지에 그대로 꺼내 두고 접었다 펼 수 있어요 */
-    html += '<div class="wk-list"><div class="wk-list-h"><b>리스트</b></div>';
+    html += '<div class="wk-list">';
     html += '<details class="wk-addbox" id="wk-addbox">'
       + '<summary>새 리스트</summary>'
       + '<form data-kh-form="wk-plan-new" autocomplete="off">'
@@ -10412,6 +10412,8 @@
     var t = K.todayKey();
     if (!force && st.day === t && st.items.length) return;
     if (ideaBusy) return;
+    /* 한 번 실패한 뒤에는 10분쯤 쉬어요 — 화면을 열 때마다 계속 부르지 않게 */
+    if (!force && st.tryAt && Date.now() - num(st.tryAt) < 10 * 60 * 1000) return;
     if (!(K.aiOn && K.aiOn())) { if (force) K.toast('AI 키를 먼저 등록해 주세요'); return; }
     var who = ideaStaff();
     var seen = dogSeenList(note);
@@ -10422,26 +10424,31 @@
     var user = (seen.length ? ('[이미 추천했거나 쓴 글감 — 다시 내지 마]\n' + seen.slice(-120).map(function (x) { return '- ' + x; }).join('\n') + '\n\n') : '')
       + '이번에 처음 다룰 반려견 블로그 글감 3개를 서로 다른 결로 골라 줘. 검색해서 유입될 만한 구체적인 주제로.';
     ideaBusy = true;
+    st.tryAt = Date.now();
+    try { saveH(); } catch (e0) { /* 무시 */ }
     try {
-      K.callGemini(sys, [], user, { maxTokens: 400, temperature: 0.9, ai: (K.botAiOf ? K.botAiOf(who) : '') })
+      K.callGemini(sys, [], user, { maxTokens: 400, temperature: 0.9, timeoutMs: 45000, ai: (K.botAiOf ? K.botAiOf(who) : '') })
         .then(function (text) {
           ideaBusy = false;
           var picked = parseIdeaLines(text, seen);
-          if (!picked.length) { K.toast('글감을 받지 못했어요 · 새로고침을 눌러 보세요'); return; }
+          if (!picked.length) { srcRepaint(); if (force) K.toast('글감을 받지 못했어요 · 새로고침을 눌러 보세요'); return; }
           var s2 = dogIdeaState();
           s2.day = t;
           s2.items = picked;
           s2.seen = seen.concat(picked).slice(-200);
+          s2.tryAt = 0;
           saveH();
           srcRepaint();
         })
         .catch(function () {
           ideaBusy = false;
           if (force) K.toast('글감을 받지 못했어요 · 잠시 뒤 다시 해 주세요');
+          srcRepaint();
         });
     } catch (e) {
       ideaBusy = false;
       if (force) K.toast('글감을 받지 못했어요');
+      srcRepaint();
     }
   }
   function dogIdeasHtml(note) {

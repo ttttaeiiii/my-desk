@@ -6700,6 +6700,17 @@
   var WN_OPEN_KEY = 'kk-wn-open-v2';
   var wnOpenMap = null;
   var wnDraft = {};
+  /* 2026-12-07 — '자주 쓰는 문구'·'소스'가 알림 탭으로 옮겨졌어요.
+     옮겨 온 메모장이 처음엔 접혀 보이도록 열림 기억을 한 번만 비워요. */
+  try {
+    if (!window.localStorage.getItem('kk-alert-fold-v1')) {
+      window.localStorage.setItem('kk-alert-fold-v1', '1');
+      window.localStorage.removeItem(PHRASES_OPEN_KEY);
+      window.localStorage.removeItem(WN_OPEN_KEY);
+      phrasesOpenMemo = null;
+      wnOpenMap = null;
+    }
+  } catch (e) { /* 무시 */ }
   function wnOpenAll() {
     if (wnOpenMap) return wnOpenMap;
     var raw = null;

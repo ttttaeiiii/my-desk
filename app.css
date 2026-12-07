@@ -5753,3 +5753,10 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .ow-side .kk-pop-head .kk-pop-x{display:none}
 .ow-side .kk-pop-head{padding:11px 16px 4px}
 .ow-side .kk-pop-head b{font-size:15px;font-weight:900;color:#4c4356}
+/* PC에서 너무 넓어 보이지 않게 — 달력은 폭을 잡아 가운데로, 버튼은 내용만큼 */
+@media (min-width:760px){
+  .ow-side .kk-pop-body .cal-card{max-width:1100px}
+  .ow-side .kk-pop-body .dday-grid{max-width:1100px;grid-template-columns:repeat(3,minmax(0,180px));justify-content:start}
+  .wk-acts{max-width:720px}
+  .wk-acts .wk-order,.wk-acts .wk-stop,.wk-acts .wk-copy-btn{flex:0 0 auto;min-width:96px}
+}
