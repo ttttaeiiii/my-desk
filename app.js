@@ -11930,8 +11930,9 @@
       if (gist.stamp) LS.setItem(GIST_STAMP_KEY, gist.stamp); else LS.removeItem(GIST_STAMP_KEY);
       if (gist.at) LS.setItem(GIST_AT_KEY, gist.at); else LS.removeItem(GIST_AT_KEY);
       if (gist.base) LS.setItem(GIST_BASE_KEY, gist.base); else LS.removeItem(GIST_BASE_KEY);
-      if (gist.baseSig) LS.setItem(GIST_SIG_KEY, gist.baseSig); else LS.removeItem(GIST_SIG_KEY);
+      /* 지문(baseSig)보다 먼저 적어 둬요 — 지문이 커서 저장 공간이 모자라도 이 값은 남게 */
       if (gist.keepLocalUntil) LS.setItem(GIST_KEEP_KEY, String(gist.keepLocalUntil)); else LS.removeItem(GIST_KEEP_KEY);
+      if (gist.baseSig) LS.setItem(GIST_SIG_KEY, gist.baseSig); else LS.removeItem(GIST_SIG_KEY);
     } catch (e) { /* 무시 */ }
   }
   function gistOn() { return !!(gist.token && gist.id); }
