@@ -3828,6 +3828,7 @@
       out.n++;
       if (it.type === 'income') out.income += num(it.amount);
       else if (it.type === 'saving') out.saving += num(it.amount);
+      else if (it.type === 'saving_out') out.saving -= num(it.amount);
       else out.expense += num(it.amount);
     });
     return out;
@@ -4998,7 +4999,7 @@
     var exp = 0;
     items.forEach(function (it) {
       if (!it || String(it.date || '').slice(0, 7) !== ym) return;
-      if (it.type === 'income' || it.type === 'saving') return;
+      if (it.type === 'income' || it.type === 'saving' || it.type === 'saving_out') return;
       exp += num(it.amount);
     });
     var budget = 0;

@@ -994,7 +994,7 @@
       out.items.push({
         id: it.id || ('lg-' + i),
         date: date,
-        type: it.type === 'saving' ? 'saving' : (it.type === 'income' ? 'income' : 'expense'),
+        type: (it.type === 'saving' || it.type === 'saving_out') ? it.type : (it.type === 'income' ? 'income' : 'expense'),
         text: typeof it.text === 'string' ? it.text : '',
         amount: amount,
         createdAt: Number(it.createdAt) || 0
@@ -2496,15 +2496,21 @@
     return y + '-' + pad2(m + 1);
   }
   function ledgerSum(ym) {
-    var income = 0, expense = 0, saving = 0;
+    var income = 0, expense = 0, savingIn = 0, savingOut = 0;
     ledgerOf().items.forEach(function (it) {
       if (String(it.date || '').slice(0, 7) !== ym) return;
       var amt = Number(it.amount) || 0;
       if (it.type === 'income') income += amt;
-      else if (it.type === 'saving') saving += amt;
+      else if (it.type === 'saving') savingIn += amt;
+      /* 저금 출금 — 저금 합계에서 빼고 그만큼 잔액으로 돌아와요 */
+      else if (it.type === 'saving_out') savingOut += amt;
       else expense += amt;
     });
-    return { income: income, expense: expense, saving: saving, balance: income - expense - saving };
+    var saving = savingIn - savingOut;
+    return {
+      income: income, expense: expense, saving: saving, savingIn: savingIn, savingOut: savingOut,
+      balance: income - expense - saving
+    };
   }
 
   function ledgerItemsOf(ym) {
@@ -2734,7 +2740,7 @@
     var n = ledgerBotNumbers(ym);
     var s = n.sum;
     var mon = Number(ym.slice(5, 7));
-    var any = s.income || s.expense || s.saving;
+    var any = s.income || s.expense || s.saving || s.savingOut;
     var summary;
     var advice;
     if (!any) {
@@ -2742,9 +2748,13 @@
       advice = '먼저 이번 달 수입을 적고, 그다음 고정 지출(구독·통신·배달)부터 채워 보세요. 예산은 위의 [이번 달 예산]을 눌러 정할 수 있어요. 저금은 금액이 작아도 좋으니 따로 한 줄 남기는 게 가장 중요해요.';
       return { summary: summary, advice: advice, top: [], savingRate: 0, expenseRate: 0 };
     }
+    var saveTxt = '';
+    if (s.savingIn > 0 && s.savingOut > 0) saveTxt = ', 저금 ' + wonText(s.savingIn) + ' 중 ' + wonText(s.savingOut) + ' 출금';
+    else if (s.savingOut > 0) saveTxt = ', 저금 출금 ' + wonText(s.savingOut);
+    else if (s.savingIn > 0) saveTxt = ', 저금 ' + wonText(s.savingIn);
     summary = mon + '월에는 수입 ' + wonText(s.income) + ', 지출 ' + wonText(s.expense)
-      + (s.saving ? ', 저금 ' + wonText(s.saving) : '') + '이에요. 남은 잔액은 ' + wonText(s.balance) + '이에요.';
-    if (s.income > 0) summary += ' 수입의 ' + n.expenseRate + '%를 쓰고 ' + n.savingRate + '%를 저금했어요.';
+      + saveTxt + '이에요. 남은 잔액은 ' + wonText(s.balance) + '이에요.';
+    if (s.income > 0 && n.savingRate > 0) summary += ' 수입의 ' + n.expenseRate + '%를 쓰고 ' + n.savingRate + '%를 저금했어요.';
     if (n.top.length) {
       summary += ' 가장 큰 지출은 ' + n.top[0].text + ' ' + wonText(n.top[0].amount) + '이에요.';
     }
@@ -2781,7 +2791,7 @@
     }
     if (s.income > 0 && s.balance < 0) parts.push('이번 달은 나가는 돈이 더 많아요. 다음 수입에서는 10%를 저금으로 먼저 떼고 남은 돈으로 생활해 보세요.');
     else if (s.income > 0 && s.savingRate >= 30) parts.push('저금 비율이 ' + n.savingRate + '%로 아주 좋아요. 이 흐름을 유지하면서 저금은 손대기 어려운 통장으로 옮겨 두세요.');
-    else if (s.income > 0) parts.push('저금은 수입의 ' + n.savingRate + '%예요. 다음 수입에서 ' + wonText(Math.max(10000, Math.ceil(s.income * 0.2))) + '을 먼저 떼어 두면 20% 목표에 가까워져요.');
+    else if (s.income > 0 && n.savingRate > 0) parts.push('저금은 수입의 ' + n.savingRate + '%예요. 다음 수입에서 ' + wonText(Math.max(10000, Math.ceil(s.income * 0.2))) + '을 먼저 떼어 두면 20% 목표에 가까워져요.');
     else if (!s.income && s.expense > 0) parts.push('수입을 적어 두면 예산·저금 비율까지 함께 계산해 드려요.');
     if (n.top.length > 1) {
       parts.push('지출 순서는 ' + n.top.slice(1).map(function (t) { return t.text + ' ' + wonText(t.amount); }).join(', ') + ' 순이에요.');
@@ -2802,6 +2812,8 @@
         income: n.sum.income,
         expense: n.sum.expense,
         saving: n.sum.saving,
+        savingIn: n.sum.savingIn,
+        savingOut: n.sum.savingOut,
         balance: n.sum.balance,
         budget: n.base,
         budgetIsFromIncome: !n.budget,
@@ -3201,7 +3213,7 @@
     html += '<div class="ld-sum">';
     html += '<div class="ld-sum-cell"><span>수입</span><b class="in">' + wonText(sum.income) + '</b></div>';
     html += '<div class="ld-sum-cell"><span>지출</span><b class="out">' + wonText(sum.expense) + '</b></div>';
-    html += '<div class="ld-sum-cell save"><span>저금</span><b class="sv">' + wonText(sum.saving) + '</b></div>';
+    html += '<div class="ld-sum-cell save"><span>저금</span><b class="sv' + (sum.saving < 0 ? ' neg' : '') + '">' + wonText(sum.saving) + '</b></div>';
     html += '<div class="ld-sum-cell bal"><span>잔액</span><b>' + wonText(sum.balance) + '</b></div>';
     html += '</div>';
 
@@ -3226,7 +3238,7 @@
 
     html += '<form class="ld-form" id="ledger-form" autocomplete="off">'
       + '<input type="date" name="date" value="' + esc(ym === todayKey().slice(0, 7) ? todayKey() : ym + '-01') + '" aria-label="날짜">'
-      + '<select name="type" aria-label="구분"><option value="expense">지출</option><option value="income">수입</option><option value="saving">저금</option></select>'
+      + '<select name="type" aria-label="구분"><option value="expense">지출</option><option value="income">수입</option><option value="saving">저금</option><option value="saving_out">저금 출금</option></select>'
       + '<input type="text" name="text" maxlength="40" placeholder="내역" aria-label="내역">'
       + '<input type="text" name="amount" inputmode="numeric" maxlength="12" placeholder="금액" aria-label="금액">'
       + '<button type="submit" class="ld-add">추가</button></form>';
@@ -3235,9 +3247,9 @@
     if (!items.length) html += '<li class="ld-empty">내역이 없어요</li>';
     items.forEach(function (it) {
       var d = parseKey(it.date);
-      var cls = it.type === 'income' ? ' in' : (it.type === 'saving' ? ' sv' : '');
-      var sign = it.type === 'income' ? '+' : (it.type === 'saving' ? '→ ' : '-');
-      var label = it.type === 'saving' ? '저금' : (it.type === 'income' ? '수입' : '지출');
+      var cls = it.type === 'income' ? ' in' : (it.type === 'saving' ? ' sv' : (it.type === 'saving_out' ? ' sv-out' : ''));
+      var sign = it.type === 'income' ? '+' : (it.type === 'saving' ? '→ ' : (it.type === 'saving_out' ? '← ' : '-'));
+      var label = it.type === 'saving' ? '저금' : (it.type === 'saving_out' ? '저금 출금' : (it.type === 'income' ? '수입' : '지출'));
       html += '<li class="ld-item' + cls + (it.date === ledgerDayFocus ? ' pick' : '') + '" data-date="' + esc(it.date) + '">';
       html += '<button type="button" class="ld-main" data-act="ledger-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text || '내역') + ' 수정">';
       html += '<span class="ld-day">' + (d.getMonth() + 1) + '/' + d.getDate() + '</span>';
@@ -3334,6 +3346,7 @@
     var type = 'expense';
     if (typeEl && typeEl.value === 'income') type = 'income';
     else if (typeEl && typeEl.value === 'saving') type = 'saving';
+    else if (typeEl && typeEl.value === 'saving_out') type = 'saving_out';
     ledgerOf().items.push({
       id: uid('lg-'), date: date, type: type,
       text: text, amount: amount, createdAt: Date.now()
@@ -3367,7 +3380,7 @@
       title: '가계부 내역',
       fields: [
         { name: 'date', label: '날짜', type: 'date', value: it.date },
-        { name: 'type', label: '구분', type: 'select', value: (it.type === 'income' || it.type === 'saving') ? it.type : 'expense', options: [{ value: 'expense', label: '지출' }, { value: 'income', label: '수입' }, { value: 'saving', label: '저금' }] },
+        { name: 'type', label: '구분', type: 'select', value: (it.type === 'income' || it.type === 'saving' || it.type === 'saving_out') ? it.type : 'expense', options: [{ value: 'expense', label: '지출' }, { value: 'income', label: '수입' }, { value: 'saving', label: '저금' }, { value: 'saving_out', label: '저금 출금' }] },
         { name: 'text', label: '내역', type: 'text', value: it.text || '' },
         { name: 'amount', label: '금액', type: 'text', value: String(it.amount || ''), placeholder: '예) 12000' }
       ],
@@ -3376,7 +3389,7 @@
         if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v.date || ''))) { toast('날짜를 골라 주세요'); return; }
         if (!isFinite(amount) || amount <= 0) { toast('금액을 적어 주세요'); return; }
         it.date = String(v.date);
-        it.type = v.type === 'income' ? 'income' : (v.type === 'saving' ? 'saving' : 'expense');
+        it.type = v.type === 'income' ? 'income' : (v.type === 'saving' ? 'saving' : (v.type === 'saving_out' ? 'saving_out' : 'expense'));
         it.text = String(v.text || '').trim();
         it.amount = amount;
         ledgerMonth = it.date.slice(0, 7);
@@ -9694,7 +9707,7 @@
     });
     /* 8번 가계부 */
     ledgerOf().items.forEach(function (it) {
-      add('8', '가계부', it.text, [it.date ? md(it.date) : '', wonText(it.amount), it.type === 'income' ? '수입' : (it.type === 'saving' ? '저금' : '지출')].filter(Boolean).join(' · '));
+      add('8', '가계부', it.text, [it.date ? md(it.date) : '', wonText(it.amount), it.type === 'income' ? '수입' : (it.type === 'saving' ? '저금' : (it.type === 'saving_out' ? '저금 출금' : '지출'))].filter(Boolean).join(' · '));
     });
     ledgerFixedList().forEach(function (f) { add('8', '고정지출', f.name, wonText(f.amount) + ' · ' + fixedDayText(f)); });
     /* 케로홀딩스 — 쇼핑·소모품·일기·스터디·펫케어 (기록은 각 담당 방에서 열려요) */
