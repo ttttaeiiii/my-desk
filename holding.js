@@ -9763,6 +9763,7 @@
     try { if (migrateWorkV2()) renderTalk(); } catch (e) { /* 무시 */ }
     try { migrateWorkRoles(); } catch (e) { /* 무시 */ }
     try { if (migrateSubmitRole()) renderTalk(); } catch (e) { /* 무시 */ }
+    try { if (migrateReviewStaff()) renderTalk(); } catch (e) { /* 무시 */ }
     try {
       ensureProactive();
       ensureDailyTip();
@@ -9908,6 +9909,7 @@
   var wkPhoto = null;     /* 지금 첨부한 사진 — { data, mime, thumb, name } (사진 원본은 이 화면에만) */
   var wkSel = '';
   var wkQuery = '';       /* 리스트 검색어 — 다시 그려도 남아 있게 */
+  var wkAddOpen = true;   /* '새 리스트' 입력칸 — 처음엔 펼쳐 두고, 접어 두면 그대로 기억해요 */
   var wkPlanOpen = '';    /* 페이지 안에서 기획서를 펼쳐 고치는 리스트 id */
   var wkStaffOpen = '';   /* 설정에서 '직원' 목록을 펼쳐 둔 칸 ('' 이면 접힘) */
 
@@ -9919,7 +9921,7 @@
       title: parts.title || '', brand: it.brand || '', kwMain: it.kwMain || '', kwSub: it.kwSub || '',
       ctype: it.ctype || '', tone: it.tone || '', length: it.length || '', realReview: it.realReview || '',
       platform: parts.platform || '', amount: parts.amount ? String(parts.amount) : '',
-      due: it.due || '', insta: !!it.insta, blog: it.blog !== false, guideline: it.guideline || ''
+      due: it.due || '', insta: !!it.insta, blog: it.blog !== false, clip: !!it.clip, guideline: it.guideline || ''
     };
   }
   /* 자세히 — 기획서 전체 내용을 한눈에 */
@@ -10147,6 +10149,12 @@
     });
     return groups;
   }
+  /* 리스트 배지 — 블로그 · 인스타 · 클립 */
+  function wkPlatBadges(it) {
+    return (it.insta ? '<i class="wk-badge insta">인스타</i>' : '')
+      + (it.blog ? '<i class="wk-badge blog">블로그</i>' : '')
+      + (it.clip ? '<i class="wk-badge clip">클립</i>' : '');
+  }
   function wkRowHtml(it) {
     var html = '';
     var parts = K.workItemParts ? K.workItemParts(it) : { title: it.title || '', platform: it.platform || '', amount: it.amount || 0 };
@@ -10170,8 +10178,7 @@
       + (parts.amount ? '<i class="wk-badge amt">' + esc(K.wonText(parts.amount)) + '</i>' : '')
       + (it.due ? '<i class="wk-badge due">' + esc(K.md(it.due)) + '</i>' : '')
       + (dday ? '<i class="wk-badge dday ' + esc(wkDDayTone(it.due)) + '">' + esc(dday) + '</i>' : '')
-      + (it.insta ? '<i class="wk-badge insta">인스타</i>' : '')
-      + (it.blog ? '<i class="wk-badge blog">블로그</i>' : '')
+      + wkPlatBadges(it)
       + '</span>'
       + (sub.length ? '<span class="wk-row-sub">' + esc(sub.join(' · ')) + '</span>' : '')
       + (it.realReview ? '<span class="wk-row-brief">' + esc(String(it.realReview).replace(/\s+/g, ' ').trim().slice(0, 90)) + '</span>' : '')
@@ -10217,7 +10224,7 @@
     if (!q) return true;
     var parts = K.workItemParts ? K.workItemParts(it) : { title: it.title || '', platform: it.platform || '', amount: it.amount || 0 };
     var hay = [parts.title, it.title, it.category, it.brand, it.kwMain, it.kwSub, it.ctype, it.tone, it.length, it.realReview, it.guideline,
-      parts.platform, it.due, it.due ? K.md(it.due) : '', it.insta ? '인스타' : ''].filter(Boolean).join(' ').toLowerCase();
+      parts.platform, it.due, it.due ? K.md(it.due) : '', it.insta ? '인스타' : '', it.blog ? '블로그' : '', it.clip ? '클립' : ''].filter(Boolean).join(' ').toLowerCase();
     var words = q.split(/\s+/);
     for (var i = 0; i < words.length; i++) {
       if (words[i] && hay.indexOf(words[i]) < 0) return false;
@@ -10286,43 +10293,32 @@
     if (!wkSel && openList.length) wkSel = openList[0].id;
     if (wkSel && !wkItem(wkSel)) wkSel = '';
     var html = '<div class="wk">';
-    /* 리스트 — 새 리스트 입력칸은 페이지에 그대로 꺼내 두고 접었다 펼 수 있어요 */
+    /* 리스트 — 새 리스트 입력칸은 처음에 펼쳐 두고, 접어 두면 그대로 기억해요 */
     html += '<div class="wk-list">';
-    html += '<details class="wk-addbox" id="wk-addbox">'
+    html += '<details class="wk-addbox" id="wk-addbox"' + (wkAddOpen ? ' open' : '') + '>'
       + '<summary>새 리스트</summary>'
       + '<form data-kh-form="wk-plan-new" autocomplete="off">'
-      + '<div class="wk-quick wk-quick-two">'
-      + '<input type="text" name="brand" maxlength="30" placeholder="브랜드명" aria-label="브랜드명">'
+      + '<div class="wk-quick">'
       + '<input type="text" name="title" maxlength="60" placeholder="제품명" aria-label="제품명">'
       + '</div>'
       + '<div class="wk-quick">'
       + '<input type="text" name="platform" maxlength="14" placeholder="플랫폼" aria-label="플랫폼" data-plat-pick="1" autocomplete="off">'
       + '<input type="text" name="amount" inputmode="numeric" maxlength="12" placeholder="금액" aria-label="금액">'
-      + '<input type="date" name="due" aria-label="기간">'
+      + '<input type="date" name="due" value="' + esc(K.workLastDue ? K.workLastDue() : '') + '" aria-label="기간">'
       + '<label class="wk-insta-pick pick-insta"><input type="checkbox" name="insta"><span>인스타</span></label>'
       + '<label class="wk-insta-pick pick-blog"><input type="checkbox" name="blog" checked><span>블로그</span></label>'
-      + '</div>'
-      + '<div class="wk-plan-more">'
-      + (K.workPlanExtraHtml ? K.workPlanExtraHtml({}) : '')
+      + '<label class="wk-insta-pick pick-clip"><input type="checkbox" name="clip"><span>클립</span></label>'
       + '</div>'
       + '<div class="wk-add-save"><button type="submit" class="wk-plan-save">등록</button></div>'
       + '</form></details>';
-    /* 검색창 — 그 아래에 복사 · 업무지시 · 업무중지 버튼을 놓아요 */
+    /* 검색창 */
     var run = wkRunId ? wkOrderOf(wkRunId) : null;
     var running = !!wkBusy && !!run && run.status === 'run';
     html += '<div class="wk-search-row"><div class="wk-search">'
       + '<input class="wk-search-in" id="wk-list-search" type="text" value="' + esc(wkQuery) + '"'
-      + ' placeholder="🔍 제품명·브랜드·키워드 검색" aria-label="리스트 검색" autocomplete="off" spellcheck="false" enterkeyhint="search">'
+      + ' placeholder="🔍 제품명·플랫폼 검색" aria-label="리스트 검색" autocomplete="off" spellcheck="false" enterkeyhint="search">'
       + '<button type="button" class="wk-search-x' + (wkQueryNorm() ? ' on' : '') + '" id="wk-list-clear" data-kh="wk-q-clear" aria-label="검색어 지우기">✕</button>'
       + '</div></div>';
-    html += '<div class="wk-acts">'
-      + '<button type="button" class="wk-copy-btn" data-kh="wk-copy-plan"'
-      + (wkSel ? '' : ' disabled aria-disabled="true"') + '>복사</button>'
-      + '<button type="button" class="wk-order' + (wkSel && !wkBusy ? ' on' : '') + '" data-kh="wk-order"'
-      + (wkSel && !wkBusy ? '' : ' disabled aria-disabled="true"') + '>업무지시</button>'
-      + '<button type="button" class="wk-stop' + (running ? ' on' : '') + '" data-kh="wk-stop" aria-label="작업 중지"'
-      + (running ? '' : ' disabled aria-disabled="true"') + '>업무중지</button>'
-      + '</div>';
     html += '<div id="wk-list-results">' + wkListResultsHtml(list) + '</div>';
     html += '</div>';
     if (run) {
@@ -10336,10 +10332,10 @@
           + '</div>';
       });
       if (run.status === 'done') {
-        html += '<button type="button" class="wk-open-done" data-kh="wk-go-done">제품 분석에서 보기</button>';
+        html += '<button type="button" class="wk-open-done" data-kh="wk-go-done">글감분석에서 보기</button>';
       }
       if (run.status === 'stopped') {
-        html += '<div class="wk-halted">중지했어요 · 다시 하려면 위의 업무지시를 눌러 주세요</div>';
+        html += '<div class="wk-halted">중지했어요</div>';
       }
       html += '</div>';
     }
@@ -11196,6 +11192,8 @@
   document.addEventListener('toggle', function (e) {
     var el = e.target;
     if (!el || !el.getAttribute) return;
+    /* 새 리스트 입력칸을 접었는지 기억해요 (다시 그려도 접은 대로) */
+    if (el.id === 'wk-addbox') { wkAddOpen = !!el.open; return; }
     var id = el.getAttribute('data-wkc');
     if (!id) return;
     if (el.open) wkCardOpen[id] = 1;
@@ -12757,8 +12755,8 @@
     }
     if (act === 'rv-score') { wkDraftQualityFill(el.getAttribute('data-id')); return; }
     if (act === 'wk-go-done') {
-      var gdone = wkRunId ? wkOrderOf(wkRunId) : null;
-      if (K.kkPopOpen) K.kkPopOpen(gdone && gdone.topic ? 'wk-analysis:idea' : 'wk-analysis:review');
+      /* 제품리뷰 탭은 없앴어요 — 결과는 글감분석 칸에서 봐요 */
+      if (K.kkPopOpen) K.kkPopOpen('wk-analysis:idea');
       return;
     }
     if (act === 'wk-copy') {
@@ -13095,6 +13093,62 @@
         bumpUnread(key);
       });
     }
+    deptMemberSig = '';
+    saveH();
+    try { K.save(); } catch (e2) { /* 무시 */ }
+    return moved.length > 0;
+  }
+
+  /* 2026-12-09 — 제품리뷰(제품분석 · SEO분석) 탭을 없애고, 그 일을 맡던 사원을 인턴으로 옮겨요 (한 번만)
+     · 그 사원의 단계 배정 · 완료/실수 기록 · 분석 카드를 비워요
+     · 이름 · 외형 · 메모 같은 직접 고친 값은 건드리지 않아요 */
+  function migrateReviewStaff() {
+    var d = null;
+    try { d = K.diyState(); } catch (e) { d = null; }
+    if (!d || d.reviewCleanV1) return false;
+    d.reviewCleanV1 = true;
+    var w = workDesk();
+    function isReviewWord(s) {
+      var v = wkNormName(s);
+      if (!v) return false;
+      return v.indexOf('제품분석') >= 0 || v.indexOf('제품및브랜드분석') >= 0 ||
+        v.indexOf('브랜드분석') >= 0 || v.indexOf('seo') >= 0 || v.indexOf('키워드분석') >= 0;
+    }
+    var keep = [];
+    try { keep.push(String(w.stageStaff.idea || '')); } catch (e1) { /* 무시 */ }
+    try { keep.push(wkIdeaStaff()); } catch (e1) { /* 무시 */ }
+    var moved = [];
+    allCodes().forEach(function (code) {
+      if (!code || moved.indexOf(code) >= 0) return;
+      var hit = (String(w.stageStaff.product || '') === code) || (String(w.stageStaff.seo || '') === code) ||
+        isReviewWord(botName(code)) || isReviewWord(botRole(code));
+      if (!hit) return;
+      /* 글감분석을 맡은 사원은 그대로 둬요 */
+      if (keep.indexOf(code) >= 0) return;
+      moved.push(code);
+      if (!d.botDepts || typeof d.botDepts !== 'object') d.botDepts = {};
+      d.botDepts[code] = 'intern';
+      /* 맡은 업무가 제품·SEO 분석이었을 때만 인턴으로 바꿔요 (직접 적은 다른 업무는 그대로) */
+      if (isReviewWord(botRole(code))) {
+        if (!d.botRoles || typeof d.botRoles !== 'object') d.botRoles = {};
+        d.botRoles[code] = '인턴';
+      }
+      if (w.stats) delete w.stats[code];
+      Object.keys(w.stageStaff || {}).forEach(function (k) {
+        if (String(w.stageStaff[k]) === code) delete w.stageStaff[k];
+      });
+      w.orders = (w.orders || []).filter(function (o) {
+        if (!o || !Array.isArray(o.steps)) return true;
+        o.steps = o.steps.filter(function (s) { return s && s.code !== code; });
+        return o.steps.length > 0;
+      });
+    });
+    /* 제품분석 · SEO분석 단계 배정과 그 단계 분석 카드는 지워요 */
+    delete w.stageStaff.product;
+    delete w.stageStaff.seo;
+    w.analyses = wkAnalyses().filter(function (x) {
+      return x && x.stage !== 'product' && x.stage !== 'seo' && moved.indexOf(x.staff) < 0;
+    });
     deptMemberSig = '';
     saveH();
     try { K.save(); } catch (e2) { /* 무시 */ }

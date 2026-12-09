@@ -1473,6 +1473,8 @@
       if (typeof it.realReview === 'string' && it.realReview.trim()) out.realReview = it.realReview.replace(/\r/g, '').trim().slice(0, 2000);
       if (typeof it.amount === 'number' && isFinite(it.amount) && it.amount >= 0) out.amount = Math.round(it.amount);
       if (it.insta) out.insta = true;
+      /* 클립 — 새로고침·동기화로 다시 읽어도 배지가 사라지지 않게 그대로 남겨요 */
+      if (it.clip) out.clip = true;
       /* 인스타·블로그 — 예전 항목은 인스타가 아니면 블로그로 보고, 직접 끈 항목은 끈 대로 둬요 */
       out.blog = (it.blog === true) ? true : (it.blog === false ? false : !it.insta);
       if (!out.text && (out.title || out.platform || out.amount)) out.text = workTextOf(out);
@@ -6198,6 +6200,7 @@
     if (it.ctype) html += '<em class="wl-type">' + esc(String(it.ctype).replace('실사용 후기형', '후기형')) + '</em>';
     if (it.insta) html += '<em class="wl-insta-chip wl-insta">인스타</em>';
     if (it.blog) html += '<em class="wl-insta-chip wl-blog">블로그</em>';
+    if (it.clip) html += '<em class="wl-insta-chip wl-clip">클립</em>';
     if (parts.amount) html += '<b class="wl-amt">' + esc(wonText(parts.amount)) + '</b>';
     html += '<button class="wl-due" data-act="wl-due" data-id="' + esc(it.id) + '" aria-label="' + esc(label) + ' 기한 바꾸기" title="기한 바꾸기">';
     html += it.due ? workDueBadge(it.due) : '<span class="wl-date add">＋ 날짜</span>';
@@ -6223,26 +6226,14 @@
     }).join('') + '</div>';
   }
   /* 기획서 입력칸 — 팝업 시트(수정)와 워크부장 페이지의 접이식 폼이 같이 써요 */
+  /* 2026-12-09 — 메인 키워드·서브 키워드·대표님 실후기·가이드라인 칸은 없앴어요 (저장값은 그대로 남겨 둬요) */
   function workPlanExtraHtml(v) {
-    v = v || {};
-    return '<div class="field"><label>메인 키워드</label>'
-      + '<input type="text" name="kwMain" maxlength="40" value="' + esc(v.kwMain || '') + '" placeholder="가장 중요한 키워드"></div>'
-      + '<div class="field"><label>서브 키워드</label>'
-      + '<input type="text" name="kwSub" maxlength="60" value="' + esc(v.kwSub || '') + '" placeholder="연관 키워드 입력"></div>'
-      + '<div class="field"><label>대표님 실후기</label><textarea name="realReview" rows="3" placeholder="직접 써 보고 느낀 점을 적어 주세요. 글의 중심이 됩니다.">'
-      + esc(v.realReview || '') + '</textarea></div>'
-      + '<div class="field"><label>가이드라인</label><textarea name="guideline" rows="3" placeholder="광고주 요청사항·제품 특징·필수 문구·주의사항">'
-      + esc(v.guideline || '') + '</textarea></div>';
+    return '';
   }
   function workPlanFieldsHtml(v) {
     v = v || {};
-    return '<div class="wl-duo">'
-      + '<div class="field"><label>브랜드명</label>'
-      + '<input type="text" name="brand" maxlength="30" value="' + esc(v.brand || '') + '" placeholder="브랜드명 입력"></div>'
-      + '<div class="field"><label>제품명</label>'
+    return '<div class="field"><label>제품명</label>'
       + '<input type="text" name="title" maxlength="60" value="' + esc(v.title || '') + '" placeholder="예) 강아지 이동장"></div>'
-      + '</div>'
-      + workPlanExtraHtml(v)
       + '<div class="plan-mine"><span>내가 보는 용도</span></div>'
       + '<div class="wl-duo">'
       + '<div class="field"><label>플랫폼</label><input type="text" name="platform" maxlength="14" value="' + esc(v.platform || '')
@@ -6251,11 +6242,13 @@
       + esc(v.amount == null ? '' : v.amount) + '" placeholder="예) 50000"></div>'
       + '</div>'
       + '<div class="field"><label>기간</label><input type="date" name="due" value="' + esc(v.due || '') + '"></div>'
-      + '<div class="field"><label>인스타 여부</label>'
+      + '<div class="field"><label>올릴 곳</label>'
       + '<label class="wl-insta-pick sheet-insta"><input type="checkbox" name="insta"' + (v.insta ? ' checked' : '')
       + '><span>인스타</span></label>'
       + '<label class="wl-insta-pick sheet-insta"><input type="checkbox" name="blog"' + (v.blog === false ? '' : ' checked')
-      + '><span>블로그</span></label></div>';
+      + '><span>블로그</span></label>'
+      + '<label class="wl-insta-pick sheet-insta"><input type="checkbox" name="clip"' + (v.clip ? ' checked' : '')
+      + '><span>클립</span></label></div>';
   }
   function workPlanValues(form) {
     function val(n) { var el = form ? form.querySelector('[name="' + n + '"]') : null; return el ? String(el.value == null ? '' : el.value) : ''; }
@@ -6263,12 +6256,14 @@
     var blogEl = form ? form.querySelector('[name="blog"]') : null;
     /* 칸이 없는 값(카테고리·콘텐츠 유형·말투·분량)은 null로 넘겨 예전 저장값을 지우지 않아요 */
     function maybe(n) { var el = form ? form.querySelector('[name="' + n + '"]') : null; return el ? String(el.value == null ? '' : el.value) : null; }
+    var clipEl = form ? form.querySelector('[name="clip"]') : null;
     return {
-      category: maybe('category'), title: val('title'), brand: val('brand'), kwMain: val('kwMain'), kwSub: val('kwSub'),
-      ctype: maybe('ctype'), tone: maybe('tone'), length: maybe('length'), realReview: val('realReview'),
-      platform: val('platform'), amount: val('amount'), due: val('due'), guideline: val('guideline'),
+      category: maybe('category'), title: val('title'), brand: maybe('brand'), kwMain: maybe('kwMain'), kwSub: maybe('kwSub'),
+      ctype: maybe('ctype'), tone: maybe('tone'), length: maybe('length'), realReview: maybe('realReview'),
+      platform: val('platform'), amount: val('amount'), due: val('due'), guideline: maybe('guideline'),
       insta: !!(instaEl && instaEl.checked),
-      blog: blogEl ? !!blogEl.checked : true
+      blog: blogEl ? !!blogEl.checked : true,
+      clip: !!(clipEl && clipEl.checked)
     };
   }
   function workPlanApply(target, val) {
@@ -6281,19 +6276,20 @@
       target.category = String(val.category || '').replace(/\s+/g, ' ').trim().slice(0, 30);
       if (!target.title && target.category) { target.title = target.category.slice(0, 60); target.category = ''; }
     }
-    target.brand = String(val.brand || '').replace(/\s+/g, ' ').trim().slice(0, 30);
-    target.kwMain = String(val.kwMain || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-    target.kwSub = String(val.kwSub || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    target.brand = (val.brand == null) ? (target.brand || '') : String(val.brand || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+    target.kwMain = (val.kwMain == null) ? (target.kwMain || '') : String(val.kwMain || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    target.kwSub = (val.kwSub == null) ? (target.kwSub || '') : String(val.kwSub || '').replace(/\s+/g, ' ').trim().slice(0, 60);
     if (val.ctype != null) target.ctype = String(val.ctype || '').slice(0, 20);
     if (val.tone != null) target.tone = String(val.tone || '').slice(0, 40);
     if (val.length != null) target.length = String(val.length || '').slice(0, 20);
-    target.realReview = String(val.realReview || '').replace(/\r/g, '').trim().slice(0, 2000);
+    target.realReview = (val.realReview == null) ? (target.realReview || '') : String(val.realReview || '').replace(/\r/g, '').trim().slice(0, 2000);
     target.amount = workAmountValue(val.amount);
     target.insta = !!val.insta;
     target.blog = (val.blog === undefined) ? !target.insta : !!val.blog;
+    target.clip = !!val.clip;
     /* 예전 '광고주 요청사항 및 제품 특징'(brief)은 가이드라인으로 합쳤어요 — 다시 쓰지 않아요 */
     delete target.brief;
-    target.guideline = String(val.guideline || '').replace(/\r/g, '').trim().slice(0, 2000);
+    target.guideline = (val.guideline == null) ? (target.guideline || '') : String(val.guideline || '').replace(/\r/g, '').trim().slice(0, 2000);
     target.due = /^\d{4}-\d{2}-\d{2}$/.test(dueV) ? dueV : '';
     target.text = workTextOf(target);
   }
@@ -6316,7 +6312,9 @@
     if (!title) return { ok: false, msg: '제품명을 적어 주세요' };
     var target = findById(state.workList || [], id);
     if (!target) return { ok: false, msg: '리스트를 찾지 못했어요' };
+    var dueBefore = String(target.due || '');
     workPlanApply(target, val);
+    if (target.due && target.due !== dueBefore) workLastDueSet(target.due);
     workAfterPlanSave();
     return { ok: true };
   }
@@ -6325,15 +6323,29 @@
     if (!title) return { ok: false, msg: '제품명을 적어 주세요' };
     if (!Array.isArray(state.workList)) state.workList = [];
     var it = { id: uid('wl-'), platform: '', amount: 0, brand: '', kwMain: '', kwSub: '',
-      ctype: PLAN_CTYPES[0], tone: PLAN_TONES[0], length: PLAN_LENGTH_DEFAULT, realReview: '', guideline: '', blog: true,
+      ctype: PLAN_CTYPES[0], tone: PLAN_TONES[0], length: PLAN_LENGTH_DEFAULT, realReview: '', guideline: '', blog: true, clip: false,
       created: Date.now(), text: '' };
     workPlanApply(it, val);
     if (!it.ctype) it.ctype = PLAN_CTYPES[0];
     if (!it.tone) it.tone = PLAN_TONES[0];
     if (!it.length) it.length = PLAN_LENGTH_DEFAULT;
+    if (it.due) workLastDueSet(it.due);
     state.workList.push(it);
     workAfterPlanSave();
     return { ok: true, id: it.id };
+  }
+  /* 새 리스트의 기간 칸 — 마지막으로 정한 날짜를 그대로 다시 채워요 */
+  function workLastDueGet() {
+    try {
+      var d = diyState();
+      var v = String(d.workLastDue || '');
+      return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+    } catch (e) { return ''; }
+  }
+  function workLastDueSet(v) {
+    var s = String(v || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return;
+    try { diyState().workLastDue = s; } catch (e) { /* 무시 */ }
   }
 
   function openWorkEdit(id, prefill) {
@@ -6355,6 +6367,7 @@
       due: it.due || '',
       insta: !!it.insta,
       blog: it.blog !== false,
+      clip: !!it.clip,
       guideline: String(it.guideline || '')
     };
     openSheet({
@@ -6365,7 +6378,7 @@
           category: String(val.category || ''), title: String(val.title || ''), brand: String(val.brand || '').slice(0, 30), kwMain: String(val.kwMain || '').slice(0, 40),
           kwSub: String(val.kwSub || '').slice(0, 60), ctype: String(val.ctype || ''), tone: String(val.tone || ''),
           length: String(val.length || ''), realReview: String(val.realReview || ''), platform: String(val.platform || ''), amount: String(val.amount || ''),
-          due: String(val.due || ''), insta: !!val.insta, blog: val.blog !== false, guideline: String(val.guideline || '')
+          due: String(val.due || ''), insta: !!val.insta, blog: val.blog !== false, clip: !!val.clip, guideline: String(val.guideline || '')
         };
         var res = workPlanSave(id, val);
         if (!res.ok) {
@@ -6399,7 +6412,7 @@
   function workMatch(it, q) {
     if (!q) return true;
     var hay = [it.text, it.platform, it.title, it.category].filter(function (x) { return x; }).join(' ').toLowerCase()
-      + ' ' + String(it.due || '') + (it.due ? ' ' + md(it.due) : '') + (it.insta ? ' 인스타' : '') + (it.blog ? ' 블로그' : '');
+      + ' ' + String(it.due || '') + (it.due ? ' ' + md(it.due) : '') + (it.insta ? ' 인스타' : '') + (it.blog ? ' 블로그' : '') + (it.clip ? ' 클립' : '');
     var words = q.split(/\s+/);
     for (var i = 0; i < words.length; i++) {
       if (words[i] && hay.indexOf(words[i]) < 0) return false;
@@ -11871,6 +11884,11 @@
   var GIST_BASE_KEY = 'kk-gist-base-v1';
   /* 마지막으로 Gist와 맞춘 내용의 지문 — 곁저장(읽음·날짜 넘김)으로 "내가 고쳤다"가 되지 않게 */
   var GIST_SIG_KEY = 'kk-gist-sig-v1';
+  /* 이 기기에서 방금 저장한 내용을 지키는 시각 — 이 시각 전에는 자동으로 원격 내용을 앉히지 않아요 */
+  var GIST_KEEP_KEY = 'kk-gist-keep-local-v1';
+  var GIST_KEEP_LOCAL_MS = 10 * 60 * 1000;
+  /* 내가 고친 뒤 이 시간 동안은 자동으로 원격 내용을 앉히지 않아요 */
+  var GIST_EDIT_GUARD_MS = 3 * 60 * 1000;
   var GIST_API = 'https://api.github.com';
   var GIST_TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=kerokingdom-sync';
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
@@ -11887,6 +11905,7 @@
     /* dirty — 이 기기에서 고쳤는데 아직 Gist에 안 올라간 상태.
        올리기 전에는 Gist 내용으로 이 기기를 절대 덮어쓰지 않아요. */
     dirty: false, dirtyAt: 0, flushedAt: 0, baseSig: '', checkedAt: 0, graceUntil: 0,
+    keepLocalUntil: 0, localSavedAt: 0, bootNoiseSig: '',
     state: '', text: '', timer: null
   };
 
@@ -11899,6 +11918,7 @@
       gist.at = window.localStorage.getItem(GIST_AT_KEY) || '';
       gist.base = window.localStorage.getItem(GIST_BASE_KEY) || '';
       gist.baseSig = window.localStorage.getItem(GIST_SIG_KEY) || '';
+      gist.keepLocalUntil = Number(window.localStorage.getItem(GIST_KEEP_KEY)) || 0;
     } catch (e) { /* 무시 */ }
   }
   function gistSaveCfg() {
@@ -11911,6 +11931,7 @@
       if (gist.at) LS.setItem(GIST_AT_KEY, gist.at); else LS.removeItem(GIST_AT_KEY);
       if (gist.base) LS.setItem(GIST_BASE_KEY, gist.base); else LS.removeItem(GIST_BASE_KEY);
       if (gist.baseSig) LS.setItem(GIST_SIG_KEY, gist.baseSig); else LS.removeItem(GIST_SIG_KEY);
+      if (gist.keepLocalUntil) LS.setItem(GIST_KEEP_KEY, String(gist.keepLocalUntil)); else LS.removeItem(GIST_KEEP_KEY);
     } catch (e) { /* 무시 */ }
   }
   function gistOn() { return !!(gist.token && gist.id); }
@@ -11968,8 +11989,11 @@
      · 대화 읽음(readAt)·안 읽음 배지·봇 알림 기록은 '곁저장'이라 빼요.
        폰에서 케톡을 읽기만 해도 이 기기가 '고쳤다'고 판단해 남의 새 내용을 덮어쓰면 안 되니까요. */
   function gistDataJson() {
+    try { return gistDataSigOf(gistPayload('').data || {}); } catch (e) { return ''; }
+  }
+  function gistDataSigOf(data) {
     try {
-      var d = gistPayload('').data || {};
+      var d = data || {};
       var h = d.holding;
       if (h && typeof h === 'object') {
         var c = {};
@@ -11987,8 +12011,15 @@
     return !!cur && cur === gist.baseSig;
   }
 
-  /* 원격 내용을 이 기기에 앉히고 다시 그려요 (로컬 저장 → 다시 읽어 정리) */
-  function gistApplyRemote(payload, rev) {
+  /* 원격 내용을 이 기기에 앉히고 다시 그려요 (로컬 저장 → 다시 읽어 정리)
+     · force 가 아니면 작업 중·입력 중·방금 저장한 뒤에는 절대 앉히지 않아요.
+       (내가 저장한 것이 원격의 엇갈린 내용으로 덮어써지지 않게) */
+  function gistApplyRemote(payload, rev, force) {
+    if (!force) {
+      if (gistWorkBusy()) return false;
+      if (gistUserTyping()) return false;
+      if (gist.keepLocalUntil && Date.now() < gist.keepLocalUntil) return false;
+    }
     var data = (payload && payload.data) || {};
     var remoteMigrated = !!data.migratedBeautyV4;
     var holdBefore = state.holding;
@@ -12022,6 +12053,7 @@
     if (rs) { gist.at = rs; gist.stamp = rs; }
     gist.baseSig = gistDataJson();
     gist.graceUntil = Date.now() + 6000;
+    gist.bootNoiseSig = '';
     gistSaveCfg();
     /* 받은 내용을 화면 곳곳에 바로 다시 그려요 (팝업·상단바·케톡까지) */
     try { if (typeof kkPopRepaint === 'function') kkPopRepaint(); } catch (e4) { /* 무시 */ }
@@ -12029,6 +12061,7 @@
     try { if (window.KH && KH.paintUsageWins) KH.paintUsageWins(); } catch (e6) { /* 무시 */ }
     try { if (window.KH && KH.renderTalk) KH.renderTalk(); } catch (e7) { /* 무시 */ }
     try { owCatsPaint(); } catch (e8) { /* 무시 */ }
+    return true;
   }
 
   /* 이 기기가 마지막으로 맞춘 상태와 다른 원격 상태면 "새 내용"이에요
@@ -12078,7 +12111,12 @@
     var stamp = new Date().toISOString();
     var body = { description: GIST_DESC, files: {} };
     var sentContent = '';
-    try { sentContent = JSON.stringify(gistPayload(stamp)); } catch (e0) { sentContent = ''; }
+    var sentSig = '';
+    try {
+      var sentPayload = gistPayload(stamp);
+      sentContent = JSON.stringify(sentPayload);
+      sentSig = gistDataSigOf(sentPayload.data);
+    } catch (e0) { sentContent = ''; sentSig = ''; }
     body.files[GIST_FILE] = { content: sentContent };
     gist.pushing = true;
     if (!silent) {
@@ -12096,11 +12134,14 @@
       var rev = gistStampOf(g);
       if (rev) gist.base = rev;
       /* 방금 올린 내용을 기준으로 적어 둬요 — 올리는 사이 더 고쳤으면 다시 dirty */
-      try { gist.baseSig = gistDataJson(); } catch (e9) { /* 무시 */ }
+      try { gist.baseSig = sentSig || gistDataJson(); } catch (e9) { /* 무시 */ }
       gist.checkedAt = Date.now();
       gist.dirty = false;
+      /* 방금 저장한 내용은 10분 동안 이 기기가 우선이에요 — 원격의 엇갈린 내용으로 덮어쓰지 않아요 */
+      gist.keepLocalUntil = Date.now() + GIST_KEEP_LOCAL_MS;
+      gist.localSavedAt = Date.now();
       gistSaveCfg();
-      try { gistSigCheck(); } catch (e10) { /* 무시 */ }
+      try { if (gistSigCheck()) gist.dirty = true; } catch (e10) { /* 무시 */ }
       gistSaveCfg();
       gist.busy = false;
       gist.state = 'ok';
@@ -12280,8 +12321,20 @@
           renderGistPanel();
           return;
         }
+        /* 방금 저장한 기기 내용은 자동으로 덮어쓰지 않아요 */
+        if (gist.keepLocalUntil && Date.now() < gist.keepLocalUntil) {
+          gist.waiting = true;
+          gist.text = '이 기기에서 저장한 내용을 지키는 중이에요';
+          renderGistPanel();
+          return;
+        }
         try { autoBkRun(true); } catch (e0) { /* 무시 */ }
-        gistApplyRemote(out.payload, out.rev);
+        if (gistApplyRemote(out.payload, out.rev) === false) {
+          gist.waiting = true;
+          gist.text = '지금은 화면을 건드리지 않고 기다리는 중이에요';
+          renderGistPanel();
+          return;
+        }
         gist.state = 'ok';
         gist.text = '다른 기기의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
         renderGistPanel();
@@ -12337,6 +12390,7 @@
   function gistLocalChanged() {
     if (gist.applying) return;
     gist.stamp = new Date().toISOString();
+    gist.localSavedAt = Date.now();
     try { window.localStorage.setItem(GIST_STAMP_KEY, gist.stamp); } catch (e) { /* 무시 */ }
     gistSigSoon();
     if (!gistOn()) return;
@@ -12354,11 +12408,17 @@
     var cur = gistDataJson();
     if (!cur) return false;
     /* 앱을 열거나 Gist 내용을 받은 직후 — 화면을 그리며 채우는 기본값(오늘 칸·부서 이름 등)은
-       '내가 고친 것'이 아니에요. 잠깐(6초)은 지금 상태를 기준으로 다시 적어 둬요. */
+       '내가 고친 것'이 아니에요. 처음 한 번은 지금 상태를 기준으로 적어 두고,
+       그 뒤에 바뀐 게 있으면 내가 고친 것으로 봐요 (접속 직후 수정이 묻히지 않게). */
     if (gist.graceUntil && Date.now() < gist.graceUntil) {
-      gist.baseSig = cur;
-      gistSaveCfg();
-      return false;
+      if (!gist.bootNoiseSig) gist.bootNoiseSig = cur;
+      if (cur === gist.bootNoiseSig) {
+        gist.baseSig = cur;
+        gistSaveCfg();
+        return false;
+      }
+      if (!gist.dirty) { gist.dirty = true; gist.dirtyAt = Date.now(); }
+      return true;
     }
     if (!gist.baseSig) {
       /* 처음 한 번은 지금 상태를 기준으로 적어 둬요 */
@@ -12368,6 +12428,9 @@
     }
     if (cur === gist.baseSig) return false;
     if (!gist.dirty) { gist.dirty = true; gist.dirtyAt = Date.now(); }
+    /* 방금 내가 고친 내용이 원격의 엇갈린 내용으로 덮어써지지 않도록 잠깐 지켜 줘요 */
+    gist.keepLocalUntil = Math.max(Number(gist.keepLocalUntil) || 0, Date.now() + GIST_EDIT_GUARD_MS);
+    gistSaveCfg();
     return true;
   }
   /* 아직 Gist로 안 올라간 진짜 수정이 있는가 */
@@ -12384,11 +12447,15 @@
     gistSaveNow();
   });
 
-  /* 수동 저장 — 상단 '저장' 버튼 · 기기에 먼저 저장하고 Gist에도 바로 올려요 */
+  /* 수동 저장 — 상단 '저장' 버튼 · 기기에 먼저 저장하고 Gist에도 바로 올려요
+     · 저장한 뒤 10분 동안은 이 기기 내용이 우선이에요 (자동으로 원격에 덮어쓰지 않아요) */
   function gistSaveNow() {
     try { save(); } catch (e) { /* 무시 */ }
     if (!gistOn()) { toast('저장했어요 · 이 기기에만 저장돼요'); return; }
     gist.lastAutoAt = Date.now();
+    gist.keepLocalUntil = Date.now() + GIST_KEEP_LOCAL_MS;
+    gist.localSavedAt = Date.now();
+    gistSaveCfg();
     gistPush(true).then(function (ok) {
       toast(ok ? '저장했어요' : '이 기기에 저장했어요 · Gist는 나중에 다시');
     });
@@ -12402,17 +12469,23 @@
     renderGistPanel();
     gistFetchMeta().then(function (out) {
       if (gistRemoteIsNew(out)) {
-        gistApplyRemote(out.payload, out.rev);
+        if (!gistApplyRemote(out.payload, out.rev)) {
+          gist.busy = false;
+          gist.state = 'ok';
+          gist.text = '이 기기에서 방금 저장한 내용을 지키는 중이에요 · ‘Gist에서 내려받기’를 누르면 원격 내용으로 바뀌어요';
+          renderGistPanel();
+          toast('이 기기 저장을 지키는 중이에요');
+          return;
+        }
         gist.busy = false;
         gist.state = 'ok';
-        gist.text = 'Gist의 최신 내용을 이 기기로 불러왔어요 · ' + gistClock(gist.at);
+        gist.text = '다른 기기의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
         renderGistPanel();
-        if (veroOpen()) renderVero();
-        toast('☁️ Gist에서 최신 내용을 불러왔어요');
-      } else {
-        gist.busy = false;
-        gistPush(false);
+        toast('☁️ 다른 기기의 최신 내용을 불러왔어요');
+        return;
       }
+      gist.busy = false;
+      gistPush(false);
     }).catch(function (err) {
       gist.busy = false;
       gist.state = 'fail';
@@ -12431,7 +12504,7 @@
     gist.text = 'Gist 내용을 내려받는 중…';
     renderGistPanel();
     gistFetchMeta().then(function (out) {
-      gistApplyRemote(out.payload, out.rev);
+      gistApplyRemote(out.payload, out.rev, true);
       gist.busy = false;
       gist.state = 'ok';
       gist.text = 'Gist 내용으로 이 기기를 맞춰어요 · ' + gistClock(gist.at);
@@ -12473,7 +12546,8 @@
           /* Gist에 이 기기가 모르는 내용이 있으면 그 내용을 먼저 받아요
              · 새 태블릿처럼 이 기기가 비어 있으면 Gist 내용이 그대로 들어와요 */
           if (gistRemoteIsNew(out)) {
-            gistApplyRemote(out.payload, out.rev);
+            /* 새로 연결한 기기 — 원격 내용을 그대로 받아요 (사용자가 직접 연결한 때) */
+            gistApplyRemote(out.payload, out.rev, true);
             gist.state = 'ok';
             gist.text = '연결됐어요 · Gist에 저장된 내용을 이 기기로 불러왔어요';
             toast('☁️ 연결됐어요 · Gist 내용을 불러왔어요');
@@ -12533,12 +12607,11 @@
   }
 
   /* 앱을 열 때 — Gist에 이 기기가 모르는 새 내용이 있으면 가만히 불러와요 */
-  /* 2026-12-08 — 앱을 열거나 화면이 돌아올 때 Gist부터 확인해요.
-     · 예전에는 앱을 열 때 Gist에 다녀오지 않아서, PC에서 '저장'한 내용이
-       폰에 안 내려오고 그대로 멈춰 있었어요. 이제는 열 때·돌아올 때 바로 확인해요.
-     · 15초 안에 이미 확인했으면 다시 다녀오지 않아요 (화면을 오가도 요청이 몰리지 않게)
+  /* 2026-12-08 — 앱을 열 때 Gist부터 한 번 확인해요 (상단은 15초에 한 번만)
      · 내가 진짜 고친 게 있으면(마지막으로 맞춘 내용과 다르면) 내 것을 올리고,
-       곁다리 저장(읽음·날짜 넘김)만 있으면 Gist 내용을 받아요 — 남의 새 내용을 덮지 않게. */
+       곁다리 저장(읽음·날짜 넘김)만 있으면 Gist 내용을 받아요 — 남의 새 내용을 덮지 않게.
+     · 2026-12-09 — 방금 저장한 기기 내용은 자동으로 앉히지 않아요 (gistApplyRemote 의 방어).
+       화면이 스스로 바뀌어 작업을 방해하지 않도록 창 포커스·페이지 복귀만으로는 확인하지 않아요. */
   var GIST_CHECK_MIN_MS = 15000;
   function gistCheckRemote(force) {
     if (!gistOn()) return;
@@ -12556,9 +12629,21 @@
           gistPush(true);
           return;
         }
+        /* 방금 저장한 기기라면 원격으로 덮어쓰지 않고 그대로 둬요 */
+        if (!force && gist.keepLocalUntil && Date.now() < gist.keepLocalUntil) {
+          gist.state = 'ok';
+          gist.text = '이 기기에서 저장한 내용을 지키는 중 · Gist에서 내려받으면 원격 내용으로 바뀌어요';
+          renderGistPanel();
+          return;
+        }
         /* 덮어쓰기 전에 지금 이 기기 상태를 자동 백업에 한 장 남겨 둬요 */
         try { autoBkRun(true); } catch (e0) { /* 무시 */ }
-        gistApplyRemote(out.payload, out.rev);
+        if (gistApplyRemote(out.payload, out.rev) === false) {
+          gist.state = 'ok';
+          gist.text = '지금은 화면을 건드리지 않고 기다리는 중이에요';
+          renderGistPanel();
+          return;
+        }
         gist.state = 'ok';
         gist.text = '다른 기기의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
         renderGistPanel();
@@ -12575,14 +12660,21 @@
   }
   try { window.KH.gistCheckRemote = gistCheckRemote; } catch (e) { /* 무시 */ }
 
-  /* ↻ 새로고침 — Gist와 바로 맞추고, 연결이 없으면 화면을 새로 열어요 */
+  /* ↻ 새로고침 — 이 기기 내용을 Gist에 올리고 화면을 다시 그려요.
+     · 2026-12-09 — 여기서 Gist 내용을 내려받아 덮어쓰지 않아요.
+       새로고침을 눌렀는데 저장한 내용이 사라지는 일이 없도록, 내려받기는 ‘Gist에서 내려받기’로만 해요. */
   function kkRefreshNow() {
     try { save(); } catch (e) { /* 무시 */ }
     if (gistOn()) {
       gist.checkedAt = 0;
       gist.lastAutoAt = Date.now();
-      gistAutoPush(0, true);
-      toast('새로고침 · Gist와 맞추는 중…');
+      gist.keepLocalUntil = Date.now() + GIST_KEEP_LOCAL_MS;
+      gistSaveCfg();
+      gistPush(true).then(function () {
+        try { rerender(); } catch (e) { /* 무시 */ }
+        try { if (window.KH && KH.refreshPop) KH.refreshPop(); } catch (e2) { /* 무시 */ }
+      });
+      toast('새로고침 · 이 기기 내용으로 다시 그렸어요');
       return;
     }
     toast('새로고침 중…');
@@ -12595,6 +12687,7 @@
   function gistBoot() {
     gistLoadCfg();
     gist.graceUntil = Date.now() + 6000;
+    gist.bootNoiseSig = '';
     if (!gistOn()) return;
     gist.state = 'ok';
     gist.text = (gist.at ? '마지막 저장 ' + gistClock(gist.at) + ' · ' : '') + '열 때마다 최신 내용을 확인해요';
@@ -12603,15 +12696,23 @@
     window.setTimeout(function () { gistCheckRemote(true); }, 900);
   }
 
-  /* 앱이 화면에 다시 돌아올 때 — Gist에 새 내용이 있는지 바로 확인해요 */
+  /* 앱이 화면에 다시 돌아올 때 — 오래 가려져 있다 돌아왔을 때만 Gist에 새 내용이 있는지 조용히 봐요
+     · 2026-12-09 — 잠깐 다른 창을 봤다 오는 것만으로 화면을 다시 그리지 않아요 (작업 방해 금지)
+     · 3분 넘게 앱을 내려두었다 돌아오고, 입력 중이 아닐 때만 확인해요 */
+  var GIST_BACK_CHECK_MS = 3 * 60 * 1000;
+  var gistHiddenAt = 0;
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState === 'hidden') { gistHiddenAt = Date.now(); return; }
     gistMarkAct();
     gistAutoTick();
-    gistCheckRemote(false);
+    if (gistHiddenAt && (Date.now() - gistHiddenAt) >= GIST_BACK_CHECK_MS) {
+      gistHiddenAt = 0;
+      gistCheckRemote(false);
+    }
   });
-  window.addEventListener('pageshow', function () { gistCheckRemote(false); });
-  window.addEventListener('focus', function () { gistCheckRemote(false); });
+  window.addEventListener('pageshow', function (e) {
+    if (e && e.persisted) { gistHiddenAt = 0; gistCheckRemote(false); }
+  });
 
   /* ---------------------------------------------------------
      18-0. ☁️ 최근 자동 백업 — 앱을 열거나 바뀐 뒤 하루 한 번, 최근 2장만 이 기기에 남겨요
@@ -15126,6 +15227,7 @@
     workPlanValues: function (form) { return workPlanValues(form); },
     workPlanSave: function (id, vals) { return workPlanSave(id, vals); },
     workPlanCreate: function (vals) { return workPlanCreate(vals); },
+    workLastDue: function () { return workLastDueGet(); },
     botNamesChanged: botNamesChanged, openBotRename: openBotRename,
     /* 5번 방(NEW) 새 소식 — 뉴담당 탐구이의 특별 브리핑이 읽어요 */
     newRoomData: newRoomData,
@@ -15208,8 +15310,7 @@
     'work-tally': '워크집계', 'work-alerts': '메모',
     'work-dog': '반려견', 'work-list': '리스트',
     'work-boss': '리스트', 'work-set': 'WORK 설정', 'wk-examples': '예시글',
-    /* 2026-12-08 — 제품 및 브랜드 분석 + SEO 및 키워드 분석 → 제품리뷰 한 탭 */
-    'wk-analysis:review': '제품리뷰 · 분석', 'wk-approved:review': '제품리뷰 · 승인건', 'wk-set:review': '제품리뷰 · 설정',
+    /* 2026-12-09 — 제품리뷰(제품분석 + SEO분석) 탭은 없앴어요 */
     'wk-analysis:product': '제품 분석', 'wk-approved:product': '승인건', 'wk-set:product': '설정',
     'wk-analysis:seo': 'SEO 분석', 'wk-approved:seo': '승인건', 'wk-set:seo': '설정',
     'wk-analysis:idea': '글감분석', 'wk-approved:idea': '글감분석 · 승인건', 'wk-set:idea': '글감분석 · 설정',
@@ -15231,14 +15332,8 @@
       { id: 'work-dog', label: '소재', subs: [
         { k: 'work-dog', t: '반려견' }
       ] },
-      /* 리스트 — 업무지시하면 제품리뷰(제품분석 + SEO분석) 사원이 바로 맡아요 */
+      /* 리스트 — 적어 둔 일·금액·기한을 보는 칸 */
       { id: 'work-boss', label: '리스트', kind: 'work-boss' },
-      /* 제품리뷰 — 옛 두 탭을 하나로 (왼쪽 제품분석 · 오른쪽 SEO분석) */
-      { id: 'work-review', label: '제품리뷰', subs: [
-        { k: 'wk-analysis:review', t: '분석' },
-        { k: 'wk-approved:review', t: '승인건' },
-        { k: 'wk-set:review', t: '설정' }
-      ] },
       /* 글감분석 — 소재 > 반려견 업무지시가 여기로 올려요 */
       { id: 'work-idea', label: '글감분석', subs: [
         { k: 'wk-analysis:idea', t: '글감분석' },
@@ -15288,7 +15383,7 @@
     var ids = cats.map(function (c) { return c.id; });
     var cur = Array.isArray(d.menuOrder[key]) ? d.menuOrder[key].filter(function (id) { return ids.indexOf(id) >= 0; }) : [];
     /* 업무 브리핑·보고서 옆 첫 줄에 들어가는 칸 — 저장된 차례에 없으면 그 자리에 끼워 넣어요 */
-    var firstRow = (wing === 'office' ? ['work-alerts', 'work-tally', 'work-dog', 'work-boss', 'work-review', 'work-idea'] : []);
+    var firstRow = (wing === 'office' ? ['work-alerts', 'work-tally', 'work-dog', 'work-boss', 'work-idea'] : []);
     var at = cur.indexOf('report');
     ids.forEach(function (id) {
       if (cur.indexOf(id) >= 0) return;
@@ -15390,9 +15485,9 @@
           var giN = 0;
           try { giN = (window.KH && KH.workApprovalCount) ? KH.workApprovalCount() : 0; } catch (e) { giN = 0; }
           if (giN > 0) badge = '<i class="ow-cats-badge">' + giN + '</i>';
-        } else if (sub.k === 'wk-analysis:review' || sub.k === 'wk-analysis:idea') {
+        } else if (sub.k === 'wk-analysis:idea') {
           var pn = 0;
-          try { pn = (window.KH && KH.workPendingCount) ? KH.workPendingCount(sub.k === 'wk-analysis:idea' ? 'idea' : 'review') : 0; } catch (e2) { pn = 0; }
+          try { pn = (window.KH && KH.workPendingCount) ? KH.workPendingCount('idea') : 0; } catch (e2) { pn = 0; }
           if (pn > 0) badge = '<i class="ow-cats-badge">' + pn + '</i>';
         }
         html += '<button type="button" class="ow-cats-sub' + (on2 ? ' on' : (open2 ? ' open' : '')) + '" data-act="kk-pop" data-kind="' + esc(sub.k) + '">' + esc(sub.t) + badge + '</button>';
@@ -15683,9 +15778,6 @@
         + '<div class="kk-room-slot" data-room="2"></div></div>';
     }
     if (kkRoomKind(kind)) return '<div class="kk-room-slot" data-room="' + kkRoomKind(kind).room + '"></div>';
-    if (kind === 'wk-analysis:review') return (KH.workReviewHtml ? KH.workReviewHtml('pending') : '');
-    if (kind === 'wk-approved:review') return (KH.workReviewHtml ? KH.workReviewHtml('accepted') : '');
-    if (kind === 'wk-set:review') return (KH.workReviewSettingsHtml ? KH.workReviewSettingsHtml() : '');
     if (kind === 'wk-analysis:idea') return (KH.workIdeaHtml ? KH.workIdeaHtml('pending') : '');
     if (kind === 'wk-approved:idea') return (KH.workIdeaHtml ? KH.workIdeaHtml('accepted') : '');
     if (kind === 'wk-analysis:product' || kind === 'wk-analysis:seo') return (KH.workAnalysisHtml ? KH.workAnalysisHtml(kind.split(':')[1]) : '');

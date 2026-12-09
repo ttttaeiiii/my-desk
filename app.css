@@ -5883,6 +5883,17 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .wl-insta-chip.wl-blog{background:#e3f6ec;color:#2f7a58}
 .wl-insta-chip.wl-insta{background:#ffe3ee;color:#b0446a}
 
+/* =========================================================
+   2026-12-09 — ⑦ 리스트 클립(살구) · 새 리스트 한 줄 제품명
+   ========================================================= */
+.wk-badge.clip{background:#fff0dd;color:#a5662a;border:1px solid rgba(224,168,104,.55)}
+.wl-insta-chip.wl-clip{background:#fff0dd;color:#a5662a}
+.wk-insta-pick:has(input[name="clip"]){color:#a5662a}
+.wk-insta-pick input[name="clip"]{accent-color:#e0a468}
+.wl-insta-pick:has(input[name="clip"]){background:#fff6ec;border-color:rgba(224,168,104,.6)}
+.wl-insta-pick:has(input[name="clip"]) span{color:#a5662a}
+.wk-addbox .wk-quick input[name="title"]{flex:1 1 100%}
+
 /* 작성·수정 폼 — 블로그 칸은 민트, 인스타 칸은 로즈 */
 .wk-insta-pick{color:#7a6a80}
 .wk-insta-pick:has(input[name="blog"]){color:#2f7a58}
