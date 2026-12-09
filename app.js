@@ -13181,7 +13181,7 @@
       v: 5, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {}, hiddenRooms: [],
       pets: pets, botNames: {}, botLooks: {}, botRanks: {}, botDepts: {}, botAis: {}, botRoles: {}, botNotes: {}, wing: 'house',
       botGone: {}, deletedBots: {}, customBots: {}, botWings: {}, hiddenLooks: {},
-      menuOrder: { office: [], house: [] }
+      menuOrder: { office: [], house: [] }, workLastDue: ''
     };
   }
 
@@ -13518,6 +13518,8 @@
       });
     }
     if (src.wing === 'office') base.wing = 'office';
+    /* 새 리스트의 마지막 기간 — 새로고침·동기화·백업에도 함께 실어요 */
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(src.workLastDue || ''))) base.workLastDue = String(src.workLastDue);
     return base;
   }
 
