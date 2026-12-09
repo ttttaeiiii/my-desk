@@ -2750,7 +2750,7 @@
     }
     var saveTxt = '';
     if (s.savingIn > 0 && s.savingOut > 0) saveTxt = ', 저금 ' + wonText(s.savingIn) + ' 중 ' + wonText(s.savingOut) + ' 출금';
-    else if (s.savingOut > 0) saveTxt = ', 저금 출금 ' + wonText(s.savingOut);
+    else if (s.savingOut > 0) saveTxt = ', 출금 ' + wonText(s.savingOut);
     else if (s.savingIn > 0) saveTxt = ', 저금 ' + wonText(s.savingIn);
     summary = mon + '월에는 수입 ' + wonText(s.income) + ', 지출 ' + wonText(s.expense)
       + saveTxt + '이에요. 남은 잔액은 ' + wonText(s.balance) + '이에요.';
@@ -3238,7 +3238,7 @@
 
     html += '<form class="ld-form" id="ledger-form" autocomplete="off">'
       + '<input type="date" name="date" value="' + esc(ym === todayKey().slice(0, 7) ? todayKey() : ym + '-01') + '" aria-label="날짜">'
-      + '<select name="type" aria-label="구분"><option value="expense">지출</option><option value="income">수입</option><option value="saving">저금</option><option value="saving_out">저금 출금</option></select>'
+      + '<select name="type" aria-label="구분"><option value="expense">지출</option><option value="income">수입</option><option value="saving">저금</option><option value="saving_out">출금</option></select>'
       + '<input type="text" name="text" maxlength="40" placeholder="내역" aria-label="내역">'
       + '<input type="text" name="amount" inputmode="numeric" maxlength="12" placeholder="금액" aria-label="금액">'
       + '<button type="submit" class="ld-add">추가</button></form>';
@@ -3249,7 +3249,7 @@
       var d = parseKey(it.date);
       var cls = it.type === 'income' ? ' in' : (it.type === 'saving' ? ' sv' : (it.type === 'saving_out' ? ' sv-out' : ''));
       var sign = it.type === 'income' ? '+' : (it.type === 'saving' ? '→ ' : (it.type === 'saving_out' ? '← ' : '-'));
-      var label = it.type === 'saving' ? '저금' : (it.type === 'saving_out' ? '저금 출금' : (it.type === 'income' ? '수입' : '지출'));
+      var label = it.type === 'saving' ? '저금' : (it.type === 'saving_out' ? '출금' : (it.type === 'income' ? '수입' : '지출'));
       html += '<li class="ld-item' + cls + (it.date === ledgerDayFocus ? ' pick' : '') + '" data-date="' + esc(it.date) + '">';
       html += '<button type="button" class="ld-main" data-act="ledger-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text || '내역') + ' 수정">';
       html += '<span class="ld-day">' + (d.getMonth() + 1) + '/' + d.getDate() + '</span>';
@@ -3380,7 +3380,7 @@
       title: '가계부 내역',
       fields: [
         { name: 'date', label: '날짜', type: 'date', value: it.date },
-        { name: 'type', label: '구분', type: 'select', value: (it.type === 'income' || it.type === 'saving' || it.type === 'saving_out') ? it.type : 'expense', options: [{ value: 'expense', label: '지출' }, { value: 'income', label: '수입' }, { value: 'saving', label: '저금' }, { value: 'saving_out', label: '저금 출금' }] },
+        { name: 'type', label: '구분', type: 'select', value: (it.type === 'income' || it.type === 'saving' || it.type === 'saving_out') ? it.type : 'expense', options: [{ value: 'expense', label: '지출' }, { value: 'income', label: '수입' }, { value: 'saving', label: '저금' }, { value: 'saving_out', label: '출금' }] },
         { name: 'text', label: '내역', type: 'text', value: it.text || '' },
         { name: 'amount', label: '금액', type: 'text', value: String(it.amount || ''), placeholder: '예) 12000' }
       ],
@@ -9707,7 +9707,7 @@
     });
     /* 8번 가계부 */
     ledgerOf().items.forEach(function (it) {
-      add('8', '가계부', it.text, [it.date ? md(it.date) : '', wonText(it.amount), it.type === 'income' ? '수입' : (it.type === 'saving' ? '저금' : (it.type === 'saving_out' ? '저금 출금' : '지출'))].filter(Boolean).join(' · '));
+      add('8', '가계부', it.text, [it.date ? md(it.date) : '', wonText(it.amount), it.type === 'income' ? '수입' : (it.type === 'saving' ? '저금' : (it.type === 'saving_out' ? '출금' : '지출'))].filter(Boolean).join(' · '));
     });
     ledgerFixedList().forEach(function (f) { add('8', '고정지출', f.name, wonText(f.amount) + ' · ' + fixedDayText(f)); });
     /* 케로홀딩스 — 쇼핑·소모품·일기·스터디·펫케어 (기록은 각 담당 방에서 열려요) */

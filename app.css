@@ -2973,7 +2973,7 @@ body.diy-on[data-view="home"] .diy-home-bar{display:flex}
 .ld-item.sv{background:linear-gradient(140deg,#f7f4ff,#fff 72%)}
 .ld-item.sv .ld-amt{color:#7a6bb8}
 .ld-sum-cell.save b.sv.neg{color:#c9707f}
-/* 저금 출금 칸 — 저금에서 꺼낸 돈 */
+/* 출금 칸 — 저금에서 꺼낸 돈 */
 .ld-item.sv-out{background:linear-gradient(140deg,#fff8f1,#fff 72%)}
 .ld-item.sv-out .ld-amt{color:#c08a5e}
 
