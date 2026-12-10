@@ -5931,10 +5931,12 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   color:inherit;background:none;text-align:left;cursor:pointer;
 }
 .dc-fold .dc-chev{
-  flex:none;width:12px;font-size:11px;line-height:1;color:#9c8098;
-  transition:transform .18s;
+  flex:none;width:0;height:0;font-size:0;line-height:0;margin-top:1px;
+  border-left:4.5px solid transparent;border-right:4.5px solid transparent;
+  border-top:5.5px solid #a3859a;
+  transform-origin:50% 45%;transition:transform .18s;
 }
-.dc-fold[aria-expanded="false"] .dc-chev{color:#b9a3b1}
+.dc-fold[aria-expanded="false"] .dc-chev{transform:rotate(-90deg);border-top-color:#bda6b4}
 .dc-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dc-count{
   flex:none;margin-left:4px;font-size:10.5px;font-weight:800;color:#a3909a;
