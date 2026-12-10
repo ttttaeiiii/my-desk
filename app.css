@@ -5920,3 +5920,39 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .ow-cat{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .ow-cat.pressing{transform:scale(.96);background:#efe6fa}
 .ow-cat.dragging{opacity:.55;box-shadow:0 4px 12px rgba(120,90,140,.25);transform:scale(1.02)}
+
+/* =========================================================
+   2026-12-10 — 하우스 데일리 '체크' 접이식 칸 ('매일 할 일' 바로 위)
+   ========================================================= */
+.dc-head{margin-bottom:9px;align-items:center}
+.dc-fold{
+  display:inline-flex;align-items:center;gap:5px;flex:1 1 auto;min-width:0;
+  padding:2px 2px 2px 0;font:inherit;font-weight:800;font-size:13px;letter-spacing:-.02em;
+  color:inherit;background:none;text-align:left;cursor:pointer;
+}
+.dc-fold .dc-chev{
+  flex:none;width:10px;font-size:9px;color:#bda2b4;line-height:1;
+  transition:transform .18s;
+}
+.dc-fold[aria-expanded="false"] .dc-chev{color:#c9b5c2}
+.dc-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dc-count{
+  flex:none;margin-left:4px;font-size:10.5px;font-weight:800;color:#a3909a;
+  background:rgba(255,255,255,.72);padding:1px 7px;border-radius:999px;
+}
+.dc-count.all{color:#4f7d69;background:rgba(150,220,190,.3)}
+.dc-body[hidden]{display:none}
+.dc-list{margin-top:0}
+.dc-row .row-main{min-width:0}
+.dc-row .row-text{word-break:break-word}
+.dc-del{color:#cbaeb9}
+.dc-del:active{color:#c9586d}
+
+/* PC(가로 1000px 이상) 두 칸 — 체크는 달력 아래 왼쪽, 특별한 일정은 오른쪽 두 줄 */
+@media (min-width:1000px){
+  .ow-side .kk-room-slot[data-room="1"] .diy-block[data-block="calendar"]{grid-column:1;grid-row:1;min-width:0}
+  .ow-side .kk-room-slot[data-room="1"] .diy-block[data-block="checks"]{grid-column:1;grid-row:2;min-width:0}
+  .ow-side .kk-room-slot[data-room="1"] .diy-block[data-block="tasks"]{grid-column:1;grid-row:3;min-width:0}
+  .ow-side .kk-room-slot[data-room="1"] .diy-block[data-block="specials"]{grid-column:2;grid-row:1 / span 2;min-width:0}
+  .ow-side .kk-room-slot[data-room="1"] .diy-block[data-block="routines"]{grid-column:2;grid-row:3;min-width:0}
+}

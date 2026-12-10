@@ -1003,6 +1003,23 @@
     return out;
   }
 
+  /* 1번 방 데일리 '체크' 칸 — 내가 적어 둔 항목은 글자·체크 상태 그대로 살려요 */
+  function normalizeDailyChecks(src) {
+    var out = { items: [] };
+    var list = (src && Array.isArray(src.items)) ? src.items : [];
+    list.forEach(function (it, i) {
+      if (!it || typeof it !== 'object') return;
+      var text = String(it.text == null ? '' : it.text).replace(/\s+/g, ' ').trim();
+      if (!text) return;
+      out.items.push({
+        id: (typeof it.id === 'string' && it.id) ? it.id : ('dc-' + (i + 1)),
+        text: text.slice(0, 120),
+        done: !!it.done
+      });
+    });
+    return out;
+  }
+
   function normalizeWorkNote(n, i) {
     var id = (n && n.id) || ('wn-' + i);
     return {
@@ -1057,6 +1074,7 @@
   var ROOM_BLOCKS = {
     '1': [
       { key: 'calendar', title: '달력' },
+      { key: 'checks', title: '체크' },
       { key: 'tasks', title: '매일 할 일' },
       { key: 'routines', title: '이번 주 루틴' },
       { key: 'specials', title: '특별한 일정' }
@@ -1099,6 +1117,7 @@
     return {
       version: 2,
       tasks: DEFAULT_TASKS.map(function (t, i) { return { id: 't' + (i + 1), text: t[0], note: t[1] }; }),
+      dailyChecks: { items: [] },
       routines: DEFAULT_ROUTINES.map(function (r, i) {
         return { id: 'r' + (i + 1), weekday: r.weekday, title: r.title, note: r.note, everyOtherWeek: r.everyOtherWeek };
       }),
@@ -1287,6 +1306,9 @@
         return { id: (typeof a.id === 'string' && a.id) ? a.id : ('al-' + (i + 1)), text: typeof a.text === 'string' ? a.text : String(a.text || '') };
       })
       .filter(function (a) { return String(a.text || '').trim(); });
+
+    /* 1번 방 데일리 '체크' — 내가 적어 둔 체크 항목은 그대로 살려요 */
+    base.dailyChecks = normalizeDailyChecks(saved.dailyChecks || base.dailyChecks);
 
     /* 1번 방 케로베로 수첩 · 2번 방 다이어트 존 — 저장본을 안전하게 다듬어요 */
     base.petPassport = normalizePassport(saved.petPassport || base.petPassport);
@@ -3440,6 +3462,66 @@
     return out;
   }
 
+  /* ---------------------------------------------------------
+     5-0. 데일리 '체크' — 접이식 메모 체크 칸 ('매일 할 일' 바로 위)
+     · 제목을 누르면 접히고 펴져요. 접힌 상태는 이 기기에 기억해 둡니다.
+  --------------------------------------------------------- */
+  function dailyChecksState() {
+    if (!state.dailyChecks || typeof state.dailyChecks !== 'object') state.dailyChecks = { items: [] };
+    var dc = state.dailyChecks;
+    if (!Array.isArray(dc.items)) dc.items = [];
+    return dc;
+  }
+
+  var DC_OPEN_KEY = 'kk-dcheck-open-v1';
+  var dcOpenCache = null;
+  function dailyCheckOpen() {
+    if (dcOpenCache !== null) return dcOpenCache;
+    var v = null;
+    try { v = window.localStorage.getItem(DC_OPEN_KEY); } catch (e) { v = null; }
+    dcOpenCache = (v !== '0');   /* 처음 한 번은 펼쳐서 보여 줘요 */
+    return dcOpenCache;
+  }
+  function setDailyCheckOpen(on) {
+    dcOpenCache = !!on;
+    try { window.localStorage.setItem(DC_OPEN_KEY, on ? '1' : '0'); } catch (e) { /* 무시 */ }
+  }
+
+  function dailyCheckHtml() {
+    var dc = dailyChecksState();
+    var items = dc.items;
+    var done = items.filter(function (it) { return it.done; }).length;
+    var open = dailyCheckOpen();
+    var html = '<div class="sec-title dc-head">';
+    html += '<button type="button" class="dc-fold" data-act="dcheck-fold" aria-expanded="' + (open ? 'true' : 'false')
+      + '" aria-label="체크 ' + (open ? '접기' : '펼치기') + '">';
+    html += '<span class="dc-chev" aria-hidden="true">' + (open ? '▾' : '▸') + '</span>';
+    html += '<span class="dc-name">체크</span>';
+    if (items.length) {
+      html += '<small class="dc-count' + (done === items.length ? ' all' : '') + '">' + done + '/' + items.length + '</small>';
+    }
+    html += '</button>';
+    html += '<button type="button" class="sec-add" data-act="dcheck-add">＋ 추가</button>';
+    html += '</div>';
+    html += '<div class="dc-body"' + (open ? '' : ' hidden') + '>';
+    if (items.length) {
+      html += '<ul class="list dc-list">';
+      items.forEach(function (it) {
+        var on = !!it.done;
+        html += '<li class="row dc-row' + (on ? ' done' : '') + '" data-dc="' + esc(it.id) + '">';
+        html += '<button type="button" class="tick" data-act="dcheck-check" data-id="' + esc(it.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '" aria-label="' + esc(it.text) + ' 체크">✓</button>';
+        html += '<div class="row-main"><span class="row-text">' + esc(it.text) + '</span></div>';
+        html += '<button type="button" class="icon-btn" data-act="dcheck-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 수정">✎</button>';
+        html += '<button type="button" class="icon-btn dc-del" data-act="dcheck-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text) + ' 지우기">✕</button>';
+        html += mvBtns('dcheck', it.id);
+        html += '</li>';
+      });
+      html += '</ul>';
+    }
+    html += '</div>';
+    return html;
+  }
+
   function renderRoom1() {
     var d = day();
     var now = new Date();
@@ -3464,6 +3546,9 @@
     cal += '</div>';
     cal += renderCalendar();
     parts.calendar = cal;
+
+    /* 체크 — 접이식 메모 체크 칸 ('매일 할 일' 바로 위) */
+    parts.checks = dailyCheckHtml();
 
     /* 매일 할 일 */
     var tasks = '<div class="sec-title">매일 할 일<button class="sec-add" data-act="add-task">＋ 추가</button></div>';
@@ -11005,6 +11090,68 @@
         checkGeminiKey();
         break;
 
+      /* ---- 데일리 '체크' 칸 ---- */
+      case 'dcheck-fold': {
+        var dcWillOpen = !dailyCheckOpen();
+        setDailyCheckOpen(dcWillOpen);
+        var dcHost = el.closest ? (el.closest('.diy-block') || el.parentNode) : el.parentNode;
+        var dcBody = dcHost ? dcHost.querySelector('.dc-body') : null;
+        if (dcBody) {
+          if (dcWillOpen) dcBody.removeAttribute('hidden');
+          else dcBody.setAttribute('hidden', '');
+        }
+        el.setAttribute('aria-expanded', dcWillOpen ? 'true' : 'false');
+        el.setAttribute('aria-label', '체크 ' + (dcWillOpen ? '접기' : '펼치기'));
+        var dcChev = el.querySelector('.dc-chev');
+        if (dcChev) dcChev.textContent = dcWillOpen ? '\u25be' : '\u25b8';
+        break;
+      }
+      case 'dcheck-add': {
+        openSheet({
+          title: '체크 추가',
+          fields: [{ name: 'text', label: '할 일', type: 'text', value: '', placeholder: '예) 세탁기 돌리기' }],
+          onSubmit: function (v) {
+            var text = String(v.text || '').replace(/\s+/g, ' ').trim();
+            if (!text) return;
+            dailyChecksState().items.push({ id: uid('dc-'), text: text.slice(0, 120), done: false });
+            setDailyCheckOpen(true);
+            save(); renderRoom1();
+          }
+        });
+        break;
+      }
+      case 'dcheck-check': {
+        var dcIt = findById(dailyChecksState().items, id);
+        if (!dcIt) break;
+        dcIt.done = !dcIt.done;
+        save(); renderRoom1();
+        break;
+      }
+      case 'dcheck-edit': {
+        var dcEdit = findById(dailyChecksState().items, id);
+        if (!dcEdit) break;
+        openSheet({
+          title: '체크 수정',
+          fields: [{ name: 'text', label: '할 일', type: 'text', value: dcEdit.text }],
+          onSubmit: function (v) {
+            var t = String(v.text || '').replace(/\s+/g, ' ').trim();
+            if (t) dcEdit.text = t.slice(0, 120);
+            save(); renderRoom1();
+          },
+          onDelete: function () {
+            dailyChecksState().items = dailyChecksState().items.filter(function (x) { return x.id !== id; });
+            save(); renderRoom1();
+          }
+        });
+        break;
+      }
+      case 'dcheck-del': {
+        dailyChecksState().items = dailyChecksState().items.filter(function (x) { return x.id !== id; });
+        save(); renderRoom1();
+        toast('지웠어요');
+        break;
+      }
+
       case 'toggle-task': {
         var task = findById(state.tasks, id);
         if (!task) break;
@@ -11905,7 +12052,7 @@
   var GIST_API = 'https://api.github.com';
   var GIST_TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=kerokingdom-sync';
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
-  var SYNC_KEYS = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
+  var SYNC_KEYS = ['tasks', 'dailyChecks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
     'quads', 'ddays', 'ddayOrder', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
     'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo',
@@ -13594,7 +13741,15 @@
     r.blocks.forEach(function (b) { valid[b.key] = true; });
     r.custom.forEach(function (cb) { valid[cb.id] = true; });
     r.seq = r.seq.filter(function (k) { return valid[k]; });
-    r.blocks.forEach(function (b) { if (r.seq.indexOf(b.key) < 0) r.seq.push(b.key); });
+    r.blocks.forEach(function (b) {
+      if (r.seq.indexOf(b.key) >= 0) return;
+      /* 2026-12-10 — 데일리의 '체크' 칸이 처음 생길 때 '매일 할 일' 바로 위에 오게 */
+      if (roomId === '1' && b.key === 'checks') {
+        var atCheck = r.seq.indexOf('tasks');
+        if (atCheck >= 0) { r.seq.splice(atCheck, 0, b.key); return; }
+      }
+      r.seq.push(b.key);
+    });
     r.custom.forEach(function (cb) { if (r.seq.indexOf(cb.id) < 0) r.seq.push(cb.id); });
     return r;
   }
@@ -14381,6 +14536,7 @@
   function moveItem(kind, id, sub, dir) {
     var arr = null, key = id;
     if (kind === 'task') arr = state.tasks;
+    else if (kind === 'dcheck') arr = dailyChecksState().items;
     else if (kind === 'special') arr = state.specials;
     else if (kind === 'routine') arr = state.routines;
     else if (kind === 'product') arr = state.products;
@@ -15757,7 +15913,7 @@
   function kkRoomKind(kind) {
     if (kind === 'room:1') return { room: '1' };
     if (kind === 'daily-cal') return { room: '1', keys: ['calendar'] };
-    if (kind === 'daily-list') return { room: '1', keys: ['tasks', 'routines', 'specials'] };
+    if (kind === 'daily-list') return { room: '1', keys: ['checks', 'tasks', 'routines', 'specials'] };
     if (kind === 'room:4') return { room: '4' };
     if (kind === 'room:5') return { room: '5' };
     if (kind === 'pt') return { room: '2', keys: ['sleep', 'diet'] };
