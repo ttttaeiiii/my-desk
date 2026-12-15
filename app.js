@@ -1140,6 +1140,7 @@
       wnOrder: [],
       memos: DEFAULT_MEMOS.map(cloneMemo),
       workNotes: defaultWorkNotes(),
+      prompts: [],
       petPassport: defaultPassport(),
       diet: defaultDiet(),
       sleep: defaultSleep(),
@@ -1380,6 +1381,18 @@
       base.phrases = DEFAULT_PHRASES.map(function (t, i) { return { id: 'ph' + (i + 1), text: t }; });
     }
     base.phrases = base.phrases.filter(function (p) { return p && typeof p.text === 'string'; });
+
+    /* 오피스 '프롬포트' — 예전 저장본에는 없으니 빈 채로 시작해요 (2026-12-15) */
+    base.prompts = (Array.isArray(saved.prompts) ? saved.prompts : [])
+      .filter(function (p) { return p && typeof p === 'object'; })
+      .map(function (p, i) {
+        return {
+          id: (typeof p.id === 'string' && p.id) ? p.id : ('prm-' + (i + 1)),
+          title: typeof p.title === 'string' ? p.title : String(p.title || ''),
+          text: typeof p.text === 'string' ? p.text : String(p.text || ''),
+          updatedAt: typeof p.updatedAt === 'string' ? p.updatedAt : ''
+        };
+      });
 
     /* 예전 저장본에도 새 일정이 한 번만 채워지도록 (지운 일정이 되살아나지 않게) */
     if (!saved.migratedV2) {
@@ -9779,6 +9792,9 @@
     });
     /* 3번 WORK */
     (state.phrases || []).forEach(function (p) { add('3', '자주 쓰는 문구', p.text); });
+    (state.prompts || []).forEach(function (p) {
+      add('3', '프롬포트', prmTitle(p), String(p.text || '').replace(/\s+/g, ' '));
+    });
     (state.alarms || []).forEach(function (a) { add('3', '알림', a.text); });
     (state.workList || []).forEach(function (it) { add('3', '리스트', it.text, [it.due ? md(it.due) : '', it.done ? '완료' : ''].filter(Boolean).join(' · ')); });
     (state.workNotes || []).forEach(function (n) {
@@ -9919,6 +9935,13 @@
     /* ⓧ를 눌러 닫는 게 아니라, 검색 창 자리(히스토리 칸)를 그 방으로 바꿔요
        — history.back()과 방 이동이 겹쳐 튕기지 않게 */
     var top = ovStack[ovStack.length - 1];
+    /* 2026-12-15 — 프롬포트는 오피스 팝업으로 열어요 */
+    if (kind === '프롬포트') {
+      if (top && top.kind === 'gsearch') { ovStack.pop(); hideGsearch(); } else { closeGsearch(); }
+      setWing('office');
+      kkPopOpen('work-prompts');
+      return;
+    }
     if (top && top.kind === 'gsearch') {
       ovStack.pop();
       hideGsearch();
@@ -10769,6 +10792,28 @@
       case 'copy-phrase': {
         var ph = findById(state.phrases, id);
         if (ph) copyText(ph.text, '문구를 복사했어요 · 붙여 넣기만 하면 돼요');
+        break;
+      }
+      /* ---- 오피스 상단바 '프롬포트' ---- */
+      case 'prompt-new':
+        openPromptSheet('');
+        break;
+      case 'prompt-edit':
+        openPromptSheet(id);
+        break;
+      case 'prompt-copy': {
+        var prompt = findById(promptsOf(), id);
+        if (!prompt) break;
+        var promptBody = prmText(prompt);
+        if (!promptBody.trim()) { toast('복사할 내용이 없어요'); break; }
+        copyText(promptBody, '프롬포트를 복사했어요 · 붙여 넣기만 하면 돼요');
+        break;
+      }
+      case 'prompt-q-clear': {
+        prmQuery = '';
+        var prmInp = $('#prm-search');
+        if (prmInp) { prmInp.value = ''; prmInp.focus(); }
+        prmPaint();
         break;
       }
       case 'add-alarm': {
@@ -12053,7 +12098,7 @@
   var GIST_TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=kerokingdom-sync';
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
   var SYNC_KEYS = ['tasks', 'dailyChecks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
-    'quads', 'ddays', 'ddayOrder', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
+    'quads', 'ddays', 'ddayOrder', 'phrases', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'blogTopics', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
     'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo',
     'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder', 'officeV2'];
@@ -13130,7 +13175,7 @@
       ? ((parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed)
       : null;
     var KNOWN = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks', 'aha',
-      'quads', 'ddays', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'mbtiChat', 'anchor',
+      'quads', 'ddays', 'phrases', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'mbtiChat', 'anchor',
       'quoteIndex', 'ideaBoard', 'workNotes', 'petPassport', 'diet', 'ledger', 'sleep', 'diy', 'ledgerBots',
       'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog'];
     var looksRight = !!data && KNOWN.some(function (k) { return data[k] !== undefined; });
@@ -15481,7 +15526,7 @@
     'report-day': '일간보고서', 'report-m': '월간보고서', 'report-y': '년간보고서',
     'work-tally': '워크집계', 'work-alerts': '메모',
     'work-dog': '반려견', 'work-list': '리스트',
-    'work-boss': '리스트', 'work-set': 'WORK 설정', 'wk-examples': '예시글',
+    'work-boss': '리스트', 'work-prompts': '프롬포트', 'work-set': 'WORK 설정', 'wk-examples': '예시글',
     /* 2026-12-09 — 제품리뷰(제품분석 + SEO분석) 탭은 없앴어요 */
     'wk-analysis:product': '제품 분석', 'wk-approved:product': '승인건', 'wk-set:product': '설정',
     'wk-analysis:seo': 'SEO 분석', 'wk-approved:seo': '승인건', 'wk-set:seo': '설정',
@@ -15498,6 +15543,8 @@
       { id: 'report', label: '보고서', subs: [
         { k: 'report-day', t: '일간보고서' }, { k: 'report-m', t: '월간보고서' }, { k: 'report-y', t: '년간보고서' }
       ] },
+      /* 오피스 상단바 맨 앞 — 프롬포트 (2026-12-15) */
+      { id: 'work-prompts', label: '프롬포트', kind: 'work-prompts' },
       /* 오피스 메뉴 첫 줄 — 메모 · 워크집계 · 소재 · 리스트 */
       { id: 'work-alerts', label: '메모', kind: 'work-alerts' },
       { id: 'work-tally', label: '워크집계', kind: 'work-tally' },
@@ -15559,6 +15606,8 @@
     var at = cur.indexOf('report');
     ids.forEach(function (id) {
       if (cur.indexOf(id) >= 0) return;
+      /* 2026-12-15 — '프롬포트'는 상단바 맨 앞에 */
+      if (id === 'work-prompts') { cur.unshift(id); return; }
       if (firstRow.indexOf(id) >= 0 && at >= 0) { cur.splice(at + 1, 0, id); at++; return; }
       cur.push(id);
     });
@@ -15866,6 +15915,251 @@
     else owCatsPaint();
   });
 
+  /* ---------------------------------------------------------
+     2026-12-15 — 오피스 상단바 '프롬포트' 칸 (state.prompts)
+     · 글 적는 칸을 누르면 긴 팝업창에서 직접 입력 · 제목·내용 저장
+     · 검색창: 제목과 내용을 함께 보고 비슷한 것을 위에서부터
+     · 항목은 제목만 접어 두고, 펼치면 전체 내용 (+ 복사·수정)
+  --------------------------------------------------------- */
+  var prmQuery = '';
+  function promptsOf() {
+    if (!Array.isArray(state.prompts)) state.prompts = [];
+    return state.prompts;
+  }
+  function prmText(p) { return String((p && p.text) || ''); }
+  function prmTitle(p) {
+    var t = String((p && p.title) || '').replace(/\s+/g, ' ').trim();
+    if (t) return t;
+    var first = prmText(p).split('\n')[0].replace(/\s+/g, ' ').trim();
+    return first ? first.slice(0, 40) : '제목 없음';
+  }
+  function prmSquash(s) {
+    return String(s || '').toLowerCase().replace(/[\s\u00a0]+/g, '')
+      .replace(/[.,!?~'"()\[\]{}:;·…\-_/\\|@#$%^&*+=<>]/g, '');
+  }
+  function prmGrams(s) {
+    var m = {}, i, g;
+    for (i = 0; i < s.length - 1; i++) { g = s.substr(i, 2); m[g] = (m[g] || 0) + 1; }
+    return m;
+  }
+  function prmOverlap(q, h) {
+    if (!q || !h) return 0;
+    if (q.length < 2) return h.indexOf(q) >= 0 ? 1 : 0;
+    var qm = prmGrams(q), hm = prmGrams(h), total = 0, hit = 0, g;
+    for (g in qm) {
+      if (!Object.prototype.hasOwnProperty.call(qm, g)) continue;
+      total += qm[g];
+      if (hm[g]) hit += Math.min(qm[g], hm[g]);
+    }
+    return total ? (hit / total) : 0;
+  }
+  function prmSubseq(q, h) {
+    if (!q || !h) return false;
+    var i = 0, j = 0;
+    for (; j < h.length && i < q.length; j++) if (h.charAt(j) === q.charAt(i)) i++;
+    return i === q.length;
+  }
+  /* 한 낱말이 한 항목에 얼마나겁치는지 — 제목이 훨씬 무겁고, 내용은 덜어요 */
+  function prmWordScore(tok, ts, tq, hs, hq, hWords) {
+    var sq = prmSquash(tok);
+    if (!sq) return 0;
+    var s = 0, i, o, best;
+    if (tq) {
+      if (tq === sq) s += 130;
+      else if (tq.indexOf(sq) === 0) s += 85;
+      else if (ts.indexOf(tok) >= 0) s += 60;
+      else {
+        var tw = ts.split(/\s+/), hitWord = false;
+        for (i = 0; i < tw.length; i++) if (tw[i] && tw[i].indexOf(tok) >= 0) { hitWord = true; break; }
+        if (hitWord) s += 50;
+        else {
+          o = prmOverlap(sq, tq);
+          if (o >= 0.5) s += 40 * o;
+          else if (prmSubseq(sq, tq)) s += 18;
+        }
+      }
+    }
+    if (hq) {
+      if (hs.indexOf(tok) >= 0) s += 26;
+      else {
+        best = prmOverlap(sq, hq);
+        for (i = 0; i < hWords.length && best < 1; i++) {
+          var hw = hWords[i];
+          if (!hw) continue;
+          o = prmOverlap(sq, hw);
+          if (o > best) best = o;
+        }
+        if (best >= 0.5) s += 22 * best;
+        else if (prmSubseq(sq, hq)) s += 10;
+      }
+    }
+    return s;
+  }
+  function prmItemScore(p, tokens, raw) {
+    var title = prmTitle(p), text = prmText(p);
+    var ts = title.toLowerCase(), tq = prmSquash(title);
+    var hs = text.toLowerCase(), hq = prmSquash(text);
+    var hWords = [], i;
+    if (hq) {
+      var ws = hs.split(/\s+/);
+      for (i = 0; i < ws.length; i++) { var sw = prmSquash(ws[i]); if (sw) hWords.push(sw); }
+    }
+    var score = 0;
+    for (i = 0; i < tokens.length; i++) {
+      var s = prmWordScore(tokens[i], ts, tq, hs, hq, hWords);
+      if (!s) return -1;               /* 이 낱말이 어디에도 안 겁치면 빠져요 */
+      score += s;
+    }
+    var rq = prmSquash(raw);
+    if (rq) {
+      if (tq && tq.indexOf(rq) >= 0) score += 100;
+      else if (hq && hq.indexOf(rq) >= 0) score += 40;
+    }
+    return score;
+  }
+  /* 검색 결과 — 비슷한 것부터 위에서 (검색어가 없으면 최근에 고친 것부터) */
+  function prmRows(q) {
+    var list = promptsOf().slice();
+    var byNew = function (a, b) { return String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')); };
+    var raw = String(q || '').trim().toLowerCase();
+    if (!raw) { list.sort(byNew); return list; }
+    var tokens = raw.split(/\s+/).filter(function (t) { return t && prmSquash(t) !== ''; });
+    if (!tokens.length) { list.sort(byNew); return list; }
+    var scored = [];
+    list.forEach(function (p) {
+      var s = prmItemScore(p, tokens, raw);
+      if (s > 0) scored.push({ p: p, s: s });
+    });
+    scored.sort(function (a, b) {
+      if (b.s !== a.s) return b.s - a.s;
+      return String(b.p.updatedAt || '').localeCompare(String(a.p.updatedAt || ''));
+    });
+    return scored.map(function (x) { return x.p; });
+  }
+  function prmItemHtml(p) {
+    var text = prmText(p);
+    return '<details class="prm-item" data-prm="' + esc(p.id) + '">'
+      + '<summary>'
+      + '<b class="prm-item-t">' + esc(prmTitle(p)) + '</b>'
+      + '<span class="prm-item-acts">'
+      + '<button type="button" class="prm-btn copy" data-act="prompt-copy" data-id="' + esc(p.id) + '">복사</button>'
+      + '<button type="button" class="prm-btn edit" data-act="prompt-edit" data-id="' + esc(p.id) + '" aria-label="수정">✎</button>'
+      + '</span>'
+      + '</summary>'
+      + '<div class="prm-item-body">' + esc(text) + '</div>'
+      + '</details>';
+  }
+  function prmResultsHtml() {
+    return prmRows(prmQuery).map(prmItemHtml).join('');
+  }
+  function prmPaint() {
+    var host = $('#prm-results');
+    if (host) host.innerHTML = prmResultsHtml();
+    var x = $('#prm-clear');
+    if (x) x.classList.toggle('on', !!String(prmQuery || '').trim());
+  }
+  function promptsPageHtml() {
+    var q = String(prmQuery || '');
+    var html = '<div class="prm">';
+    html += '<button type="button" class="prm-compose" data-act="prompt-new">'
+      + '<span class="prm-compose-ph">새 프롬포트 작성…</span></button>';
+    html += '<div class="prm-search">'
+      + '<input class="prm-search-in" id="prm-search" type="search" value="' + esc(q) + '"'
+      + ' placeholder="🔍 제목·내용 검색" aria-label="프롬포트 검색" autocomplete="off" spellcheck="false" enterkeyhint="search">'
+      + '<button type="button" class="prm-search-x' + (q.trim() ? ' on' : '') + '" id="prm-clear" data-act="prompt-q-clear" aria-label="검색어 지우기">✕</button>'
+      + '</div>';
+    html += '<div class="prm-list" id="prm-results">' + prmResultsHtml() + '</div>';
+    html += '</div>';
+    return html;
+  }
+  /* 작성·수정 팝업 — 내용 칸은 길게 */
+  function openPromptSheet(id) {
+    var it = id ? findById(promptsOf(), id) : null;
+    var body = '';
+    if (it) {
+      body += '<div class="prm-sheet-top">'
+        + '<button type="button" class="prm-sheet-btn" data-act="prompt-copy" data-id="' + esc(it.id) + '">복사</button>'
+        + '</div>';
+    }
+    body += '<div class="field"><label>제목</label>'
+      + '<input type="text" name="title" maxlength="120" autocomplete="off" value="' + esc(it ? String(it.title || '') : '') + '" placeholder="제목"></div>';
+    body += '<div class="field"><label>내용</label>'
+      + '<textarea name="text" class="prm-ta" rows="12" spellcheck="false" placeholder="내용">' + esc(it ? prmText(it) : '') + '</textarea></div>';
+    openSheet({
+      title: it ? '프롬포트 수정' : '새 프롬포트',
+      body: body,
+      onDelete: it ? function () {
+        state.prompts = promptsOf().filter(function (x) { return x.id !== it.id; });
+        save();
+        prmAfterChange();
+        toast('프롬포트를 지웠어요');
+      } : null,
+      onSubmit: function (v) {
+        var title = String(v.title || '').replace(/\s+/g, ' ').trim();
+        var text = String(v.text || '').replace(/\r/g, '');
+        if (!title && !text.trim()) { toast('제목이나 내용을 적어 주세요'); return; }
+        if (it) {
+          it.title = title;
+          it.text = text;
+          it.updatedAt = new Date().toISOString();
+        } else {
+          promptsOf().unshift({ id: uid('prm-'), title: title, text: text, updatedAt: new Date().toISOString() });
+          prmQuery = '';
+        }
+        save();
+        prmAfterChange();
+        toast(it ? '프롬포트를 고쳤어요' : '프롬포트를 저장했어요');
+      }
+    });
+  }
+  function prmAfterChange() {
+    try { if (typeof kkPopIsOpen === 'function' && kkPopIsOpen()) kkPopRepaint(); } catch (e) { /* 무시 */ }
+  }
+  /* 검색 — 글자를 칠 때마다 목록만 다시 그려요 (입력칸은 그대로) */
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'prm-search') return;
+    prmQuery = el.value;
+    if (e.isComposing) return;
+    prmPaint();
+  });
+  document.addEventListener('compositionend', function (e) {
+    var el = e.target;
+    if (!el || el.id !== 'prm-search') return;
+    prmQuery = el.value;
+    prmPaint();
+  });
+  /* 접힌 항목의 복사·수정 버튼을 누를 때 항목이 펼쳐지지 않게 */
+  document.addEventListener('click', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('.prm-item > summary [data-act]') : null;
+    if (el) e.preventDefault();
+  }, true);
+
+  /* ---------------------------------------------------------
+     2026-12-15 — 오피스 '리스트' 맨 위 접이식 '문구' 카드
+     (state.phrases 첫 번째 · 복사·수정 그대로 · 추가는 두지 않아요)
+  --------------------------------------------------------- */
+  var phraseTopOpenMemo = false;
+  function phraseTopHtml() {
+    var ph = (state.phrases || [])[0] || null;
+    var text = ph ? String(ph.text || '') : '';
+    var pid = ph ? ph.id : '';
+    return '<details class="phrase-acc kk-phrase-top" data-card="ph-top"' + (phraseTopOpenMemo ? ' open' : '') + '>'
+      + '<summary><span class="pa-title">문구</span></summary>'
+      + '<div class="pa-body">'
+      + '<div class="phrase" data-phrase="' + esc(pid) + '">'
+      + '<p class="phrase-text">' + esc(text) + '</p>'
+      + '<div class="phrase-actions">'
+      + '<button type="button" class="phrase-copy" data-act="copy-phrase" data-id="' + esc(pid) + '">복사</button>'
+      + '<button type="button" class="icon-btn" data-act="edit-phrase" data-id="' + esc(pid) + '" aria-label="문구 수정">✎</button>'
+      + '</div></div></div></details>';
+  }
+  document.addEventListener('toggle', function (e) {
+    var el = e.target;
+    if (!el || !el.getAttribute || el.getAttribute('data-card') !== 'ph-top') return;
+    phraseTopOpenMemo = !!el.open;
+  }, true);
+
   function kkPopTitleOf(kind) {
     if (KK_POP_TITLES[kind]) return KK_POP_TITLES[kind];
     if (String(kind).indexOf('wn:') === 0) {
@@ -15970,7 +16264,8 @@
     if (kind === 'report-m') return '<div class="kh-period" id="kh-period-m">' + (KH.periodHtml ? KH.periodHtml('m') : '') + '</div>';
     if (kind === 'report-y') return '<div class="kh-period" id="kh-period-y">' + (KH.periodHtml ? KH.periodHtml('y') : '') + '</div>';
     if (kind === 'work-tally') return '<div class="kh-work-drawer">' + (KH.workTallyHtml ? KH.workTallyHtml() : '') + '</div>';
-    if (kind === 'work-boss') return (KH.workBossHtml ? KH.workBossHtml() : '');
+    if (kind === 'work-boss') return phraseTopHtml() + (KH.workBossHtml ? KH.workBossHtml() : '');
+    if (kind === 'work-prompts') return promptsPageHtml();
     if (kind === 'wk-approval') return (KH.workApprovalHtml ? KH.workApprovalHtml() : '');
     if (kind === 'wk-review') return (KH.workReviewResultHtml ? KH.workReviewResultHtml() : '');
     if (kind === 'wk-approved') return (KH.workApprovedHtml ? KH.workApprovedHtml() : '');

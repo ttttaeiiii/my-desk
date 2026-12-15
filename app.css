@@ -5958,3 +5958,83 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   .ow-side .kk-room-slot[data-room="1"] .diy-block[data-block="specials"]{grid-column:2;grid-row:1 / span 2;min-width:0}
   .ow-side .kk-room-slot[data-room="1"] .diy-block[data-block="routines"]{grid-column:2;grid-row:3;min-width:0}
 }
+
+/* =========================================================
+   2026-12-15 — 오피스 상단바 '프롬포트' 칸 · 리스트 위 '문구' 카드
+   ========================================================= */
+/* 리스트 맨 위 문구 카드 — 다른 접이 카드와 같은 모양, 위 여백만 0 */
+.kk-phrase-top{margin-top:0;margin-bottom:8px}
+
+.prm{display:flex;flex-direction:column;gap:8px}
+.prm-compose{
+  display:block;width:100%;box-sizing:border-box;text-align:left;padding:15px 15px;
+  border-radius:16px;font:inherit;font-size:12.5px;font-weight:800;color:#a8929e;
+  background:var(--card);border:1.7px dashed rgba(140,120,160,.42);
+  box-shadow:0 6px 16px rgba(186,148,165,.1);
+}
+.prm-compose:active{transform:scale(.995);background:#fdf8ff}
+.prm-compose-ph{display:block;min-height:18px;line-height:1.4}
+
+.prm-search{position:relative;display:flex;align-items:center}
+.prm-search-in{
+  flex:1;min-width:0;box-sizing:border-box;padding:10px 34px 10px 12px;border-radius:12px;
+  border:1.6px solid rgba(138,111,184,.34);background:#fffdfb;font:inherit;
+  font-size:12.5px;font-weight:800;color:#4c4356;outline:none;
+}
+.prm-search-in::placeholder{color:#b3a4b0;font-weight:800}
+.prm-search-in::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
+.prm-search-in::-webkit-search-decoration{display:none}
+.prm-search-x{
+  position:absolute;right:8px;top:50%;transform:translateY(-50%);display:none;
+  width:22px;height:22px;padding:0;border:0;border-radius:50%;
+  align-items:center;justify-content:center;font:inherit;font-size:11px;font-weight:900;
+  color:#8a7480;background:#f1ecf0;cursor:pointer;
+}
+.prm-search-x.on{display:inline-flex}
+
+.prm-list{display:flex;flex-direction:column;gap:6px}
+.prm-item{
+  background:var(--card);border-radius:16px;border:1px solid rgba(255,255,255,.9);
+  box-shadow:0 6px 16px rgba(186,148,165,.1);overflow:hidden;
+}
+.prm-item > summary{
+  display:flex;align-items:center;gap:8px;padding:11px 12px;list-style:none;cursor:pointer;
+  font-size:12.5px;font-weight:900;color:#5b4a53;
+}
+.prm-item > summary::-webkit-details-marker{display:none}
+.prm-item > summary::after{
+  content:"";flex:none;width:0;height:0;margin-left:1px;
+  border-left:4.5px solid transparent;border-right:4.5px solid transparent;
+  border-top:5.5px solid rgba(112,168,116,.7);transition:transform .2s;
+}
+.prm-item[open] > summary::after{transform:rotate(180deg)}
+.prm-item-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prm-item-acts{flex:none;display:inline-flex;align-items:center;gap:5px}
+.prm-btn{font-family:inherit;font-weight:900;white-space:nowrap;cursor:pointer}
+.prm-btn.copy{
+  padding:5px 11px;border:0;border-radius:9px;font-size:10.5px;color:#fff;
+  background:linear-gradient(120deg,#7fb884,#5f9a68);box-shadow:0 4px 10px rgba(90,140,95,.2);
+}
+.prm-btn.edit{
+  width:26px;height:26px;padding:0;border:0;border-radius:9px;display:inline-grid;place-items:center;
+  font-size:11.5px;color:#7a5f86;background:#f4eefb;box-shadow:inset 0 0 0 1.3px rgba(138,111,184,.32);
+}
+.prm-btn:active{transform:scale(.95)}
+.prm-item-body{
+  padding:0 13px 13px;font-size:12.4px;line-height:1.62;color:#5b6b5e;
+  white-space:pre-wrap;word-break:break-word;
+}
+
+/* 작성·수정 팝업 — 내용 칸은 길게 */
+.prm-sheet-top{display:flex;justify-content:flex-end;margin:0 0 8px}
+.prm-sheet-btn{
+  padding:7px 15px;border:0;border-radius:10px;font-family:inherit;font-size:11.5px;font-weight:900;
+  color:#fff;background:linear-gradient(120deg,#7fb884,#5f9a68);cursor:pointer;
+}
+.prm-sheet-btn:active{transform:scale(.97)}
+.field textarea.prm-ta{min-height:300px;height:min(52dvh,420px);line-height:1.62}
+
+/* PC·가로 760px 이상 — 항목은 두 칸, 입력칸·검색창은 한 줄 전체 */
+@media (min-width:760px){
+  .prm-list{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;align-items:start}
+}
