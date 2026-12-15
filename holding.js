@@ -207,6 +207,10 @@
     if (!h.work.years || typeof h.work.years !== 'object') h.work.years = {};
     if (!h.work.closedYears || typeof h.work.closedYears !== 'object') h.work.closedYears = {};
     if (typeof h.workBriefAt !== 'string') h.workBriefAt = '';
+    /* 2026-12-15 — 부서장 케톡 보고 · 버그봇 하루 점검은 날짜만 적어 둬요 */
+    if (typeof h.beautyBriefAt !== 'string') h.beautyBriefAt = '';
+    if (typeof h.financeBriefAt !== 'string') h.financeBriefAt = '';
+    if (typeof h.bugBriefAt !== 'string') h.bugBriefAt = '';
     if (!h.reports || typeof h.reports !== 'object') h.reports = {};
     if (!h.shop || typeof h.shop !== 'object') h.shop = { want: [], bought: [], consumables: [] };
     if (!Array.isArray(h.shop.want)) h.shop.want = [];
@@ -281,6 +285,8 @@
     }
     if (!h.chats || typeof h.chats !== 'object') h.chats = {};
     if (!h.unread || typeof h.unread !== 'object') h.unread = {};
+    /* 2026-12-15 — 사용자가 직접 지운 사원의 부가 데이터는 한 번만 정리해요 */
+    purgeGoneBots(h);
     if (typeof h.lastProactive !== 'string') h.lastProactive = '';
     if (typeof h.monthlyAt !== 'string') h.monthlyAt = '';
     if (!h.talkSeed || typeof h.talkSeed !== 'object') h.talkSeed = {};
@@ -295,6 +301,37 @@
     /* 직원이 부서를 옮겼으면 부서 명단도 같이 맞춰요 */
     ensureDeptMembers();
     return h;
+  }
+
+  /* 2026-12-15 — 지운 사원(botGone)의 이름·외형·직급·부서·개인톡까지 정리해요.
+     · botGone 목록 자체는 남겨서 그 사원이 기본 명단으로 다시 살아나지 않게 해요. */
+  function purgeGoneBots(h) {
+    var d = null;
+    try { d = K.diyState(); } catch (e) { d = null; }
+    if (!d) return;
+    var gone = {};
+    ['botGone', 'deletedBots'].forEach(function (f) {
+      var m = d[f];
+      if (!m || typeof m !== 'object') return;
+      Object.keys(m).forEach(function (c) { if (c && m[c]) gone[c] = 1; });
+    });
+    var codes = Object.keys(gone).sort();
+    /* 지운 사원 명단이 바뀔 때만 한 번씩 정리해요 */
+    var sig = codes.join(',');
+    if (h.gonePurgeSig === sig) return;
+    h.gonePurgeSig = sig;
+    if (!codes.length) return;
+    ['botNames', 'botLooks', 'botRanks', 'botDepts', 'botRoles', 'botNotes', 'botWings', 'customBots'].forEach(function (f) {
+      if (!d[f] || typeof d[f] !== 'object') return;
+      codes.forEach(function (c) { delete d[f][c]; });
+    });
+    codes.forEach(function (c) {
+      if (h.chats) delete h.chats['b:' + c];
+      if (h.unread) delete h.unread['b:' + c];
+      if (h.readAt) delete h.readAt['b:' + c];
+      if (h.talkSeed) delete h.talkSeed['b:' + c];
+      if (h.talkSig) delete h.talkSig['b:' + c];
+    });
   }
 
   /* 2026-12-07 — 옛 MBTI 코드로 쌓인 단톡방 대화를 한 번만 비우고 오늘 대화로 새로 채워요
@@ -861,9 +898,7 @@
         + 'NEW 방은 하루 한 번 새로 받고 오늘의 특별 브리핑은 개인톡으로 올리겠습니다';
     }
     if (dept === 'blog') {
-      var bst = K.state().blogTopics;
-      var bn = (bst && Array.isArray(bst.items)) ? bst.items.length : 0;
-      return '블로그 결론: 글감 ' + bn + '개 중 오늘 쓸 하나를 골라 올리고, 내일 올릴 글감은 3번 방에 먼저 적어 두겠습니다';
+      return '블로그 결론: 오늘 쓸 글 하나를 골라 올리고, 다음 글감은 소재 칸에 먼저 적어 두겠습니다';
     }
     var miss = 0;
     var reps = H().reports[K.todayKey()] || {};
@@ -894,6 +929,46 @@
       return x && num(x.at) && K.dayKey(new Date(num(x.at))) === t;
     }).length;
   }
+  /* 2026-12-15 — 버그봇 하루 점검 — 저장동기화 · 오류감시 · 저장상태만 짧게 */
+  function ensureBugBrief() {
+    var h = H();
+    var t = K.todayKey();
+    if (h.bugBriefAt === t) return false;
+    if (botGone()['BUG']) return false;
+    h.bugBriefAt = t;
+    var out = [];
+    var gs = null;
+    try { gs = K.gistStatus ? K.gistStatus() : null; } catch (e) { gs = null; }
+    var gAt = (gs && gs.at) ? new Date(gs.at).getTime() : 0;
+    out.push('저장동기화 — ' + (gs && gs.on
+      ? ('Gist 연결됨' + (gAt ? ' · 마지막 ' + hm(gAt) : '') + (gs.state === 'fail' ? ' · 마지막 시도 실패' : ''))
+      : 'Gist 미연결 · 이 기기에만 저장 중'));
+    var b = bugStore();
+    var today = bugTodayCount();
+    out.push('오류감시 — ' + (today ? ('오늘 ' + today + '건 보고') : '오늘 0건 · 이상 없음'));
+    var last = b.items.length ? b.items[b.items.length - 1] : null;
+    if (last) {
+      out.push('최근 오류 ' + hm(last.at) + ' · ' + (last.source || '오류') + ' — ' + workShort(last.message, 30)
+        + (num(last.n) > 1 ? ' (' + last.n + '회)' : ''));
+    }
+    var si = null;
+    try { si = K.storageInfo ? K.storageInfo() : null; } catch (e) { si = null; }
+    if (si) {
+      out.push('저장상태 — 앱 데이터 ' + Math.round(num(si.data) / 1024) + 'KB · 기기 저장 ' + Math.round(num(si.pct)) + '% 사용'
+        + (si.backups ? ' · 자동 백업 ' + si.backups + '개' : ''));
+    }
+    var text = out.map(function (l) { return '· ' + l; }).join('\n');
+    var key = 'b:BUG';
+    var chat = chatOf(key, true);
+    var lastMsg = chat[chat.length - 1];
+    if (!(lastMsg && lastMsg.who === 'bot' && lastMsg.text === text)) {
+      pushMsg(key, { who: 'bot', code: 'BUG', text: text });
+      bumpUnread(key);
+    }
+    saveH();
+    return true;
+  }
+
   function bugStatusLines() {
     var b = bugStore();
     var today = bugTodayCount();
@@ -972,19 +1047,6 @@
     var d = K.diyState();
     var sns = (d && d.sns && typeof d.sns === 'object') ? d.sns : {};
     out.push(sns.blog ? '오늘 블로그 글 올림 ✓' : '오늘 블로그 글은 아직 안 올렸어요');
-    var st = K.state().blogTopics;
-    var items = (st && Array.isArray(st.items)) ? st.items.filter(function (it) { return it && (it.q || it.text); }) : [];
-    var fresh = items.filter(function (it) { return it.date === t; });
-    var pick = (fresh.length ? fresh : items).slice(0, 2);
-    if (pick.length) {
-      pick.forEach(function (it) {
-        var q = String(it.q || it.text || '').replace(/\s+/g, ' ').trim();
-        if (q) out.push('글감 · ' + q.slice(0, 30) + (q.length > 30 ? '…' : ''));
-      });
-      out.push('글감 ' + items.length + '개 중 새로 쓸 것 ' + (fresh.length ? fresh.length + '개' : '고르기'));
-    } else {
-      out.push('글감이 아직 없어요 · 3번 방에서 새 질문 글감을 받아 보세요');
-    }
     var extra = [];
     if (sns.clip) extra.push('클립');
     if (sns.insta) extra.push('인스타');
@@ -1182,6 +1244,10 @@
     refreshPendingReports(REPORT_DEPTS);
     /* 워크부서 아침 브리핑 — 하루 한 번 팀장·리스트머니 개인톡으로 */
     try { ensureWorkBrief(); } catch (e) { /* 무시 */ }
+    /* 2026-12-15 — 뷰티부장·재무부장 개인톡 보고 */
+    try { ensureChiefBriefs(); } catch (e) { /* 무시 */ }
+    /* 2026-12-15 — 버그봇 하루 점검 */
+    try { ensureBugBrief(); } catch (e) { /* 무시 */ }
   }
 
   function pushDailyGroup(dept, rep) {
@@ -1542,6 +1608,136 @@
     return rows;
   }
 
+  /* ---------------------------------------------------------
+     3-2-0. 부서장 케톡 보고 — 뷰티부장 · 재무부장이 날마다 한 통
+     · 2026-12-15 — 보고서 탭 대신 개인톡으로 받아요
+  --------------------------------------------------------- */
+  /* 최근 2주 체중 추세로 목표까지 얼마나 걸릴지 */
+  function weightTrendLine() {
+    var rows = weighRows();
+    var t = K.todayKey();
+    var since = K.dayKey(K.addDays(new Date(), -13));
+    var win = rows.filter(function (r) { return r.date >= since && r.date <= t; });
+    var uniq = {};
+    win.forEach(function (r) { uniq[r.date] = r; });
+    var days = Object.keys(uniq).sort();
+    if (days.length < 2) return '최근 2주 기록이 모자라 예상은 보류할게요';
+    var first = uniq[days[0]], last = uniq[days[days.length - 1]];
+    var gap = Math.max(1, K.diffDays(first.date, last.date));
+    var diff = Math.round((last.kg - first.kg) * 10) / 10;
+    var perWeek = Math.round((diff / gap) * 7 * 10) / 10;
+    var head = '최근 2주 ' + f1(first.kg) + '→' + f1(last.kg) + 'kg (' + (diff > 0 ? '+' : '') + f1(diff) + ' · 주 ' + (perWeek > 0 ? '+' : '') + f1(perWeek) + 'kg)';
+    var goal = goalWeightKg();
+    if (!goal) return head + ' · 목표가 비어 있어 예상 보류';
+    var remain = Math.round((last.kg - goal) * 10) / 10;
+    if (remain <= 0) return head + ' · 목표 ' + f1(goal) + 'kg은 이미 지났어요(유지 단계)';
+    if (diff >= 0 || Math.abs(perWeek) < 0.1) return head + ' · 이 속도로는 기간을 잡기 어려워요';
+    return head + ' · 이 속도면 ' + f1(remain) + 'kg 남은 목표까지 약 ' + Math.ceil(remain / Math.abs(perWeek)) + '주';
+  }
+  /* 뷰티부장 — 인바디 · 체중 비교 · 수면 · 남은 kg · 2주 추세 예상 */
+  function beautyChiefLines() {
+    var out = [];
+    var ib = latestInbody();
+    if (ib) {
+      out.push('인바디 ' + K.shortDate(ib.date) + ' · 체중 ' + f1(ib.weight) + 'kg · 체지방률 ' + f1(ib.bodyFat) + '%'
+        + (num(ib.muscle) ? ' · 골격근 ' + f1(ib.muscle) + 'kg' : '')
+        + (num(ib.bmi) ? ' · BMI ' + f1(ib.bmi) : ''));
+    } else {
+      out.push('인바디 기록이 아직 없어요');
+    }
+    var rows = weighRows();
+    var cur = rows.length ? rows[rows.length - 1] : null;
+    var prev = rows.length > 1 ? rows[rows.length - 2] : null;
+    if (cur && prev) {
+      var d = Math.round((cur.kg - prev.kg) * 10) / 10;
+      out.push('체중 ' + f1(cur.kg) + 'kg (' + K.shortDate(cur.date) + ') · 지난 기록 ' + f1(prev.kg) + 'kg보다 '
+        + (d === 0 ? '그대로' : (d > 0 ? '+' : '') + f1(d) + 'kg'));
+    } else if (cur) {
+      out.push('체중 ' + f1(cur.kg) + 'kg (' + K.shortDate(cur.date) + ') · 비교할 지난 기록은 없어요');
+    } else {
+      out.push('체중 기록이 아직 없어요 · 뷰티에서 오늘 체중을 적어 주세요');
+    }
+    sleepBriefLines().forEach(function (l) { out.push(l); });
+    var goal = goalWeightKg();
+    if (cur && goal) {
+      var remain = Math.round((cur.kg - goal) * 10) / 10;
+      out.push(remain > 0 ? ('목표 ' + f1(goal) + 'kg까지 ' + f1(remain) + 'kg 남았어요')
+        : ('목표 ' + f1(goal) + 'kg에 닿았어요 — 유지 단계'));
+    } else if (goal) {
+      out.push('목표 ' + f1(goal) + 'kg · 체중을 적으면 남은 kg을 계산해 드릴게요');
+    } else {
+      out.push('목표 체중이 비어 있어요 — 뷰티 체중 칸에서 정해 주세요');
+    }
+    out.push(weightTrendLine());
+    return out;
+  }
+  /* 재무부장 — 전체 점검 · 이번 달 수입/지출 · 큰 지출 · 어제/오늘 · 예산 · 소모품 */
+  function financeChiefLines() {
+    var out = [];
+    var t = K.todayKey();
+    var ym = t.slice(0, 7);
+    var sum = K.ledgerSum(ym);
+    var items = K.ledgerItemsOf(ym);
+    var budget = K.ledgerBudgetOf() || sum.income;
+    var gs = null;
+    try { gs = K.gistStatus ? K.gistStatus() : null; } catch (e) { gs = null; }
+    out.push('전체 점검 — 이번 달 기록 ' + items.length + '건 · '
+      + (gs && gs.on ? 'Gist 연결됨' : '이 기기에만 저장 중') + ' · 오늘 오류 ' + bugTodayCount() + '건');
+    out.push('이번 달 수입 ' + won(sum.income) + ' · 지출 ' + won(sum.expense)
+      + (sum.saving ? ' · 저금 ' + won(sum.saving) : ''));
+    var top = K.ledgerTopExpenses(ym, 1)[0];
+    out.push(top ? ('가장 큰 지출 ' + top.text + ' ' + won(top.amount)) : '이번 달 지출 기록이 아직 없어요');
+    var y = K.dayKey(K.addDays(new Date(), -1));
+    function dayExp(k) {
+      var list = items.filter(function (it) { return it.type === 'expense' && it.date === k; });
+      return { n: list.length, sum: list.reduce(function (a, it) { return a + num(it.amount); }, 0) };
+    }
+    var today = dayExp(t), yday = dayExp(y);
+    out.push('오늘 지출 ' + (today.n ? today.n + '건 ' + won(today.sum) : '없음')
+      + ' · 어제 ' + (yday.n ? yday.n + '건 ' + won(yday.sum) : '없음'));
+    if (budget > 0) {
+      var pct = Math.round(sum.expense / budget * 100);
+      out.push('예산 ' + won(budget) + '의 ' + pct + '% 사용 · 남은 ' + won(Math.max(0, budget - sum.expense))
+        + (sum.expense > budget ? (' (초과 ' + won(sum.expense - budget) + ')') : ''));
+    } else {
+      out.push('예산이 아직 없어요 · 가계부에서 정하면 사용률까지 볼게요');
+    }
+    var cons = H().shop.consumables;
+    var due = consDueList();
+    if (due.length) {
+      out.push('소모품 사야 해요 · ' + due.slice(0, 4).map(function (x) { return x.c.text + ' ' + consDdayText(x.c); }).join(' · '));
+    } else if (cons.length) {
+      var soon = cons.slice().sort(function (a, b) { return consDday(a) - consDday(b); })[0];
+      out.push('소모품 ' + cons.length + '개 관리 중 · 다음 교체는 ' + soon.text + ' ' + consDdayText(soon));
+    } else {
+      out.push('소모품 기록이 없어요 · 가계부 > 소모품에서 추가해 주세요');
+    }
+    return out;
+  }
+  function sendChiefBrief(dept, words, flag, lines) {
+    var h = H();
+    var t = K.todayKey();
+    if (h[flag] === t) return 0;
+    var code = leadOfStaff(deptStaff(dept)) || deptRoleCode(dept, words);
+    if (!code) return 0;
+    h[flag] = t;
+    var text = (lines || []).filter(Boolean).map(function (l) { return '· ' + l; }).join('\n');
+    if (!text) { saveH(); return 0; }
+    var key = 'b:' + code;
+    var chat = chatOf(key, true);
+    var last = chat[chat.length - 1];
+    if (!(last && last.who === 'bot' && last.text === text)) {
+      pushMsg(key, { who: 'bot', code: code, text: text });
+      bumpUnread(key);
+    }
+    saveH();
+    return 1;
+  }
+  function ensureChiefBriefs() {
+    try { sendChiefBrief('beauty', ['부장', '팀장', '인바디', '건강'], 'beautyBriefAt', beautyChiefLines()); } catch (e) { /* 무시 */ }
+    try { sendChiefBrief('finance', ['부장', '팀장', '재무', '가계부'], 'financeBriefAt', financeChiefLines()); } catch (e) { /* 무시 */ }
+  }
+
   /* 하루 한 번 — 사원마다 자기 개인톡으로 오늘 맡은 업무 브리핑 + 한마디 */
   var WK_SAY = {
     advice: ['{r} 일은 한 번에 다 하려면 놓치는 게 생겨요. 오늘은 하나만 제대로 끝내 볼까요?',
@@ -1579,12 +1775,19 @@
     var reps = (h.reports || {})[t] || {};
     var sent = 0;
     reportDeptsLive().forEach(function (dept) {
+      /* 2026-12-15 — WORK 사원과 페케어 주치의(dog)의 자동 브리핑은 그만 둬요 */
+      if (dept === 'work' || dept === 'dog') return;
       var rep = reps[dept];
       var lines = (rep && Array.isArray(rep.lines)) ? rep.lines.filter(Boolean) : [];
       /* '전체 점검'·'부서 정리' 같은 총평 줄은 빼고 그 부서 일만 보내요 */
       var own = lines.filter(function (l) { return !/^전체 점검|^부서 정리|^지난 보고/.test(String(l)); });
       if (own.length) lines = own;
       var staff = deptStaff(dept);
+      /* 2026-12-15 — 뷰티부장·재무부장은 따로 오늘 보고를 받아요 (같은 날 두 통 안 오게) */
+      if (dept === 'beauty' || dept === 'finance') {
+        var chief = leadOfStaff(staff);
+        staff = staff.filter(function (c) { return c !== chief; });
+      }
       if (!lines.length || !staff.length) return;
       staff.forEach(function (code, i) {
         var mine = staff.length === 1 ? lines : [lines[i % lines.length]];
@@ -1834,7 +2037,7 @@
 
   function askGeminiMeal(text, fallback, msgId, key, meal) {
     var kind = mealKindValid(meal) || mealKindNow();
-    K.callGemini(MEAL_SYSTEM, [], '먹은 것: ' + text, { maxTokens: 400, temperature: 0.2, ai: K.botAiOf('ISFP') })
+    K.callGemini(MEAL_SYSTEM, [], '먹은 것: ' + text, { maxTokens: 400, temperature: 0.2 })
       .then(function (raw) {
         var m = String(raw || '').match(/\{[\s\S]*\}/);
         var o = m ? JSON.parse(m[0]) : null;
@@ -2399,7 +2602,7 @@
     return '맡은 일은 ' + botRole(code) + '이에요. 필요한 걸 적어 주시면 그대로 처리할게요.';
   }
 
-  /* 스크립트에 없는 말에 답할 때 — 그 비서봇이 고른 AI(diy.botAis)를 먼저 써요 */
+  /* 스크립트에 없는 말에 답할 때 — 제미나이로 답해요 */
   function genericBotReply(code) {
     return '맡은 일은 ' + botRole(code) + '이에요. 필요한 걸 적어 주시면 그대로 처리할게요.';
   }
@@ -2422,7 +2625,7 @@
       if (!m || m.id === botMsg.id || !m.text) continue;
       hist.unshift({ role: m.who === 'me' ? 'user' : 'model', text: String(m.text) });
     }
-    K.callGemini(botPersona(code), hist, text, { maxTokens: 300, temperature: 0.9, ai: K.botAiOf(code) })
+    K.callGemini(botPersona(code), hist, text, { maxTokens: 300, temperature: 0.9 })
       .then(function (t) {
         var body = String(t || '').trim();
         botMsg.text = body || '답을 못 했어요 · 잠시 뒤 다시 말해 주세요';
@@ -3211,6 +3414,8 @@
       }
     } catch (e) { /* 무시 */ }
     list = list.filter(function (m) { return m && m.code && m.text; });
+    /* 2026-12-15 — WORK 사원·페케어 주치의는 먼저 말을 걸지 않아요 (물어보면 답해요) */
+    list = list.filter(function (m) { var dp = botDept(m.code); return dp !== 'work' && dp !== 'dog'; });
     /* 하루에 세 통까지만 */
     if (!list.length) {
       var hi = teamLead('office') || teamLead('intern');
@@ -3396,7 +3601,7 @@
         '정확히 두 줄로, 첫 줄은 "오늘의 꿀팁 · ...", 둘째 줄은 "한 줄 아이디어 · ...". 이모지는 1개까지만. 다른 말은 쓰지 마.';
       var user = '오늘 날짜: ' + t + (ctx ? '\n참고 상황: ' + ctx : '') + '\n두 줄로 보내 줘.';
       try {
-        K.callGemini(sys, [], user, { maxTokens: 220, temperature: 0.9, ai: K.botAiOf('INTP') })
+        K.callGemini(sys, [], user, { maxTokens: 220, temperature: 0.9 })
           .then(function (text) {
             var body = String(text || '').trim();
             if (!body) { fallback(); return; }
@@ -7472,16 +7677,7 @@
   function holdingHtml() {
     poStoreNow();
     var html = '<div id="holding-root" class="kh-root po-root">';
-    html += '<div id="kh-sections" class="kh-sections po-col-cards">';
-    secOrder().forEach(function (key) {
-      if (key === 'day') {
-        html += '<section class="kh-secblock" data-khsec="day"><div id="kh-reports" class="kh-reports">' + reportsHtml() + '</div></section>';
-      } else {
-        html += '<section class="kh-secblock" data-khsec="' + key + '"><div class="kh-period" id="kh-period-' + key + '">' + periodAccHtml(key) + '</div></section>';
-      }
-    });
-    html += '</div>';
-    html += '</div>';
+    /* 2026-12-15 — 보고서(일간·월간·년간) 칸은 없앴어요. 부서장 보고는 케톡 개인톡으로 와요. */
     html += '</div>';
     return html;
   }
@@ -8239,18 +8435,6 @@
   /* 친구 목록에서 직원 수정 — 이름 · 외형(동물 44종) · 부서 · AI를 한 번에 */
   var LOOK_COUNT = 44;
   var RANK_CHIPS = [];
-  /* 이 비서봇이 쓸 AI 칩 — 키가 등록된 칸만 고를 수 있어요 */
-  function aiChipsHtml(code) {
-    var list = (K.aiSlotInfo ? K.aiSlotInfo() : []) || [];
-    var cur = (K.botAiOf ? K.botAiOf(code) : '') || '';
-    var html = '<button type="button" class="kh-ai-chip' + (cur ? '' : ' on') + '" data-kh="ai-chip" data-a="">기본(자동)</button>';
-    list.forEach(function (s) {
-      var on = cur === s.id;
-      html += '<button type="button" class="kh-ai-chip' + (on ? ' on' : '') + (s.has ? '' : ' off') + '" data-kh="ai-chip" data-a="' + esc(s.id) + '"'
-        + (s.has ? '' : ' disabled aria-disabled="true"') + '>' + esc(s.label) + (s.has ? '' : ' · 키 없음') + '</button>';
-    });
-    return html;
-  }
   function deptChipsHtml(code) {
     var cur = botDept(code);
     return DEPT_ORDER.map(function (k) {
@@ -8299,9 +8483,6 @@
       + '<div class="kh-field"><span>부서</span></div>'
       + '<div class="kh-dept-chips" id="kh-dept-chips">' + deptChipsHtml(code) + '</div>'
       + '<input type="hidden" name="dept" value="' + esc(botDept(code)) + '">'
-      + '<div class="kh-field"><span>AI</span></div>'
-      + '<div class="kh-ai-chips" id="kh-ai-chips">' + aiChipsHtml(code) + '</div>'
-      + '<input type="hidden" name="ai" value="' + esc((K.botAiOf ? K.botAiOf(code) : '') || '') + '">'
       + '<input type="hidden" name="look" value="' + look + '">'
       + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
       + (customName ? '<button type="submit" name="reset" value="1" class="kh-pop-close">처음 이름</button>' : '')
@@ -8688,14 +8869,6 @@
         var dIn = formD.querySelector('input[name="dept"]');
         if (dIn) dIn.value = el.getAttribute('data-d') || '';
         Array.prototype.forEach.call(formD.querySelectorAll('.kh-dept-chip'), function (b) { b.classList.toggle('on', b === el); });
-        break;
-      }
-      case 'ai-chip': {
-        var formA = document.querySelector('form[data-kh-form="friend-edit"]');
-        if (!formA) break;
-        var aIn = formA.querySelector('input[name="ai"]');
-        if (aIn) aIn.value = el.getAttribute('data-a') || '';
-        Array.prototype.forEach.call(formA.querySelectorAll('.kh-ai-chip'), function (b) { b.classList.toggle('on', b === el); });
         break;
       }
       /* 식단 끼니 칩 — 누르면 같은 폼의 hidden meal 값을 바꿔요 */
@@ -9211,11 +9384,6 @@
       var deptDefault = (BOT_META[fcode] && BOT_META[fcode].dept) || '';
       if (deptIn && DEPTS[deptIn] && deptIn !== deptDefault) df.botDepts[fcode] = deptIn;
       else delete df.botDepts[fcode];
-      /* 이 비서봇이 쓸 AI — 기본(자동)이면 지워요 */
-      if (!df.botAis || typeof df.botAis !== 'object') df.botAis = {};
-      var aiIn = String(fd.get('ai') || '');
-      if (aiIn) df.botAis[fcode] = aiIn;
-      else delete df.botAis[fcode];
       /* 주의사항 — 이 직원이 AI 일을 할 때 프롬프트 맨 앞에서 무조건 지켜요 */
       if (!df.botNotes || typeof df.botNotes !== 'object') df.botNotes = {};
       var noteIn = String(fd.get('note') || '').replace(/\r/g, '').trim().slice(0, 600);
@@ -9769,6 +9937,8 @@
       ensureProactive();
       ensureDailyTip();
       try { ensureWorkBrief(); } catch (e) { /* 무시 */ }
+      try { ensureChiefBriefs(); } catch (e) { /* 무시 */ }
+      try { ensureBugBrief(); } catch (e) { /* 무시 */ }
       ensureConsPing();
       kickTrendPing(4);
       paintVeroBadge();
@@ -10512,30 +10682,36 @@
     srcRepaint();
     st.tryAt = Date.now();
     try { saveH(); } catch (e0) { /* 무시 */ }
-    try {
-      K.callGemini(sys, [], user, { maxTokens: 4000, temperature: 0.95, smart: true, timeoutMs: 60000, json: false, ai: (K.botAiOf ? K.botAiOf(who) : '') })
-        .then(function (text) {
-          ideaBusy = false;
-          var picked = parseIdeaLines(text, seen, want);
-          if (!picked.length) { srcRepaint(); if (force) K.toast('글감을 받지 못했어요 · 새로고침을 눌러 보세요'); return; }
-          var s2 = dogIdeaState();
-          s2.day = t;
-          s2.items = picked;
-          s2.seen = seen.concat(picked).slice(-200);
-          s2.tryAt = 0;
-          saveH();
-          srcRepaint();
-          if (force) K.toast('새 글감을 받아 왔어요');
-        })
-        .catch(function () {
-          ideaBusy = false;
-          if (force) K.toast('글감을 받지 못했어요 · 잠시 뒤 다시 해 주세요');
-          srcRepaint();
-        });
-    } catch (e) {
+    /* 2026-12-15 — 어느 길로 끝나든 ideaBusy는 반드시 풀려요 (무한 빙빙 방지)
+       · 모델당 25초, 전체 90초까지만 기다리고 실패하면 바로 멈추고 알려 줘요 */
+    function finish(ok, text) {
       ideaBusy = false;
-      if (force) K.toast('글감을 받지 못했어요');
-      srcRepaint();
+      if (ok) {
+        var s2 = dogIdeaState();
+        s2.day = t;
+        s2.items = text;
+        s2.seen = seen.concat(text).slice(-200);
+        s2.tryAt = 0;
+        saveH();
+        srcRepaint();
+        if (force) K.toast('새 글감을 받아 왔어요');
+      } else {
+        srcRepaint();
+        if (force) K.toast('글감을 받지 못했어요 · 잠시 뒤 다시 해 주세요');
+      }
+    }
+    try {
+      var run = K.callGemini(sys, [], user, { maxTokens: 4000, temperature: 0.95, smart: true, perModelMs: 25000, timeoutMs: 90000, json: false });
+      if (!run || typeof run.then !== 'function') { finish(false); return; }
+      run.then(function (text) {
+        var picked = parseIdeaLines(text, seen, want);
+        if (!picked.length) { finish(false); return; }
+        finish(true, picked);
+      }).catch(function () {
+        finish(false);
+      });
+    } catch (e) {
+      finish(false);
     }
   }
   function dogIdeasHtml(note) {
@@ -11316,7 +11492,63 @@
     return '\n\n[작성자 실제 말투 예시글]\n' + head + out.join('\n\n---\n\n');
   }
 
-  /* 체중 상태 — PT 팝업 맨 위 카드 (현재·목표·BMI·남은 kg) */
+  /* 최근 7일 체중 그래프 — 체중 상태 카드를 누르면 그 아래로 펼쳐져요 */
+  function weekWeightRows() {
+    var t = K.todayKey();
+    var by = {};
+    var rows = weighRows();
+    rows.forEach(function (r) { if (r.date <= t) by[r.date] = r.kg; });
+    var out = [];
+    for (var i = 6; i >= 0; i--) {
+      var k = K.dayKey(K.addDays(new Date(), -i));
+      out.push({ date: k, kg: by[k] || 0 });
+    }
+    return out;
+  }
+  function weightWeekSvg() {
+    var list = weekWeightRows();
+    var pts = [];
+    list.forEach(function (r, i) { if (r.kg) pts.push({ x: i, kg: r.kg, date: r.date }); });
+    var W = 320, H = 132, L = 34, R = 12, T = 18, B = 26;
+    var svg = '<svg class="pt-graph" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="최근 7일 체중 그래프">';
+    if (!pts.length) {
+      svg += '<text x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" font-size="11" fill="#b3a2ac">기록 없음</text>';
+      svg += '</svg>';
+      return svg;
+    }
+    var goal = goalWeightKg();
+    var vals = pts.map(function (p) { return p.kg; });
+    var min = Math.min.apply(null, vals);
+    var max = Math.max.apply(null, vals);
+    if (goal) { min = Math.min(min, goal); max = Math.max(max, goal); }
+    if (max - min < 1) { max += 0.5; min -= 0.5; }
+    var pad = (max - min) * 0.18;
+    min -= pad; max += pad;
+    function X(i) { return L + (W - L - R) * (i / 6); }
+    function Y(v) { return T + (H - T - B) * (1 - (v - min) / (max - min)); }
+    /* 눈금 — 가장 위·아래 값 */
+    svg += '<text x="' + (L - 5) + '" y="' + (Y(max) + 3) + '" text-anchor="end" font-size="8" fill="#b3a2ac">' + f1(max) + '</text>';
+    svg += '<text x="' + (L - 5) + '" y="' + (Y(min) + 3) + '" text-anchor="end" font-size="8" fill="#b3a2ac">' + f1(min) + '</text>';
+    if (goal) {
+      svg += '<line x1="' + L + '" y1="' + Y(goal) + '" x2="' + (W - R) + '" y2="' + Y(goal) + '" stroke="#c9a8d8" stroke-width="1" stroke-dasharray="3 3" opacity=".75"/>';
+    }
+    if (pts.length > 1) {
+      svg += '<polyline fill="none" stroke="#c98ba2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="'
+        + pts.map(function (p) { return X(p.x) + ',' + Y(p.kg); }).join(' ') + '"/>';
+    }
+    pts.forEach(function (p) {
+      svg += '<circle cx="' + X(p.x) + '" cy="' + Y(p.kg) + '" r="3.1" fill="#fff" stroke="#c98ba2" stroke-width="1.8"/>';
+      svg += '<text x="' + X(p.x) + '" y="' + (Y(p.kg) - 7) + '" text-anchor="middle" font-size="8.4" font-weight="700" fill="#8a7480">' + f1(p.kg) + '</text>';
+    });
+    list.forEach(function (r, i) {
+      var d = new Date(r.date.replace(/-/g, '/') + ' 12:00');
+      svg += '<text x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="7.6" fill="#b3a2ac">'
+        + (d.getMonth() + 1) + '/' + d.getDate() + '</text>';
+    });
+    svg += '</svg>';
+    return svg;
+  }
+  /* 체중 상태 — 뷰티 맨 위 카드 (현재·목표·BMI·남은 kg). 누르면 아래로 1주일 그래프 + 체중 적기 */
   function weightStatusHtml() {
     var cur = curWeightKg();
     var goal = goalWeightKg();
@@ -11324,18 +11556,32 @@
     var kg = cur ? num(cur.kg) : (ib ? num(ib.weight) : 0);
     var bmi = ib && num(ib.bmi) ? num(ib.bmi) : 0;
     var remain = (kg && goal) ? Math.round((kg - goal) * 10) / 10 : 0;
-    var html = '<div class="pt-weight"><div class="pt-w-head"><b>체중 상태</b>'
-      + '<span>' + (cur ? K.shortDate(cur.date) : '기록 없음') + '</span></div>';
-    html += '<div class="pt-w-grid">';
-    html += '<div class="pt-w-cell"><span>현재 체중</span><b>' + (kg ? f1(kg) + '<i>kg</i>' : '—') + '</b></div>';
-    html += '<div class="pt-w-cell"><span>목표 체중</span><b>' + (goal ? f1(goal) + '<i>kg</i>' : '—') + '</b></div>';
-    html += '<div class="pt-w-cell"><span>BMI</span><b>' + (bmi ? f1(bmi) : '—') + '<i>' + (bmi ? esc(bmiVerdict(bmi)) : '') + '</i></b></div>';
-    html += '<div class="pt-w-cell"><span>남은 kg</span><b>' + (kg && goal ? (remain > 0 ? f1(remain) + '<i>kg</i>' : '목표') : '—') + '</b></div>';
-    html += '</div>';
+    var todayKg = 0;
+    try {
+      var wl = (K.state().diet && K.state().diet.weigh) || [];
+      wl.forEach(function (r) { if (r && r.date === K.todayKey()) todayKg = num(r.kg); });
+    } catch (e) { todayKg = 0; }
+    var html = '<details class="pt-weight"><summary class="pt-w-sum"><span class="pt-w-caret" aria-hidden="true"></span>';
+    html += '<span class="pt-w-body"><span class="pt-w-head"><b>체중 상태</b>'
+      + '<span>' + (cur ? K.shortDate(cur.date) : '기록 없음') + '</span></span>';
+    html += '<span class="pt-w-grid">';
+    html += '<span class="pt-w-cell"><span>현재 체중</span><b>' + (kg ? f1(kg) + '<i>kg</i>' : '—') + '</b></span>';
+    html += '<span class="pt-w-cell"><span>목표 체중</span><b>' + (goal ? f1(goal) + '<i>kg</i>' : '—') + '</b></span>';
+    html += '<span class="pt-w-cell"><span>BMI</span><b>' + (bmi ? f1(bmi) : '—') + '<i>' + (bmi ? esc(bmiVerdict(bmi)) : '') + '</i></b></span>';
+    html += '<span class="pt-w-cell"><span>남은 kg</span><b>' + (kg && goal ? (remain > 0 ? f1(remain) + '<i>kg</i>' : '목표') : '—') + '</b></span>';
+    html += '</span>';
     if (ib && num(ib.bodyFat)) {
-      html += '<div class="pt-w-sub">체지방률 ' + f1(ib.bodyFat) + '% · ' + esc(ib.verdicts && ib.verdicts.bodyFat ? ib.verdicts.bodyFat : '') + '</div>';
+      html += '<span class="pt-w-sub">체지방률 ' + f1(ib.bodyFat) + '% · ' + esc(ib.verdicts && ib.verdicts.bodyFat ? ib.verdicts.bodyFat : '') + '</span>';
     }
-    html += '</div>';
+    html += '</span></summary>';
+    html += '<div class="pt-week">' + weightWeekSvg();
+    html += '<form class="dz-wform" id="diet-weight-form" autocomplete="off">'
+      + '<label class="dz-field"><span>오늘</span>'
+      + '<input type="number" name="kg" step="0.1" min="0" max="300" inputmode="decimal" value="' + (todayKg ? f1(todayKg) : '') + '" placeholder="0.0"><i>kg</i></label>'
+      + '<label class="dz-field"><span>목표</span>'
+      + '<input type="number" name="goal" step="0.1" min="0" max="300" inputmode="decimal" value="' + (goal ? f1(goal) : '') + '" placeholder="0.0"><i>kg</i></label>'
+      + '<button type="submit" class="dz-save">저장</button></form>';
+    html += '</div></details>';
     return html;
   }
 
@@ -11906,7 +12152,7 @@
     var staff = wkStageStaff('review');
     var sys = '너는 케로홀딩스 WORK 부서의 ' + (wkStepName(staff) || '검수') + ' 검수 실장이다. 원고 품질을 항목별로 매긴다.\n한국어로 JSON만 답한다.';
     var run = null;
-    try { run = K.callGemini(sys, [], wkQualityPrompt(text, order), { maxTokens: 900, temperature: 0.3, ai: (K.botAiOf ? K.botAiOf(staff) : '') }); } catch (e) { run = null; }
+    try { run = K.callGemini(sys, [], wkQualityPrompt(text, order), { maxTokens: 900, temperature: 0.3 }); } catch (e) { run = null; }
     (run || Promise.reject(new Error('no-key'))).then(function (raw) {
       var o = wkJsonObjectAt(String(raw || ''), 0) || wkParseReviewRaw(String(raw || ''));
       var q = wkQualityNorm(o && o.quality ? o.quality : o);
@@ -12049,9 +12295,7 @@
       fast: !!isBoss,
       smart: smartStage,
       json: smartStage,
-      perModelMs: smartStage ? 45000 : 0,
-      /* 이 단계를 맡은 사원이 고른 AI 칸(제미나이1·제미나이2)을 먼저 써요 */
-      ai: (K.botAiOf ? K.botAiOf(st.code) : '')
+      perModelMs: smartStage ? 45000 : 0
     };
     if (hasPhoto) opts.image = { mime: photo.mime || 'image/jpeg', data: photo.data };
     try {
