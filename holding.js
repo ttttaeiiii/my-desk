@@ -8443,11 +8443,9 @@
     if (h.readAt && typeof h.readAt === 'object') delete h.readAt[key];
     saveH();
     if (!(opt && opt.keepSheet)) sheetClose();
-    if (openKey === key) {
-      /* 열어 둔 대화창은 빈 채로 그 자리에서 다시 그려요 */
-      drafts[key] = '';
-      renderTalk();
-    }
+    /* 지금 열어 둔 대화든 친구 목록이든 바로 빈 상태로 다시 그려요 */
+    if (openKey === key) drafts[key] = '';
+    renderTalk();
     paintVeroBadge();
     K.toast('대화를 지웠어요');
   }
@@ -11643,7 +11641,7 @@
     var lineOn = metric === 'remain' || (metric === 'kg' && !!goal);
     var lineVal = metric === 'remain' ? 0 : goal;
     if (metric === 'remain') { min = Math.min(min, 0); max = Math.max(max, 0); }
-    else if (goal) { min = Math.min(min, goal); max = Math.max(max, goal); }
+    else if (metric === 'kg' && goal) { min = Math.min(min, goal); max = Math.max(max, goal); }
     if (max - min < 1) { max += 0.5; min -= 0.5; }
     var pad = (max - min) * 0.18;
     min -= pad; max += pad;
@@ -11661,8 +11659,10 @@
         + pts.map(function (p) { return X(p.x) + ',' + Y(p.v); }).join(' ') + '"/>';
     }
     pts.forEach(function (p) {
+      var anchor = p.x === 0 ? 'start' : (p.x === list.length - 1 ? 'end' : 'middle');
+      var lx = p.x === 0 ? X(p.x) - 1 : (p.x === list.length - 1 ? X(p.x) + 1 : X(p.x));
       svg += '<circle cx="' + X(p.x) + '" cy="' + Y(p.v) + '" r="3.1" fill="#fff" stroke="#c98ba2" stroke-width="1.8"/>';
-      svg += '<text x="' + X(p.x) + '" y="' + (Y(p.v) - 7) + '" text-anchor="middle" font-size="8.4" font-weight="700" fill="#8a7480">' + f1(p.v) + '</text>';
+      svg += '<text x="' + lx + '" y="' + (Y(p.v) - 7) + '" text-anchor="' + anchor + '" font-size="8.4" font-weight="700" fill="#8a7480">' + f1(p.v) + '</text>';
     });
     list.forEach(function (r, i) {
       svg += '<text x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="7.6" fill="#b3a2ac">' + esc(r.label) + '</text>';
