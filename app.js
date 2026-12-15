@@ -8236,11 +8236,20 @@
         maxOutputTokens: Number(opts.maxTokens) || 300
       }
     };
-    /* 빠른 단계(opts.fast)의 2.5 모델은 thinking을 꺼서 몇 초 안에 답하게 해요.
+    /* 빠른 단계(opts.fast)나 Pro가 느려 Flash로 내려온 경우(opts.fastOnFallback)에는
+       thinking을 꺼서 몇 초 안에 답하게 해요.
        thinkingConfig·responseMimeType을 안 받는 키·모델이면 400이 나므로,
        그때는 그 칸만 빼고 같은 모델을 한 번 더 불러요. */
-    var thinkingOff = false;
+    var thinkingOff = {};   /* 400을 받은 모델은 그 모델만 thinkingConfig를 빼요 */
     var jsonOff = false;
+    /* 이 모델에 thinkingBudget 0을 붙일까 — Pro는 그대로 두고 Flash만 꺼요 */
+    function wantNoThink(model) {
+      var m = String(model || '');
+      if (!m || thinkingOff[m]) return false;
+      if (opts.fast && /^gemini-2\.5/.test(m)) return true;
+      if (opts.fastOnFallback && !/pro/i.test(m)) return true;
+      return false;
+    }
     function bodyFor(model) {
       var gen = payload.generationConfig;
       var out = {
@@ -8249,7 +8258,7 @@
         maxOutputTokens: gen.maxOutputTokens
       };
       if (opts.json && !jsonOff) out.responseMimeType = 'application/json';
-      if (opts.fast && !thinkingOff && /^gemini-2\.5/.test(String(model || ''))) out.thinkingConfig = { thinkingBudget: 0 };
+      if (wantNoThink(model)) out.thinkingConfig = { thinkingBudget: 0 };
       return JSON.stringify({ systemInstruction: payload.systemInstruction, contents: payload.contents, generationConfig: out });
     }
     var body = bodyFor('');
@@ -8377,9 +8386,14 @@
       var okReply = function (json) { geminiModelUsed = model; aiModelUsed = model; return readReply(json); };
 
       if (stage === 'vertex') {
-        return postKeyOnly(ep.vertex, ep.vertexQuery).then(okReply).catch(function (err) {
+        return postKeyOnly(ep.vertex, ep.vertexQuery, bodyFor(model)).then(okReply).catch(function (err) {
           if (err && err.aborted) throw err;
           lastErr = err;
+          /* thinkingConfig를 못 받는 주소면 그 칸만 빼고 이 모델을 한 번 더 */
+          if (err && err.status === 400 && wantNoThink(model)) {
+            thinkingOff[model] = 1;
+            return tryModel(i, 'vertex');
+          }
           /* Vertex까지 실패해도 화면에는 AI Studio가 준 원래 에러를 보여 줘요 */
           if (studioErr) throw studioErr;
           return tryModel(i + 1, 'studio');
@@ -8396,8 +8410,8 @@
           return tryModel(i, 'studio');
         }
         /* thinkingConfig·responseMimeType을 못 받는 경우(400) — 그 칸만 빼고 이 모델을 한 번 더 */
-        if (err && err.status === 400 && ((opts.fast && !thinkingOff && /^gemini-2\.5/.test(model)) || (opts.json && !jsonOff))) {
-          if (opts.fast && !thinkingOff && /^gemini-2\.5/.test(model)) thinkingOff = true;
+        if (err && err.status === 400 && (wantNoThink(model) || (opts.json && !jsonOff))) {
+          if (wantNoThink(model)) thinkingOff[model] = 1;
           if (opts.json && !jsonOff) jsonOff = true;
           return tryModel(i, 'studio');
         }

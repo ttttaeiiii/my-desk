@@ -170,6 +170,7 @@
         news: { name: 'NEW' }, blog: { name: '블로그' }
       },
       botOrder: {},
+      deptOrder: [],
       reports: {},
       shop: { want: [], bought: [], consumables: [] },
       shopTab: 'want',
@@ -4432,6 +4433,39 @@
     saveH();
   }
 
+  /* 부서 차례 — 케톡 친구 목록에서 끌어 바꿔 둔 순서(deptOrder)를 먼저 써요 */
+  function deptOrderOf() {
+    var h = H();
+    var cur = Array.isArray(h.deptOrder) ? h.deptOrder : [];
+    var out = [];
+    cur.forEach(function (k) { if (DEPT_ORDER.indexOf(k) >= 0 && out.indexOf(k) < 0) out.push(k); });
+    DEPT_ORDER.forEach(function (k) { if (out.indexOf(k) < 0) out.push(k); });
+    h.deptOrder = out;
+    return out;
+  }
+  /* 부서를 한 칸 위·아래로 — ▲▼ 버튼이 부려요 (사원이 있는 부서끼리 자리를 바꿔요) */
+  function moveDept(dept, dir) {
+    var list = deptOrderOf();
+    var i = list.indexOf(dept);
+    if (i < 0) return;
+    function shown(k) { return !!(DEPT_MEMBERS[k] && DEPT_MEMBERS[k].length); }
+    var out = list.slice();
+    out.splice(i, 1);
+    var at = -1;
+    if (dir === 'up') {
+      for (var a = i - 1; a >= 0; a--) { if (shown(list[a])) { at = a; break; } }
+    } else {
+      /* 하나 빠진 목록이라 그 부서 자리(at)에 넣으면 바로 다음이 돼요 */
+      for (var b = i + 1; b < list.length; b++) { if (shown(list[b])) { at = b; break; } }
+    }
+    if (at < 0) return;
+    out.splice(at, 0, dept);
+    H().deptOrder = out;
+    saveH();
+    if (K.saveLayout) K.saveLayout();
+    renderTalk();
+  }
+
   function roomBriefHtml(rid, depts) {
     var html = '';
     depts.forEach(function (dept) {
@@ -7730,12 +7764,17 @@
       + '<button type="button" class="kh-head-b' + (friendDragMode ? ' on' : '') + '" data-kh="friends-edit" aria-label="친구 순서 변경" title="순서 변경"' + (friendDragMode ? ' aria-pressed="true"' : '') + '>···</button>'
       + '</span></div>';
     html += '<div class="kh-friends' + (friendDragMode ? ' editing' : '') + '">';
-    DEPT_ORDER.forEach(function (dept) {
+    deptOrderOf().forEach(function (dept) {
       if (!DEPT_MEMBERS[dept]) return;
       var members = botOrderOf(dept);
       /* 사원이 없는 부서 머리는 그리지 않아요 (빈 WORK 묶음이 남지 않게) */
       if (!members.length) return;
-      html += '<div class="kh-fdept" data-botdept="' + esc(dept) + '"><b>' + esc(deptName(dept)) + '</b></div>';
+      html += '<div class="kh-fdept" data-botdept="' + esc(dept) + '"><b>' + esc(deptName(dept)) + '</b>'
+        + (friendDragMode ? '<span class="kh-fdept-mv">'
+          + '<button type="button" data-kh="dept-up" data-dept="' + esc(dept) + '" aria-label="' + esc(deptName(dept)) + ' 위로">▲</button>'
+          + '<button type="button" data-kh="dept-down" data-dept="' + esc(dept) + '" aria-label="' + esc(deptName(dept)) + ' 아래로">▼</button>'
+          + '</span>' : '')
+        + '</div>';
       members.forEach(function (code) {
         var un = unreadOf('b:' + code);
         html += '<div class="kh-frow" data-bot="' + code + '">'
@@ -7760,14 +7799,25 @@
     if (!h.botOrder || typeof h.botOrder !== 'object') h.botOrder = {};
     var dept = '';
     var map = {};
+    var dorder = [];
     Array.prototype.forEach.call(box.children, function (el) {
       if (!el.classList) return;
-      if (el.classList.contains('kh-fdept')) { dept = el.getAttribute('data-botdept') || ''; if (dept && !map[dept]) map[dept] = []; return; }
+      if (el.classList.contains('kh-fdept')) {
+        dept = el.getAttribute('data-botdept') || '';
+        if (dept && dorder.indexOf(dept) < 0) dorder.push(dept);
+        if (dept && !map[dept]) map[dept] = [];
+        return;
+      }
       var code = el.getAttribute ? el.getAttribute('data-bot') : '';
       if (!dept || !code) return;
       if (!map[dept]) map[dept] = [];
       map[dept].push(code);
     });
+    /* 부서 차례도 화면에서 본 차례로 저장해요 */
+    if (dorder.length) {
+      deptOrderOf().forEach(function (k) { if (dorder.indexOf(k) < 0) dorder.push(k); });
+      h.deptOrder = dorder;
+    }
     Object.keys(map).forEach(function (k) {
       var rest = (DEPT_MEMBERS[k] || []).filter(function (c) { return map[k].indexOf(c) < 0; });
       h.botOrder[k] = map[k].concat(rest);
@@ -7850,7 +7900,7 @@
   function friendOrderKeys() {
     ensureDeptMembers();
     var out = [];
-    DEPT_ORDER.forEach(function (dept) {
+    deptOrderOf().forEach(function (dept) {
       if (!DEPT_MEMBERS[dept] || !DEPT_MEMBERS[dept].length) return;
       botOrderOf(dept).forEach(function (code) { if (code) out.push('b:' + code); });
     });
@@ -8834,6 +8884,8 @@
         friendDragMode = !friendDragMode;
         renderTalk();
         break;
+      case 'dept-up': moveDept(el.getAttribute('data-dept'), 'up'); break;
+      case 'dept-down': moveDept(el.getAttribute('data-dept'), 'down'); break;
       case 'look-restore': {
         var rform = document.querySelector('form[data-kh-form="friend-edit"]');
         var rcode = rform ? rform.getAttribute('data-bot') : '';
@@ -9626,17 +9678,39 @@
   document.addEventListener('pointerup', lookPressCancel);
   document.addEventListener('pointercancel', lookPressCancel);
 
-  /* 친구 순서 바꾸기 — 오른쪽 위 ···를 누르면 핸들이 없어도 카드를 끌어 옮겨요 */
+  /* 친구 순서 바꾸기 — 오른쪽 위 ···를 누르면 핸들이 없어도 카드를 끌어 옮겨요
+     부서 머리를 끌면 그 부서에 딸린 사원까지 통째로 옮겨요 (deptOrder) */
   var friendDrag = null;
   var friendDragMoved = false;
+  function deptBlockEls(head) {
+    var arr = [head];
+    var el = head ? head.nextElementSibling : null;
+    while (el && !(el.classList && el.classList.contains('kh-fdept'))) { arr.push(el); el = el.nextElementSibling; }
+    return arr;
+  }
+  function deptBlockMove(head, target, after) {
+    var box = head ? head.parentNode : null;
+    if (!box || !target || target === head) return;
+    var block = deptBlockEls(head);
+    var anchor = after ? (deptBlockEls(target).pop().nextSibling) : target;
+    /* 이미 그 자리에 있으면 그대로 둬요 */
+    if (anchor === block[block.length - 1].nextSibling) return;
+    block.forEach(function (el) { box.insertBefore(el, anchor); });
+  }
   document.addEventListener('pointerdown', function (e) {
     if (!friendDragMode) return;
-    var row = e.target.closest ? e.target.closest('.kh-frow[data-bot]') : null;
-    if (!row) return;
+    var tgt = e.target;
+    if (!tgt || !tgt.closest) return;
+    var row = tgt.closest('.kh-frow[data-bot]');
+    var head = row ? null : tgt.closest('.kh-fdept[data-botdept]');
+    if (!row && !head) return;
+    /* 부서 머리의 ▲▼는 누르는 대로 옮겨요 — 끌기로 잡지 않아요 */
+    if (head && tgt.closest('button')) return;
     if (e.pointerType === 'mouse' && e.button > 0) return;
-    friendDrag = { el: row, x: e.clientX, y: e.clientY };
+    friendDrag = { el: row || head, row: !!row, x: e.clientX, y: e.clientY };
     friendDragMoved = false;
-    row.classList.add('dragging');
+    if (row) row.classList.add('dragging');
+    else deptBlockEls(head).forEach(function (el) { el.classList.add('dragging'); });
     if (e.cancelable) e.preventDefault();
   });
   document.addEventListener('pointermove', function (e) {
@@ -9647,7 +9721,15 @@
     var box = document.querySelector('.kh-friends');
     if (!box) return;
     var over = document.elementFromPoint(e.clientX, e.clientY);
-    var row = over && over.closest ? over.closest('.kh-frow[data-bot]') : null;
+    if (!over || !over.closest) return;
+    if (!friendDrag.row) {
+      var th = over.closest('.kh-fdept[data-botdept]');
+      if (!th || th === friendDrag.el) return;
+      var rh = th.getBoundingClientRect();
+      deptBlockMove(friendDrag.el, th, e.clientY > rh.top + rh.height / 2);
+      return;
+    }
+    var row = over.closest('.kh-frow[data-bot]');
     if (!row || row === friendDrag.el) return;
     if (frowDept(row) !== frowDept(friendDrag.el)) return;
     var r = row.getBoundingClientRect();
@@ -9658,7 +9740,8 @@
     if (!friendDrag) return;
     var d = friendDrag;
     friendDrag = null;
-    d.el.classList.remove('dragging');
+    if (d.row) d.el.classList.remove('dragging');
+    else deptBlockEls(d.el).forEach(function (el) { el.classList.remove('dragging'); });
     if (!friendDragMoved) return;
     saveFriendOrder();
     friendDragMoved = false;
@@ -10710,10 +10793,11 @@
     srcRepaint();
     st.tryAt = Date.now();
     try { saveH(); } catch (e0) { /* 무시 */ }
-    /* 2026-12-15 — 무한 빙빙 방지
-       · 프롬프트에는 최근 40개만 실어 가볍게 (예전엔 120개라 Pro가 길게 끌었어요)
-       · Pro에 15초, 전체 40초까지만 기다리고 바로 Flash로 내려와요
-       · 그래도 안 끝나면 42초 워치독이 '찾는 중…'을 강제로 내려요 */
+    /* 2026-12-15 — 시간 초과로 ↻가 안 되던 문제
+       · 프롬프트에는 최근 40개만 실어 가볍게
+       · Pro에 22초, 전체 65초까지만 기다리고, Pro가 느리면 Flash로 내려와요
+       · Flash로 내려올 때는 생각(thinking)을 꺼서(fastOnFallback) 3~5초 안에 답하게 해요
+       · 그래도 안 끝나면 68초 워치독이 '찾는 중…'을 강제로 내려요 */
     var runTag = ++ideaSeq;
     window.setTimeout(function () {
       if (runTag !== ideaSeq || !ideaBusy) return;
@@ -10721,7 +10805,7 @@
       ideaBusy = false;
       srcRepaint();
       if (force) K.toast('글감을 받지 못했어요 (시간 초과)');
-    }, 42000);
+    }, 68000);
     function finish(ok, text, why) {
       if (runTag !== ideaSeq) return;   /* 이미 워치독이 접은 작업 */
       ideaBusy = false;
@@ -10740,7 +10824,11 @@
       }
     }
     try {
-      var run = K.callGemini(sys, [], user, { maxTokens: 4000, temperature: 0.95, smart: true, proOnce: true, perModelMs: 15000, timeoutMs: 40000, json: false });
+      var run = K.callGemini(sys, [], user, {
+        maxTokens: 1800, temperature: 0.95,
+        smart: true, proOnce: true, fastOnFallback: true,
+        perModelMs: 22000, timeoutMs: 65000, json: false
+      });
       if (!run || typeof run.then !== 'function') { finish(false, null, '연결 실패'); return; }
       run.then(function (text) {
         var picked = parseIdeaLines(text, seen, want);
@@ -11705,15 +11793,14 @@
     } catch (e) { todayKg = 0; }
     var html = '<div class="pt-weight">';
     html += '<div class="pt-w-head"><b>체중 상태</b><span>' + (s.cur ? K.shortDate(s.cur.date) : '기록 없음') + '</span></div>';
+    /* 2026-12-15 — 3열 × 2행 (윗줄: 현재체중·체지방률·골격근량 / 아랫줄: BMI·체지방량·남은 kg) */
     html += '<div class="pt-w-grid">'
       + wStatCell('kg', s.kg ? f1(s.kg) + '<i>kg</i>' : '—')
       + wStatCell('fat', s.fat ? f1(s.fat) + '<i>%</i>' : '—')
       + wStatCell('muscle', s.muscle ? f1(s.muscle) + '<i>kg</i>' : '—')
       + wStatCell('bmi', s.bmi ? f1(s.bmi) : '—', s.bmi ? bmiVerdict(s.bmi) : '')
-      + '</div>';
-    html += '<div class="pt-w-grid two">'
-      + wStatCell('remain', s.kg && s.goal ? (s.remain > 0 ? f1(s.remain) + '<i>kg</i>' : '목표') : '—', s.goal ? '목표 ' + f1(s.goal) + 'kg' : '')
       + wStatCell('fatmass', s.fatMass ? f1(s.fatMass) + '<i>kg</i>' : '—')
+      + wStatCell('remain', s.kg && s.goal ? (s.remain > 0 ? f1(s.remain) + '<i>kg</i>' : '목표') : '—', s.goal ? '목표 ' + f1(s.goal) + 'kg' : '')
       + '</div>';
     if (wStatPick && WSTAT[wStatPick]) {
       html += '<div class="pt-week">' + wStatSvg(wStatPick);
