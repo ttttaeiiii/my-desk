@@ -6010,8 +6010,8 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   border:1.4px solid #8a6fb8;box-shadow:0 2px 7px rgba(138,111,184,.16);
 }
 .kk-phrase-top .kk-memo-edit{
-  width:26px;height:26px;border-radius:8px;font-size:12px;color:#6b4f9e;
-  background:#f1eaff;box-shadow:inset 0 0 0 1.2px rgba(138,111,184,.28);
+  width:28px;height:28px;border-radius:9px;font-size:13px;color:#5a4380;
+  background:#f1eaff;box-shadow:inset 0 0 0 1.2px rgba(138,111,184,.3);
 }
 .kk-phrase-top .kk-memo-edit:active{background:#e5d9fc}
 
