@@ -5108,17 +5108,16 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .pt-w-head b{font-size:13px;font-weight:900;color:#4f3d46}
 .pt-w-head span{font-size:9.5px;font-weight:900;color:#b3a2ac}
 .pt-w-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.pt-w-cell{background:#fffdf8;border:1.4px solid rgba(76,67,86,.16);border-radius:10px;padding:7px 5px;text-align:center}
+.pt-w-grid.two{grid-template-columns:repeat(2,1fr);margin-top:6px}
+.pt-w-cell{display:block;width:100%;font:inherit;appearance:none;-webkit-appearance:none;cursor:pointer;background:#fffdf8;border:1.4px solid rgba(76,67,86,.16);border-radius:10px;padding:7px 5px;text-align:center;transition:background .15s,border-color .15s,box-shadow .15s}
 .pt-w-cell span{display:block;font-size:8.6px;font-weight:900;color:#a2909a}
 .pt-w-cell b{display:block;font-size:13px;font-weight:900;color:#4c4356;letter-spacing:-.03em}
 .pt-w-cell b i{font-style:normal;font-size:8.6px;font-weight:800;color:#a2909a;margin-left:1px}
+.pt-w-cell em{display:block;font-style:normal;font-size:7.8px;font-weight:800;color:#b3a2ac;margin-top:1px;letter-spacing:-.03em}
+.pt-w-cell.on{background:#fdeef4;border-color:#c98ba2;box-shadow:0 0 0 2px rgba(201,139,162,.18)}
+.pt-w-cell.on span{color:#a8657f}
+.pt-w-cell.on b{color:#8a4f66}
 .pt-w-sub{margin-top:7px;font-size:9.5px;font-weight:800;color:#8a7683}
-/* 2026-12-15 — 체중 상태를 누르면 1주일 그래프가 아래로 펼쳐져요 */
-.pt-weight > summary.pt-w-sum{list-style:none;cursor:pointer;display:block;position:relative;padding-right:14px}
-.pt-weight > summary.pt-w-sum::-webkit-details-marker{display:none}
-.pt-w-caret{position:absolute;right:1px;top:13px;width:0;height:0;border-left:4.5px solid transparent;border-right:4.5px solid transparent;border-top:5.5px solid rgba(201,139,162,.85);transition:transform .2s}
-.pt-weight[open] .pt-w-caret{transform:rotate(180deg)}
-.pt-w-body{display:block}
 .pt-week{margin-top:8px;padding-top:8px;border-top:1px dashed rgba(76,67,86,.14)}
 .pt-graph{display:block;width:100%;height:auto;overflow:visible}
 .pt-week .dz-wform{margin-top:6px}
@@ -5877,6 +5876,7 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   .ow-side .kk-pop-body .kk-pt > .pt-weight{grid-column:1;grid-row:1;margin:0;min-width:0}
   .ow-side .kk-pop-body .kk-pt > .pt-weight .pt-w-cell b{font-size:15px}
   .ow-side .kk-pop-body .kk-pt > .pt-weight .pt-w-cell span{font-size:9.5px}
+  .ow-side .kk-pop-body .kk-pt > .pt-weight .pt-w-cell em{font-size:8.6px}
   /* 방 칸·스택은 격자에 그대로 풀어 놓고, 수면 타이머는 체중 상태 옆에 */
   .ow-side .kk-pop-body .kk-pt > .kk-room-slot{display:contents}
   .ow-side .kk-pop-body .kk-pt .diy-stack{display:contents}

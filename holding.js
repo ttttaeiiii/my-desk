@@ -8432,6 +8432,27 @@
     K.toast('대화 내용을 지웠어요');
   }
 
+  /* 직원 수정창의 '대화 지우기' — 그 직원과의 케톡 기록만 비워요 (이름·외형·맡은 업무는 그대로) */
+  function clearBotChat(code, opt) {
+    if (!code) return;
+    var key = 'b:' + code;
+    var h = H();
+    if (!h.chats || typeof h.chats !== 'object') h.chats = {};
+    h.chats[key] = [];
+    if (h.unread && typeof h.unread === 'object') delete h.unread[key];
+    if (h.readAt && typeof h.readAt === 'object') delete h.readAt[key];
+    saveH();
+    if (!(opt && opt.keepSheet)) sheetClose();
+    if (openKey === key) {
+      /* 열어 둔 대화창은 빈 채로 그 자리에서 다시 그려요 */
+      drafts[key] = '';
+      renderTalk();
+    }
+    paintVeroBadge();
+    K.toast('대화를 지웠어요');
+  }
+  K.clearBotChat = clearBotChat;
+
   /* 친구 목록에서 직원 수정 — 이름 · 외형(동물 44종) · 부서 · AI를 한 번에 */
   var LOOK_COUNT = 44;
   var RANK_CHIPS = [];
@@ -8448,7 +8469,6 @@
     var look = (K.botLook && K.botLook(code)) || 0;
     var rank = botRank(code);
     var d = K.diyState();
-    var customName = !!(d.botNames && d.botNames[code]);
       var html = '<form data-kh-form="friend-edit" data-bot="' + esc(code) + '">'
       + '<div class="kh-pop-head"><b>수정</b><em>' + esc(code + ' · ' + deptName(botDept(code))) + '</em></div>'
       + '<div class="kh-edit-preview">' +
@@ -8485,7 +8505,7 @@
       + '<input type="hidden" name="dept" value="' + esc(botDept(code)) + '">'
       + '<input type="hidden" name="look" value="' + look + '">'
       + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">저장</button>'
-      + (customName ? '<button type="submit" name="reset" value="1" class="kh-pop-close">처음 이름</button>' : '')
+      + '<button type="button" class="kh-pop-close" data-kh="bot-chat-clear" data-bot="' + esc(code) + '">대화 지우기</button>'
       + '<button type="button" class="kh-pop-close danger" data-kh="friend-del" data-bot="' + esc(code) + '">삭제</button>'
       + '<button type="button" class="kh-pop-close" data-kh="sheet-close">취소</button></div></form>';
     sheetOpen(html, true);
@@ -8952,6 +8972,15 @@
         break;
       }
       case 'bot-rename': openFriendRename(el.getAttribute('data-bot')); break;
+      case 'bot-chat-clear': {
+        var cbc = el.getAttribute('data-bot') || '';
+        if (!cbc) break;
+        K.askConfirm({
+          text: botName(cbc) + '와의 케톡 대화를 모두 지울까요?', ok: '지우기', cancel: '그대로', tone: 'danger', ico: '🗑',
+          onOk: function () { clearBotChat(cbc); }
+        });
+        break;
+      }
       /* 화장품 담당 신입 — 채팅 아래 버튼 */
       case 'cosmo-act': {
         var cMode = el.getAttribute('data-mode');
@@ -10569,6 +10598,7 @@
   --------------------------------------------------------- */
   var srcSel = '';
   var ideaBusy = false;
+  var ideaSeq = 0;   /* 글감 작업 번호 — 워치독이 접은 뒤에 늦게 온 옛 답은 버려요 */
 
   function srcNote(id) {
     var list = K.state().workNotes || [];
@@ -10673,7 +10703,7 @@
       + '너는 케로홀딩스 인턴 ' + (botName(who) || '사원') + '이다. 네이버 블로그 케로베로네(반려견 케로·베로 이야기)에 쓸 새 글감을 찾아 온다.\n'
       + '사장님은 짧고 구체적인 걸 좋아한다. 이미 쓴 주제와 겹치면 안 된다.\n'
       + '답은 글감만 한 줄에 하나씩 쓴다. 번호·따옴표·설명·인사말 없이 쓴다.';
-    var user = (seen.length ? ('[이미 추천했거나 쓴 글감 — 다시 내지 마]\n' + seen.slice(-120).map(function (x) { return '- ' + x; }).join('\n') + '\n\n') : '')
+    var user = (seen.length ? ('[이미 추천했거나 쓴 글감 — 다시 내지 마]\n' + seen.slice(-40).map(function (x) { return '- ' + x; }).join('\n') + '\n\n') : '')
       + (samples.length ? ('[사장님이 직접 적어 둔 글감 — 이 문체·길이·모양 그대로 써]\n' + samples.map(function (x) { return '- ' + x; }).join('\n') + '\n\n') : '')
       + '이번에 처음 다룰 반려견 블로그 글감 ' + want + '개를 서로 다른 결로 골라 줘.\n'
       + '· "강아지 딸기 급여량 5kg 소형"처럼 키워드만 나열하지 말고, 위 예시처럼 사람이 블로그 제목으로 바로 쓸 수 있는 문장으로 써.\n'
@@ -10682,9 +10712,20 @@
     srcRepaint();
     st.tryAt = Date.now();
     try { saveH(); } catch (e0) { /* 무시 */ }
-    /* 2026-12-15 — 어느 길로 끝나든 ideaBusy는 반드시 풀려요 (무한 빙빙 방지)
-       · 모델당 25초, 전체 90초까지만 기다리고 실패하면 바로 멈추고 알려 줘요 */
-    function finish(ok, text) {
+    /* 2026-12-15 — 무한 빙빙 방지
+       · 프롬프트에는 최근 40개만 실어 가볍게 (예전엔 120개라 Pro가 길게 끌었어요)
+       · Pro에 15초, 전체 40초까지만 기다리고 바로 Flash로 내려와요
+       · 그래도 안 끝나면 42초 워치독이 '찾는 중…'을 강제로 내려요 */
+    var runTag = ++ideaSeq;
+    window.setTimeout(function () {
+      if (runTag !== ideaSeq || !ideaBusy) return;
+      ideaSeq++;              /* 늦게 오는 옛 답은 버려요 */
+      ideaBusy = false;
+      srcRepaint();
+      if (force) K.toast('글감을 받지 못했어요 (시간 초과)');
+    }, 42000);
+    function finish(ok, text, why) {
+      if (runTag !== ideaSeq) return;   /* 이미 워치독이 접은 작업 */
       ideaBusy = false;
       if (ok) {
         var s2 = dogIdeaState();
@@ -10697,22 +10738,37 @@
         if (force) K.toast('새 글감을 받아 왔어요');
       } else {
         srcRepaint();
-        if (force) K.toast('글감을 받지 못했어요 · 잠시 뒤 다시 해 주세요');
+        if (force) K.toast('글감을 받지 못했어요 (' + (why || '알 수 없는 이유') + ')');
       }
     }
     try {
-      var run = K.callGemini(sys, [], user, { maxTokens: 4000, temperature: 0.95, smart: true, perModelMs: 25000, timeoutMs: 90000, json: false });
-      if (!run || typeof run.then !== 'function') { finish(false); return; }
+      var run = K.callGemini(sys, [], user, { maxTokens: 4000, temperature: 0.95, smart: true, proOnce: true, perModelMs: 15000, timeoutMs: 40000, json: false });
+      if (!run || typeof run.then !== 'function') { finish(false, null, '연결 실패'); return; }
       run.then(function (text) {
         var picked = parseIdeaLines(text, seen, want);
-        if (!picked.length) { finish(false); return; }
+        if (!picked.length) { finish(false, null, '빈 답'); return; }
         finish(true, picked);
-      }).catch(function () {
-        finish(false);
+      }).catch(function (err) {
+        finish(false, null, ideaErrText(err));
       });
     } catch (e) {
-      finish(false);
+      finish(false, null, ideaErrText(e));
     }
+  }
+  /* 실패 토스트에 한 단어로 붙일 사유 */
+  function ideaErrText(err) {
+    if (!err) return '알 수 없는 이유';
+    var st = Number(err.status);
+    var msg = String(err.message || '');
+    if (err.timeout) return '시간 초과';
+    if (msg === 'no-key') return 'AI 키 없음';
+    if (st === 429) return '한도 초과';
+    if (st === 400 || st === 401 || st === 403) return '키 오류';
+    if (st === 404) return '모델 사용 불가';
+    if (st >= 500) return '서버 오류';
+    if (/^empty/.test(msg)) return '빈 답';
+    if (/^all-failed/.test(msg)) return '응답 없음';
+    return '연결 실패';
   }
   function dogIdeasHtml(note) {
     var st = dogIdeaState();
@@ -11505,83 +11561,173 @@
     }
     return out;
   }
-  function weightWeekSvg() {
-    var list = weekWeightRows();
-    var pts = [];
-    list.forEach(function (r, i) { if (r.kg) pts.push({ x: i, kg: r.kg, date: r.date }); });
-    var W = 320, H = 132, L = 34, R = 12, T = 18, B = 26;
-    var svg = '<svg class="pt-graph" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="최근 7일 체중 그래프">';
-    if (!pts.length) {
-      svg += '<text x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" font-size="11" fill="#b3a2ac">기록 없음</text>';
-      svg += '</svg>';
-      return svg;
-    }
-    var goal = goalWeightKg();
-    var vals = pts.map(function (p) { return p.kg; });
-    var min = Math.min.apply(null, vals);
-    var max = Math.max.apply(null, vals);
-    if (goal) { min = Math.min(min, goal); max = Math.max(max, goal); }
-    if (max - min < 1) { max += 0.5; min -= 0.5; }
-    var pad = (max - min) * 0.18;
-    min -= pad; max += pad;
-    function X(i) { return L + (W - L - R) * (i / 6); }
-    function Y(v) { return T + (H - T - B) * (1 - (v - min) / (max - min)); }
-    /* 눈금 — 가장 위·아래 값 */
-    svg += '<text x="' + (L - 5) + '" y="' + (Y(max) + 3) + '" text-anchor="end" font-size="8" fill="#b3a2ac">' + f1(max) + '</text>';
-    svg += '<text x="' + (L - 5) + '" y="' + (Y(min) + 3) + '" text-anchor="end" font-size="8" fill="#b3a2ac">' + f1(min) + '</text>';
-    if (goal) {
-      svg += '<line x1="' + L + '" y1="' + Y(goal) + '" x2="' + (W - R) + '" y2="' + Y(goal) + '" stroke="#c9a8d8" stroke-width="1" stroke-dasharray="3 3" opacity=".75"/>';
-    }
-    if (pts.length > 1) {
-      svg += '<polyline fill="none" stroke="#c98ba2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="'
-        + pts.map(function (p) { return X(p.x) + ',' + Y(p.kg); }).join(' ') + '"/>';
-    }
-    pts.forEach(function (p) {
-      svg += '<circle cx="' + X(p.x) + '" cy="' + Y(p.kg) + '" r="3.1" fill="#fff" stroke="#c98ba2" stroke-width="1.8"/>';
-      svg += '<text x="' + X(p.x) + '" y="' + (Y(p.kg) - 7) + '" text-anchor="middle" font-size="8.4" font-weight="700" fill="#8a7480">' + f1(p.kg) + '</text>';
-    });
-    list.forEach(function (r, i) {
-      var d = new Date(r.date.replace(/-/g, '/') + ' 12:00');
-      svg += '<text x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="7.6" fill="#b3a2ac">'
-        + (d.getMonth() + 1) + '/' + d.getDate() + '</text>';
-    });
-    svg += '</svg>';
-    return svg;
+  /* ---- 체중 상태 — 뷰티 맨 위 카드 (2026-12-15)
+     · 윗줄: 현재체중 · 체지방률 · 골격근량 · BMI / 아랫줄: 남은 kg · 체지방량
+     · 누른 칸의 그래프만 그 아래로 펼쳐지고, 같은 칸을 다시 누르면 접혀요 ---- */
+  var wStatPick = '';
+  var WSTAT = { kg: '현재체중', fat: '체지방률', muscle: '골격근량', bmi: 'BMI', remain: '남은 kg', fatmass: '체지방량' };
+  function inbodyRows() {
+    var list = [];
+    try { list = (H().inbody || []).slice(); } catch (e0) { list = []; }
+    return list.filter(function (r) {
+      return r && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date));
+    }).sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
   }
-  /* 체중 상태 — 뷰티 맨 위 카드 (현재·목표·BMI·남은 kg). 누르면 아래로 1주일 그래프 + 체중 적기 */
-  function weightStatusHtml() {
+  function ibFatMass(r) {
+    if (!r) return 0;
+    var v = num(r.fatMass);
+    if (!v && num(r.weight) && num(r.bodyFat)) v = Math.round(num(r.weight) * num(r.bodyFat)) / 100;
+    return v;
+  }
+  function ibVal(r, metric) {
+    if (!r) return 0;
+    if (metric === 'fat') return num(r.bodyFat);
+    if (metric === 'muscle') return num(r.muscle);
+    if (metric === 'bmi') return num(r.bmi);
+    if (metric === 'fatmass') return ibFatMass(r);
+    if (metric === 'kg') return num(r.weight);
+    return 0;
+  }
+  function wStatNow() {
     var cur = curWeightKg();
     var goal = goalWeightKg();
     var ib = latestInbody();
     var kg = cur ? num(cur.kg) : (ib ? num(ib.weight) : 0);
-    var bmi = ib && num(ib.bmi) ? num(ib.bmi) : 0;
-    var remain = (kg && goal) ? Math.round((kg - goal) * 10) / 10 : 0;
+    return {
+      cur: cur, goal: goal, ib: ib, kg: kg,
+      fat: ib ? num(ib.bodyFat) : 0,
+      muscle: ib ? num(ib.muscle) : 0,
+      bmi: ib ? num(ib.bmi) : 0,
+      fatMass: ibFatMass(ib),
+      remain: (kg && goal) ? Math.round((kg - goal) * 10) / 10 : 0
+    };
+  }
+  function mdText(dateKey) {
+    var d = new Date(String(dateKey).replace(/-/g, '/') + ' 12:00');
+    if (isNaN(d.getTime())) return '';
+    return (d.getMonth() + 1) + '/' + d.getDate();
+  }
+  /* 칸마다 그래프에 쓸 값 — 체중·남은 kg은 최근 7일, 인바디 넷은 최근 기록 7개 */
+  function wStatSlots(metric) {
+    var out = [];
+    if (metric === 'kg' || metric === 'remain') {
+      var goal = goalWeightKg();
+      weekWeightRows().forEach(function (r) {
+        var v = 0;
+        if (r.kg) v = metric === 'remain' ? Math.round((r.kg - goal) * 10) / 10 : r.kg;
+        out.push({ label: mdText(r.date), v: v, has: !!r.kg });
+      });
+      return out;
+    }
+    inbodyRows().slice(-7).forEach(function (r) {
+      var v = ibVal(r, metric);
+      out.push({ label: mdText(r.date), v: v, has: !!v });
+    });
+    return out;
+  }
+  function wStatSvg(metric) {
+    var list = wStatSlots(metric);
+    var pts = [];
+    list.forEach(function (r, i) { if (r.has) pts.push({ x: i, v: r.v }); });
+    var W = 320, H = 132, L = 38, R = 12, T = 18, B = 26;
+    var svg = '<svg class="pt-graph" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(WSTAT[metric] || '') + ' 그래프">';
+    if (!pts.length) {
+      svg += '<text x="' + (W / 2) + '" y="' + (H / 2) + '" text-anchor="middle" font-size="11" fill="#b3a2ac">기록 없음</text></svg>';
+      return svg;
+    }
+    var goal = goalWeightKg();
+    var vals = pts.map(function (p) { return p.v; });
+    var min = Math.min.apply(null, vals);
+    var max = Math.max.apply(null, vals);
+    /* 점선 — 체중은 목표 체중, 남은 kg은 0(목표) */
+    var lineOn = metric === 'remain' || (metric === 'kg' && !!goal);
+    var lineVal = metric === 'remain' ? 0 : goal;
+    if (metric === 'remain') { min = Math.min(min, 0); max = Math.max(max, 0); }
+    else if (goal) { min = Math.min(min, goal); max = Math.max(max, goal); }
+    if (max - min < 1) { max += 0.5; min -= 0.5; }
+    var pad = (max - min) * 0.18;
+    min -= pad; max += pad;
+    var step = Math.max(1, list.length - 1);
+    function X(i) { return L + (W - L - R) * (i / step); }
+    function Y(v) { return T + (H - T - B) * (1 - (v - min) / (max - min)); }
+    /* 눈금 — 가장 위·아래 값 */
+    svg += '<text x="' + (L - 5) + '" y="' + (Y(max) + 3) + '" text-anchor="end" font-size="8" fill="#b3a2ac">' + f1(max) + '</text>';
+    svg += '<text x="' + (L - 5) + '" y="' + (Y(min) + 3) + '" text-anchor="end" font-size="8" fill="#b3a2ac">' + f1(min) + '</text>';
+    if (lineOn) {
+      svg += '<line x1="' + L + '" y1="' + Y(lineVal) + '" x2="' + (W - R) + '" y2="' + Y(lineVal) + '" stroke="#c9a8d8" stroke-width="1" stroke-dasharray="3 3" opacity=".75"/>';
+    }
+    if (pts.length > 1) {
+      svg += '<polyline fill="none" stroke="#c98ba2" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="'
+        + pts.map(function (p) { return X(p.x) + ',' + Y(p.v); }).join(' ') + '"/>';
+    }
+    pts.forEach(function (p) {
+      svg += '<circle cx="' + X(p.x) + '" cy="' + Y(p.v) + '" r="3.1" fill="#fff" stroke="#c98ba2" stroke-width="1.8"/>';
+      svg += '<text x="' + X(p.x) + '" y="' + (Y(p.v) - 7) + '" text-anchor="middle" font-size="8.4" font-weight="700" fill="#8a7480">' + f1(p.v) + '</text>';
+    });
+    list.forEach(function (r, i) {
+      svg += '<text x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="7.6" fill="#b3a2ac">' + esc(r.label) + '</text>';
+    });
+    svg += '</svg>';
+    return svg;
+  }
+  function wStatCell(metric, valHtml, sub) {
+    return '<button type="button" class="pt-w-cell' + (wStatPick === metric ? ' on' : '') + '" data-wstat="' + metric + '"'
+      + ' aria-pressed="' + (wStatPick === metric) + '">'
+      + '<span>' + WSTAT[metric] + '</span><b>' + valHtml + '</b>'
+      + (sub ? '<em>' + esc(sub) + '</em>' : '') + '</button>';
+  }
+  /* 누른 칸만 다시 그려요 — 팝업 전체를 새로 그리지 않아 빠릅니다 */
+  function wStatPaint() {
+    var all = document.querySelectorAll('.pt-weight');
+    if (!all.length) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = weightStatusHtml();
+    var fresh = tmp.firstChild;
+    if (!fresh) return;
+    Array.prototype.forEach.call(all, function (el) {
+      if (el.parentNode) el.parentNode.replaceChild(fresh.cloneNode(true), el);
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var cell = e.target && e.target.closest ? e.target.closest('[data-wstat]') : null;
+    if (!cell || !cell.classList || !cell.classList.contains('pt-w-cell')) return;
+    var m = cell.getAttribute('data-wstat');
+    if (!WSTAT[m]) return;
+    wStatPick = (wStatPick === m) ? '' : m;
+    wStatPaint();
+  });
+  function weightStatusHtml() {
+    var s = wStatNow();
     var todayKg = 0;
     try {
       var wl = (K.state().diet && K.state().diet.weigh) || [];
       wl.forEach(function (r) { if (r && r.date === K.todayKey()) todayKg = num(r.kg); });
     } catch (e) { todayKg = 0; }
-    var html = '<details class="pt-weight"><summary class="pt-w-sum"><span class="pt-w-caret" aria-hidden="true"></span>';
-    html += '<span class="pt-w-body"><span class="pt-w-head"><b>체중 상태</b>'
-      + '<span>' + (cur ? K.shortDate(cur.date) : '기록 없음') + '</span></span>';
-    html += '<span class="pt-w-grid">';
-    html += '<span class="pt-w-cell"><span>현재 체중</span><b>' + (kg ? f1(kg) + '<i>kg</i>' : '—') + '</b></span>';
-    html += '<span class="pt-w-cell"><span>목표 체중</span><b>' + (goal ? f1(goal) + '<i>kg</i>' : '—') + '</b></span>';
-    html += '<span class="pt-w-cell"><span>BMI</span><b>' + (bmi ? f1(bmi) : '—') + '<i>' + (bmi ? esc(bmiVerdict(bmi)) : '') + '</i></b></span>';
-    html += '<span class="pt-w-cell"><span>남은 kg</span><b>' + (kg && goal ? (remain > 0 ? f1(remain) + '<i>kg</i>' : '목표') : '—') + '</b></span>';
-    html += '</span>';
-    if (ib && num(ib.bodyFat)) {
-      html += '<span class="pt-w-sub">체지방률 ' + f1(ib.bodyFat) + '% · ' + esc(ib.verdicts && ib.verdicts.bodyFat ? ib.verdicts.bodyFat : '') + '</span>';
+    var html = '<div class="pt-weight">';
+    html += '<div class="pt-w-head"><b>체중 상태</b><span>' + (s.cur ? K.shortDate(s.cur.date) : '기록 없음') + '</span></div>';
+    html += '<div class="pt-w-grid">'
+      + wStatCell('kg', s.kg ? f1(s.kg) + '<i>kg</i>' : '—')
+      + wStatCell('fat', s.fat ? f1(s.fat) + '<i>%</i>' : '—')
+      + wStatCell('muscle', s.muscle ? f1(s.muscle) + '<i>kg</i>' : '—')
+      + wStatCell('bmi', s.bmi ? f1(s.bmi) : '—', s.bmi ? bmiVerdict(s.bmi) : '')
+      + '</div>';
+    html += '<div class="pt-w-grid two">'
+      + wStatCell('remain', s.kg && s.goal ? (s.remain > 0 ? f1(s.remain) + '<i>kg</i>' : '목표') : '—', s.goal ? '목표 ' + f1(s.goal) + 'kg' : '')
+      + wStatCell('fatmass', s.fatMass ? f1(s.fatMass) + '<i>kg</i>' : '—')
+      + '</div>';
+    if (wStatPick && WSTAT[wStatPick]) {
+      html += '<div class="pt-week">' + wStatSvg(wStatPick);
+      if (wStatPick === 'kg' || wStatPick === 'remain') {
+        html += '<form class="dz-wform" id="diet-weight-form" autocomplete="off">'
+          + '<label class="dz-field"><span>오늘</span>'
+          + '<input type="number" name="kg" step="0.1" min="0" max="300" inputmode="decimal" value="' + (todayKg ? f1(todayKg) : '') + '" placeholder="0.0"><i>kg</i></label>'
+          + '<label class="dz-field"><span>목표</span>'
+          + '<input type="number" name="goal" step="0.1" min="0" max="300" inputmode="decimal" value="' + (s.goal ? f1(s.goal) : '') + '" placeholder="0.0"><i>kg</i></label>'
+          + '<button type="submit" class="dz-save">저장</button></form>';
+      }
+      html += '</div>';
     }
-    html += '</span></summary>';
-    html += '<div class="pt-week">' + weightWeekSvg();
-    html += '<form class="dz-wform" id="diet-weight-form" autocomplete="off">'
-      + '<label class="dz-field"><span>오늘</span>'
-      + '<input type="number" name="kg" step="0.1" min="0" max="300" inputmode="decimal" value="' + (todayKg ? f1(todayKg) : '') + '" placeholder="0.0"><i>kg</i></label>'
-      + '<label class="dz-field"><span>목표</span>'
-      + '<input type="number" name="goal" step="0.1" min="0" max="300" inputmode="decimal" value="' + (goal ? f1(goal) : '') + '" placeholder="0.0"><i>kg</i></label>'
-      + '<button type="submit" class="dz-save">저장</button></form>';
-    html += '</div></details>';
+    html += '</div>';
     return html;
   }
 

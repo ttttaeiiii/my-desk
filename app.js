@@ -8350,13 +8350,15 @@
     }
 
     /* 지금 시도할 모델 목록 — 이 세션에서 404로 확인된 모델은 빼요 (없으면 GEMINI_MODELS 기준)
-       · 2026-12-15 — opts.fast 로 명시한 몇 칸 말고는 pro 부터 부르고, 없거나 느리면 flash로 내려와요 */
+       · 2026-12-15 — opts.fast 로 명시한 몇 칸 말고는 pro 부터 부르고, 없거나 느리면 flash로 내려와요
+       · opts.proOnce 는 pro 모델을 한 번만 불러요 (글감처럼 빨리 답이 필요한 칸) */
     var tryingModel = '';
     function liveModels() {
       var base = geminiActiveModels.length ? geminiActiveModels : GEMINI_MODELS;
       if (opts.smart || !opts.fast) {
         var smart = [];
-        GEMINI_SMART_MODELS.forEach(function (m) { if (smart.indexOf(m) < 0) smart.push(m); });
+        var src = opts.proOnce ? GEMINI_SMART_MODELS.slice(0, 1) : GEMINI_SMART_MODELS;
+        src.forEach(function (m) { if (smart.indexOf(m) < 0) smart.push(m); });
         base.forEach(function (m) { if (smart.indexOf(m) < 0) smart.push(m); });
         base = smart;
       }
@@ -8561,14 +8563,15 @@
         botNamesChanged();
         toast(name ? code + ' 이름을 ' + name + '으로 바꿨어요' : '이름을 처음 이름으로 돌렸어요');
       },
-      onDelete: (diyState().botNames && diyState().botNames[code]) ? function () {
-        var d = diyState();
-        delete d.botNames[code];
-        save();
-        botNamesChanged();
-        toast('처음 이름으로 돌렸어요');
-      } : null,
-      deleteLabel: '처음 이름'
+      onDelete: function () {
+        /* 2026-12-15 — '처음 이름' 대신 '대화 지우기' — 그 직원과의 케톡만 비워요 */
+        try {
+          if (window.KH && KH.clearBotChat) { KH.clearBotChat(code, { keepSheet: true }); return; }
+        } catch (e) { /* 무시 */ }
+        toast('대화를 지웠어요');
+      },
+      deleteLabel: '대화 지우기',
+      deleteText: botName(code) + '와의 케톡 대화를 모두 지울까요?'
     });
   }
 
