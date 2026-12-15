@@ -1197,6 +1197,47 @@
     if (prev.readAtMigrated) target.readAtMigrated = true;
   }
 
+  /* ---------------------------------------------------------
+     2026-12-15 — 오피스 '프롬포트' 분류 (블로그·인스타·숏폼·기타)
+     · 예전 저장본에는 분류가 없어요. '인스타'가 적힌 항목만 한 번 정리해서
+       제목의 인스타 표기를 떼고 분류를 '인스타'로, 나머지는 '기타'로 두어요.
+       한 번 분류가 붙은 항목은 다시 건드리지 않아요.
+  --------------------------------------------------------- */
+  var PRM_CATS = ['블로그', '인스타', '숏폼', '기타'];
+  var prmCatDirty = false;
+  function prmCatValid(cat) {
+    return PRM_CATS.indexOf(cat) >= 0 ? cat : '';
+  }
+  /* 제목의 '인스타'/'인스타그램' 표기만 떼요 — 괄호 표기 · 맨 앞 · 맨 뒤 */
+  function prmCleanTitle(title) {
+    var t = String(title || '');
+    if (!t) return '';
+    t = t.replace(/[[({【〔]\s*(?:인스타그램|인스타)\s*[\])}】〕]/g, ' ');
+    t = t.replace(/^\s*(?:인스타그램|인스타)(?:용|에서|으로|에|로)?(?=$|[\s\-–—:;|·,.\/_~])[\s\-–—:;|·,.\/_~]*/, '');
+    t = t.replace(/[\-–—:;|·,._~/]+ *\s*(?:인스타그램|인스타)\s*$/, '');
+    t = t.replace(/[\s\u00a0]+/g, ' ').replace(/^[\s\-–—:;|·,.\/_~]+/, '').replace(/[\s\-–—:;|·,._]+$/, '');
+    return t.trim();
+  }
+  /* 내용 첫 줄이 '인스타'/'인스타그램' 한 줄일 때만 그 줄을 떼요 (본문은 그대로) */
+  function prmCleanText(text) {
+    var s = String(text || '');
+    var m = s.match(/^[ \t]*[[({【〔]?\s*(?:인스타그램|인스타)\s*[\])}】〕]?[ \t]*:?[ \t]*\r?\n/);
+    return m ? s.slice(m[0].length) : s;
+  }
+  function prmCatMigrate(title, text) {
+    var t = String(title || ''), x = String(text || '');
+    if (!/인스타그램|인스타/.test(t) && !/인스타그램|인스타/.test(x)) {
+      return { cat: '기타', title: t, text: x };
+    }
+    var nt = prmCleanTitle(t);
+    var nx = prmCleanText(x);
+    if (!nt.trim()) {
+      var line = nx.split('\n')[0].replace(/\s+/g, ' ').trim();
+      nt = line ? line.slice(0, 40) : '무제';
+    }
+    return { cat: '인스타', title: nt, text: nx };
+  }
+
   function loadState() {
     var base = defaultState();
     var raw = null;
@@ -1382,14 +1423,28 @@
     }
     base.phrases = base.phrases.filter(function (p) { return p && typeof p.text === 'string'; });
 
-    /* 오피스 '프롬포트' — 예전 저장본에는 없으니 빈 채로 시작해요 (2026-12-15) */
+    /* 오피스 '프롬포트' — 예전 저장본에는 없으니 빈 채로 시작해요 (2026-12-15)
+       · 분류(cat)가 아직 없는 항목만 한 번 정리하고, 분류가 있으면 그대로 둬요 */
     base.prompts = (Array.isArray(saved.prompts) ? saved.prompts : [])
       .filter(function (p) { return p && typeof p === 'object'; })
       .map(function (p, i) {
+        var pTitle = typeof p.title === 'string' ? p.title : String(p.title || '');
+        var pText = typeof p.text === 'string' ? p.text : String(p.text || '');
+        var pCat = prmCatValid(p.cat);
+        var pOld = '';
+        if (!pCat) {
+          var fix = prmCatMigrate(pTitle, pText);
+          pCat = fix.cat;
+          if (fix.title !== pTitle) { pOld = pTitle; pTitle = fix.title; }
+          pText = fix.text;
+          prmCatDirty = true;
+        }
         return {
           id: (typeof p.id === 'string' && p.id) ? p.id : ('prm-' + (i + 1)),
-          title: typeof p.title === 'string' ? p.title : String(p.title || ''),
-          text: typeof p.text === 'string' ? p.text : String(p.text || ''),
+          title: pTitle,
+          text: pText,
+          cat: pCat,
+          oldTitle: (typeof p.oldTitle === 'string' && p.oldTitle) ? p.oldTitle : pOld,
           updatedAt: typeof p.updatedAt === 'string' ? p.updatedAt : ''
         };
       });
@@ -10816,6 +10871,20 @@
         prmPaint();
         break;
       }
+      case 'prompt-filter': {
+        var nextFilter = el.getAttribute('data-v') || '전체';
+        prmCat = (nextFilter === '전체' || PRM_CATS.indexOf(nextFilter) >= 0) ? nextFilter : '전체';
+        prmPaint();
+        break;
+      }
+      case 'prompt-cat': {
+        var prmGrp = el.parentNode;
+        if (prmGrp) Array.prototype.forEach.call(prmGrp.querySelectorAll('.prm-chip'), function (b) { b.classList.remove('on'); });
+        el.classList.add('on');
+        var prmHidden = prmGrp && prmGrp.parentNode ? prmGrp.parentNode.querySelector('input[type="hidden"][name="cat"]') : null;
+        if (prmHidden) prmHidden.value = el.getAttribute('data-v') || '기타';
+        break;
+      }
       case 'add-alarm': {
         openSheet({
           title: '알림 추가',
@@ -15922,10 +15991,12 @@
      · 항목은 제목만 접어 두고, 펼치면 전체 내용 (+ 복사·수정)
   --------------------------------------------------------- */
   var prmQuery = '';
+  var prmCat = '전체';
   function promptsOf() {
     if (!Array.isArray(state.prompts)) state.prompts = [];
     return state.prompts;
   }
+  function prmCatOf(p) { return prmCatValid(p && p.cat) || '기타'; }
   function prmText(p) { return String((p && p.text) || ''); }
   function prmTitle(p) {
     var t = String((p && p.title) || '').replace(/\s+/g, ' ').trim();
@@ -16021,6 +16092,10 @@
   function prmRows(q) {
     var list = promptsOf().slice();
     var byNew = function (a, b) { return String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')); };
+    /* 분류 필터 — 고른 분류 안에서만 찾아요 */
+    if (prmCat && prmCat !== '전체') {
+      list = list.filter(function (p) { return prmCatOf(p) === prmCat; });
+    }
     var raw = String(q || '').trim().toLowerCase();
     if (!raw) { list.sort(byNew); return list; }
     var tokens = raw.split(/\s+/).filter(function (t) { return t && prmSquash(t) !== ''; });
@@ -16038,8 +16113,10 @@
   }
   function prmItemHtml(p) {
     var text = prmText(p);
+    var cat = prmCatOf(p);
     return '<details class="prm-item" data-prm="' + esc(p.id) + '">'
       + '<summary>'
+      + '<span class="prm-badge" data-cat="' + esc(cat) + '">' + esc(cat) + '</span>'
       + '<b class="prm-item-t">' + esc(prmTitle(p)) + '</b>'
       + '<span class="prm-item-acts">'
       + '<button type="button" class="prm-btn copy" data-act="prompt-copy" data-id="' + esc(p.id) + '">복사</button>'
@@ -16052,9 +16129,21 @@
   function prmResultsHtml() {
     return prmRows(prmQuery).map(prmItemHtml).join('');
   }
+  function prmFiltersHtml() {
+    var cats = ['전체'].concat(PRM_CATS);
+    return '<div class="prm-filters" id="prm-filters">' + cats.map(function (c) {
+      return '<button type="button" class="prm-filter' + (prmCat === c ? ' on' : '') + '" data-act="prompt-filter" data-v="' + esc(c) + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
+    }).join('') + '</div>';
+  }
   function prmPaint() {
     var host = $('#prm-results');
     if (host) host.innerHTML = prmResultsHtml();
+    var fr = $('#prm-filters');
+    if (fr) {
+      Array.prototype.forEach.call(fr.querySelectorAll('.prm-filter'), function (b) {
+        b.classList.toggle('on', (b.getAttribute('data-v') || '') === prmCat);
+      });
+    }
     var x = $('#prm-clear');
     if (x) x.classList.toggle('on', !!String(prmQuery || '').trim());
   }
@@ -16068,6 +16157,7 @@
       + ' placeholder="🔍 제목·내용 검색" aria-label="프롬포트 검색" autocomplete="off" spellcheck="false" enterkeyhint="search">'
       + '<button type="button" class="prm-search-x' + (q.trim() ? ' on' : '') + '" id="prm-clear" data-act="prompt-q-clear" aria-label="검색어 지우기">✕</button>'
       + '</div>';
+    html += prmFiltersHtml();
     html += '<div class="prm-list" id="prm-results">' + prmResultsHtml() + '</div>';
     html += '</div>';
     return html;
@@ -16075,7 +16165,12 @@
   /* 작성·수정 팝업 — 내용 칸은 길게 */
   function openPromptSheet(id) {
     var it = id ? findById(promptsOf(), id) : null;
-    var body = '';
+    var cat = it ? prmCatOf(it) : '기타';
+    var body = '<div class="field prm-cat-field"><div class="prm-chips">';
+    PRM_CATS.forEach(function (c) {
+      body += '<button type="button" class="prm-chip' + (c === cat ? ' on' : '') + '" data-act="prompt-cat" data-v="' + esc(c) + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
+    });
+    body += '</div><input type="hidden" name="cat" value="' + esc(cat) + '"></div>';
     if (it) {
       body += '<div class="prm-sheet-top">'
         + '<button type="button" class="prm-sheet-btn" data-act="prompt-copy" data-id="' + esc(it.id) + '">복사</button>'
@@ -16098,12 +16193,14 @@
         var title = String(v.title || '').replace(/\s+/g, ' ').trim();
         var text = String(v.text || '').replace(/\r/g, '');
         if (!title && !text.trim()) { toast('제목이나 내용을 적어 주세요'); return; }
+        var nextCat = prmCatValid(String(v.cat || '')) || '기타';
         if (it) {
           it.title = title;
           it.text = text;
+          it.cat = nextCat;
           it.updatedAt = new Date().toISOString();
         } else {
-          promptsOf().unshift({ id: uid('prm-'), title: title, text: text, updatedAt: new Date().toISOString() });
+          promptsOf().unshift({ id: uid('prm-'), title: title, text: text, cat: nextCat, updatedAt: new Date().toISOString() });
           prmQuery = '';
         }
         save();
@@ -16776,6 +16873,11 @@
     try { window.history.replaceState({ kkBase: 1 }, ''); } catch (e) { /* 무시 */ }
     backGuardArm();
     gistBoot();
+    /* 2026-12-15 — 프롬포트 분류·정리를 한 번 했으면 이 기기에 바로 저장해 둬요 */
+    if (prmCatDirty) {
+      prmCatDirty = false;
+      try { save(); } catch (e9) { /* 무시 */ }
+    }
   }
 
   if (document.readyState === 'loading') {
