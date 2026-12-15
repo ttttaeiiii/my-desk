@@ -10509,10 +10509,11 @@
       + '· "강아지 딸기 급여량 5kg 소형"처럼 키워드만 나열하지 말고, 위 예시처럼 사람이 블로그 제목으로 바로 쓸 수 있는 문장으로 써.\n'
       + '· 검색해서 유입될 만한 구체적인 주제로. 개수는 딱 ' + want + '개.';
     ideaBusy = true;
+    srcRepaint();
     st.tryAt = Date.now();
     try { saveH(); } catch (e0) { /* 무시 */ }
     try {
-      K.callGemini(sys, [], user, { maxTokens: 700, temperature: 0.95, timeoutMs: 45000, json: false, ai: (K.botAiOf ? K.botAiOf(who) : '') })
+      K.callGemini(sys, [], user, { maxTokens: 4000, temperature: 0.95, smart: true, timeoutMs: 60000, json: false, ai: (K.botAiOf ? K.botAiOf(who) : '') })
         .then(function (text) {
           ideaBusy = false;
           var picked = parseIdeaLines(text, seen, want);
@@ -10524,6 +10525,7 @@
           s2.tryAt = 0;
           saveH();
           srcRepaint();
+          if (force) K.toast('새 글감을 받아 왔어요');
         })
         .catch(function () {
           ideaBusy = false;
@@ -10540,7 +10542,9 @@
     var st = dogIdeaState();
     var html = '<div class="wk-ideas">';
     html += '<div class="wk-ideas-h"><b>반려견 글감 추천</b>'
-      + '<button type="button" class="wk-ideas-refresh" data-kh="idea-refresh" aria-label="새 글감 받기">↻</button></div>';
+      + (ideaBusy ? '<span class="wk-ideas-busy">찾는 중…</span>' : '')
+      + '<button type="button" class="wk-ideas-refresh' + (ideaBusy ? ' on' : '') + '" data-kh="idea-refresh" aria-label="새 글감 받기"'
+      + (ideaBusy ? ' disabled aria-disabled="true"' : '') + '>↻</button></div>';
     if (st.items.length) {
       html += '<div class="wk-ideas-list">';
       st.items.forEach(function (t2, i) {
@@ -10624,8 +10628,8 @@
     var t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!t) { K.toast('주제를 적어 주세요'); return; }
     if (!Array.isArray(note.items)) note.items = [];
-    note.items.push({ id: K.uid('wni-'), text: t });
-    srcSel = note.items[note.items.length - 1].id;
+    note.items.unshift({ id: K.uid('wni-'), text: t });
+    srcSel = note.items[0].id;
     srcSave();
     srcRepaint();
   }
@@ -10653,8 +10657,8 @@
     if (!note) return;
     if (!Array.isArray(note.items)) note.items = [];
     if (!note.items.some(function (x) { return x && String(x.text).trim() === t; })) {
-      note.items.push({ id: K.uid('wni-'), text: t });
-      srcSel = note.items[note.items.length - 1].id;
+      note.items.unshift({ id: K.uid('wni-'), text: t });
+      srcSel = note.items[0].id;
     }
     if (st.seen.indexOf(t) < 0) st.seen.push(t);
     st.seen = st.seen.slice(-200);

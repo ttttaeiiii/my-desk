@@ -5713,6 +5713,10 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   flex:none;width:28px;height:28px;border-radius:9px;border:1.4px solid rgba(138,111,184,.4);
   background:#f7f2ff;color:#7a5fb0;font-size:13px;font-weight:900;cursor:pointer;
 }
+.wk-ideas-refresh:disabled{opacity:.55;cursor:default}
+.wk-ideas-refresh.on{animation:wkIdeaSpin 1.1s linear infinite}
+@keyframes wkIdeaSpin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.wk-ideas-busy{font-size:11px;font-weight:900;color:#9b7faf}
 .wk-ideas-list{display:flex;flex-direction:column;gap:5px}
 .wk-idea{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:11px;background:#fff;border:1.3px solid rgba(120,90,130,.16)}
 .wk-idea span{flex:1;min-width:0;font-size:11.5px;font-weight:800;color:#4f3d46;line-height:1.4}
