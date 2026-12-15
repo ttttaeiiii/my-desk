@@ -5982,8 +5982,8 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   font-size:12.5px;font-weight:800;color:#4c4356;outline:none;
 }
 .prm-search-in::placeholder{color:#b3a4b0;font-weight:800}
-.prm-search-in::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
-.prm-search-in::-webkit-search-decoration{display:none}
+.prm-search-in::-webkit-search-cancel-button,
+.prm-search-in::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none;width:0;height:0}
 .prm-search-x{
   position:absolute;right:8px;top:50%;transform:translateY(-50%);display:none;
   width:22px;height:22px;padding:0;border:0;border-radius:50%;
