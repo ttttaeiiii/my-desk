@@ -16517,7 +16517,7 @@
       /* 알림 탭으로 모인 메모장(자주 쓰는 문구·소스·내 메모)은 접힌 채로 둬요 */
       if (keepMemo || (d.classList && (d.classList.contains('phrase-acc') || d.classList.contains('wn-card') || d.classList.contains('memo-board') || d.classList.contains('kh-fold') || d.classList.contains('wk-done-card')
         || d.classList.contains('wk-more') || d.classList.contains('wk-plan-more') || d.classList.contains('wk-plan') || d.classList.contains('wk-addbox') || d.classList.contains('gi-card')
-        || d.classList.contains('rv-card') || d.classList.contains('wk-ex-card')))) return;
+        || d.classList.contains('rv-card') || d.classList.contains('wk-ex-card') || d.classList.contains('prm-item')))) return;
       try { d.open = true; } catch (e) { /* 무시 */ }
     });
     host.body.scrollTop = keep;

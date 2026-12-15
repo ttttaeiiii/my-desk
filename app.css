@@ -5973,7 +5973,7 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   box-shadow:0 6px 16px rgba(186,148,165,.1);
 }
 .prm-compose:active{transform:scale(.995);background:#fdf8ff}
-.prm-compose-ph{display:block;min-height:18px;line-height:1.4}
+.prm-compose-ph{display:block;min-height:34px;line-height:1.45}
 
 .prm-search{position:relative;display:flex;align-items:center}
 .prm-search-in{
