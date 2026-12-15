@@ -1133,6 +1133,8 @@
       ddays: makeDdays(),
       calendarNotes: [],
       phrases: DEFAULT_PHRASES.map(function (t, i) { return { id: 'ph' + (i + 1), text: t }; }),
+      /* 오피스 '리스트' 맨 위 '문구' 카드 — state.phrases와 무관한 독립 메모 */
+      officeListMemo: '',
       alarms: [],
       wnOrder: [],
       memos: DEFAULT_MEMOS.map(cloneMemo),
@@ -1254,6 +1256,7 @@
     ['tasks', 'routines', 'specials', 'products', 'days', 'weeks', 'quads', 'ddays', 'ddayOrder', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList'].forEach(function (k) {
       if (saved[k] !== undefined && saved[k] !== null) base[k] = saved[k];
     });
+    if (typeof saved.officeListMemo === 'string') base.officeListMemo = saved.officeListMemo;
     if (typeof saved.anchor === 'string' && saved.anchor) base.anchor = saved.anchor;
     if (typeof saved.quoteIndex === 'number') base.quoteIndex = saved.quoteIndex;
     if (saved.ideaBoard && typeof saved.ideaBoard === 'object' && Array.isArray(saved.ideaBoard.items)) {
@@ -10664,6 +10667,16 @@
         if (ph) copyText(ph.text, '문구를 복사했어요 · 붙여 넣기만 하면 돼요');
         break;
       }
+      /* 오피스 리스트 맨 위 '문구' — state.phrases와 무관한 독립 메모 */
+      case 'edit-office-memo':
+        openOfficeMemoSheet();
+        break;
+      case 'copy-office-memo': {
+        var officeMemo = officeMemoText();
+        if (!officeMemo.trim()) { toast('메모가 비어 있어요'); break; }
+        copyText(officeMemo, '메모를 복사했어요 · 붙여 넣기만 하면 돼요');
+        break;
+      }
       /* ---- 오피스 상단바 '프롬포트' ---- */
       case 'prompt-new':
         openPromptSheet('');
@@ -11986,7 +11999,7 @@
   var GIST_TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=kerokingdom-sync';
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
   var SYNC_KEYS = ['tasks', 'dailyChecks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
-    'quads', 'ddays', 'ddayOrder', 'phrases', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
+    'quads', 'ddays', 'ddayOrder', 'phrases', 'officeListMemo', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
     'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo',
     'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder', 'officeV2'];
@@ -16065,22 +16078,53 @@
 
   /* ---------------------------------------------------------
      2026-12-15 — 오피스 '리스트' 맨 위 접이식 '문구' 카드
-     (state.phrases 첫 번째 · 복사·수정 그대로 · 추가는 두지 않아요)
+     (state.phrases와 연결하지 않은 독립 메모 — state.officeListMemo만 읽고 써요)
   --------------------------------------------------------- */
   var phraseTopOpenMemo = false;
+  function officeMemoText() {
+    return typeof state.officeListMemo === 'string' ? state.officeListMemo : '';
+  }
   function phraseTopHtml() {
-    var ph = (state.phrases || [])[0] || null;
-    var text = ph ? String(ph.text || '') : '';
-    var pid = ph ? ph.id : '';
+    var text = officeMemoText();
+    var has = !!text.trim();
     return '<details class="phrase-acc kk-phrase-top" data-card="ph-top"' + (phraseTopOpenMemo ? ' open' : '') + '>'
       + '<summary><span class="pa-title">문구</span></summary>'
       + '<div class="pa-body">'
-      + '<div class="phrase" data-phrase="' + esc(pid) + '">'
-      + '<p class="phrase-text">' + esc(text) + '</p>'
+      + '<div class="phrase kk-memo">'
+      + '<p class="phrase-text' + (has ? '' : ' kk-memo-blank') + '">' + esc(text) + '</p>'
       + '<div class="phrase-actions">'
-      + '<button type="button" class="phrase-copy" data-act="copy-phrase" data-id="' + esc(pid) + '">복사</button>'
-      + '<button type="button" class="icon-btn" data-act="edit-phrase" data-id="' + esc(pid) + '" aria-label="문구 수정">✎</button>'
+      + '<button type="button" class="phrase-copy" data-act="copy-office-memo">복사</button>'
+      + '<button type="button" class="icon-btn kk-memo-edit" data-act="edit-office-memo" aria-label="메모 수정">✎</button>'
       + '</div></div></div></details>';
+  }
+  /* 이 카드만 다시 그려요 — 리스트 칸 전체를 다시 그리지 않아 열어 둔 상태가 그대로 남아요 */
+  function phraseTopRepaint() {
+    var el = document.querySelector('.kk-phrase-top');
+    if (!el || !el.parentNode) {
+      try { if (typeof kkPopIsOpen === 'function' && kkPopIsOpen()) kkPopRepaint(); } catch (e) { /* 무시 */ }
+      return;
+    }
+    var wasOpen = !!el.open;
+    phraseTopOpenMemo = wasOpen;
+    var box = document.createElement('div');
+    box.innerHTML = phraseTopHtml();
+    var next = box.firstChild;
+    if (!next) return;
+    if (wasOpen) next.setAttribute('open', '');
+    el.parentNode.replaceChild(next, el);
+  }
+  function openOfficeMemoSheet() {
+    openSheet({
+      title: '메모 수정',
+      fields: [
+        { name: 'text', label: '메모', type: 'textarea', value: officeMemoText() }
+      ],
+      onSubmit: function (v) {
+        state.officeListMemo = (v.text === undefined || v.text === null) ? '' : String(v.text);
+        save();
+        phraseTopRepaint();
+      }
+    });
   }
   document.addEventListener('toggle', function (e) {
     var el = e.target;
