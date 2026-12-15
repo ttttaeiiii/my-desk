@@ -1439,6 +1439,20 @@
         };
       });
 
+    /* 2026-12-15 — 예전에 '기타'로 모여 있던 프롬포트를 한 번만 '공부'로 옮겨요
+       · 이 뒤에 새로 '기타'로 쓴 항목은 그대로 '기타'로 남아요 */
+    if (saved.migratedPromptStudyV1) base.migratedPromptStudyV1 = true;
+    if (!base.migratedPromptStudyV1) {
+      var prmMoved = false;
+      base.prompts.forEach(function (p) {
+        if (!p) return;
+        var pc = prmCatValid(p.cat);
+        if (!pc || pc === '기타') { p.cat = '공부'; prmMoved = true; }
+      });
+      base.migratedPromptStudyV1 = true;
+      if (prmMoved) prmCatDirty = true;
+    }
+
     /* 예전 저장본에도 새 일정이 한 번만 채워지도록 (지운 일정이 되살아나지 않게) */
     if (!saved.migratedV2) {
       var titles = {};
