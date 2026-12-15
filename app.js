@@ -16592,7 +16592,7 @@
     if (!rid) return;
     /* 워크 기록은 방이 없어졌으니 ≡ 팝업에서 그 칸을 바로 열어요 */
     if (String(rid) === '3') {
-      var map = { '알림': 'work-alerts', '리스트': 'work-boss' };
+      var map = { '알림': 'work-alerts', '리스트': 'work-boss', '프롬포트': 'work-prompts' };
       kkPopOpen(map[kind] || 'work-alerts');
       return;
     }
