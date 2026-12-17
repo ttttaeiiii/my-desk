@@ -664,11 +664,39 @@
       + '<button type="button" class="fr-m-x" data-fr="m-close" aria-label="닫기">✕</button></div>'
       + '<div class="fr-picks" style="margin-top:4px">'
       + '<button type="button" class="fr-pick" data-fr="bulk-file">파일 불러오기 (.json · .txt)</button>'
+      + '<button type="button" class="fr-pick" data-fr="bulk-export">파일로 저장</button>'
       + '<span class="fr-file-name" id="fr-bulk-fn"></span></div>'
       + '<label class="fr-lab">JSON 또는 글 여러 개</label>'
       + '<textarea class="fr-ta" id="fr-bulk" style="min-height:220px" placeholder=\'[{"title":"...","main":["..."],"seasoning":["..."],"steps":["..."],"method":"팬"}]\'></textarea>'
       + '<div class="fr-m-acts"><button type="button" class="fr-btn" data-fr="m-close">취소</button>'
       + '<button type="button" class="fr-btn pri" data-fr="bulk-save">등록</button></div>');
+  }
+
+  /* 지금 냉장고 전체(재료·레시피)를 .json 한 장으로 내려받아요 — 다른 기기·뮤즈로 옮길 때 */
+  function exportFridge() {
+    var payload = {
+      app: 'kerokingdom-fridge', v: 1, updatedAt: new Date().toISOString(),
+      items: st.items,
+      recipes: st.recipes.slice().sort(function (a, b) { return Number(a.ord || 0) - Number(b.ord || 0); })
+    };
+    var text = JSON.stringify(payload, null, 1);
+    var name = 'kerokingdom-fridge-' + todayKey() + '.json';
+    try {
+      var blob = new Blob([text], { type: 'application/json' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      window.setTimeout(function () {
+        try { URL.revokeObjectURL(url); } catch (e0) { /* 무시 */ }
+        try { a.parentNode && a.parentNode.removeChild(a); } catch (e1) { /* 무시 */ }
+      }, 1500);
+      try { window.KH && window.KH.toast && window.KH.toast('냉장고 ' + st.recipes.length + '개 레시피를 파일로 저장했어요'); } catch (e2) { /* 무시 */ }
+    } catch (e3) {
+      try { window.KH && window.KH.toast && window.KH.toast('파일로 저장하지 못했어요'); } catch (e4) { /* 무시 */ }
+    }
   }
 
   /* .json · .txt 파일을 골라 그대로 붙여 넣어요 — 500~1,000개도 한 번에 */
@@ -782,6 +810,34 @@
       if (r.title) out.push(r);
     });
     return out.map(function (x) { return normRecipe(x); }).filter(Boolean);
+  }
+
+  /* 파일에서 들어온 재료 — 같은 이름은 값만 새로 */
+  function upsertItems(list) {
+    var out = [];
+    var now = Date.now();
+    (list || []).forEach(function (it) {
+      if (!it || !it.name) return;
+      var name = String(it.name).replace(/\s+/g, ' ').trim();
+      if (!name) return;
+      var old = null;
+      st.items.forEach(function (x) { if (normName(x.name) === normName(name)) old = x; });
+      var obj = {
+        id: old ? old.id : uid('fi'),
+        name: name,
+        qty: it.qty || (old && old.qty) || '여유',
+        expiry: String(it.expiry || (old && old.expiry) || ''),
+        zone: it.zone || (old && old.zone) || 'fridge',
+        sub: Number(it.sub || (old && old.sub) || 1),
+        at: old ? (old.at || now) : now,
+        updatedAt: now
+      };
+      st.items = st.items.filter(function (x) { return x.id !== obj.id; });
+      st.items.push(obj);
+      out.push(obj);
+    });
+    if (!out.length) return Promise.resolve();
+    return dbPutMany('items', out).then(function () { markFridgeDirty(); scheduleSync(); });
   }
 
   function addRecipes(list) {
@@ -1146,9 +1202,16 @@
     if (act === 'del-item') { delItem(el.getAttribute('data-id') || ''); return; }
     if (act === 'del-recipe') { delRecipe(el.getAttribute('data-id') || ''); return; }
     if (act === 'bulk-file') { pickBulkFile(); return; }
+    if (act === 'bulk-export') { exportFridge(); return; }
     if (act === 'bulk-save') {
       var ta = document.getElementById('fr-bulk');
-      var list = parseBulk(ta ? ta.value : '');
+      var raw = ta ? ta.value : '';
+      /* 백업 파일을 그대로 넣으면 재료까지 함께 살아나요 */
+      try {
+        var jj = JSON.parse(raw);
+        if (jj && Array.isArray(jj.items) && jj.items.length) upsertItems(jj.items).then(function () { try { renderItems(); } catch (e) { /* 무시 */ } });
+      } catch (e0) { /* 글 형식 */ }
+      var list = parseBulk(raw);
       if (!list.length) { if (ta) ta.focus(); return; }
       addRecipes(list).then(function (res) {
         modalClose();
