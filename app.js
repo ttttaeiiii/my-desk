@@ -12659,22 +12659,28 @@
   }
 
   /* 2026-12-17 — 없앤 냉장고가 Gist에 남긴 파일(kerokingdom-fridge-*)을
-     사용자가 ↑ 저장을 누를 때 한 번만 지워요. 동기화 본체(kerokingdom-sync-data.json)는 건드리지 않아요. */
+     ↑ 저장이 끝난 뒤 조용히 한 번 지워요. 동기화 본체(kerokingdom-sync-data.json)는 건드리지 않아요.
+     · 본체 저장이 먼저 끝난 다음에 따로 지우므로, 이 정리가 실패해도 저장은 그대로 남아요. */
   var GIST_FRIDGE_CLEAR_KEY = 'kk-fridge-gist-cleared-v1';
-  function gistFridgeClearInto(body) {
-    try { if (window.localStorage.getItem(GIST_FRIDGE_CLEAR_KEY) === '1') return Promise.resolve(false); } catch (e0) { return Promise.resolve(false); }
-    if (!gistOn() || !body || !body.files) return Promise.resolve(false);
-    return gistApi('/gists/' + gist.id + '?_=' + Date.now()).then(function (g) {
+  function gistFridgeCleared() {
+    try { return window.localStorage.getItem(GIST_FRIDGE_CLEAR_KEY) === '1'; } catch (e0) { return true; }
+  }
+  function gistFridgeClearMark() {
+    try { window.localStorage.setItem(GIST_FRIDGE_CLEAR_KEY, '1'); } catch (e1) { /* 무시 */ }
+  }
+  function gistFridgeClearRemote() {
+    if (gistFridgeCleared() || !gistOn()) return;
+    gistApi('/gists/' + gist.id + '?_=' + Date.now()).then(function (g) {
       var names = Object.keys((g && g.files) || {}).filter(function (n) {
         return String(n).indexOf('kerokingdom-fridge-') === 0;
       });
-      if (!names.length) {
-        try { window.localStorage.setItem(GIST_FRIDGE_CLEAR_KEY, '1'); } catch (e1) { /* 무시 */ }
-        return false;
-      }
-      names.forEach(function (n) { body.files[n] = null; });
-      return true;
-    }).catch(function () { return false; });
+      if (!names.length) { gistFridgeClearMark(); return; }
+      var files = {};
+      names.forEach(function (n) { files[n] = null; });
+      return gistApi('/gists/' + gist.id, { method: 'PATCH', body: { files: files } }).then(function () {
+        gistFridgeClearMark();
+      });
+    }).catch(function () { /* 다음 저장 때 다시 */ });
   }
 
   function gistPush(silent) {
@@ -12698,14 +12704,7 @@
       gist.text = '비공개 Gist에 저장하는 중…';
       renderGistPanel();
     }
-    var pr = gistFridgeClearInto(body).then(function (cleared) {
-      return gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function (g) {
-        if (cleared) {
-          try { window.localStorage.setItem(GIST_FRIDGE_CLEAR_KEY, '1'); } catch (eC) { /* 무시 */ }
-        }
-        return g;
-      });
-    }).then(function (g) {
+    var pr = gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function (g) {
       gist.pushing = false;
       gist.dirty = false;
       gist.stamp = stamp;
@@ -12728,6 +12727,8 @@
       gist.text = '비공개 Gist에 저장했어요 · ' + gistClock(stamp);
       renderGistPanel();
       if (!silent) toast('☁️ Gist에 저장했어요');
+      /* 본체 저장이 끝난 뒤에만 냉장고 흔적을 지워요 — 실패해도 방금 저장은 그대로 */
+      try { gistFridgeClearRemote(); } catch (eF) { /* 무시 */ }
       if (gist.pushAgain) { gist.pushAgain = false; gistPush(true); }
       return true;
     }).catch(function (err) {
