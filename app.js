@@ -3232,6 +3232,49 @@
     });
   }
 
+  /* 잔액 맞추기 — 실제 잔액과의 차이만큼 내역 한 줄을 넣어 잔액을 딱 맞춰요 */
+  function ledgerBalanceDate(ym) {
+    var t = todayKey();
+    if (ym === t.slice(0, 7)) return t;
+    if (ym < t.slice(0, 7)) {
+      var y = Number(ym.slice(0, 4));
+      var m = Number(ym.slice(5, 7));
+      return ym + '-' + pad2(new Date(y, m, 0).getDate());
+    }
+    return ym + '-01';
+  }
+  function openLedgerBalanceSheet() {
+    var ym = ledgerMonth;
+    var sum = ledgerSum(ym);
+    openSheet({
+      title: '잔액 맞추기',
+      body: '<div class="ld-bal-pop">'
+        + '<div class="ldbp-now"><span>지금 잔액</span><b' + (sum.balance < 0 ? ' class="neg"' : '') + '>' + wonText(sum.balance) + '</b></div>'
+        + '<div class="field"><label>실제 잔액</label>'
+        + '<input type="text" name="target" inputmode="numeric" maxlength="12" value="'
+        + (sum.balance > 0 ? String(Math.round(sum.balance)) : '') + '" placeholder="예) 320000"></div>'
+        + '</div>',
+      onSubmit: function (v) {
+        var target = Math.round(Number(String(v.target || '').replace(/[^0-9-]/g, '')));
+        if (!isFinite(target) || String(v.target || '').replace(/[^0-9]/g, '') === '') { toast('금액을 적어 주세요'); return; }
+        var diff = target - ledgerSum(ym).balance;
+        if (diff === 0) { toast('잔액이 이미 같아요'); return; }
+        ledgerOf().items.push({
+          id: uid('lg-'), date: ledgerBalanceDate(ym),
+          type: diff > 0 ? 'income' : 'expense',
+          text: '잔액 맞추기', amount: Math.abs(diff), createdAt: Date.now()
+        });
+        ledgerMonth = ym;
+        if (ledgerDayFocus && ledgerDayFocus.slice(0, 7) !== ym) ledgerDayFocus = '';
+        save();
+        renderLedger();
+        toast('잔액을 ' + wonText(target) + '으로 맞췄어요');
+      }
+    });
+    /* ≡ 팝업(가계부)을 띄운 체로 눌렀을 때도 이 창이 위로 보이게 */
+    if (kkPopKind) { try { document.getElementById('sheet').style.zIndex = '13600'; } catch (eZ) { /* 무시 */ } }
+  }
+
   /* 일별 지출 합계를 한눈에 — 3.2만 / 9,500 처럼 짧게 */
   function compactWon(n) {
     var v = Math.round(Number(n) || 0);
@@ -3364,7 +3407,8 @@
     html += '<div class="ld-sum-cell"><span>수입</span><b class="in">' + wonText(sum.income) + '</b></div>';
     html += '<div class="ld-sum-cell"><span>지출</span><b class="out">' + wonText(sum.expense) + '</b></div>';
     html += '<div class="ld-sum-cell save"><span>저금</span><b class="sv' + (sum.saving < 0 ? ' neg' : '') + '">' + wonText(sum.saving) + '</b></div>';
-    html += '<div class="ld-sum-cell bal"><span>잔액</span><b>' + wonText(sum.balance) + '</b></div>';
+    html += '<button type="button" class="ld-sum-cell bal is-btn" data-act="ledger-balance-edit" aria-label="잔액 맞추기">'
+      + '<span>잔액</span><b>' + wonText(sum.balance) + '</b></button>';
     html += '</div>';
 
     /* 이번 달 예산 — 봇 분석과 같은 기준, 누르면 바로 고쳐요 */
@@ -3405,8 +3449,8 @@
       + '<input type="text" name="text" maxlength="40" placeholder="내역" aria-label="내역">'
       + '<input type="text" name="amount" inputmode="numeric" maxlength="12" placeholder="금액" aria-label="금액">'
       + '<div class="ld-quick-chips">'
-      + ['배달', '캐시백', '일급', '교통비'].map(function (w) {
-        return '<button type="button" class="ld-qchip" data-act="ledger-chip" data-chip="' + esc(w) + '">' + esc(w) + '</button>';
+      + [['배달', 'expense'], ['캐시백', 'income'], ['일급', 'income'], ['교통비', 'expense']].map(function (w) {
+        return '<button type="button" class="ld-qchip" data-act="ledger-chip" data-chip="' + esc(w[0]) + '" data-type="' + w[1] + '">' + esc(w[0]) + '</button>';
       }).join('')
       + '</div>'
       + '<button type="submit" class="ld-add">추가</button></form>';
@@ -10003,6 +10047,7 @@
 
   function hideSheet() {
     sheet.hidden = true;
+    sheet.style.zIndex = '';
     activeSheet = null;
     cautionSheetOn = false;
     var dayOpen = !!(daySheetDate && daySheet && !daySheet.hidden);
@@ -10409,11 +10454,17 @@
         var chipForm = $('#ledger-form');
         if (!chipForm) break;
         var chipText = chipForm.querySelector('[name=text]');
+        var chipType = chipForm.querySelector('[name=type]');
         var chipAmt = chipForm.querySelector('[name=amount]');
+        var chipTy = el.getAttribute('data-type');
         if (chipText) chipText.value = el.getAttribute('data-chip') || '';
+        if (chipType && chipTy) chipType.value = chipTy;
         if (chipAmt) { try { chipAmt.focus(); } catch (eChip) { /* 무시 */ } }
         break;
       }
+      case 'ledger-balance-edit':
+        openLedgerBalanceSheet();
+        break;
       case 'ledger-del':
         ledgerDelete(el.getAttribute('data-id'));
         break;

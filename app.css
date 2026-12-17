@@ -2674,6 +2674,22 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .ld-sum-cell b.out{color:#c9707f}
 .ld-sum-cell.bal{border-left:1px dashed rgba(120,180,155,.35)}
 .ld-sum-cell.bal b{color:#4a6690;font-size:13px}
+.ld-sum-cell.bal.is-btn{
+  width:100%;padding:0;border:0;border-left:1px dashed rgba(120,180,155,.35);
+  background:transparent;font-family:inherit;-webkit-tap-highlight-color:transparent;
+  border-radius:12px;cursor:pointer;transition:background .15s
+}
+.ld-sum-cell.bal.is-btn:hover{background:rgba(120,180,155,.12)}
+.ld-sum-cell.bal.is-btn:active{transform:scale(.97);background:rgba(120,180,155,.2)}
+.ld-bal-pop .ldbp-now{
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  padding:11px 13px;border-radius:14px;margin-bottom:13px;
+  background:linear-gradient(140deg,#f2fdf7,#ffffff 72%,#f7f4ff);
+  box-shadow:inset 0 0 0 1px rgba(140,200,172,.28)
+}
+.ld-bal-pop .ldbp-now span{font-size:11.5px;font-weight:900;color:#93b3a4}
+.ld-bal-pop .ldbp-now b{font-size:15px;font-weight:900;color:#4a6690;font-variant-numeric:tabular-nums}
+.ld-bal-pop .ldbp-now b.neg{color:#c9707f}
 .ld-month{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 2px 7px}
 .ld-month b{font-size:12.5px;font-weight:900;color:#5c7a6d}
 .ld-month button{
