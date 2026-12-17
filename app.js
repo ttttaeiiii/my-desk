@@ -17027,6 +17027,14 @@
 
   function kkPopOpen(kind) {
     if (!kind) return;
+    /* 가계부는 열 때마다 오늘 일간으로 — 보던 해·달은 남기지 않아요 */
+    if (String(kind) === 'ledger') {
+      ledgerMonth = todayKey().slice(0, 7);
+      ledgerMode = 'day';
+      ledgerAll = false;
+      ledgerDayFocus = todayKey();
+      try { pruneLedgerRetention(); } catch (ePr) { /* 무시 */ }
+    }
     kkPopKind = String(kind);
     kkMenuClose();
     kkPopRender();
