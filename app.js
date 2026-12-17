@@ -8881,11 +8881,6 @@
       mbti: 'COCO', name: '코코', base: '#f2b9c8',
       trait: '뷰티 부서에 새로 온 화장품 담당 신입입니다. 보유 화장품의 종류와 성분을 하나하나 살펴 매일 피부 상태에 맞는 모닝·나이트 루틴을 골라 드립니다. 화장품을 새로 사 오시면 종류·성분까지 같이 적어 두는 걸 좋아합니다.'
     },
-    /* 냉장고 부서 — 레시피 글·캡처를 받아 냉장고에 바로 등록하는 사원 */
-    FRIDGE_BOT: {
-      mbti: 'fridge_bot', name: '얼음이', base: '#a9d0ee',
-      trait: '냉장고 부서에서 재료와 레시피를 맡은 사원입니다. 사장님이 보낸 레시피 글·캡처를 읽어 냉장고에 바로 등록하고, 있는 재료로 만들 수 있는 요리를 짚어 줍니다. 차분하고 다정하게 짧게 말합니다.'
-    },
     /* 블로그 부서 — 사진·기획서 캐처를 글자로 넘기는 사원 */
     GLOW: {
       mbti: 'GLOW', name: '글빛이', base: '#cfe4f7',
@@ -8895,7 +8890,7 @@
 
   /* 비서봇 이름 — 사용자가 꾹 눌러 바꾼 이름(diy.botNames)을 먼저 써요.
      ISFJ는 고정지출·구독 담당이라 기본 이름을 '알뜰이'로 불러요. */
-  var BOT_NAME_DEFAULT = { ISFJ: '알뜰이', ENTP: '리스트머니', BUG: '버그봇', COCO: '코코', GLOW: '글빛이', fridge_bot: '얼음이' };
+  var BOT_NAME_DEFAULT = { ISFJ: '알뜰이', ENTP: '리스트머니', BUG: '버그봇', COCO: '코코', GLOW: '글빛이' };
   function botDefaultName(code) {
     return BOT_NAME_DEFAULT[code] || mbtiBot(code).name || String(code || '');
   }
@@ -8916,7 +8911,6 @@
     ESFP: 'WORK 팀장',
     ENTP: '금액 집계',
     COCO: '화장품 담당 (신입)',
-    fridge_bot: '레시피 담당',
     GLOW: '사진 → 텍스트 변환'
   };
   function ideaBotRoles() {
@@ -12574,7 +12568,7 @@
   /* 원격 내용을 이 기기에 앉히고 다시 그려요 (로컬 저장 → 다시 읽어 정리)
      · force 가 아니면 작업 중·입력 중·방금 저장한 뒤에는 절대 앉히지 않아요.
        (내가 저장한 것이 원격의 엇갈린 내용으로 덮어써지지 않게) */
-  function gistApplyRemote(payload, rev, force, files) {
+  function gistApplyRemote(payload, rev, force) {
     if (!force) {
       if (gistWorkBusy()) return false;
       if (gistUserTyping()) return false;
@@ -12621,8 +12615,6 @@
     try { if (window.KH && KH.paintUsageWins) KH.paintUsageWins(); } catch (e6) { /* 무시 */ }
     try { if (window.KH && KH.renderTalk) KH.renderTalk(); } catch (e7) { /* 무시 */ }
     try { owCatsPaint(); } catch (e8) { /* 무시 */ }
-    /* 냉장고도 함께 맞춰요 — 레시피·재료는 IndexedDB에 있고, 여기서는 새 내용일 때만 앉혀요 */
-    try { if (window.kkFridge && kkFridge.applyGistFiles && files) kkFridge.applyGistFiles(files); } catch (e9) { /* 무시 */ }
     return true;
   }
 
@@ -12650,14 +12642,13 @@
       var file = g && g.files ? g.files[GIST_FILE] : null;
       if (!file) throw new Error('동기화 파일(' + GIST_FILE + ')이 없어요');
       var rev = gistStampOf(g);
-      var allFiles = (g && g.files) || null;
-      if (file.content && !file.truncated) return { payload: JSON.parse(file.content), rev: rev, files: allFiles };
+      if (file.content && !file.truncated) return { payload: JSON.parse(file.content), rev: rev };
       if (!file.raw_url) throw new Error('Gist 내용을 읽지 못했어요');
       var raw = file.raw_url + (file.raw_url.indexOf('?') < 0 ? '?' : '&') + '_=' + Date.now();
       return fetch(raw, { cache: 'no-store' }).then(function (res) {
         if (!res.ok) throw new Error('Gist 내용을 읽지 못했어요 (' + res.status + ')');
         return res.text();
-      }).then(function (txt) { return { payload: JSON.parse(txt), rev: rev, files: allFiles }; });
+      }).then(function (txt) { return { payload: JSON.parse(txt), rev: rev }; });
     }).then(function (out) {
       if (!out.payload || typeof out.payload !== 'object' || !out.payload.data) throw new Error('동기화 파일 형식이 달라요');
       return out;
@@ -12665,6 +12656,25 @@
   }
   function gistFetchPayload() {
     return gistFetchMeta().then(function (out) { return out.payload; });
+  }
+
+  /* 2026-12-17 — 없앤 냉장고가 Gist에 남긴 파일(kerokingdom-fridge-*)을
+     사용자가 ↑ 저장을 누를 때 한 번만 지워요. 동기화 본체(kerokingdom-sync-data.json)는 건드리지 않아요. */
+  var GIST_FRIDGE_CLEAR_KEY = 'kk-fridge-gist-cleared-v1';
+  function gistFridgeClearInto(body) {
+    try { if (window.localStorage.getItem(GIST_FRIDGE_CLEAR_KEY) === '1') return Promise.resolve(false); } catch (e0) { return Promise.resolve(false); }
+    if (!gistOn() || !body || !body.files) return Promise.resolve(false);
+    return gistApi('/gists/' + gist.id + '?_=' + Date.now()).then(function (g) {
+      var names = Object.keys((g && g.files) || {}).filter(function (n) {
+        return String(n).indexOf('kerokingdom-fridge-') === 0;
+      });
+      if (!names.length) {
+        try { window.localStorage.setItem(GIST_FRIDGE_CLEAR_KEY, '1'); } catch (e1) { /* 무시 */ }
+        return false;
+      }
+      names.forEach(function (n) { body.files[n] = null; });
+      return true;
+    }).catch(function () { return false; });
   }
 
   function gistPush(silent) {
@@ -12688,14 +12698,13 @@
       gist.text = '비공개 Gist에 저장하는 중…';
       renderGistPanel();
     }
-    /* 냉장고(IndexedDB)도 이때 함께 — 바뀐 청크와 meta만 실어요 */
-    var fridgeFiles = null;
-    try { if (window.kkFridge && kkFridge.hasUnpushed && kkFridge.hasUnpushed()) fridgeFiles = kkFridge.gistFiles(); } catch (eF) { fridgeFiles = null; }
-    var pr = Promise.resolve(fridgeFiles).then(function (extra) {
-      if (extra && typeof extra === 'object') {
-        Object.keys(extra).forEach(function (n) { body.files[n] = extra[n]; });
-      }
-      return gistApi('/gists/' + gist.id, { method: 'PATCH', body: body });
+    var pr = gistFridgeClearInto(body).then(function (cleared) {
+      return gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function (g) {
+        if (cleared) {
+          try { window.localStorage.setItem(GIST_FRIDGE_CLEAR_KEY, '1'); } catch (eC) { /* 무시 */ }
+        }
+        return g;
+      });
     }).then(function (g) {
       gist.pushing = false;
       gist.dirty = false;
@@ -12766,7 +12775,7 @@
   }
   /* 2026-12-17 — 자동으로 맞추던 길은 모두 없앴어요.
      Gist와 주고받는 것은 상단 ↑ 저장(올리기)·↓ 내려받기 두 버튼을 직접 눌렀을 때뿐이에요.
-     (앱 열기·화면 복귀·1시간 간격·창 닫기·냉장고 탭 진입에서는 아무것도 하지 않아요) */
+     (앱 열기·화면 복귀·1시간 간격·창 닫기에서는 아무것도 하지 않아요) */
 
   /* 돌고 있는 작업(워크 파이프라인)이 있으면 Gist 내용으로 화면·상태를 갈아 끼우지 않아요
      — 갈아 끼우면 진행 중인 단계 결과가 사라져요 */
@@ -12932,7 +12941,7 @@
     gist.text = 'Gist 내용을 내려받는 중…';
     renderGistPanel();
     gistFetchMeta().then(function (out) {
-      gistApplyRemote(out.payload, out.rev, true, out.files);
+      gistApplyRemote(out.payload, out.rev, true);
       gist.busy = false;
       gist.state = 'ok';
       gist.text = 'Gist 내용으로 이 기기를 맞춰어요 · ' + gistClock(gist.at);
@@ -13659,7 +13668,8 @@
     ['office', 'house'].forEach(function (k) {
       if (!Array.isArray(d.menuOrder[k])) d.menuOrder[k] = [];
     });
-    if (d.wing !== 'office' && d.wing !== 'fridge') d.wing = 'house';
+    /* 2026-12-17 — 없앤 냉장고 탭이 저장돼 있으면 하우스로 */
+    if (d.wing !== 'office') d.wing = 'house';
     return d;
   }
 
@@ -13862,7 +13872,7 @@
         });
       });
     }
-    if (src.wing === 'office' || src.wing === 'fridge') base.wing = src.wing;
+    if (src.wing === 'office') base.wing = src.wing;
     /* 새 리스트의 마지막 기간 — 새로고침·동기화·백업에도 함께 실어요 */
     if (/^\d{4}-\d{2}-\d{2}$/.test(String(src.workLastDue || ''))) base.workLastDue = String(src.workLastDue);
     return base;
@@ -15375,7 +15385,6 @@
   function wingNow() {
     var w = String(diyState().wing || '');
     if (w === 'office') return 'office';
-    if (w === 'fridge') return 'fridge';
     return 'house';
   }
   function holdingRoomId() {
@@ -15445,13 +15454,6 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    /* 냉장고 — 자기 화면(fridge.js)만 펼치고 팝업칸은 쓰지 않아요 */
-    if (w === 'fridge') {
-      try { if (kkPopIsOpen()) kkPopClose(); } catch (e0) { /* 무시 */ }
-      try { if (window.kkFridge && kkFridge.open) kkFridge.open(); } catch (e1) { /* 무시 */ }
-      return;
-    }
-    try { if (window.kkFridge && document.getElementById('fridge-view')) document.getElementById('fridge-view').hidden = true; } catch (e2) { /* 무시 */ }
     renderOfficeWing();
     /* 픽셀룸이 없어졌으니 팝업칸이 곧 화면이에요 — 빈 칸으로 두지 않고
        하우스는 '데일리 달력', 오피스는 '리스트'를 바로 열어 둬요 */
@@ -15467,7 +15469,7 @@
 
   function setWing(w) {
     var d = diyState();
-    w = (w === 'office' || w === 'fridge') ? w : 'house';
+    w = (w === 'office') ? w : 'house';
     if (d.wing === w) return;
     /* 다른 픽셀룸으로 넘어가면 열려 있던 팝업 내용은 비워요 (오른쪽 칸 틀은 그대로) */
     try { if (typeof kkPopIsOpen === 'function' && kkPopIsOpen()) kkPopClose(); } catch (e) { /* 무시 */ }
@@ -15486,8 +15488,6 @@
   function lookOf(code) {
     var pick = botLook(code);
     if (pick) return pick;
-    /* 얼음이 기본 외형 — 요리사 모자를 쓴 아바타(43번) */
-    if (String(code) === 'fridge_bot') return 43;
     var s = String(code || 'KK'), h = 7;
     for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100003;
     return (h % PET_COUNT) + 1;
@@ -16989,9 +16989,24 @@
   /* ---------------------------------------------------------
      20. 시작
   --------------------------------------------------------- */
+  /* 2026-12-17 — 없앤 냉장고의 브라우저 큰 창고(IndexedDB kk_fridge_db)를 한 번 지워요 */
+  var FRIDGE_DB_CLEAR_KEY = 'kk-fridge-db-cleared-v1';
+  function purgeFridgeDb() {
+    try { if (window.localStorage.getItem(FRIDGE_DB_CLEAR_KEY) === '1') return; } catch (eA) { return; }
+    try {
+      if (!window.indexedDB || !window.indexedDB.deleteDatabase) return;
+      var req = window.indexedDB.deleteDatabase('kk_fridge_db');
+      /* 다 지운 뒤에만 표시해요 — 다른 탭이 잡고 있어 못 지웠으면 다음에 다시 */
+      req.onsuccess = function () {
+        try { window.localStorage.setItem(FRIDGE_DB_CLEAR_KEY, '1'); } catch (eB) { /* 무시 */ }
+      };
+    } catch (eC) { /* 무시 */ }
+  }
+
   function init() {
     kkLockBoot();
     try { splitInit(); } catch (e) { /* 무시 */ }
+    try { purgeFridgeDb(); } catch (eD) { /* 무시 */ }
     gistLoadCfg();
     day();
     autoBkRun(false);

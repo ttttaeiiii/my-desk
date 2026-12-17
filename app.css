@@ -5893,7 +5893,7 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
    ========================================================= */
 /* 상단바 — 왼쪽 탭 · 가운데 꾸미기바 · 오른쪽 사용량/날짜/저장/↻/📱 */
 .kk-topbar{gap:8px}
-/* 2026-12-17 — 꾸미기 바 자리를 하우스·오피스·냉장고 세 탭이 같은 폭으로 채워요 */
+/* 2026-12-17 — 꾸미기 바 자리를 하우스·오피스 두 탭이 같은 폭으로 채워요 */
 .kk-topbar .wing-bar{flex:1 1 auto;min-width:0}
 .kk-topbar .wing-btn{flex:1 1 0;min-width:0;justify-content:center}
 .kk-topbar .ow-hall{flex:1 1 auto;min-width:80px;max-width:none}
