@@ -3853,12 +3853,13 @@
      입력칸·버튼·달력 칸은 건드리지 않아요. */
   document.addEventListener('click', function (e) {
     if (ledgerAll || ledgerMode !== 'day') return;
-    if (!ledgerEl) ledgerEl = $('#ledger');
-    if (!ledgerEl || ledgerEl.hidden) return;
     var t = e.target;
     if (!t || typeof t.closest !== 'function') return;
-    if (!ledgerEl.contains(t)) return;
-    if (t.closest('button, a, input, select, textarea, label, form, [data-act], .ld-item, .ld-empty')) return;
+    if (!ledgerEl) ledgerEl = $('#ledger');
+    /* 창모드(#ledger)와 ≡ 가맥부 칸(.kk-ledger) 둘 다 */
+    var host = (ledgerEl && !ledgerEl.hidden) ? ledgerEl : document.querySelector('.kk-ledger');
+    if (!host || !host.contains(t)) return;
+    if (t.closest('button, a, input, select, textarea, label, form, [data-act], [data-kh], .ld-item, .ld-empty')) return;
     ledgerAll = true;
     renderLedger();
   }, true);
