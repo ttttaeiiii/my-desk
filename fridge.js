@@ -815,12 +815,18 @@
   /* 정형 레시피 글 — 제미나이 없이 바로 읽어요
      · 첫 줄이 제목이고 그 아래 '주재료/재료 · 양념 · 조리 순서' 처럼 이름표가 붙은 글,
        또는 레시피 JSON 만 로컬로 처리해요. 이름표가 없는 자유 글·질문은 그대로 AI로 넘겨요. */
-  var TYPED_TAG = /(?:^|\n)[\s#*>\-]*(?:메인\s*재료|주재료|재료|양념장|양념|시즈닝|소스|조리\s*순서|조리법|만드는\s*법|조리|순서|칼로리|열량)\s*[:：]/;
+  var TYPED_LABEL_SRC = '(?:메인\\s*재료|주재료|재료|양념장|양념|시즈닝|소스|조리\\s*순서|조리법|만드는\\s*법|조리|순서|칼로리|열량)';
+  var TYPED_TAG = new RegExp('(?:^|\\n)[\\s#*>\\-]*(?:' + TYPED_LABEL_SRC + ')\\s*[:：]');
+  var TYPED_INLINE = new RegExp('([^\\n])\\s*((?:' + TYPED_LABEL_SRC + ')|제목)\\s*[:：]', 'g');
   function typedRecipes(raw) {
     var text = String(raw || '').trim();
     if (!text) return [];
     var json = /^[\[{]/.test(text);
-    if (!json && !TYPED_TAG.test(text)) return [];
+    if (!json) {
+      /* 줄바꿈 없이 한 줄로 붙은 글만 이름표 자리에서 다시 끊어요 */
+      if (text.indexOf('\n') < 0) text = text.replace(TYPED_INLINE, '$1\n$2: ');
+      if (!TYPED_TAG.test(text)) return [];
+    }
     var list = parseBulk(text);
     if (json && !list.length) {
       /* 레시피 하나만 담긴 JSON({title:...})도 받아요 */
