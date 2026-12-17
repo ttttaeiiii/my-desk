@@ -35,8 +35,10 @@ body[data-wing="fridge"] .ow-hall,
 body[data-wing="fridge"] .ow-decor{display:none}
 #fridge-view[hidden]{display:none}
 @media (max-width:899px){
+  /* 2026-12-17 — 폰에서 냉장고 목록이 화면 높이에 갇혀 스크롤이 안 되던 문제 */
   #fridge-view{
-    flex:0 0 auto;min-height:0;overflow:visible;
+    flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
+    -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
     padding:0 12px calc(env(safe-area-inset-bottom,0px) + 96px);
   }
 }

@@ -5893,14 +5893,14 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
    ========================================================= */
 /* 상단바 — 왼쪽 탭 · 가운데 꾸미기바 · 오른쪽 사용량/날짜/저장/↻/📱 */
 .kk-topbar{gap:8px}
-.kk-topbar .wing-bar{flex:0 0 auto}
+/* 2026-12-17 — 꾸미기 바 자리를 하우스·오피스·냉장고 세 탭이 같은 폭으로 채워요 */
+.kk-topbar .wing-bar{flex:1 1 auto;min-width:0}
+.kk-topbar .wing-btn{flex:1 1 0;min-width:0;justify-content:center}
 .kk-topbar .ow-hall{flex:1 1 auto;min-width:80px;max-width:none}
 .kk-topbar.decor .ow-hall{display:none}
 .kk-topbar .ow-decor{flex:1 1 auto;min-width:0}
 .kk-topbar .ow-decor[hidden]{display:none}
 .kk-topbar .ow-ctrls{flex:0 0 auto;margin-left:0}
-/* 2026-12-17 — 상단 꾸미기 바(복도 띠)를 지웠어요 · 탭은 왼쪽, 버튼은 오른쪽 */
-.kk-topbar .kk-top-gap{flex:1 1 auto;min-width:8px;align-self:stretch}
 /* 제미나이 사용량 — % 숫자만 */
 .po-use{
   flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:30px;
@@ -5958,9 +5958,11 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 /* 폰 — 상단바 두 줄: (하우스·오피스 · 복도 띠 · ≡) / (사용량·날짜·저장·↻·📱) */
 @media (max-width:899px){
   .kk-topbar{flex-wrap:wrap;row-gap:6px}
-  .kk-topbar .wing-bar{order:1;flex:0 0 auto}
+  .kk-topbar .wing-bar{order:1;flex:1 1 auto;min-width:0}
+  .kk-topbar .wing-btn{padding:7px 4px 8px;gap:4px}
+  .kk-topbar .wing-btn svg{width:17px;height:17px}
+  .kk-topbar .wing-btn b{font-size:12.5px;white-space:nowrap}
   .kk-topbar .ow-hall{order:2;flex:1 1 auto;min-width:56px;height:34px}
-  .kk-topbar .kk-top-gap{order:2;flex:1 1 auto;min-width:8px}
   .kk-topbar .top-menu-btn{order:3}
   .kk-topbar .ow-ctrls{order:4;flex:1 1 100%;margin-left:0}
   .kk-topbar .ow-ctrls .po-bar{justify-content:flex-end;gap:6px}

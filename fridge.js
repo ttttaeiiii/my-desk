@@ -203,6 +203,9 @@
       st.meta.chunkDirty.forEach(function (i) { st.dirty[i] = 1; });
       st.loaded = true;
       return true;
+    }).then(function () {
+      /* 저장본을 열 때 한 번 — 중복 레시피를 정리하고 빈 조리도구를 채워요 */
+      return migrate();
     });
   }
   function saveMeta() {
@@ -665,6 +668,7 @@
       + '<div class="fr-picks" style="margin-top:4px">'
       + '<button type="button" class="fr-pick" data-fr="bulk-file">파일 불러오기 (.json · .txt)</button>'
       + '<button type="button" class="fr-pick" data-fr="bulk-export">파일로 저장</button>'
+      + '<button type="button" class="fr-pick" data-fr="bulk-dedupe">중복 정리</button>'
       + '<span class="fr-file-name" id="fr-bulk-fn"></span></div>'
       + '<label class="fr-lab">JSON 또는 글 여러 개</label>'
       + '<textarea class="fr-ta" id="fr-bulk" style="min-height:220px" placeholder=\'[{"title":"...","main":["..."],"seasoning":["..."],"steps":["..."],"method":"팬"}]\'></textarea>'
@@ -753,6 +757,11 @@
     else if (/팬|프라이팬|pan/i.test(m)) method = '팬';
     var dessert = !!src.isDessert || !!src.dessert || method === '디저트' || /디저트|dessert/i.test(String(src.method || '') + ' ' + String(src.category || ''));
     if (dessert) method = '디저트';
+    /* 조리도구가 비어 있으면 제목·재료·순서를 보고 스스로 정해요 (2026-12-17) */
+    if (!method) {
+      method = inferMethod({ title: title, main: main, seasoning: sea, steps: steps, memo: String(src.memo || src.note || '') });
+      if (method === '디저트') dessert = true;
+    }
     var kcal = Math.round(Number(String(src.kcal || src.calories || 0).replace(/[^0-9]/g, ''))) || 0;
     var source = String(src.sourceUrl || src.source || src.link || src.url || '').trim();
     return {
@@ -810,6 +819,107 @@
       if (r.title) out.push(r);
     });
     return out.map(function (x) { return normRecipe(x); }).filter(Boolean);
+  }
+
+  /* 조리도구 자동 분류 — 제목·재료·조리 순서·메모에 나온 말로 골라요 (2026-12-17)
+     · 위에서부터 먼저 걸리는 쪽이 이겨요: 디저트 > 전자레인지 > 에프 > 샐러드 > 냄비 > 팬 */
+  var RE_MICRO = /전자\s*레인지|전자렌지|microwave/i;
+  var RE_AIRFRY = /에어\s*프라이(?:어|기)?|에어프라이|air\s*fry|오븐/i;
+  var METHOD_RULES = [
+    { m: '디저트', re: /디저트|티라미수|푸딩|브라우니|쿠키|와플|팬케이크|케이크|모찌|요거트\s*볼|요거트볼|스무디|초코|초콜릿|마카롱|스콘|머핀|도넛|타르트|수플레|무스|젤리|양갱|약과|식혜/i },
+    { m: '전자레인지', re: /전자\s*레인지|전자렌지|microwave|레인지에|돌려\s*(?:주|줘|돌)/i },
+    { m: '에프', re: /에어\s*프라이(?:어|기)?|에어프라이|에프에|에프로|air\s*fry|컨벡션|오븐/i },
+    { m: '샐러드', re: /샐러드|포케|드레싱|무침|무쳐|무치|마리네이드/i },
+    { m: '냄비', re: /끓|삶|데치|데친|데칩|찌개|국물|전골|조림|조려|조린|졸이|졸입|졸여|졸인|스프|카레|죽|탕|찜/i },
+    { m: '팬', re: /프라이팬|후라이팬|팬에|팬을|팬으로|볶|굽|구우|구운|구워|부치|부친|부칩|부쳐|지져|지지|지진|달군|기름을 두르|식용유|노릇|약불|중불|센불/i }
+  ];
+  function inferMethod(r) {
+    if (!r) return '';
+    var title = String(r.title || '');
+    var stepTxt = (r.steps || []).join(' @@ ');
+    var ingTxt = (r.main || []).join(' ') + ' ' + (r.seasoning || []).join(' ');
+    var memoTxt = String(r.memo || '');
+    /* 이름에 기기가 또렷이 적혀 있으면 그 기기로 */
+    if (METHOD_RULES[0].re.test(title)) return '디저트';
+    if (RE_MICRO.test(title) || RE_MICRO.test(stepTxt)) return '전자레인지';
+    if (RE_AIRFRY.test(title) || RE_AIRFRY.test(stepTxt)) return '에프';
+    var best = '', bestScore = 0;
+    METHOD_RULES.forEach(function (rule) {
+      var score = 0;
+      if (rule.re.test(title)) score += 5;
+      var hits = (stepTxt.match(new RegExp(rule.re.source, 'gi')) || []).length;
+      score += Math.min(hits, 3) * 2;
+      if (new RegExp(rule.re.source, 'i').test(ingTxt)) score += 1;
+      if (memoTxt && new RegExp(rule.re.source, 'i').test(memoTxt)) score += 1;
+      if (score > bestScore) { bestScore = score; best = rule.m; }
+    });
+    return bestScore > 0 ? best : '';
+  }
+
+
+  /* 제목이 같은 레시피는 한 개만 남겨요 — 내용이 많은 쪽을 남기고 빈 칸은 그쪽에서 채워요 */
+  function recipeWeight(r) {
+    return (Array.isArray(r.main) ? r.main.length : 0) + (Array.isArray(r.seasoning) ? r.seasoning.length : 0)
+      + (Array.isArray(r.steps) ? r.steps.length : 0) + (r.memo ? 1 : 0) + (r.source ? 1 : 0) + (Number(r.kcal) ? 1 : 0);
+  }
+  function mergeRecipe(keep, dup) {
+    if (!(keep.main || []).length && (dup.main || []).length) keep.main = dup.main;
+    if (!(keep.seasoning || []).length && (dup.seasoning || []).length) keep.seasoning = dup.seasoning;
+    if (!(keep.steps || []).length && (dup.steps || []).length) keep.steps = dup.steps;
+    if (!keep.memo && dup.memo) keep.memo = dup.memo;
+    if (!keep.source && dup.source) keep.source = dup.source;
+    if (!Number(keep.kcal) && Number(dup.kcal)) keep.kcal = dup.kcal;
+    if (!keep.method && dup.method) keep.method = dup.method;
+    return keep;
+  }
+  function dedupeNow() {
+    var slots = {}, out = [], drops = [], merged = [];
+    st.recipes.forEach(function (r) {
+      var k = normName(r.title);
+      if (!k) { out.push(r); return; }
+      if (!(k in slots)) { slots[k] = out.length; out.push(r); return; }
+      var i = slots[k], old = out[i];
+      var oldW = recipeWeight(old), newW = recipeWeight(r);
+      var take = (newW > oldW) || (newW === oldW && Number(r.updatedAt || r.at || 0) > Number(old.updatedAt || old.at || 0));
+      var keep = take ? r : old, dup = take ? old : r;
+      mergeRecipe(keep, dup);
+      keep.updatedAt = Date.now();
+      out[i] = keep;
+      drops.push(dup);
+      merged.push(keep);
+    });
+    if (!drops.length) return Promise.resolve(0);
+    st.recipes = out;
+    var work = drops.map(function (r) { markDirty(chunkOf(r)); return dbDel('recipes', r.id); });
+    merged.forEach(function (r) { markDirty(chunkOf(r)); });
+    st.meta.updatedAt = new Date().toISOString();
+    return Promise.all(work).then(function () { return saveMeta(); })
+      .then(function () { return merged.length ? dbPutMany('recipes', merged) : null; })
+      .then(function () { return drops.length; });
+  }
+
+  /* 조리도구가 빈 레시피만 1회 채워요 — 직접 고른 값은 그대로 둬요 */
+  function fillMethods() {
+    var changed = [];
+    st.recipes.forEach(function (r) {
+      if (String(r.method || '')) return;
+      var m = inferMethod(r);
+      if (!m) return;
+      r.method = m;
+      r.updatedAt = Date.now();
+      markDirty(chunkOf(r));
+      changed.push(r);
+    });
+    if (!changed.length) return Promise.resolve(0);
+    st.meta.updatedAt = new Date().toISOString();
+    return dbPutMany('recipes', changed).then(function () { return saveMeta(); })
+      .then(function () { return changed.length; });
+  }
+
+  /* 저장본을 열 때 한 번 — 중복을 정리하고 조리도구를 채워요 */
+  function migrate() {
+    return dedupeNow().then(function () { return fillMethods(); })
+      .then(function () { return true; }).catch(function () { return true; });
   }
 
   /* 정형 레시피 글 — 제미나이 없이 바로 읽어요
@@ -1251,6 +1361,13 @@
     if (act === 'del-recipe') { delRecipe(el.getAttribute('data-id') || ''); return; }
     if (act === 'bulk-file') { pickBulkFile(); return; }
     if (act === 'bulk-export') { exportFridge(); return; }
+    if (act === 'bulk-dedupe') {
+      dedupeNow().then(function (n) {
+        try { window.KH && window.KH.toast && window.KH.toast(n ? '중복 레시피 ' + n + '개 정리했어요' : '중복 레시피가 없어요'); } catch (e0) { /* 무시 */ }
+        try { renderRecipes(); } catch (e1) { /* 무시 */ }
+      });
+      return;
+    }
     if (act === 'bulk-save') {
       var ta = document.getElementById('fr-bulk');
       var raw = ta ? ta.value : '';
@@ -1346,6 +1463,9 @@
     botReply: botReply,
     parseBulk: parseBulk,
     typedRecipes: typedRecipes,
+    inferMethod: inferMethod,
+    dedupeNow: dedupeNow,
+    fillMethods: fillMethods,
     hasUnpushed: function () { return st.loaded && hasUnpushed(); },
     gistFiles: gistFiles,
     applyGistFiles: applyGistFiles,
