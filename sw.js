@@ -4,7 +4,7 @@ var KK_CORE = [
   './',
   './index.html',
   './app.css?v=197',
-  './app.js?v=238',
+  './app.js?v=239',
   './holding.js?v=147',
   './fridge.js?v=7',
   './fridge.css?v=3',
