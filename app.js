@@ -3242,6 +3242,43 @@
     return v.toLocaleString('ko-KR');
   }
 
+  /* 가계부 맨 위 3칸 — 고정지출·구독 · 미납·채무 · 이번 달 예산 (각각 관리 팝업으로 열려요) */
+  function ledgerTop3Html() {
+    var fxN = 0, fxTotal = 0;
+    try {
+      fxN = ledgerFixedActiveList().length;
+      fxTotal = ledgerFixedTotal();
+    } catch (eFx) { fxN = 0; fxTotal = 0; }
+    var dbN = 0, dbTotal = 0;
+    try {
+      if (window.KH && window.KH.debtBrief) {
+        var db = window.KH.debtBrief();
+        dbN = Number(db && db.n) || 0;
+        dbTotal = Number(db && db.total) || 0;
+      }
+    } catch (eDb) { dbN = 0; dbTotal = 0; }
+    var sum = ledgerSum(ledgerMonth);
+    var budget = 0;
+    try { budget = ledgerBudgetOf(); } catch (eBg) { budget = 0; }
+    var base = budget || sum.income;
+    var left = base - sum.expense;
+    var html = '<div class="ld-top3">';
+    html += '<button type="button" class="ld-top3-card fx" data-act="ledger-fixed-open" aria-label="고정지출·구독 관리 열기">'
+      + '<span class="ldt-k">고정지출·구독</span>'
+      + '<b class="ldt-v">' + (fxN ? fxN + '개' : '없어요') + '</b>'
+      + '<span class="ldt-s">' + (fxN ? compactWon(fxTotal) : '0원') + '</span></button>';
+    html += '<button type="button" class="ld-top3-card debt" data-act="ledger-debt-open" aria-label="미납·채무 열기">'
+      + '<span class="ldt-k">미납·채무</span>'
+      + '<b class="ldt-v">' + (dbN ? dbN + '건' : '없어요') + '</b>'
+      + '<span class="ldt-s">' + (dbN ? compactWon(dbTotal) : '0원') + '</span></button>';
+    html += '<button type="button" class="ld-top3-card budget" data-act="ledger-budget" aria-label="이번 달 예산 고치기">'
+      + '<span class="ldt-k">이번 달 예산</span>'
+      + '<b class="ldt-v">' + (budget ? compactWon(budget) : '예산 없음') + '</b>'
+      + '<span class="ldt-s">' + (budget ? '남은 ' + compactWon(left) : (sum.income ? '수입 ' + compactWon(sum.income) : '')) + '</span></button>';
+    html += '</div>';
+    return html;
+  }
+
   /* 이번 달 달력 — 낱짜마다 그날 지출한 총액을 적어 둔어요 */
   function ledgerCalHtml(ym) {
     var y = Number(ym.slice(0, 4));
@@ -3380,6 +3417,38 @@
     html += '</ul>';
     return html;
   }
+
+  /* 미납·채무 관리 팝업 — 추가·고치기·완납·지우기를 이 창 안에서 (목록은 holding.js) */
+  function openLedgerDebtPop() {
+    openSheet({
+      title: '미납 · 채무',
+      body: (window.KH && window.KH.debtManageHtml) ? window.KH.debtManageHtml() : '',
+      hideActions: true
+    });
+  }
+
+  /* 가계부 내역칸을 눌렀을 때만 예시 칩 — 포커스가 빠지면 다시 숨겨요 */
+  var ldChipTimer = null;
+  document.addEventListener('focusin', function (e) {
+    var t = e.target;
+    if (!t || t.name !== 'text' || !t.form || t.form.id !== 'ledger-form') return;
+    if (ldChipTimer) { window.clearTimeout(ldChipTimer); ldChipTimer = null; }
+    t.form.classList.add('ld-chips');
+  });
+  document.addEventListener('focusout', function (e) {
+    var t = e.target;
+    if (!t || t.name !== 'text' || !t.form || t.form.id !== 'ledger-form') return;
+    var f = t.form;
+    if (ldChipTimer) window.clearTimeout(ldChipTimer);
+    ldChipTimer = window.setTimeout(function () {
+      ldChipTimer = null;
+      var ae = document.activeElement;
+      /* 칩을 누르는 중이거나 내역칸으로 돌아왔으면 그대로 둬요 */
+      if (ae && ae.closest && ae.closest('#ledger-form .ld-quick-chips')) return;
+      if (ae && ae.name === 'text' && ae.form === f) return;
+      f.classList.remove('ld-chips');
+    }, 200);
+  });
 
   function renderLedger() {
     var body = $('#ledger-body');
@@ -10354,6 +10423,9 @@
       case 'ledger-fixed-open':
         openLedgerFixed();
         break;
+      case 'ledger-debt-open':
+        openLedgerDebtPop();
+        break;
       /* 방 ≡ — 담당 비서봇 업무 브리핑 팝업 */
       case 'room-brief': {
         var rbRoom = el.getAttribute('data-room') || currentRoom;
@@ -15502,6 +15574,7 @@
     ledgerAddExpense: ledgerAddExpense,
     ledgerFixedActiveList: ledgerFixedActiveList,
     ledgerFixedTotal: ledgerFixedTotal, ledgerFixedBrief: ledgerFixedBrief, ledgerFixedDayText: fixedDayText,
+    ledgerDebtOpen: openLedgerDebtPop,
     ledgerFixedPeriodText: fixedPeriodText, ledgerFixedPeriodNote: fixedPeriodNote,
     openLedgerFixed: openLedgerFixed, closeSheet: closeSheet, setEditMode: setEditMode, openPassport: openPassport,
     paintRoomTools: paintRoomTools,
@@ -16307,10 +16380,10 @@
     /* 하우스 메뉴 */
     if (kind === 'daily-memo') return '<div class="kh-root kk-kh">' + (KH.dailyDrawerHtml ? KH.dailyDrawerHtml() : '') + '</div>';
     if (kind === 'ledger') {
-      /* 달력이 맨 위, 그 아래 접힌 고정지출·미납·예산, 그다음 합계·내역 */
+      /* 맨 위 3칸(고정지출·구독 · 미납·채무 · 이번 달 예산) → 달력 → 합계·내역 */
       return '<div class="kk-ledger">'
+        + ledgerTop3Html()
         + ledgerCalHtml(ledgerMonth)
-        + (KH.financeTopHtml ? KH.financeTopHtml() : '')
         + '<div class="kk-ledger-body">' + ledgerInnerHtml(true, true) + '</div></div>';
     }
     if (kind === 'shop-want' || kind === 'shop-bought' || kind === 'shop-cons') {

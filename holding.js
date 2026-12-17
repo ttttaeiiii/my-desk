@@ -5060,6 +5060,17 @@
     });
     return h.debts;
   }
+  /* 미납·채무 관리 팝업(가계부 맨 위 카드)에서 시작한 추가·고치기·완납이 끝나면 그 팝업으로 돌아와요 */
+  var debtFromPop = false;
+  function debtInPop(el) {
+    return !!(el && el.closest && el.closest('#sheet-body .kh-debt-pop'));
+  }
+  function debtBackToPop() {
+    try { if (K.refreshPop) K.refreshPop(); } catch (eRp) { /* 무시 */ }
+    if (!debtFromPop) return;
+    debtFromPop = false;
+    try { if (K.ledgerDebtOpen) K.ledgerDebtOpen(); } catch (eLd) { /* 무시 */ }
+  }
   function debtOpenList() {
     return debtStore().filter(function (d) { return !d.done; }).slice().sort(function (a, b) {
       var da = String(a.due || '9999-99-99'), db = String(b.due || '9999-99-99');
@@ -5082,12 +5093,14 @@
     if (gap === 0) return '오늘까지';
     return 'D-' + gap;
   }
-  function debtRowHtml(d) {
+  function debtRowHtml(d, tap) {
     var dd = debtDdayText(d);
+    var tapOn = !!(tap && !d.done);
     var sub = [];
     if (d.due) sub.push(K.md(d.due) + (dd ? ' · ' + dd : ''));
     if (d.memo) sub.push(String(d.memo).replace(/\s+/g, ' ').slice(0, 24));
-    return '<li class="kh-row kh-debt-row' + (d.done ? ' done' : '') + '" data-debt="' + esc(d.id) + '">'
+    return '<li class="kh-row kh-debt-row' + (d.done ? ' done' : '') + (tapOn ? ' kh-row-tap' : '') + '" data-debt="' + esc(d.id) + '"'
+      + (tapOn ? ' data-kh="debt-edit" data-id="' + esc(d.id) + '"' : '') + '>'
       + '<span class="kh-row-main"><span class="kh-row-t">' + esc(d.name || '이름 없음') + '</span>'
       + (sub.length ? '<span class="kh-row-sub">' + esc(sub.join(' · ')) + '</span>' : '') + '</span>'
       + '<b class="kh-num' + (d.done ? ' off' : '') + '">' + won(d.amount) + '</b>'
@@ -5117,6 +5130,27 @@
       html += '</ul>';
     }
     html += '</div></details>';
+    return html;
+  }
+  /* 미납·채무 관리 팝업 — 가계부 맨 위 카드에서 열려요 (추가·고치기·완납·지우기 그대로) */
+  function debtManageHtml() {
+    var open = debtOpenList(), done = debtDoneList().slice(0, 6);
+    var html = '<div class="kh-debt-pop">';
+    html += '<div class="kh-debt-pop-sum"><b>'
+      + (open.length ? (open.length + '건 · ' + won(debtTotal(open))) : '남은 게 없어요')
+      + '</b></div>';
+    if (open.length) {
+      html += '<ul class="kh-rows">';
+      open.forEach(function (d) { html += debtRowHtml(d, true); });
+      html += '</ul>';
+    }
+    if (done.length) {
+      html += '<div class="kh-debt-donehead">완납한 것</div><ul class="kh-rows">';
+      done.forEach(function (d) { html += debtRowHtml(d); });
+      html += '</ul>';
+    }
+    html += '<div class="kh-pop-btns"><button type="button" class="kh-pop-edit" data-kh="debt-add">＋ 미납 · 채무 추가</button></div>';
+    html += '</div>';
     return html;
   }
   function debtSummaryLine() {
@@ -5155,6 +5189,7 @@
         paintDrawer();
         refreshPendingReports(['finance']);
         K.toast(name + ' ' + won(amount) + (isNew ? ' 미납에 올렸어요' : ' 고쳤어요'));
+        debtBackToPop();
       },
       onDelete: isNew ? null : function () {
         var h = H();
@@ -5163,6 +5198,7 @@
         paintDrawer();
         refreshPendingReports(['finance']);
         K.toast('미납 항목을 지웠어요');
+        debtBackToPop();
       },
       deleteLabel: '지우기'
     });
@@ -5199,6 +5235,7 @@
     paintDrawer();
     refreshPendingReports(['finance']);
     K.toast(item.name + ' ' + won(item.amount) + ' 완납했어요' + (asExpense ? ' · 오늘 지출에 기록했어요' : ''));
+    debtBackToPop();
   }
 
   /* 고정지출·구독 카드 (미납·채무와 같은 모양) */
@@ -7103,13 +7140,13 @@
     try { saving = !!(K.gistInfo && K.gistInfo().saving); } catch (e) { saving = false; }
     var pinned = false;
     try { pinned = !!(K.isPinned && K.isPinned()); } catch (e1) { pinned = false; }
-    /* 왼쪽 하우스/오피스 · 가운데 꾸미기바 · 오른쪽 사용량·날짜·저장·화면 고정·Gist에서 내려받기·📱 */
+    /* 왼쪽 하우스/오피스 · 가운데 꾸미기바 · 오른쪽 사용량·날짜·화면 고정·저장·Gist에서 내려받기·📱 */
     return '<div class="po-bar">'
       + '<span class="po-use u1" data-use="g1" title="제미나이 사용량1" aria-label="제미나이 사용량1">' + esc(poUsePct('g1')) + '</span>'
       + '<span class="po-use u2" data-use="g2" title="제미나이 사용량2" aria-label="제미나이 사용량2">' + esc(poUsePct('g2')) + '</span>'
       + '<span class="po-date">' + K.md(t) + ' ' + weekdayOf(t) + '</span>'
-      + '<button type="button" class="po-save-btn' + (saving ? ' is-busy' : '') + '" data-kh="po-save" aria-label="지금 저장" title="지금 저장"' + (saving ? ' disabled aria-busy="true"' : '') + '>' + PO_SAVE_SVG + '</button>'
       + '<button type="button" class="po-pin-btn' + (pinned ? ' is-pinned' : '') + '" data-kh="po-pin" aria-label="화면 고정" title="화면 고정" aria-pressed="' + (pinned ? 'true' : 'false') + '">✓</button>'
+      + '<button type="button" class="po-save-btn' + (saving ? ' is-busy' : '') + '" data-kh="po-save" aria-label="지금 저장" title="지금 저장"' + (saving ? ' disabled aria-busy="true"' : '') + '>' + PO_SAVE_SVG + '</button>'
       + '<button type="button" class="po-reload-btn" data-kh="po-reload" aria-label="Gist에서 내려받기" title="Gist에서 내려받기">' + PO_PULL_SVG + '</button>'
       + '<button type="button" class="po-phone-btn" data-kh="po-talk" aria-label="케톡 열기" title="케톡">' + PO_PHONE_SVG + '</button>'
       + '</div>';
@@ -8968,14 +9005,17 @@
         }
         break;
       }
-      /* 미납 · 채무 */
-      case 'debt-add': openDebtSheet(''); break;
+      /* 미납 · 채무 — 가계부 맨 위 카드의 관리 팝업에서 시작했으면 끝에 그 팝업으로 돌아와요 */
+      case 'debt-add': debtFromPop = debtInPop(el); openDebtSheet(''); break;
+      case 'debt-edit': debtFromPop = debtInPop(el); openDebtSheet(el.getAttribute('data-id')); break;
       case 'debt-done':
         if (Date.now() - debtLongFired < 800) break;
+        debtFromPop = debtInPop(el);
         openDebtPaySheet(el.getAttribute('data-id')); break;
       case 'debt-pay':
         debtPay(el.getAttribute('data-id'), el.getAttribute('data-expense') === '1'); break;
       case 'debt-del': {
+        debtFromPop = debtInPop(el);
         var delId = el.getAttribute('data-id');
         var hh0 = H();
         hh0.debts = debtStore().filter(function (d) { return d.id !== delId; });
@@ -8983,6 +9023,7 @@
         paintDrawer();
         refreshPendingReports(['finance']);
         K.toast('완납 기록을 지웠어요');
+        debtBackToPop();
         break;
       }
       case 'tab': {
@@ -9991,6 +10032,11 @@
   K.decorOn = function () { return !!poEdit; };
   K.pixelWing = poWing;
   K.financeTopHtml = financeTopHtml;
+  K.debtManageHtml = debtManageHtml;
+  K.debtBrief = function () {
+    var open = debtOpenList();
+    return { n: open.length, total: debtTotal(open) };
+  };
   K.shopPopHtml = shopPopHtml;
   K.dailyDrawerHtml = dailyDrawer;
   K.officeFloorHtml = poFloorHtml;
