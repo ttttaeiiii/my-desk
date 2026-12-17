@@ -886,6 +886,7 @@
       var take = (newW > oldW) || (newW === oldW && Number(r.updatedAt || r.at || 0) > Number(old.updatedAt || old.at || 0));
       var keep = take ? r : old, dup = take ? old : r;
       mergeRecipe(keep, dup);
+      keep.title = String(keep.title || '').trim();
       keep.updatedAt = Date.now();
       out[i] = keep;
       drops.push(dup);
