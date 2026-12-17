@@ -13,7 +13,7 @@
   /* ---------------------------------------------------------
      0. 부서 · 직원 · 도면 좌표
   --------------------------------------------------------- */
-  var DEPT_ORDER = ['finance', 'beauty', 'dog', 'office', 'news', 'work', 'intern'];
+  var DEPT_ORDER = ['finance', 'beauty', 'dog', 'office', 'news', 'work', 'intern', 'life'];
 
   var DEPTS = {
     finance: { name: 'CALCULATE', zone: 'CALCULATE', color: '#f3d6b6', deep: '#c99a6a', floor: '#fdf0e1' },
@@ -28,7 +28,9 @@
     /* 블로그 — 2026-12-06 오피스 위쪽 빈 자리에 새로 만든 글 담당 자리 */
     blog: { name: '블로그', zone: '블로그', color: '#d9ecf7', deep: '#6f9bb5', floor: '#f2fbff' },
     /* 인턴 — 2026-12-05 스터디 담당을 데일리에서 인턴 자리로 옮겼어요 */
-    intern: { name: '인턴', zone: '인턴', color: '#f6ddc4', deep: '#c09466', floor: '#fff7ee' }
+    intern: { name: '인턴', zone: '인턴', color: '#f6ddc4', deep: '#c09466', floor: '#fff7ee' },
+    /* 냉장고 — 2026-12-17 냉장고 탭을 맡은 얼음이 자리 */
+    life: { name: '냉장고', zone: '냉장고', color: '#d6ecfb', deep: '#5f97c4', floor: '#f2faff' }
   };
   /* 옛 기본 이름 → 새 기본 이름 (사용자가 직접 바꾼 이름은 그대로 둬요) */
   var DEPT_OLD_DEFAULT = {
@@ -74,7 +76,9 @@
     /* 2026-12-06 — 블로그 사원(포토)은 사용자가 지운 뒤라 기본 명단에서 빼요.
        쓰고 싶으면 '사원 추가'로 직접 채우면 그때 생겨요. */
     /* 2026-12-05 — 데일리의 스터디 담당을 인턴으로 옮겼어요 */
-    INTJ: { dept: 'intern', rank: '인턴', role: '스터디' }
+    INTJ: { dept: 'intern', rank: '인턴', role: '스터디' },
+    /* 2026-12-17 — 냉장고 탭 담당. 레시피 글이나 캡처를 받아 바로 등록해요 */
+    fridge_bot: { dept: 'life', rank: '사원', role: '냉장고 · 레시피' }
   };
 
   /* 부서별 직원 기본값 — 사용자가 '수정' 창에서 부서를 바꾸면 아래 배열을 다시 채워요 */
@@ -2603,6 +2607,85 @@
     return '맡은 일은 ' + botRole(code) + '이에요. 필요한 걸 적어 주시면 그대로 처리할게요.';
   }
 
+  /* ---------------------------------------------------------
+     얼음이 — 케톡에서 받은 레시피 글·캡처를 냉장고에 바로 등록
+     · 뷰티부장이 인바디 표를 받아 바로 기록하는 것과 같은 결로,
+       답을 기다리지 않고 받은 즉시 IndexedDB + 분할 Gist로 넘겨요.
+  --------------------------------------------------------- */
+  function fridgeBotChat(key, text, photo) {
+    var botMsg = pushMsg(key, { who: 'bot', code: 'fridge_bot', text: '…' });
+    saveH();
+    renderTalk();
+    var F = window.kkFridge;
+    if (!F || !F.botReply) {
+      botMsg.text = '냉장고를 못 열었어요 · 잠시 뒤 다시 말해 주세요';
+      saveH();
+      renderTalk();
+      return;
+    }
+    F.botReply(text, photo).then(function (res) {
+      botMsg.text = (res && res.text) || '등록했어요';
+      saveH();
+      renderTalk();
+      if (res && (res.added || []).length + (res.updated || []).length) {
+        try { K.toast('냉장고에 담았어요'); } catch (e1) { /* 무시 */ }
+      }
+    }).catch(function (err) {
+      var msg = String((err && err.message) || '');
+      if (msg === 'no-key' || msg === 'no-ai' || msg.indexOf('no-key') === 0) {
+        botMsg.text = 'AI 키가 연결되면 사진·글을 읽어 등록할 수 있어요';
+      } else {
+        botMsg.text = '답을 못 했어요 · ' + ((K.geminiErrorText && K.geminiErrorText(err)) || '잠시 뒤 다시');
+      }
+      saveH();
+      renderTalk();
+    });
+  }
+
+  /* 사진 고르기 — 브라우저에서 바로 줄여(긴 쪽 1,100px) 보내요 */
+  function pickTalkPhoto(file) {
+    if (!file || !/^image\//.test(String(file.type || ''))) { K.toast('사진 파일만 올릴 수 있어요'); return; }
+    var url = '';
+    try { url = URL.createObjectURL(file); } catch (e0) { K.toast('사진을 읽지 못했어요'); return; }
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        var c = document.createElement('canvas');
+        var k = Math.min(1, 1100 / Math.max(w, h));
+        c.width = Math.max(1, Math.round(w * k));
+        c.height = Math.max(1, Math.round(h * k));
+        var g = c.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        var dataUrl = c.toDataURL('image/jpeg', 0.72);
+        var t = document.createElement('canvas');
+        var k2 = Math.min(1, 170 / Math.max(w, h));
+        t.width = Math.max(1, Math.round(w * k2));
+        t.height = Math.max(1, Math.round(h * k2));
+        var g2 = t.getContext('2d');
+        g2.fillStyle = '#fff';
+        g2.fillRect(0, 0, t.width, t.height);
+        g2.drawImage(img, 0, 0, t.width, t.height);
+        talkPhoto = {
+          mime: 'image/jpeg',
+          data: String(dataUrl).split(',')[1] || '',
+          thumb: t.toDataURL('image/jpeg', 0.5)
+        };
+        renderTalk();
+      } catch (e1) {
+        K.toast('사진을 읽지 못했어요');
+      }
+      try { URL.revokeObjectURL(url); } catch (e2) { /* 무시 */ }
+    };
+    img.onerror = function () {
+      K.toast('사진을 읽지 못했어요');
+      try { URL.revokeObjectURL(url); } catch (e3) { /* 무시 */ }
+    };
+    img.src = url;
+  }
+
   /* 스크립트에 없는 말에 답할 때 — 제미나이로 답해요 */
   function genericBotReply(code) {
     return '맡은 일은 ' + botRole(code) + '이에요. 필요한 걸 적어 주시면 그대로 처리할게요.';
@@ -3680,7 +3763,9 @@
     office:  [[67.52, 71.48], [76.00, 77.87], [66.82, 84.78], [58.34, 78.39]],
     /* 워크부서 — 예전 탕비실 자리를 둘로 나눠 왼쪽은 인턴, 오른쪽은 워크부서 */
     work:    [[59.01, 80.02], [66.08, 85.34], [55.66, 93.19], [48.59, 87.87]],
-    intern:  [[51.94, 74.69], [59.01, 80.02], [48.59, 87.87], [41.52, 82.54]]
+    intern:  [[51.94, 74.69], [59.01, 80.02], [48.59, 87.87], [41.52, 82.54]],
+    /* 냉장고 — 픽셀룸을 쓰지 않아 자리만 빌려 둬요 */
+    life:    [[51.94, 74.69], [59.01, 80.02], [48.59, 87.87], [41.52, 82.54]]
   };
   /* 말풍선이 위로 뜨므로 구역 안쪽으로 조금 좁혀 걷게 해요 */
   function zoneQuad(key) {
@@ -7799,6 +7884,8 @@
   var openKey = '';
   var drafts = {};
   var chatListScroll = 0;
+  /* 얼음이에게 보낼 사진 — 이 화면에만 잠깐 두고, 보내면 작은 미리보기만 대화에 남겨요 */
+  var talkPhoto = null;
 
   function dmKeys() { return allCodes().map(function (c) { return 'b:' + c; }); }
   function groupKeyByName(name) {
@@ -8045,7 +8132,15 @@
       html += msgHtml(m, key);
     });
     html += '</div>';
+    /* 얼음이(냉장고봇) — 캡처를 그대로 보내면 레시피로 읽어요 */
+    if (code === 'fridge_bot' && talkPhoto) {
+      html += '<div class="kh-attach-prev"><img src="' + esc(talkPhoto.thumb) + '" alt="">'
+        + '<span>사진</span><button type="button" data-kh="talk-photo-x" aria-label="사진 빼기">✕</button></div>';
+    }
     html += '<form class="kh-send" data-kh-form="talk" data-key="' + esc(key) + '">'
+      + (code === 'fridge_bot'
+        ? '<button type="button" class="kh-attach" data-kh="talk-photo" aria-label="사진 보내기" title="사진">📷</button>'
+        : '')
       + '<textarea name="text" rows="1" maxlength="1200" data-kh-draft="' + esc(key) + '" placeholder="메시지" aria-label="메시지">' + esc(drafts[key] || '') + '</textarea>'
       + (key.indexOf('b:') === 0 && K.aiOn()
         ? '<button type="button" class="kh-send-ai" data-kh="ai-ask" data-key="' + esc(key) + '" aria-label="이 직원이 고른 AI에게 묻기" title="이 직원이 고른 AI에게 묻기">🤖</button>'
@@ -8091,7 +8186,8 @@
     var tm = msgAtMs(m);
     var timeTag = tm ? '<em class="kh-m-time">' + esc(clockText(tm)) + '</em>' : '';
     if (m.who === 'me') {
-      return '<div class="kh-m me">' + timeTag + '<div class="kh-mb me">' + linkify(m.text) + '</div></div>';
+      var pic = m.img ? '<img src="' + esc(m.img) + '" alt="">' : '';
+      return '<div class="kh-m me">' + timeTag + '<div class="kh-mb me">' + pic + (m.text ? linkify(m.text) : '') + '</div></div>';
     }
     if (m.who === 'sys') {
       return '<div class="kh-m sys"><span>' + esc(m.text) + '</span></div>';
@@ -8383,16 +8479,23 @@
 
   function sendTalk(key, raw) {
     var text = String(raw || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
-    if (!text) return;
+    var photo = (key === 'b:fridge_bot' && talkPhoto) ? talkPhoto : null;
+    if (!text && !photo) return;
     drafts[key] = '';
     if (key === GROUP_KEYS.vote) {
       startVote(text);
       return;
     }
-    pushMsg(key, { who: 'me', text: text });
+    pushMsg(key, { who: 'me', text: text, img: photo ? photo.thumb : '' });
+    if (photo) { talkPhoto = null; }
 
     if (key.indexOf('b:') === 0) {
       var code = key.slice(2);
+      /* 얼음이 — 레시피 글·캡처를 받으면 바로 냉장고에 등록해요 */
+      if (code === 'fridge_bot') {
+        fridgeBotChat(key, text, photo);
+        return;
+      }
       /* 반짝이 — 보낸 글에서 브랜드·물품·플랫폼·금액·날짜·인스타·가이드라인을 뽑아 리스트에 올려요 */
       if (code === 'ESFP') {
         var paste = null;
@@ -9043,6 +9146,21 @@
         if (Date.now() - friendLongFired < 800) break;
         openChat(el.getAttribute('data-key')); break;
       case 'talk-back': setOpenKey(''); renderTalk(); break;
+      case 'talk-photo': {
+        var inEl = document.createElement('input');
+        inEl.type = 'file';
+        inEl.accept = 'image/*';
+        inEl.style.display = 'none';
+        inEl.addEventListener('change', function () {
+          var f = inEl.files && inEl.files[0];
+          if (f) pickTalkPhoto(f);
+          try { inEl.parentNode && inEl.parentNode.removeChild(inEl); } catch (e0) { /* 무시 */ }
+        });
+        document.body.appendChild(inEl);
+        inEl.click();
+        break;
+      }
+      case 'talk-photo-x': talkPhoto = null; renderTalk(); break;
       case 'friend-edit':
         if (Date.now() - friendLongFired < 800) break;
         openFriendEdit(el.getAttribute('data-bot')); break;
