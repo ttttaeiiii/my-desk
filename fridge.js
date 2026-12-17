@@ -1110,7 +1110,7 @@
     var K = window.KH || {};
     if (!K.callGemini) return Promise.reject(new Error('no-ai'));
     var user = String(text || '').trim() || '이 사진 속 레시피를 냉장고에 등록해 줘.';
-    var opts = { maxTokens: 2200, temperature: 0.25, json: true, timeoutMs: 90000 };
+    var opts = { maxTokens: 3200, temperature: 0.25, json: true, timeoutMs: 90000 };
     if (image && image.data) opts.image = { mime: image.mime || 'image/jpeg', data: image.data };
     return K.callGemini(botSystem(), [], user, opts).then(function (raw) {
       var out = null;
@@ -1120,7 +1120,9 @@
         if (i >= 0 && j > i) { try { out = JSON.parse(body.slice(i, j + 1)); } catch (e2) { out = null; } }
       }
       if (!out || typeof out !== 'object') {
-        return { text: body.slice(0, 400) || '답을 못 했어요', added: [], updated: [] };
+        /* JSON이 잘려 왔으면 원문을 그대로 말풍선에 붓지 않아요 */
+        var txt = /^\s*[\[{]/.test(body) ? '레시피를 다 못 읽었어요 · 사진을 나눠 다시 보내 주세요' : body.slice(0, 400);
+        return { text: txt || '답을 못 했어요', added: [], updated: [] };
       }
       var list = Array.isArray(out.recipes) ? out.recipes : [];
       var reply = String(out.reply || '').trim();
