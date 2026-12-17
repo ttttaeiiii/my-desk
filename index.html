@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=197">
+<link rel="stylesheet" href="app.css?v=198">
 <link rel="stylesheet" href="fridge.css?v=3">
 </head>
 <body data-view="home">
@@ -47,7 +47,7 @@
 
   <!-- ============ 입구: 연보라 하늘 · 초승달 · 아래 뭉게구름 ============ -->
   <section id="home" class="view home active">
-    <!-- ===== 상단 바 한 줄 — 하우스/오피스 · 꾸미기바(가운데) · 사용량·날짜·저장·↻·📱 · ≡ ===== -->
+    <!-- ===== 상단 바 한 줄 — 하우스/오피스 · 사용량·날짜·고정·저장·내려받기·📱 · ≡ ===== -->
     <div class="kk-topbar" id="kk-topbar">
       <div class="wing-bar" role="tablist" aria-label="하우스 오피스">
         <button type="button" class="wing-btn on" data-act="wing" data-wing="house" role="tab" aria-selected="true">
@@ -63,8 +63,7 @@
           <b>냉장고</b>
         </button>
       </div>
-      <div class="ow-hall"><div class="ow-floor" id="office-walkers"></div></div>
-      <div class="ow-decor" id="ow-decor-bar" hidden></div>
+      <div class="kk-top-gap" aria-hidden="true"></div>
       <div class="ow-ctrls" id="po-bar-host"></div>
       <button type="button" class="top-menu-btn" data-act="kk-menu" aria-label="메뉴" aria-haspopup="true"><span aria-hidden="true">≡</span></button>
     </div>
@@ -726,6 +725,6 @@
 <script src="mbti-core.js?v=4"></script>
 <script src="app.js?v=239"></script>
 <script src="holding.js?v=147"></script>
-<script src="fridge.js?v=7"></script>
+<script src="fridge.js?v=8"></script>
 </body>
 </html>

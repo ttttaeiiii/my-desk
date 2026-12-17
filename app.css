@@ -5899,6 +5899,8 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .kk-topbar .ow-decor{flex:1 1 auto;min-width:0}
 .kk-topbar .ow-decor[hidden]{display:none}
 .kk-topbar .ow-ctrls{flex:0 0 auto;margin-left:0}
+/* 2026-12-17 — 상단 꾸미기 바(복도 띠)를 지웠어요 · 탭은 왼쪽, 버튼은 오른쪽 */
+.kk-topbar .kk-top-gap{flex:1 1 auto;min-width:8px;align-self:stretch}
 /* 제미나이 사용량 — % 숫자만 */
 .po-use{
   flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:30px;
@@ -5958,6 +5960,7 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   .kk-topbar{flex-wrap:wrap;row-gap:6px}
   .kk-topbar .wing-bar{order:1;flex:0 0 auto}
   .kk-topbar .ow-hall{order:2;flex:1 1 auto;min-width:56px;height:34px}
+  .kk-topbar .kk-top-gap{order:2;flex:1 1 auto;min-width:8px}
   .kk-topbar .top-menu-btn{order:3}
   .kk-topbar .ow-ctrls{order:4;flex:1 1 100%;margin-left:0}
   .kk-topbar .ow-ctrls .po-bar{justify-content:flex-end;gap:6px}

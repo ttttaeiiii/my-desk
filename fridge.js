@@ -812,6 +812,47 @@
     return out.map(function (x) { return normRecipe(x); }).filter(Boolean);
   }
 
+  /* 정형 레시피 글 — 제미나이 없이 바로 읽어요
+     · 첫 줄이 제목이고 그 아래 '주재료/재료 · 양념 · 조리 순서' 처럼 이름표가 붙은 글,
+       또는 레시피 JSON 만 로컬로 처리해요. 이름표가 없는 자유 글·질문은 그대로 AI로 넘겨요. */
+  var TYPED_TAG = /(?:^|\n)[\s#*>\-]*(?:메인\s*재료|주재료|재료|양념장|양념|시즈닝|소스|조리\s*순서|조리법|만드는\s*법|조리|순서|칼로리|열량)\s*[:：]/;
+  function typedRecipes(raw) {
+    var text = String(raw || '').trim();
+    if (!text) return [];
+    var json = /^[\[{]/.test(text);
+    if (!json && !TYPED_TAG.test(text)) return [];
+    var list = parseBulk(text);
+    if (json && !list.length) {
+      /* 레시피 하나만 담긴 JSON({title:...})도 받아요 */
+      try {
+        var solo = normRecipe(JSON.parse(text));
+        if (solo) list = [solo];
+      } catch (e) { /* 무시 */ }
+    }
+    return (list || []).filter(function (r) {
+      if (!r || !r.title) return false;
+      /* '내가 가진 재료:' 처럼 물음·이름표로 끝나는 줄은 요리 이름이 아니에요 */
+      if (/[:：?？]\s*$/.test(r.title)) return false;
+      return !!(r.main.length || r.seasoning.length || r.steps.length);
+    });
+  }
+
+  /* 등록 결과 말풍선 — AI 등록과 로컬 등록이 같은 문장을 써요 */
+  function regLines(res) {
+    var lines = [];
+    if (res.added.length) {
+      lines.push(res.added.length === 1
+        ? '냉장고에 ' + res.added[0] + ' 등록했어요'
+        : '냉장고에 ' + res.added.length + '개 등록했어요 — ' + res.added.slice(0, 3).join(' · ') + (res.added.length > 3 ? ' 외' : ''));
+    }
+    if (res.updated.length) {
+      lines.push(res.updated.length === 1
+        ? '냉장고에 ' + res.updated[0] + ' 다시 정리했어요'
+        : '냉장고에 ' + res.updated.length + '개 다시 정리했어요');
+    }
+    return lines;
+  }
+
   /* 파일에서 들어온 재료 — 같은 이름은 값만 새로 */
   function upsertItems(list) {
     var out = [];
@@ -1106,8 +1147,15 @@
   }
   function botReply(text, image) {
     var K = window.KH || {};
-    if (!K.callGemini) return Promise.reject(new Error('no-ai'));
     var user = String(text || '').trim() || '이 사진 속 레시피를 냉장고에 등록해 줘.';
+    /* 정형 레시피 글은 AI를 기다리지 않고 바로 담아요 (사진이 붙은 건 AI가 읽어요) */
+    var typed = (image && image.data) ? [] : typedRecipes(user);
+    if (typed.length) {
+      return addRecipes(typed).then(function (res) {
+        return { text: regLines(res).join('\n') || '냉장고에 등록했어요', added: res.added, updated: res.updated };
+      });
+    }
+    if (!K.callGemini) return Promise.reject(new Error('no-ai'));
     var opts = { maxTokens: 3200, temperature: 0.25, json: true, timeoutMs: 90000 };
     if (image && image.data) opts.image = { mime: image.mime || 'image/jpeg', data: image.data };
     return K.callGemini(botSystem(), [], user, opts).then(function (raw) {
@@ -1128,16 +1176,8 @@
       return addRecipes(list).then(function (res) {
         var lines = [];
         if (reply) lines.push(reply);
-        if (res.added.length) {
-          lines.push(res.added.length === 1
-            ? '냉장고에 ' + res.added[0] + ' 등록했어요'
-            : '냉장고에 ' + res.added.length + '개 등록했어요 — ' + res.added.slice(0, 3).join(' · ') + (res.added.length > 3 ? ' 외' : ''));
-        }
-        if (res.updated.length) {
-          lines.push(res.updated.length === 1
-            ? '냉장고에 ' + res.updated[0] + ' 다시 정리했어요'
-            : '냉장고에 ' + res.updated.length + '개 다시 정리했어요');
-        }
+        var regs = regLines(res);
+        if (regs.length) lines = lines.concat(regs);
         return { text: lines.join('\n'), added: res.added, updated: res.updated };
       });
     });
@@ -1299,6 +1339,7 @@
     addRecipes: addRecipes,
     botReply: botReply,
     parseBulk: parseBulk,
+    typedRecipes: typedRecipes,
     hasUnpushed: function () { return st.loaded && hasUnpushed(); },
     gistFiles: gistFiles,
     applyGistFiles: applyGistFiles,
