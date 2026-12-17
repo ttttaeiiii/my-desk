@@ -368,7 +368,7 @@
     if (zone === 'freezer') {
       [1, 2, 3].forEach(function (n) {
         var sub = list.filter(function (it) { return Number(it.sub || 1) === n; });
-        html += '<div class="fr-sub-box"><div class="fr-sub-h">' + n + '</div>';
+        html += '<div class="fr-sub-box"><div class="fr-sub-h">' + n + '칸</div>';
         html += sub.length ? sub.map(itemRowHtml).join('') : '<div class="fr-none">없음</div>';
         html += '</div>';
       });
