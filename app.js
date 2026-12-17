@@ -1383,6 +1383,8 @@
     base.diet = normalizeDiet(saved.diet || base.diet);
     base.sleep = normalizeSleep(saved.sleep || base.sleep);
     base.ledger = normalizeLedger(saved.ledger || base.ledger);
+    /* 가계부 보관 기간 — 앱을 열 때도 한 번 정리해요 (1년 지난 일간은 연·월 요약만 남김) */
+    try { pruneLedgerRetention(base.ledger); } catch (ePr0) { /* 무시 */ }
     base.diy = normalizeDiy(saved.diy || base.diy);
     if (saved.holding && typeof saved.holding === 'object') {
       base.holding = saved.holding;
