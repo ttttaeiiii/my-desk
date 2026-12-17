@@ -3286,10 +3286,30 @@
     return html;
   }
 
+  /* 내역 한 줄 — 월 전체 목록과 날짜별 기록 영역이 함께 써요 */
+  function ledgerItemHtml(it, noPick) {
+    var d = parseKey(it.date);
+    var cls = it.type === 'income' ? ' in' : (it.type === 'saving' ? ' sv' : (it.type === 'saving_out' ? ' sv-out' : ''));
+    var sign = it.type === 'income' ? '+' : (it.type === 'saving' ? '→ ' : (it.type === 'saving_out' ? '← ' : '-'));
+    var label = it.type === 'saving' ? '저금' : (it.type === 'saving_out' ? '출금' : (it.type === 'income' ? '수입' : '지출'));
+    var html = '<li class="ld-item' + cls + (!noPick && it.date === ledgerDayFocus ? ' pick' : '') + '" data-date="' + esc(it.date) + '">';
+    html += '<button type="button" class="ld-main" data-act="ledger-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text || '내역') + ' 수정">';
+    html += '<span class="ld-day">' + (d.getMonth() + 1) + '/' + d.getDate() + '</span>';
+    html += '<span class="ld-text">' + esc(it.text || label) + '</span>';
+    html += '<b class="ld-amt">' + sign + wonText(it.amount) + '</b>';
+    html += '</button>';
+    html += '<button type="button" class="ld-del" data-act="ledger-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text || '내역') + ' 삭제">✕</button>';
+    html += '</li>';
+    return html;
+  }
+
   function ledgerInnerHtml(skipBudget, skipCal) {
     var ym = ledgerMonth;
     var sum = ledgerSum(ym);
     var items = ledgerItemsOf(ym);
+    /* 달력에서 콕 집은 날 — 이번 달 날짜일 때만 그 날 기록 영역과 입력 날짜에 써요 */
+    var dayPick = (ledgerDayFocus && ledgerDayFocus.slice(0, 7) === ym) ? ledgerDayFocus : '';
+    var formDate = dayPick || (ym === todayKey().slice(0, 7) ? todayKey() : ym + '-01');
 
     var html = '';
     /* 비서봇(꼼꼼이·추진이·알뜰이…) 인사는 오른쪽 위 ≡ 업무 브리핑으로 옮겼어요 */
@@ -3329,29 +3349,34 @@
       + '<b>' + ym.slice(0, 4) + '년 ' + Number(ym.slice(5, 7)) + '월 합계</b>'
       + '<button type="button" data-act="ledger-next" aria-label="다음 달">›</button></div>';
 
+    /* 달력에서 콕 집은 날 — 합계 바로 아래에 그 날 기록만 모아 보여 줘요 */
+    if (dayPick) {
+      var pd = parseKey(dayPick);
+      var dayItems = items.filter(function (it) { return it && it.date === dayPick; });
+      html += '<section class="ld-dayfocus" aria-label="' + (pd.getMonth() + 1) + '월 ' + pd.getDate() + '일 기록">';
+      html += '<div class="ld-dayfocus-h"><b>' + (pd.getMonth() + 1) + '월 ' + pd.getDate() + '일 기록</b>'
+        + '<button type="button" class="ld-dayfocus-all" data-act="ledger-day-clear">전체 보기</button></div>';
+      html += '<ul class="ld-list">';
+      if (!dayItems.length) html += '<li class="ld-empty">내역이 없어요</li>';
+      dayItems.forEach(function (it) { html += ledgerItemHtml(it, true); });
+      html += '</ul></section>';
+    }
+
     html += '<form class="ld-form" id="ledger-form" autocomplete="off">'
-      + '<input type="date" name="date" value="' + esc(ym === todayKey().slice(0, 7) ? todayKey() : ym + '-01') + '" aria-label="날짜">'
+      + '<input type="date" name="date" value="' + esc(formDate) + '" aria-label="날짜">'
       + '<select name="type" aria-label="구분"><option value="expense">지출</option><option value="income">수입</option><option value="saving">저금</option><option value="saving_out">출금</option></select>'
       + '<input type="text" name="text" maxlength="40" placeholder="내역" aria-label="내역">'
       + '<input type="text" name="amount" inputmode="numeric" maxlength="12" placeholder="금액" aria-label="금액">'
+      + '<div class="ld-quick-chips">'
+      + ['배달', '캐시백', '일급', '교통비'].map(function (w) {
+        return '<button type="button" class="ld-qchip" data-act="ledger-chip" data-chip="' + esc(w) + '">' + esc(w) + '</button>';
+      }).join('')
+      + '</div>'
       + '<button type="submit" class="ld-add">추가</button></form>';
 
     html += '<ul class="ld-list">';
     if (!items.length) html += '<li class="ld-empty">내역이 없어요</li>';
-    items.forEach(function (it) {
-      var d = parseKey(it.date);
-      var cls = it.type === 'income' ? ' in' : (it.type === 'saving' ? ' sv' : (it.type === 'saving_out' ? ' sv-out' : ''));
-      var sign = it.type === 'income' ? '+' : (it.type === 'saving' ? '→ ' : (it.type === 'saving_out' ? '← ' : '-'));
-      var label = it.type === 'saving' ? '저금' : (it.type === 'saving_out' ? '출금' : (it.type === 'income' ? '수입' : '지출'));
-      html += '<li class="ld-item' + cls + (it.date === ledgerDayFocus ? ' pick' : '') + '" data-date="' + esc(it.date) + '">';
-      html += '<button type="button" class="ld-main" data-act="ledger-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text || '내역') + ' 수정">';
-      html += '<span class="ld-day">' + (d.getMonth() + 1) + '/' + d.getDate() + '</span>';
-      html += '<span class="ld-text">' + esc(it.text || label) + '</span>';
-      html += '<b class="ld-amt">' + sign + wonText(it.amount) + '</b>';
-      html += '</button>';
-      html += '<button type="button" class="ld-del" data-act="ledger-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text || '내역') + ' 삭제">✕</button>';
-      html += '</li>';
-    });
+    items.forEach(function (it) { html += ledgerItemHtml(it); });
     html += '</ul>';
     return html;
   }
@@ -3364,36 +3389,29 @@
     if (kkPopKind === 'ledger') { try { kkPopRender(); } catch (e) { /* 무시 */ } }
   }
 
-  /* 달력에서 날짜를 콕 — 아래 입력칸 날짜를 맞추고, 그날 내역을 표시해요 */
+  /* 달력에서 날짜를 콕 — 합계 아래에 그날 기록을 모으고, 입력칸 날짜도 맞춰요. 같은 날을 한 번 더 누르면 풀려요 */
   function ledgerPickDay(key) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(key || ''))) return;
+    if (ledgerDayFocus === key) {
+      ledgerDayFocus = '';
+      renderLedger();
+      return;
+    }
     ledgerDayFocus = key;
-    var form = $('#ledger-form');
-    var dateEl = form ? form.querySelector('[name=date]') : null;
-    if (dateEl) dateEl.value = key;
-    $all('.ld-cal-cell').forEach(function (c) {
-      c.classList.toggle('pick', c.getAttribute('data-date') === key);
-    });
-    var firstPick = null;
-    $all('.ld-item').forEach(function (li) {
-      var on = li.getAttribute('data-date') === key;
-      li.classList.toggle('pick', on);
-      if (on && !firstPick) firstPick = li;
-    });
-    if (firstPick) { try { firstPick.scrollIntoView({ block: 'center' }); } catch (e) { /* 무시 */ } }
+    ledgerMonth = key.slice(0, 7);
+    renderLedger();
     var d = parseKey(key);
     var label = (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
     var sum = 0;
     ledgerItemsOf(ledgerMonth).forEach(function (it) {
       if (it && it.date === key && it.type === 'expense') sum += Number(it.amount || 0);
     });
-    toast(sum
-      ? label + ' 지출 ' + wonText(sum) + ' · 아래에 입력할 날짜도 맞췄어요'
-      : label + '로 입력 날짜를 맞췄어요');
+    toast(sum ? label + ' 지출 ' + wonText(sum) : label + ' 기록을 모았어요');
   }
 
   function openLedger() {
     ledgerMonth = todayKey().slice(0, 7);
+    if (ledgerDayFocus && ledgerDayFocus.slice(0, 7) !== ledgerMonth) ledgerDayFocus = '';
     if (!ledgerEl) ledgerEl = $('#ledger');
     if (!ledgerEl) return;
     var wasHidden = ledgerEl.hidden;
@@ -3424,6 +3442,7 @@
     ledgerOf().items.push(item);
     save();
     ledgerMonth = d.slice(0, 7);
+    if (ledgerDayFocus && ledgerDayFocus.slice(0, 7) !== ledgerMonth) ledgerDayFocus = '';
     renderLedger();
     return item;
   }
@@ -3446,6 +3465,7 @@
     });
     save();
     ledgerMonth = date.slice(0, 7);
+    if (ledgerDayFocus && ledgerDayFocus.slice(0, 7) !== ledgerMonth) ledgerDayFocus = '';
     renderLedger();
     toast('기록했어요');
   }
@@ -3486,6 +3506,7 @@
         it.text = String(v.text || '').trim();
         it.amount = amount;
         ledgerMonth = it.date.slice(0, 7);
+        if (ledgerDayFocus && ledgerDayFocus.slice(0, 7) !== ledgerMonth) ledgerDayFocus = '';
         save();
         renderLedger();
         toast('저장했어요');
@@ -10311,6 +10332,19 @@
       case 'ledger-day':
         ledgerPickDay(el.getAttribute('data-date'));
         break;
+      case 'ledger-day-clear':
+        ledgerDayFocus = '';
+        renderLedger();
+        break;
+      case 'ledger-chip': {
+        var chipForm = $('#ledger-form');
+        if (!chipForm) break;
+        var chipText = chipForm.querySelector('[name=text]');
+        var chipAmt = chipForm.querySelector('[name=amount]');
+        if (chipText) chipText.value = el.getAttribute('data-chip') || '';
+        if (chipAmt) { try { chipAmt.focus(); } catch (eChip) { /* 무시 */ } }
+        break;
+      }
       case 'ledger-del':
         ledgerDelete(el.getAttribute('data-id'));
         break;
@@ -15371,8 +15405,24 @@
     return out;
   }
 
+  /* 상단 ✓ 화면 고정 — 켜면 제목이 '케로왕국 📌'이 돼 PC 사이드바(AutoHotkey)가 사이드로 숨기지 않아요 */
+  var khPinOn = false;
+  try { khPinOn = window.sessionStorage.getItem('kk-pin') === '1'; } catch (ePin0) { khPinOn = false; }
+  function khPinPaint() {
+    try { document.title = khPinOn ? '케로왕국 📌' : '케로왕국'; } catch (ePin1) { /* 무시 */ }
+  }
+  function togglePin() {
+    khPinOn = !khPinOn;
+    try { window.sessionStorage.setItem('kk-pin', khPinOn ? '1' : '0'); } catch (ePin2) { /* 무시 */ }
+    khPinPaint();
+    try { if (window.KH && KH.paintTopBar) KH.paintTopBar(); } catch (ePin3) { /* 무시 */ }
+  }
+  khPinPaint();
+
   window.KH = {
     state: function () { return state; },
+    togglePin: togglePin,
+    isPinned: function () { return khPinOn; },
     save: save,
     diyState: diyState,
     isHoldingName: function (name) {

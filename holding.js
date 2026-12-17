@@ -7101,12 +7101,15 @@
     var t = K.todayKey();
     var saving = false;
     try { saving = !!(K.gistInfo && K.gistInfo().saving); } catch (e) { saving = false; }
-    /* 왼쪽 하우스/오피스 · 가운데 꾸미기바 · 오른쪽 사용량·날짜·저장·Gist에서 내려받기·📱 */
+    var pinned = false;
+    try { pinned = !!(K.isPinned && K.isPinned()); } catch (e1) { pinned = false; }
+    /* 왼쪽 하우스/오피스 · 가운데 꾸미기바 · 오른쪽 사용량·날짜·저장·화면 고정·Gist에서 내려받기·📱 */
     return '<div class="po-bar">'
       + '<span class="po-use u1" data-use="g1" title="제미나이 사용량1" aria-label="제미나이 사용량1">' + esc(poUsePct('g1')) + '</span>'
       + '<span class="po-use u2" data-use="g2" title="제미나이 사용량2" aria-label="제미나이 사용량2">' + esc(poUsePct('g2')) + '</span>'
       + '<span class="po-date">' + K.md(t) + ' ' + weekdayOf(t) + '</span>'
       + '<button type="button" class="po-save-btn' + (saving ? ' is-busy' : '') + '" data-kh="po-save" aria-label="지금 저장" title="지금 저장"' + (saving ? ' disabled aria-busy="true"' : '') + '>' + PO_SAVE_SVG + '</button>'
+      + '<button type="button" class="po-pin-btn' + (pinned ? ' is-pinned' : '') + '" data-kh="po-pin" aria-label="화면 고정" title="화면 고정" aria-pressed="' + (pinned ? 'true' : 'false') + '">✓</button>'
       + '<button type="button" class="po-reload-btn" data-kh="po-reload" aria-label="Gist에서 내려받기" title="Gist에서 내려받기">' + PO_PULL_SVG + '</button>'
       + '<button type="button" class="po-phone-btn" data-kh="po-talk" aria-label="케톡 열기" title="케톡">' + PO_PHONE_SVG + '</button>'
       + '</div>';
@@ -8885,6 +8888,7 @@
         break;
       case 'po-staff-add': openStaffAdd(); break;
       case 'po-save': if (K.saveNow) K.saveNow(); break;
+      case 'po-pin': if (K.togglePin) K.togglePin(); break;
       case 'po-reload': if (K.pullNow) K.pullNow(); break;
       case 'staff-add': openStaffAdd(); break;
       case 'friends-edit':
@@ -10704,6 +10708,7 @@
     if (!Array.isArray(h.dogIdeas.items)) h.dogIdeas.items = [];
     if (!Array.isArray(h.dogIdeas.seen)) h.dogIdeas.seen = [];
     if (typeof h.dogIdeas.day !== 'string') h.dogIdeas.day = '';
+    if (typeof h.dogIdeas.lastErr !== 'string') h.dogIdeas.lastErr = '';
     return h.dogIdeas;
   }
   /* 글감 담당 — 인턴 중 이름이나 맡은 업무에 '반글'이 있는 사원이 맡아요.
@@ -10800,19 +10805,21 @@
     srcRepaint();
     st.tryAt = Date.now();
     try { saveH(); } catch (e0) { /* 무시 */ }
-    /* 2026-12-15 — 시간 초과로 ↻가 안 되던 문제
-       · 프롬프트에는 최근 40개만 실어 가볍게
-       · Pro에 22초, 전체 65초까지만 기다리고, Pro가 느리면 Flash로 내려와요
-       · Flash로 내려올 때는 생각(thinking)을 꺼서(fastOnFallback) 3~5초 안에 답하게 해요
-       · 그래도 안 끝나면 68초 워치독이 '찾는 중…'을 강제로 내려요 */
+    /* 2026-12-17 — 하루 1회 글감 3개는 빠르고 가벼운 작업이라 Flash로 바로, 18초 안에?
+       · fast:true (Flash 즉시 · thinking 꺼짐) · Pro는 건너뛰어요
+       · 그래도 안 끝나면 20초 워치독이 '찾는 중…'을 강제로 내리고, 실패 원인은 st.lastErr에 남겨요 */
     var runTag = ++ideaSeq;
     window.setTimeout(function () {
       if (runTag !== ideaSeq || !ideaBusy) return;
       ideaSeq++;              /* 늦게 오는 옛 답은 버려요 */
       ideaBusy = false;
+      try {
+        var sw = dogIdeaState();
+        if (sw.day !== t || !sw.items.length) { sw.lastErr = '시간 초과'; saveH(); }
+      } catch (ew) { /* 무시 */ }
       srcRepaint();
       if (force) K.toast('글감을 받지 못했어요 (시간 초과)');
-    }, 68000);
+    }, 20000);
     function finish(ok, text, why) {
       if (runTag !== ideaSeq) return;   /* 이미 워치독이 접은 작업 */
       ideaBusy = false;
@@ -10822,10 +10829,15 @@
         s2.items = text;
         s2.seen = seen.concat(text).slice(-200);
         s2.tryAt = 0;
+        s2.lastErr = '';
         saveH();
         srcRepaint();
         if (force) K.toast('새 글감을 받아 왔어요');
       } else {
+        /* 자동 실행이 실패해도 원인을 남겨 카드에 바로 보여 줘요 — 10분 쿨다운(st.tryAt) 동안은 다시 부르지 않아요 */
+        var s3 = dogIdeaState();
+        s3.lastErr = why || '알 수 없는 이유';
+        try { saveH(); } catch (eS) { /* 무시 */ }
         srcRepaint();
         if (force) K.toast('글감을 받지 못했어요 (' + (why || '알 수 없는 이유') + ')');
       }
@@ -10833,8 +10845,8 @@
     try {
       var run = K.callGemini(sys, [], user, {
         maxTokens: 1800, temperature: 0.95,
-        smart: true, proOnce: true, fastOnFallback: true,
-        perModelMs: 22000, timeoutMs: 65000, json: false
+        fast: true, smart: false, proOnce: false, fastOnFallback: true,
+        perModelMs: 8000, timeoutMs: 18000, json: false
       });
       if (!run || typeof run.then !== 'function') { finish(false, null, '연결 실패'); return; }
       run.then(function (text) {
@@ -10878,7 +10890,9 @@
       });
       html += '</div>';
     } else {
-      html += '<p class="wk-idea-empty">' + (ideaBusy ? '글감을 찾는 중…' : '오늘의 글감을 기다리고 있어요') + '</p>';
+      var missHtml = ideaBusy ? '글감을 찾는 중…'
+        : (st.lastErr ? ('오늘 글감을 못 가져왔어요 (' + esc(st.lastErr) + ')') : '오늘의 글감을 기다리고 있어요');
+      html += '<p class="wk-idea-empty">' + missHtml + '</p>';
     }
     html += '</div>';
     return html;
