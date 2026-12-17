@@ -13249,9 +13249,9 @@
       html += '<div class="ai-actions">';
       html += '<button class="ai-btn ghost" data-act="gist-push"' + (gist.busy ? ' disabled' : '') + '>이 기기 내용 올리기</button>';
       html += '<button class="ai-btn ghost" data-act="gist-pull"' + (gist.busy ? ' disabled' : '') + '>Gist에서 내려받기</button>';
-      html += '<button class="ai-btn danger" data-act="gist-disconnect">연결 해제</button>';
       html += '</div>';
-      html += '<div class="ai-actions"><button class="ai-btn backup" data-act="open-backup">📋 백업하기</button></div>';
+      html += '<div class="ai-actions"><button class="ai-btn backup" data-act="open-backup">📋 백업하기</button>'
+        + '<button class="ai-btn danger" data-act="gist-disconnect">연결 해제</button></div>';
       html += '<p class="ai-note">올리기와 내려받기는 상단 ↑·↓ 버튼이나 위의 두 버튼을 직접 눌렀을 때만 움직여요. 앱을 열거나 화면을 바꿔도 저절로 올리거나 내려받지 않아요. 단톡방 대화는 이 기기에만 남겨요. 토큰은 이 기기(브라우저 localStorage)에만 있어요.</p>';
     } else {
       html += '<form class="ai-form" id="gist-form">'
