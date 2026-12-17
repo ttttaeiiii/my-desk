@@ -241,7 +241,10 @@
     ['리뉴엣 리클레어 페이스 크림 포 브라이트닝 앤 글로우', '크림 · 수분·화사한 톤업'],
     ['타이드온스킨 펩타이드 배리어 크림', '크림 · 장벽 회복·보습'],
     /* 2026-12-05 새로 산 세럼 — 이미 목록에 있으면 한 번만 더해요(migratedNesipic) */
-    ['네시픽 라이스 펩타 콜라겐 글로우 밀키 세럼', '세럼 · 속건조·결광·탄력 (모닝·나이트)']
+    ['네시픽 라이스 펩타 콜라겐 글로우 밀키 세럼', '세럼 · 속건조·결광·탄력 (모닝·나이트)'],
+    /* 2026-12-17 새로 산 미스트 2종 — 이미 목록에 있으면 한 번만 더해요(migratedMist261217) */
+    ['케이-베리어 컴플렉스 카니카 리커버리 에센스 미스트', '미스트 · 진정·장벽 (아르니카 10%·병풀·PDRN)'],
+    ['비오진 알부민 멜라리셋 토닝 미스트', '미스트 · 미백·광채 (알부민·콜라겐·2중 기능성)']
   ];
 
   /* ---------------------------------------------------------
@@ -407,7 +410,9 @@
     { re: /더마컴비안트|펩타이드 ?크림/, kind: '크림', actives: '펩타이드·탄력·장벽', when: 'pm', memo: '목까지' },
     { re: /리뉴엣|리클레어/, kind: '크림', actives: '나이아신아마이드·브라이트닝·톤업', when: 'both', memo: '' },
     { re: /타이드온스킨|배리어 ?크림/, kind: '크림', actives: '펩타이드·세라마이드·장벽', when: 'both', memo: '' },
-    { re: /네시픽|밀키 ?세럼/, kind: '세럼', actives: NESIPIC_ACTIVES, when: 'both', memo: '앰플과 겹치지 않게 1개만 · T존은 얇게' }
+    { re: /네시픽|밀키 ?세럼/, kind: '세럼', actives: NESIPIC_ACTIVES, when: 'both', memo: '앰플과 겹치지 않게 1개만 · T존은 얇게' },
+    { re: /카니카/, kind: '미스트', actives: '아르니카·병풀·식물성 PDRN·카페인·진정·장벽·수분', when: 'both', memo: '수시로 뿌려요' },
+    { re: /비오진|알부민/, kind: '미스트', actives: '알부민·콜라겐·미백·주름개선·광채·수분', when: 'both', memo: '흔들어 뿌리기 · 미백·주름 2중 기능성' }
   ];
 
   function prodKindFromName(name) {
@@ -463,6 +468,40 @@
       });
     }
     st.migratedNesipic = true;
+    return st;
+  }
+
+  /* 2026-12-17 새로 산 미스트 2종 — 목록에 없을 때 한 번만 더해요.
+     · 표시(migratedMist261217)가 없을 때만 돌아서 사용자가 지우면 다시 살아나지 않아요.
+     · 사용자가 직접 고친 목록은 건드리지 않고 뒤에 붙이기만 해요. */
+  var MIST_261217 = [
+    {
+      id: 'p-canica-261217', name: '케이-베리어 컴플렉스 카니카 리커버리 에센스 미스트',
+      kind: '미스트', actives: '아르니카·병풀·식물성 PDRN·카페인·진정·장벽·수분', when: 'both',
+      memo: '수시로 뿌려요', role: '미스트 · 진정·장벽 (아르니카 10%·병풀·PDRN)'
+    },
+    {
+      id: 'p-beogin-261217', name: '비오진 알부민 멜라리셋 토닝 미스트',
+      kind: '미스트', actives: '알부민·콜라겐·미백·주름개선·광채·수분', when: 'both',
+      memo: '흔들어 뿌리기 · 미백·주름 2중 기능성', role: '미스트 · 미백·광채 (알부민·콜라겐)'
+    }
+  ];
+  var MIST_261217_RES = [/카니카/, /비오진|알부민/];
+  function ensureMists261217(st) {
+    if (!Array.isArray(st.products)) st.products = [];
+    MIST_261217.forEach(function (base, i) {
+      var re = MIST_261217_RES[i];
+      var hit = st.products.some(function (p) {
+        return p && (normTitle(p.name) === normTitle(base.name) || re.test(normTitle(p.name)));
+      });
+      if (!hit) {
+        st.products.push({
+          id: base.id, name: base.name, kind: base.kind, actives: base.actives,
+          when: base.when, memo: base.memo, role: base.role
+        });
+      }
+    });
+    st.migratedMist261217 = true;
     return st;
   }
 
@@ -611,35 +650,56 @@
     if (!vals) return '';
     return SKIN_ITEMS.map(function (it) { return it.label + ' ' + vals[it.key]; }).join(' · ');
   }
-  /* 저장된 체크·추천 (오늘 것) */
+  /* 저장된 체크·추천 (오늘 것) — 보유 화장품이 바뀌면(추가·수정·삭제) 늘 지금 목록으로 다시 골라요 */
   function skinSummary() {
     var vals = skinValues();
     if (!vals) return null;
     var s = skinToday();
-    var plan = (s && s.plan) || skinPlan(vals);
+    var plan = skinPlan(vals);
+    if (s) s.plan = plan;
     return { vals: vals, plan: plan, label: skinLabelOf(vals), date: s.date };
   }
 
-  /* ---- 보유 화장품의 종류·성분으로 고르기 ---- */
-  function prodPool(kinds) {
-    return (state.products || []).filter(function (p) {
-      return p && kinds.indexOf(prodKind(p)) >= 0;
-    });
+  /* ---- 보유 화장품의 종류·성분으로 고르기 ----
+     제품 이름을 코드에 박아 두지 않고, 지금 state.products 의 종류·핵심 성분·언제 로만 골라요.
+     목록에서 빼면 다음 계산부터 바로 후보에서 빠지고, 새로 넣으면 성분에 맞게 올라와요. */
+  var PROD_TAGS = [
+    { tag: 'sooth', re: /진정|어성초|시카|병풀|센텔라|카니카|아르니카|마데카/ },
+    { tag: 'hydra', re: /수분|보습|촉촉|히알루론|아쿠아|하이드라|속건조/ },
+    { tag: 'barrier', re: /장벽|세라마이드|배리어|회복|리커버리|재생/ },
+    { tag: 'firm', re: /펩타이드|탄력|콜라겐|리프팅|주름|스쿠알란/ },
+    { tag: 'bright', re: /글루타치온|미백|톤업|브라이트닝|나이아신|멜라|비타민C|알부민/ },
+    { tag: 'glow', re: /쌀발효|결광|글로우|광채|밀키/ },
+    { tag: 'repair', re: /PDRN|피디알엔|스네일|달팽이|뮤신/ },
+    { tag: 'exfo', re: /각질|AHA|BHA|PHA|필링|레티놀|모공/ },
+    { tag: 'light', re: /산뜻|가볍|오일프리|오일 프리/ },
+    { tag: 'neck', re: /목까지|목주름/ }
+  ];
+  function prodTags(p) {
+    var t = prodActivesText(p) + ' ' + String((p && p.memo) || '');
+    var out = {};
+    PROD_TAGS.forEach(function (x) { if (x.re.test(t)) out[x.tag] = true; });
+    if (prodKind(p) === '각질·스페셜') out.exfo = true;
+    return out;
   }
-  /* prefer 에 맞는 성분을 먼저, avoid 에 걸리는 제품은 빼고 한 개 */
-  function pickProd(kinds, prefer, avoid) {
-    var list = prodPool(kinds);
-    var best = null, bestScore = -99;
+  /* kinds: 종류 후보 · when: 'am'/'pm' (모닝만·나이트만 표시를 지켜요)
+     want: 오늘 피부에 맞는 성분 이름표 (앞에 있을수록 무겁게) · skipExfo: 각질·고기능은 빼기 */
+  function pickProd(kinds, when, want, skipExfo) {
+    var list = (state.products || []).filter(function (p) {
+      if (!p || kinds.indexOf(prodKind(p)) < 0) return false;
+      var w = p.when || 'both';
+      if (when === 'am' && w === 'pm') return false;
+      if (when === 'pm' && w === 'am') return false;
+      if (skipExfo && prodTags(p).exfo) return false;
+      return true;
+    });
+    var best = null, bestScore = -1e9;
     list.forEach(function (p) {
-      var t = prodActivesText(p);
-      if (avoid && avoid.test(t)) return;
+      var tags = prodTags(p);
       var score = 0;
-      if (prefer) {
-        /* 같은 규칙 안의 키워드가 몇 개나 맞는지까지 세요 (진정·회복·PDRN 셋 다 맞으면 더 위) */
-        var hits = t.match(new RegExp(prefer.source, 'g'));
-        if (hits) score = hits.length + 1;
-        score += list.indexOf(p) * -0.01;
-      }
+      (want || []).forEach(function (tag, i) { if (tags[tag]) score += (want.length - i); });
+      /* 같은 점수면 목록에 먼저 있는 것 — 사용자가 정한 차례를 따라요 */
+      score = score * 100 - list.indexOf(p);
       if (score > bestScore) { bestScore = score; best = p; }
     });
     return best ? best.name : '';
@@ -662,36 +722,38 @@
     var note = '';
 
     /* 모닝 */
-    var mToner = pickProd(['토너', '미스트'], sensHigh ? /어성초|진정|시카|병풀/ : /수분|진정|결광/, /각질|레티놀/);
+    var mToner = pickProd(['토너', '미스트'], 'am',
+      sensHigh ? ['sooth', 'barrier', 'hydra'] : (dryHigh ? ['hydra', 'glow', 'sooth'] : ['hydra', 'sooth', 'glow']), true);
     if (mToner) morning.push({ t: mToner, n: sensHigh ? '진정부터' : '수분 결 정돈' });
     var mSerum = '';
     var mNote = '';
-    if (dullHigh) { mSerum = pickProd(AM, /미백|글루타치온|나이아신|비타민C|톤업|브라이트닝/, /레티놀/); mNote = '칙칙함 · 톤업'; }
-    else if (dryHigh) { mSerum = pickProd(AM, /콜라겐|쌀발효|결광|수분|보습|히알루론/, /레티놀/); mNote = '속건조 · 결광'; }
-    else if (oilHigh) { mSerum = pickProd(['에센스', '세럼'], /수분|결광|산뜻|가벼/, /각질|레티놀/); mNote = 'T존 가벼운 수분'; }
-    else { mSerum = pickProd(AM, /수분|결광|진정/, /레티놀/); mNote = '수분 결 정돈'; }
+    if (dullHigh) { mSerum = pickProd(AM, 'am', ['bright', 'glow'], true); mNote = '칙칙함 · 톤업'; }
+    else if (dryHigh) { mSerum = pickProd(AM, 'am', ['hydra', 'glow', 'firm'], true); mNote = '속건조 · 결광'; }
+    else if (oilHigh) { mSerum = pickProd(['에센스', '세럼'], 'am', ['light', 'hydra', 'glow'], true); mNote = 'T존 가벼운 수분'; }
+    else { mSerum = pickProd(AM, 'am', ['hydra', 'glow', 'sooth'], true); mNote = '수분 결 정돈'; }
     if (mSerum && mSerum !== mToner) morning.push({ t: mSerum, n: mNote + ' · 1개만' });
-    var mCream = pickProd(['크림'], (oilHigh || sensHigh) ? /수분|산뜻|톤업/ : /수분|보습|결광|톤업/, /각질|레티놀/);
+    var mCream = pickProd(['크림'], 'am',
+      (oilHigh || sensHigh) ? ['light', 'hydra', 'bright'] : ['hydra', 'firm', 'glow', 'bright'], true);
     if (mCream) morning.push({ t: mCream, n: oilHigh ? '소량 · T존은 스치듯, 볼만' : '소량 1종만' });
     morning.push({ t: '선크림', n: '마지막 단계 · 자외선 차단' });
 
     /* 나이트 */
-    var nToner = pickProd(['토너', '미스트'], sensHigh ? /어성초|진정|시카/ : /수분|진정/, /각질|레티놀/);
-    if (nToner) night.push({ t: nToner, n: sensHigh ? '아바파하 대신 진정 토너' : '첫 단계 정돈' });
+    var nToner = pickProd(['토너', '미스트'], 'pm',
+      sensHigh ? ['sooth', 'barrier', 'repair'] : ['hydra', 'sooth', 'bright'], true);
+    if (nToner) night.push({ t: nToner, n: sensHigh ? '각질 대신 진정부터' : '첫 단계 정돈' });
     var nSerum = '';
     var nNote = '';
-    if (sensHigh) { nSerum = pickProd(PM, /회복|진정|PDRN|재생|탄력/, /레티놀|각질/); nNote = '재생·진정'; }
-    else if (dullHigh) { nSerum = pickProd(PM, /미백|글루타치온|나이아신|톤업|브라이트닝/, /레티놀/); nNote = '톤·결 정돈'; }
-    else if (dryHigh) { nSerum = pickProd(PM, /콜라겐|쌀발효|보습|수분|히알루론/, /레티놀/); nNote = '속건조 보습'; }
-    else if (oilHigh) { nSerum = pickProd(['에센스', '세럼'], /수분|결광|산뜻/, /각질|레티놀/); nNote = '가벼운 수분'; }
-    else { nSerum = pickProd(PM, /수분|탄력|결광/, /레티놀/); nNote = '1개만'; }
+    if (sensHigh) { nSerum = pickProd(PM, 'pm', ['repair', 'sooth', 'firm'], true); nNote = '재생·진정'; }
+    else if (dullHigh) { nSerum = pickProd(PM, 'pm', ['bright', 'glow'], true); nNote = '톤·결 정돈'; }
+    else if (dryHigh) { nSerum = pickProd(PM, 'pm', ['hydra', 'firm', 'glow'], true); nNote = '속건조 보습'; }
+    else if (oilHigh) { nSerum = pickProd(['에센스', '세럼'], 'pm', ['light', 'hydra', 'glow'], true); nNote = '가벼운 수분'; }
+    else { nSerum = pickProd(PM, 'pm', ['hydra', 'firm', 'glow'], true); nNote = '1개만'; }
     if (nSerum && nSerum !== nToner) night.push({ t: nSerum, n: nNote === '1개만' ? nNote : nNote + ' · 1개만' });
-    var nCream = pickProd(['크림'],
-      sensHigh ? /진정|회복|PDRN|병풀|시카/
-        : (dullHigh ? /미백|브라이트닝|톤업|나이아신/
-          : (dryHigh ? /장벽|세라마이드|보습|펩타이드|스쿠알란/
-            : (oilHigh ? /수분|산뜻|톤업/ : /수분|보습|결광/))),
-      /각질|레티놀/);
+    var nCream = pickProd(['크림'], 'pm',
+      sensHigh ? ['sooth', 'repair', 'barrier']
+        : (dullHigh ? ['bright', 'glow']
+          : (dryHigh ? ['barrier', 'hydra', 'firm']
+            : (oilHigh ? ['hydra', 'light', 'bright'] : ['hydra', 'barrier', 'glow']))), true);
     if (nCream) night.push({ t: nCream, n: '오늘 밤 크림 1종' });
 
     /* 밤 스페셜(각질) — 민감·트러블이 높으면 오늘은 쉬어요 */
@@ -767,12 +829,14 @@
         }
         save();
         renderBeauty();
+        refreshSkinSheet();
         toast(target ? '화장품을 고쳤어요' : '보유 화장품에 넣었어요 · ' + data.kind);
       },
       onDelete: target ? function () {
         state.products = state.products.filter(function (x) { return x.id !== target.id; });
         save();
         renderBeauty();
+        refreshSkinSheet();
       } : null
     });
   }
@@ -1177,6 +1241,7 @@
       migratedWorkNotes: true,
       migratedBeautyV4: true,
       migratedNesipic: true,
+      migratedMist261217: true,
       migratedProdInfo: true
     };
   }
@@ -1314,6 +1379,8 @@
     if (!saved.migratedBeautyV4) applyBeautyV4(base);
     /* 네시픽 세럼은 딱 한 번만 — 그 뒤 사용자가 지우면 다시 넣지 않아요 */
     if (!saved.migratedNesipic) ensureNesipic(base);
+    /* 미스트 2종도 딱 한 번만 — 목록에 없을 때만 더하고, 그 뒤 지우면 다시 넣지 않아요 */
+    if (!saved.migratedMist261217) ensureMists261217(base);
     /* 종류·핵심 성분은 비어 있는 칸만 한 번 채워요 (제품명·목록·순서는 그대로) */
     if (!saved.migratedProdInfo) {
       base.products = seedProductInfo(base.products);
@@ -7948,10 +8015,91 @@
 
   /* 주의사항 — 오늘 피부 체크 날짜 옆 버튼을 누르면 열리는 팝업 */
   var cautionSheetOn = false;
+  /* 주의사항 — 지금 보유 화장품 목록에 실제로 있는 제품만 보고 만들어요.
+     목록에서 빼면 다음에 열 때 바로 사라지고, 새로 넣으면 성분에 맞게 붙어요. */
+  function cautionNameList(list, max) {
+    var names = list.map(function (p) { return p.name; });
+    if (names.length <= max) return names.join(', ');
+    return names.slice(0, max).join(', ') + ' 외 ' + (names.length - max) + '종';
+  }
+  function cautionRows() {
+    var list = (state.products || []).filter(function (p) { return p && p.name; });
+    var ofKind = function (k) { return list.filter(function (p) { return prodKind(p) === k; }); };
+    var ofTag = function (tag) { return list.filter(function (p) { return prodTags(p)[tag]; }); };
+    var rows = [];
+
+    /* 각질·AHA·BHA·PHA — 주 2~3회 밤에만 */
+    var exfo = ofTag('exfo');
+    exfo.forEach(function (p) {
+      rows.push({
+        product: p.name + ' — 주 2~3회 밤에만',
+        note: '각질·모공 케어라 매일 쓰지 않고, 그날은 토너 대신 밤에 한 번만 발라요'
+      });
+    });
+    if (exfo.length) {
+      rows.push({
+        product: '각질 케어한 다음 날 아침엔 선크림 필수',
+        note: '각질을 정돈한 뒤엔 자외선에 예민해져요'
+      });
+    }
+
+    /* 크림 1회 1종 */
+    var creams = ofKind('크림');
+    if (creams.length > 1) {
+      rows.push({
+        product: '크림은 하루 딱 1종만 (지금 크림 ' + creams.length + '종)',
+        note: '복합성은 크림을 겹쳐 바르면 모공이 막히고 T존 트러블이 올라와요'
+      });
+    }
+
+    /* 미백·톤업 기능성 겹치지 않게 */
+    var brights = ofTag('bright');
+    if (brights.length > 1) {
+      rows.push({
+        product: '미백·톤업은 같은 날 1개만 — ' + cautionNameList(brights, 2),
+        note: '기능성은 겹쳐 바르면 자극이 올라와요'
+      });
+    }
+
+    /* 무거운 크림은 목까지 */
+    var necks = list.filter(function (p) { return prodTags(p).neck; });
+    if (necks.length) {
+      rows.push({
+        product: '무거운 크림은 목까지 — ' + cautionNameList(necks, 2),
+        note: '목주름 케어를 겸해 얼굴 T존보다 목에 더 듬뿍 발라 소진해요'
+      });
+    }
+
+    /* 미스트는 1단계 대용·수시로 */
+    var mists = ofKind('미스트');
+    if (mists.length) {
+      rows.push({
+        product: '미스트는 토너 대신 1단계, 또는 수시로 — ' + cautionNameList(mists, 2),
+        note: '뿌린 뒤엔 손으로 누르지 말고 그대로 흡수 · 미스트만 쓴 날은 크림 1종으로 꼭 덮어요'
+      });
+    }
+
+    /* T존·U존 양 조절 */
+    rows.push({
+      product: 'T존과 U존 양 조절하기',
+      note: '번들거리는 이마·코는 스치듯 바르고, 건조한 볼 위주로 보습하기'
+    });
+    return rows;
+  }
   function cautionRowsHtml() {
-    var cautions = (state.cosmetics && state.cosmetics.caution) || [];
+    var rows = cautionRows();
+    /* 사용자가 직접 넣은 줄은 그대로 아래에 남겨요 (기본으로 깔려 있던 옛 줄만 빼요) */
+    var own = ((state.cosmetics && state.cosmetics.caution) || []).filter(function (s) {
+      return s && s.product && !/^c[1-9]$/.test(String(s.id || ''));
+    });
     var html = '<ul class="list caution-list">';
-    cautions.forEach(function (step) {
+    rows.forEach(function (r) {
+      html += '<li class="row">'
+        + '<div class="row-main"><span class="row-text">' + esc(r.product) + '</span>'
+        + (r.note ? '<span class="row-note">' + esc(r.note) + '</span>' : '') + '</div>'
+        + '</li>';
+    });
+    own.forEach(function (step) {
       html += '<li class="row">'
         + '<div class="row-main"><span class="row-text">' + esc(step.product) + '</span>'
         + (step.note ? '<span class="row-note">' + esc(step.note) + '</span>' : '') + '</div>'
@@ -10049,10 +10197,15 @@
     (state.ddays || []).forEach(function (x) { add('1', 'D-DAY', x.title, x.date ? md(x.date) : ''); });
     /* 2번 BEAUTY */
     (state.products || []).forEach(function (p) { add('2', '보유 화장품', p.name, p.role); });
-    ['morning', 'night', 'caution'].forEach(function (k) {
+    ['morning', 'night'].forEach(function (k) {
       var steps = (state.cosmetics && state.cosmetics[k]) || [];
-      var label = k === 'morning' ? '모닝 루틴' : (k === 'night' ? '나이트 루틴' : '피부 주의');
+      var label = k === 'morning' ? '모닝 루틴' : '나이트 루틴';
       steps.forEach(function (s) { add('2', label, s.product || s.title || '', s.note || s.text || ''); });
+    });
+    /* 주의사항은 지금 보유 화장품으로 만든 줄 + 직접 넣은 줄 */
+    cautionRows().forEach(function (r) { add('2', '피부 주의', r.product, r.note); });
+    ((state.cosmetics && state.cosmetics.caution) || []).forEach(function (s) {
+      if (s && !/^c[1-9]$/.test(String(s.id || ''))) add('2', '피부 주의', s.product || '', s.note || '');
     });
     /* 3번 WORK */
     (state.phrases || []).forEach(function (p) { add('3', '자주 쓰는 문구', p.text); });
@@ -12426,7 +12579,7 @@
   var SYNC_KEYS = ['tasks', 'dailyChecks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
     'quads', 'ddays', 'ddayOrder', 'phrases', 'officeListMemo', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
-    'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo',
+    'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo', 'migratedMist261217',
     'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder', 'officeV2'];
   /* 사용량(USAGE_KEY)은 이 기기가 오늘 부른 횟수라 기기마다 따로 세요 — 동기화하지 않아요 */
 
