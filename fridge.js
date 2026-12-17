@@ -879,6 +879,9 @@
       if (!k) { out.push(r); return; }
       if (!(k in slots)) { slots[k] = out.length; out.push(r); return; }
       var i = slots[k], old = out[i];
+      /* 조리 순서가 서로 다르면 다른 요리로 보고 그대로 둬요 (지워서 잃지 않게) */
+      var os = (old.steps || []), rs = (r.steps || []);
+      if (os.length && rs.length && os.join('|') !== rs.join('|')) { out.push(r); return; }
       var oldW = recipeWeight(old), newW = recipeWeight(r);
       var take = (newW > oldW) || (newW === oldW && Number(r.updatedAt || r.at || 0) > Number(old.updatedAt || old.at || 0));
       var keep = take ? r : old, dup = take ? old : r;
