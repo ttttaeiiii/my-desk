@@ -1014,7 +1014,9 @@
     if (!files || !files[META_FILE]) return Promise.resolve(false);
     if (st.pulling) return Promise.resolve(false);
     st.pulling = true;
-    return fileText(files[META_FILE]).then(function (raw) {
+    /* 아직 이 기기 내용을 안 읽었으면 먼저 읽어요 — 빈 목록에 원격만 앉히면 이 기기 것이 빠져요 */
+    var ready = st.loaded ? Promise.resolve() : load();
+    return ready.then(function () { return fileText(files[META_FILE]); }).then(function (raw) {
       var meta = null;
       try { meta = JSON.parse(raw || 'null'); } catch (e) { meta = null; }
       if (!meta || typeof meta !== 'object') return false;
