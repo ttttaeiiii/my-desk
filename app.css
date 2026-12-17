@@ -5819,8 +5819,12 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   border-radius:11px;border:2px solid var(--px-ink);background:#fffdf7;
   box-shadow:0 2px 0 var(--px-ink);color:#4c4356;font-size:16px;font-weight:900;line-height:1;
 }
-.po-save-btn svg{width:19px;height:19px;display:block}
+.po-save-btn svg,.po-reload-btn svg{width:19px;height:19px;display:block}
 .po-save-btn:active,.po-reload-btn:active{transform:translateY(2px);box-shadow:0 0 0 var(--px-ink)}
+/* 상단 '저장' — Gist에 올리는 중 표시 */
+.po-save-btn.is-busy{opacity:.5;pointer-events:none;cursor:default;transform:translateY(1px);box-shadow:0 0 0 var(--px-ink);animation:poSaveBusy .8s ease-in-out infinite alternate}
+.po-save-btn.is-busy:disabled{cursor:default}
+@keyframes poSaveBusy{from{opacity:.35}to{opacity:.75}}
 .po-date{font-variant-numeric:tabular-nums}
 
 /* 제품리뷰 · 글감분석 — 왼쪽 제품분석 / 오른쪽 SEO분석 (PC 2열, 폰은 세로) */

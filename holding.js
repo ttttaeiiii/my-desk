@@ -7084,6 +7084,11 @@
     + '<path d="M5 15.5v3.2c0 .7.6 1.3 1.3 1.3h11.4c.7 0 1.3-.6 1.3-1.3v-3.2" fill="none" stroke="#4c4356" stroke-width="1.9" stroke-linecap="round"/>'
     + '<path d="M12 16.2V4.6" fill="none" stroke="#4c4356" stroke-width="1.9" stroke-linecap="round"/>'
     + '<path d="M7.6 8.6 12 4.2l4.4 4.4" fill="none" stroke="#4c4356" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  /* Gist에서 내려받기 — 화살표가 원반 아래로 내려가는 모양 (PO_SAVE_SVG와 짝) */
+  var PO_PULL_SVG = '<svg viewBox="0 0 24 24" shape-rendering="crispEdges" aria-hidden="true" focusable="false">'
+    + '<path d="M5 15.5v3.2c0 .7.6 1.3 1.3 1.3h11.4c.7 0 1.3-.6 1.3-1.3v-3.2" fill="none" stroke="#4c4356" stroke-width="1.9" stroke-linecap="round"/>'
+    + '<path d="M12 4.4v11.4" fill="none" stroke="#4c4356" stroke-width="1.9" stroke-linecap="round"/>'
+    + '<path d="M7.6 11.8 12 16.2l4.4-4.4" fill="none" stroke="#4c4356" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   function poUsePct(id) {
     var p = 0;
@@ -7094,13 +7099,15 @@
 
   function poTopHtml() {
     var t = K.todayKey();
-    /* 왼쪽 하우스/오피스 · 가운데 꾸미기바 · 오른쪽 사용량·날짜·저장·↻·📱 */
+    var saving = false;
+    try { saving = !!(K.gistInfo && K.gistInfo().saving); } catch (e) { saving = false; }
+    /* 왼쪽 하우스/오피스 · 가운데 꾸미기바 · 오른쪽 사용량·날짜·저장·Gist에서 내려받기·📱 */
     return '<div class="po-bar">'
       + '<span class="po-use u1" data-use="g1" title="제미나이 사용량1" aria-label="제미나이 사용량1">' + esc(poUsePct('g1')) + '</span>'
       + '<span class="po-use u2" data-use="g2" title="제미나이 사용량2" aria-label="제미나이 사용량2">' + esc(poUsePct('g2')) + '</span>'
       + '<span class="po-date">' + K.md(t) + ' ' + weekdayOf(t) + '</span>'
-      + '<button type="button" class="po-save-btn" data-kh="po-save" aria-label="지금 저장" title="지금 저장">' + PO_SAVE_SVG + '</button>'
-      + '<button type="button" class="po-reload-btn" data-kh="po-reload" aria-label="새로고침" title="새로고침"><span aria-hidden="true">↻</span></button>'
+      + '<button type="button" class="po-save-btn' + (saving ? ' is-busy' : '') + '" data-kh="po-save" aria-label="지금 저장" title="지금 저장"' + (saving ? ' disabled aria-busy="true"' : '') + '>' + PO_SAVE_SVG + '</button>'
+      + '<button type="button" class="po-reload-btn" data-kh="po-reload" aria-label="Gist에서 내려받기" title="Gist에서 내려받기">' + PO_PULL_SVG + '</button>'
       + '<button type="button" class="po-phone-btn" data-kh="po-talk" aria-label="케톡 열기" title="케톡">' + PO_PHONE_SVG + '</button>'
       + '</div>';
   }
@@ -8878,7 +8885,7 @@
         break;
       case 'po-staff-add': openStaffAdd(); break;
       case 'po-save': if (K.saveNow) K.saveNow(); break;
-      case 'po-reload': if (K.refreshNow) K.refreshNow(); break;
+      case 'po-reload': if (K.pullNow) K.pullNow(); break;
       case 'staff-add': openStaffAdd(); break;
       case 'friends-edit':
         friendDragMode = !friendDragMode;

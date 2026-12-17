@@ -10981,7 +10981,7 @@
         gistPush(false);
         break;
       case 'gist-pull':
-        if (window.confirm('이 기기의 내용을 Gist에 저장된 내용으로 덮어쓸까요? 이 기기에서 아직 올리지 않은 수정은 사라져요.')) gistPull();
+        gistPullAsk();
         break;
       case 'open-backup':
         openBackupSheet();
@@ -12007,7 +12007,7 @@
 
   var gist = {
     token: '', id: '', login: '', stamp: '', at: '', base: '', checkedAt: 0,
-    panelOpen: false, busy: false, applying: false, pushing: false, pushAgain: false,
+    panelOpen: false, busy: false, applying: false, pushing: false, pushAgain: false, pushPromise: null, saveBusy: false,
     /* dirty — 이 기기에서 고쳤는데 아직 Gist에 안 올라간 상태.
        올리기 전에는 Gist 내용으로 이 기기를 절대 덮어쓰지 않아요. */
     dirty: false, dirtyAt: 0, flushedAt: 0, baseSig: '', checkedAt: 0, graceUntil: 0,
@@ -12254,7 +12254,7 @@
       gist.text = '비공개 Gist에 저장하는 중…';
       renderGistPanel();
     }
-    return gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function (g) {
+    var pr = gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function (g) {
       gist.pushing = false;
       gist.dirty = false;
       gist.stamp = stamp;
@@ -12305,6 +12305,10 @@
       khBug('동기화', gist.text, 'Gist 저장');
       return false;
     });
+    /* 지금 올라가는 중인 약속 — 상단 '저장'이 끝나기를 기다릴 때 써요 */
+    gist.pushPromise = pr;
+    pr.then(function () { if (gist.pushPromise === pr) gist.pushPromise = null; });
+    return pr;
   }
 
   /* 앱이 화면에 없거나(hidden) 오프라인이면 fetch 를 보내지 않아요 —
@@ -12576,8 +12580,43 @@
     gistSaveNow();
   });
 
+  /* 상단 '저장' 버튼의 진행 표시 — 다시 그려진 버튼까지 함께 켜고 꺼요 */
+  function gistSaveBusy(on) {
+    gist.saveBusy = !!on;
+    try {
+      var btns = document.querySelectorAll('.po-save-btn');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].classList.toggle('is-busy', !!on);
+        if (on) { btns[i].setAttribute('aria-busy', 'true'); btns[i].disabled = true; }
+        else { btns[i].removeAttribute('aria-busy'); btns[i].disabled = false; }
+      }
+    } catch (e) { /* 무시 */ }
+  }
+  /* 이미 Gist로 올라가는 중이면 그것이 끝나기를 기다렸다가, 지금 이 기기 내용으로 한 번 더 올려요
+     · 상단 '저장'은 최신 변경이 실제로 PATCH 된 뒤에 완료를 알려야 해요 */
+  function gistPushLatest(silent) {
+    return new Promise(function (resolve) {
+      function go() {
+        if (!gistOn()) { resolve(false); return; }
+        if (gist.pushing) {
+          var pr = gist.pushPromise;
+          if (pr && typeof pr.then === 'function') {
+            pr.then(function () { window.setTimeout(go, 0); }, function () { window.setTimeout(go, 0); });
+          } else {
+            window.setTimeout(go, 60);
+          }
+          return;
+        }
+        gistPush(silent).then(function (ok) { resolve(!!ok); }, function () { resolve(false); });
+      }
+      go();
+    });
+  }
+
   /* 수동 저장 — 상단 '저장' 버튼 · 기기에 먼저 저장하고 Gist에도 바로 올려요
-     · 저장한 뒤 10분 동안은 이 기기 내용이 우선이에요 (자동으로 원격에 덮어쓰지 않아요) */
+     · 저장한 뒤 10분 동안은 이 기기 내용이 우선이에요 (자동으로 원격에 덮어쓰지 않아요)
+     · 백그라운드 저장이 진행 중이면 끝난 뒤 최신 내용으로 한 번 더 올려요 */
+  var gistSaveSeq = 0;
   function gistSaveNow() {
     try { save(); } catch (e) { /* 무시 */ }
     if (!gistOn()) { toast('저장했어요 · 이 기기에만 저장돼요'); return; }
@@ -12585,8 +12624,14 @@
     gist.keepLocalUntil = Date.now() + GIST_KEEP_LOCAL_MS;
     gist.localSavedAt = Date.now();
     gistSaveCfg();
-    gistPush(true).then(function (ok) {
-      toast(ok ? '저장했어요' : '이 기기에 저장했어요 · Gist는 나중에 다시');
+    gistSaveSeq += 1;
+    var mySeq = gistSaveSeq;
+    gistSaveBusy(true);
+    toast('Gist에 저장하는 중…');
+    gistPushLatest(true).then(function (ok) {
+      if (gistSaveSeq !== mySeq) return; /* 그사이 또 눌렀으면 마지막 요청이 마무리해요 */
+      gistSaveBusy(false);
+      toast(ok ? '☁️ Gist에 저장했어요' : '이 기기에 저장했어요 · Gist는 나중에 다시');
     });
   }
 
@@ -12647,6 +12692,16 @@
       renderGistPanel();
       toast(gist.text);
       khBug('동기화', gist.text, 'Gist 내려받기');
+    });
+  }
+
+  /* 상단 'Gist에서 내려받기' 버튼 — 앱 안 확인 모달을 거쳐 원격 내용으로 이 기기를 덮어써요 */
+  function gistPullAsk() {
+    if (!gistOn()) { toast('Gist 동기화가 꺼져 있어요'); return; }
+    askConfirm({
+      text: '이 기기의 내용을 Gist에 저장된 내용으로 덮어쓸까요? 이 기기에서 아직 올리지 않은 수정은 사라져요.',
+      ok: '내려받기', cancel: '취소', ico: '☁️',
+      onOk: function () { gistPull(); }
     });
   }
 
@@ -15333,11 +15388,13 @@
     aiOn: aiOn, callGemini: callGemini, geminiErrorText: geminiErrorText,
     gistNudge: function () { if (!gistOn() || gist.busy || gist.pushing || gist.applying) return; gistAutoPush(); },
     saveNow: gistSaveNow,
+    pullNow: gistPullAsk,
     refreshNow: kkRefreshNow,
     gistInfo: function () {
       return {
         on: gistOn(), dirty: !!gist.dirty, base: gist.base, at: gist.at,
         baseSig: String(gist.baseSig || '').length, unpushed: gistHasUnpushed(),
+        saving: !!gist.saveBusy,
         busy: !!(gist.busy || gist.pushing || gist.applying)
       };
     },
