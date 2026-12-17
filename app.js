@@ -5780,9 +5780,8 @@
     state.wnOrder = out;
     state.workNotes = notes;
     save();
-    /* 바꾼 차례가 폰·PC 어디서나 같게 보이도록 바로 올려요 */
+    /* 바꾼 차례는 이 기기에 저장해 둡니다 (Gist는 상단 ↑ 저장에서) */
     try { toast('순서를 저장했어요'); } catch (e1) { /* 무시 */ }
-    try { if (gistOn()) gistPush(true); } catch (e2) { /* 무시 */ }
   }
   function saveChGoalOrder(list) {
     if (!list) return;
@@ -11407,11 +11406,9 @@
         renderVero();
         if (gist.panelOpen) gardenToTop();
         break;
-      case 'gist-sync-now':
-        gistSyncNow();
-        break;
       case 'gist-push':
-        gistPush(false);
+        /* 상단 ↑ 저장과 완전히 같은 길 — 기기에 저장하고 Gist에 올려요 */
+        gistSaveNow();
         break;
       case 'gist-pull':
         gistPullAsk();
@@ -12734,13 +12731,6 @@
         gist.state = 'wait';
         gist.text = '연결을 기다리는 중 · 다음에 다시 올려요';
         renderGistPanel();
-        if (silent && !gist.retryTimer) {
-          gist.waiting = true;
-          gist.retryTimer = window.setTimeout(function () {
-            gist.retryTimer = null;
-            gistAutoPush(1);
-          }, 3000);
-        }
         return false;
       }
       gist.state = 'fail';
@@ -12774,48 +12764,9 @@
     if (!(err && err.status)) return msg + ' · 연결을 확인해 주세요';
     return msg;
   }
-  /* 가려져 있거나 끊겨서 미뤄 둔 저장을, 화면이 돌아오거나 연결되면 이어서 확인해요
-     · 2026-12-06부터는 화면이 돌아올 때마다 바로 맞추지 않고,
-       조작이 멈춘 뒤 1시간 간격 규칙(gistAutoTick) 안에서만 움직여요 */
-  function gistResume() {
-    gistAutoTick();
-  }
-  /* 창을 닫거나 탭을 가릴 때 — 아직 안 올라간 저장을 바로 내보내요 (PC에서 창을 닫아도 날아가지 않게)
-     · keepalive 는 60KB까지만 돼서 큰 저장본은 그냥 다음에 이어 올려요. */
-  function gistFlushNow() {
-    if (!gistOn() || !gist.dirty || gist.pushing || gist.applying) return;
-    /* 손을 멈춘 조용한 때에만 — 창을 닫거나 가릴 때도 조작 중이면 보내지 않아요 */
-    if (!gistAutoAllowed()) return;
-    var stamp = gist.stamp || new Date().toISOString();
-    var content;
-    try { content = JSON.stringify(gistPayload(stamp)); } catch (e) { return; }
-    if (content.length > 60000) return;
-    try {
-      fetch(GIST_API + '/gists/' + gist.id, {
-        method: 'PATCH',
-        headers: {
-          'Accept': 'application/vnd.github+json',
-          'Authorization': 'Bearer ' + gist.token,
-          'X-GitHub-Api-Version': '2022-11-28',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ description: GIST_DESC, files: (function () { var f = {}; f[GIST_FILE] = { content: content }; return f; })() }),
-        keepalive: true,
-        cache: 'no-store'
-      }).then(function (res) {
-        if (res && res.ok) { gist.dirty = false; gist.stamp = stamp; }
-      }).catch(function () { /* 다음에 다시 */ });
-    } catch (e) { /* 무시 */ }
-  }
-  window.addEventListener('pagehide', gistFlushNow);
-  window.addEventListener('beforeunload', gistFlushNow);
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'hidden') gistFlushNow();
-  });
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') gistResume();
-  });
-  window.addEventListener('online', function () { gistResume(); });
+  /* 2026-12-17 — 자동으로 맞추던 길은 모두 없앴어요.
+     Gist와 주고받는 것은 상단 ↑ 저장(올리기)·↓ 내려받기 두 버튼을 직접 눌렀을 때뿐이에요.
+     (앱 열기·화면 복귀·1시간 간격·창 닫기·냉장고 탭 진입에서는 아무것도 하지 않아요) */
 
   /* 돌고 있는 작업(워크 파이프라인)이 있으면 Gist 내용으로 화면·상태를 갈아 끼우지 않아요
      — 갈아 끼우면 진행 중인 단계 결과가 사라져요 */
@@ -12826,42 +12777,6 @@
     } catch (e) { /* 무시 */ }
     return false;
   }
-
-  /* ---- 조작 감지 — 마지막으로 손을 댄 시각 ----
-     · 마우스·터치·키보드·스크롤을 할 때마다 시각을 적어 두고,
-       60초 이상 아무 조작이 없을 때만 Gist와 조용히 맞춰요. */
-  var GIST_IDLE_MS = 60 * 1000;
-  var GIST_AUTO_EVERY_MS = 60 * 60 * 1000;
-  var gistLastAct = Date.now();
-  function gistMarkAct() { gistLastAct = Date.now(); }
-  (function () {
-    ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'touchmove', 'scroll', 'input', 'focusin']
-      .forEach(function (ev) {
-        try { document.addEventListener(ev, gistMarkAct, { passive: true, capture: true }); }
-        catch (e) { try { document.addEventListener(ev, gistMarkAct, true); } catch (e2) { /* 무시 */ } }
-      });
-  })();
-  function gistIdleMs() { return Date.now() - gistLastAct; }
-  /* 지금 자동으로 맞춰도 되는 때인가 — WORK 작업 중이거나 손을 만지고 있으면 아니에요 */
-  function gistAutoAllowed() {
-    if (gistWorkBusy()) return false;
-    if (gistIdleMs() < GIST_IDLE_MS) return false;
-    return true;
-  }
-
-  /* 1시간에 한 번만, 손을 60초 이상 멈춘 조용한 때에 조용히 맞춰요.
-     · 30초마다 시간만 확인하고, 조건이 다 맞을 때만 Gist에 다녀요 */
-  function gistAutoTick() {
-    if (!gistOn()) return;
-    if (gist.busy || gist.pushing || gist.applying) return;
-    if (gistPaused()) return;
-    if (!gistAutoAllowed()) { gist.waiting = true; return; }
-    var last = Number(gist.lastAutoAt) || 0;
-    if (last && (Date.now() - last) < GIST_AUTO_EVERY_MS) return;
-    gist.lastAutoAt = Date.now();
-    gistAutoPush(0, true);
-  }
-  window.setInterval(gistAutoTick, 30 * 1000);
 
   /* 글자를 치고 있으면 화면을 다시 그리지 않아요 (입력하던 값이 날아가요) */
   function gistUserTyping() {
@@ -12878,90 +12793,17 @@
   }
   function gistHoldOff() { return gistWorkBusy() || gistUserTyping(); }
 
-  /* 자동 저장 — 올리기 전에 Gist부터 확인해요.
-     · 다른 기기에서 더 새 내용을 올렸으면 내 것을 덮어쓰지 않고 그 내용을 받아요.
-     · 자동 호출은 손을 멈춘 조용한 때가 아니면 아무것도 하지 않아요.
-       (수동·강제 호출만 force=true 로 바로 움직입니다) */
-  function gistAutoPush(tryNo, force) {
-    if (!gistOn() || gist.pushing || gist.applying) return;
-    if (!force && !gistAutoAllowed()) { gist.waiting = true; return; }
-    var attempt = Number(tryNo) || 0;
-    /* 화면이 가려졌거나 오프라인이면 보내지 않고 기다려요 */
-    if (gistPaused()) { gist.waiting = true; return; }
-    gist.waiting = false;
-    gistFetchMeta().then(function (out) {
-      if (gistRemoteIsNew(out)) {
-        /* 이 기기에서 방금 고친 게 아직 안 올라갔으면 덮어쓰지 않고 올려요 */
-        if (gistHasUnpushed()) { gistPush(true); return; }
-        if (gistHoldOff()) {
-          gist.waiting = true;
-          gist.text = '다른 기기의 새 내용이 있어요 · 작업이 끝나면 불러올게요';
-          renderGistPanel();
-          return;
-        }
-        /* 방금 저장한 기기 내용은 자동으로 덮어쓰지 않아요 */
-        if (gist.keepLocalUntil && Date.now() < gist.keepLocalUntil) {
-          gist.waiting = true;
-          gist.text = '이 기기에서 저장한 내용을 지키는 중이에요';
-          renderGistPanel();
-          return;
-        }
-        try { autoBkRun(true); } catch (e0) { /* 무시 */ }
-        if (gistApplyRemote(out.payload, out.rev, false, out.files) === false) {
-          gist.waiting = true;
-          gist.text = '지금은 화면을 건드리지 않고 기다리는 중이에요';
-          renderGistPanel();
-          return;
-        }
-        gist.state = 'ok';
-        gist.text = '다른 기기의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
-        renderGistPanel();
-        return;
-      }
-      gistPush(true);
-    }).catch(function (err) {
-      /* 연결이 잠깐 흔들린 것이면 2.5초 뒤 한 번만 더 해 보고,
-         그래도 안 되면 오류 인턴에게 알려요 */
-      if (gistTransient(err)) {
-        if (attempt < 1) {
-          gist.retryTimer = window.setTimeout(function () {
-            gist.retryTimer = null;
-            gistAutoPush(attempt + 1);
-          }, 2500);
-          gist.waiting = true;
-          return;
-        }
-        /* 한 번 알렸으면 화면이 돌아올 때마다 또 찌르지는 않아요 — 다음 저장에서 다시 */
-        gist.waiting = false;
-        khBug('동기화', gistTroubleText(err), '자동 저장');
-        return;
-      }
-      /* 확인하지 못하면 올리지 않아요 — 다음 저장·동기화에서 다시 */
-      gist.waiting = false;
-      khBug('동기화', gistTroubleText(err), '자동 저장');
-    });
-  }
-
   function gistQueuePush() {
-    /* 2026-12-06 — 예전에는 바꿀 때마다 2.5초 뒤에 Gist로 올렸어요.
-       이제는 손을 멈추고 1시간이 지난 조용한 때에만 자동으로 맞춰요
-       (아래 gistAutoTick). 그래서 여기서는 예약만 비워 둡니다. */
+    /* 2026-12-17 — Gist로 저절로 올리지 않아요. 예약만 비워 둡니다 (올리기는 상단 ↑ 저장). */
     if (gist.timer) { window.clearTimeout(gist.timer); gist.timer = null; }
   }
 
-  /* 자리 옮기기처럼 바로 굳혀야 하는 저장 — 기기 저장은 바로, Gist는 1.5초 뒤 올려요 */
+  /* 자리 옮기기처럼 바로 굳혀야 하는 저장 — 이 기기에만 바로 저장해요 (Gist는 ↑ 저장에서) */
   function kkSaveLayout() {
     save();
-    if (!gistOn()) return;
-    if (gist.applying) return;
-    if (gist.timer) window.clearTimeout(gist.timer);
-    gist.timer = window.setTimeout(function () {
-      gist.timer = null;
-      gistAutoPush();
-    }, 1500);
   }
 
-  /* 어느 기기에서든 저장할 때마다 — 로컬 시각을 남기고 연결돼 있으면 짧게 모아 올려요
+  /* 저장할 때마다 — 이 기기에 저장하고, 올릴 것이 있다고 표시만 해 둬요 (Gist로는 ↑ 저장에서)
      · 2026-12-08: 진짜 내용이 바뀌었는지(지문 비교)를 보고 dirty를 정해요.
        앱을 열며 생기는 곁저장(오늘 날짜 칸 만들기·읽음 표시)은 dirty가 아니에요. */
   var gistSigT = 0;
@@ -13076,42 +12918,9 @@
     gistPushLatest(true).then(function (ok) {
       if (gistSaveSeq !== mySeq) return; /* 그사이 또 눌렀으면 마지막 요청이 마무리해요 */
       gistSaveBusy(false);
-      toast(ok ? '☁️ Gist에 저장했어요' : '이 기기에 저장했어요 · Gist는 나중에 다시');
-    });
-  }
-
-  function gistSyncNow() {
-    if (!gistOn()) return;
-    gist.busy = true;
-    gist.state = 'wait';
-    gist.text = 'Gist와 맞추는 중…';
-    renderGistPanel();
-    gistFetchMeta().then(function (out) {
-      if (gistRemoteIsNew(out)) {
-        if (!gistApplyRemote(out.payload, out.rev, false, out.files)) {
-          gist.busy = false;
-          gist.state = 'ok';
-          gist.text = '이 기기에서 방금 저장한 내용을 지키는 중이에요 · ‘Gist에서 내려받기’를 누르면 원격 내용으로 바뀌어요';
-          renderGistPanel();
-          toast('이 기기 저장을 지키는 중이에요');
-          return;
-        }
-        gist.busy = false;
-        gist.state = 'ok';
-        gist.text = '다른 기기의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
-        renderGistPanel();
-        toast('☁️ 다른 기기의 최신 내용을 불러왔어요');
-        return;
-      }
-      gist.busy = false;
-      gistPush(false);
-    }).catch(function (err) {
-      gist.busy = false;
-      gist.state = 'fail';
-      gist.text = err.message || 'Gist를 읽지 못했어요';
+      if (ok) { gist.state = 'ok'; gist.text = '비공개 Gist에 저장했어요 · ' + gistClock(gist.at); }
       renderGistPanel();
-      toast(gist.text);
-      khBug('동기화', gist.text, 'Gist 맞추기');
+      toast(ok ? '☁️ Gist에 저장했어요' : '이 기기에 저장했어요 · Gist는 나중에 다시');
     });
   }
 
@@ -13172,21 +12981,12 @@
         gist.id = found.id;
         gistSaveCfg();
         return gistFetchMeta().then(function (out) {
-          /* Gist에 이 기기가 모르는 내용이 있으면 그 내용을 먼저 받아요
-             · 새 태블릿처럼 이 기기가 비어 있으면 Gist 내용이 그대로 들어와요 */
-          if (gistRemoteIsNew(out)) {
-            /* 새로 연결한 기기 — 원격 내용을 그대로 받아요 (사용자가 직접 연결한 때) */
-            gistApplyRemote(out.payload, out.rev, true, out.files);
-            gist.state = 'ok';
-            gist.text = '연결됐어요 · Gist에 저장된 내용을 이 기기로 불러왔어요';
-            toast('☁️ 연결됐어요 · Gist 내용을 불러왔어요');
-            return null;
-          }
+          /* 연결만 해요 — 저절로 받아오거나 올리지 않아요 (받기는 ↓, 올리기는 ↑) */
           gist.base = String(out.rev || gist.base || '');
           gistSaveCfg();
           gist.state = 'ok';
-          gist.text = '연결됐어요 · 이 기기의 최신 내용을 Gist에 올리는 중이에요';
-          return gistPush(false);
+          gist.text = '연결됐어요 · 내려받기는 ↓, 올리기는 ↑';
+          return null;
         });
       }
       /* 파일이 있는 비공개 Gist가 없으면 새로 만들어요 */
@@ -13235,59 +13035,16 @@
     toast('이 기기에서 동기화 연결만 해제했어요 · Gist는 그대로 있어요');
   }
 
-  /* 앱을 열 때 — Gist에 이 기기가 모르는 새 내용이 있으면 가만히 불러와요 */
-  /* 2026-12-08 — 앱을 열 때 Gist부터 한 번 확인해요 (상단은 15초에 한 번만)
-     · 내가 진짜 고친 게 있으면(마지막으로 맞춘 내용과 다르면) 내 것을 올리고,
-       곁다리 저장(읽음·날짜 넘김)만 있으면 Gist 내용을 받아요 — 남의 새 내용을 덮지 않게.
-     · 2026-12-09 — 방금 저장한 기기 내용은 자동으로 앉히지 않아요 (gistApplyRemote 의 방어).
-       화면이 스스로 바뀌어 작업을 방해하지 않도록 창 포커스·페이지 복귀만으로는 확인하지 않아요. */
-  var GIST_CHECK_MIN_MS = 15000;
-  function gistCheckRemote(force) {
+  /* 앱을 열 때 — 설정만 읽고 화면을 바로 그려요. Gist에는 다녀오지 않아요 (올리기·내려받기는 ↑·↓ 버튼으로만) */
+  function gistBoot() {
+    gistLoadCfg();
+    gist.graceUntil = Date.now() + 6000;
+    gist.bootNoiseSig = '';
     if (!gistOn()) return;
-    if (gist.busy || gist.pushing || gist.applying) return;
-    if (gistPaused()) return;
-    if (gistHoldOff()) return;
-    var now = Date.now();
-    if (!force && gist.checkedAt && (now - gist.checkedAt) < GIST_CHECK_MIN_MS) return;
-    gist.checkedAt = now;
-    gistFetchMeta().then(function (out) {
-      gist.checkedAt = Date.now();
-      if (gistRemoteIsNew(out)) {
-        if (gistHasUnpushed()) {
-          toast('☁️ 이 기기의 새 내용을 Gist에 올렸어요');
-          gistPush(true);
-          return;
-        }
-        /* 방금 저장한 기기라면 원격으로 덮어쓰지 않고 그대로 둬요 */
-        if (!force && gist.keepLocalUntil && Date.now() < gist.keepLocalUntil) {
-          gist.state = 'ok';
-          gist.text = '이 기기에서 저장한 내용을 지키는 중 · Gist에서 내려받으면 원격 내용으로 바뀌어요';
-          renderGistPanel();
-          return;
-        }
-        /* 덮어쓰기 전에 지금 이 기기 상태를 자동 백업에 한 장 남겨 둬요 */
-        try { autoBkRun(true); } catch (e0) { /* 무시 */ }
-        if (gistApplyRemote(out.payload, out.rev, false, out.files) === false) {
-          gist.state = 'ok';
-          gist.text = '지금은 화면을 건드리지 않고 기다리는 중이에요';
-          renderGistPanel();
-          return;
-        }
-        gist.state = 'ok';
-        gist.text = '다른 기기의 최신 내용을 불러왔어요 · ' + gistClock(gist.at);
-        renderGistPanel();
-        toast('☁️ 다른 기기의 최신 내용을 불러왔어요');
-        return;
-      }
-      /* Gist가 그대로면 — 이 기기에만 있는 진짜 수정이 있을 때만 올려요 */
-      if (gistHasUnpushed()) gistPush(true);
-      else gist.dirty = false;
-    }).catch(function (err) {
-      gist.checkedAt = Date.now();
-      if (!gistTransient(err)) khBug('동기화', gistTroubleText(err), '앱 열 때 확인');
-    });
+    gist.state = 'ok';
+    gist.text = gist.at ? '마지막 저장 ' + gistClock(gist.at) : '';
+    renderGistPanel();
   }
-  try { window.KH.gistCheckRemote = gistCheckRemote; } catch (e) { /* 무시 */ }
 
   /* ↻ 새로고침 — 이 기기 내용을 Gist에 올리고 화면을 다시 그려요.
      · 2026-12-09 — 여기서 Gist 내용을 내려받아 덮어쓰지 않아요.
@@ -13309,39 +13066,6 @@
     toast('새로고침 중…');
     window.setTimeout(function () { try { window.location.reload(); } catch (e) { /* 무시 */ } }, 160);
   }
-
-  /* 앱을 열 때 — 설정만 읽고 화면을 바로 그려요.
-     · 2026-12-06부터 앱을 열 때·화면이 돌아올 때마다 Gist에 다녀오지 않아요.
-       손을 60초 넘게 멈춘 조용한 때에 1시간 간격으로만 조용히 맞춰요. */
-  function gistBoot() {
-    gistLoadCfg();
-    gist.graceUntil = Date.now() + 6000;
-    gist.bootNoiseSig = '';
-    if (!gistOn()) return;
-    gist.state = 'ok';
-    gist.text = (gist.at ? '마지막 저장 ' + gistClock(gist.at) + ' · ' : '') + '열 때마다 최신 내용을 확인해요';
-    renderGistPanel();
-    /* 첫 화면이 뜨면 Gist에 새 내용이 있는지 한 번 확인해요 */
-    window.setTimeout(function () { gistCheckRemote(true); }, 900);
-  }
-
-  /* 앱이 화면에 다시 돌아올 때 — 오래 가려져 있다 돌아왔을 때만 Gist에 새 내용이 있는지 조용히 봐요
-     · 2026-12-09 — 잠깐 다른 창을 봤다 오는 것만으로 화면을 다시 그리지 않아요 (작업 방해 금지)
-     · 3분 넘게 앱을 내려두었다 돌아오고, 입력 중이 아닐 때만 확인해요 */
-  var GIST_BACK_CHECK_MS = 3 * 60 * 1000;
-  var gistHiddenAt = 0;
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'hidden') { gistHiddenAt = Date.now(); return; }
-    gistMarkAct();
-    gistAutoTick();
-    if (gistHiddenAt && (Date.now() - gistHiddenAt) >= GIST_BACK_CHECK_MS) {
-      gistHiddenAt = 0;
-      gistCheckRemote(false);
-    }
-  });
-  window.addEventListener('pageshow', function (e) {
-    if (e && e.persisted) { gistHiddenAt = 0; gistCheckRemote(false); }
-  });
 
   /* ---------------------------------------------------------
      18-0. ☁️ 최근 자동 백업 — 앱을 열거나 바뀐 뒤 하루 한 번, 최근 2장만 이 기기에 남겨요
@@ -13523,13 +13247,12 @@
       else if (gist.state === 'fail') html += '<p class="ai-warn">' + esc(gist.text) + '</p>';
       html += '<p class="ai-usage">마지막 동기화 <b>' + esc(gist.at ? gistClock(gist.at) : '아직 없음') + '</b></p>';
       html += '<div class="ai-actions">';
-      html += '<button class="ai-btn ghost" data-act="gist-sync-now"' + (gist.busy ? ' disabled' : '') + '>지금 동기화</button>';
       html += '<button class="ai-btn ghost" data-act="gist-push"' + (gist.busy ? ' disabled' : '') + '>이 기기 내용 올리기</button>';
       html += '<button class="ai-btn ghost" data-act="gist-pull"' + (gist.busy ? ' disabled' : '') + '>Gist에서 내려받기</button>';
       html += '<button class="ai-btn danger" data-act="gist-disconnect">연결 해제</button>';
       html += '</div>';
       html += '<div class="ai-actions"><button class="ai-btn backup" data-act="open-backup">📋 백업하기</button></div>';
-      html += '<p class="ai-note">바꾼 내용은 이 기기에 바로 저장되고, 손을 60초 넘게 멈춘 조용한 때에만 1시간에 한 번 비공개 Gist와 맞춰요. 화면을 만지는 중이거나 WORK 작업 중에는 자동으로 올리지도 내려받지도 않아요. 바로 맞추고 싶으면 위의 ‘지금 동기화’나 상단 ‘저장’을 누르세요. 서랍·기기 사이 비교는 기기 시계가 아니라 Gist 서버 시각으로만 해요. 단톡방 대화는 이 기기에만 남겨요. 토큰은 이 기기(브라우저 localStorage)에만 있어요.</p>';
+      html += '<p class="ai-note">올리기와 내려받기는 상단 ↑·↓ 버튼이나 위의 두 버튼을 직접 눌렀을 때만 움직여요. 앱을 열거나 화면을 바꿔도 저절로 올리거나 내려받지 않아요. 단톡방 대화는 이 기기에만 남겨요. 토큰은 이 기기(브라우저 localStorage)에만 있어요.</p>';
     } else {
       html += '<form class="ai-form" id="gist-form">'
         + '<input id="gist-token-input" type="password" placeholder="ghp_… · gist 권한만 있는 토큰" autocomplete="off" spellcheck="false" aria-label="GitHub 개인 토큰">'
@@ -13538,7 +13261,7 @@
       html += '<div class="ai-actions"><a class="ai-btn ghost gist-token-link" href="' + GIST_TOKEN_URL + '" target="_blank" rel="noopener">gist 토큰 만들기 ↗</a></div>';
       html += '<div class="ai-actions"><button class="ai-btn backup" data-act="open-backup">📋 백업하기</button></div>';
       html += '<p class="ai-note">백업은 연결 없이도 쓸 수 있어요. ‘📋 백업하기’에서 데이터를 복사해 두거나 붙여넣어 되살릴 수 있어요.</p>';
-      html += '<p class="ai-note">연결하면 내 계정에서 ‘' + GIST_FILE + '’ 파일이 들어 있는 비공개 Gist를 찾아 쓰고, 없으면 새 비공개 Gist를 만들어요. Gist 내용이 이 기기보다 최신이면 불러오고, 이 기기 내용이 더 최신이면 이 기기 것을 올려요(직접 고르려면 연결 뒤 ‘지금 동기화’·‘이 기기 내용 올리기’).</p>';
+      html += '<p class="ai-note">연결하면 내 계정에서 ‘' + GIST_FILE + '’ 파일이 들어 있는 비공개 Gist를 찾아 쓰고, 없으면 새 비공개 Gist를 만들어요. 연결만으로는 아무것도 받아오거나 올리지 않아요 — 받기는 ↓, 올리기는 ↑.</p>';
     }
     html += autoBkPanelHtml();
     html += '</div>';
@@ -15861,7 +15584,7 @@
     copyText: copyText, kkPopOpen: function (k) { kkPopOpen(k); },
     openWorkEdit: openWorkEdit, workItemParts: workItemParts, workTextOf: workTextOf,
     aiOn: aiOn, callGemini: callGemini, geminiErrorText: geminiErrorText,
-    gistNudge: function () { if (!gistOn() || gist.busy || gist.pushing || gist.applying) return; gistAutoPush(); },
+    gistNudge: function () { /* 2026-12-17 — 저절로 올리지 않아요 (올리기는 상단 ↑ 저장) */ },
     saveNow: gistSaveNow,
     pullNow: gistPullAsk,
     refreshNow: kkRefreshNow,
@@ -15873,7 +15596,6 @@
         busy: !!(gist.busy || gist.pushing || gist.applying)
       };
     },
-    gistSyncNow: gistSyncNow,
     autoBkPrune: autoBkPrune,
     autoBkClean: autoBkClean,
     aiUsageText: aiUsageText, aiUsagePct: aiUsagePct, aiUsageToday: usageToday,
@@ -16305,9 +16027,8 @@
     var full = ids.slice();
     kkMenuOrder(wing, kkCats(wing)).forEach(function (id) { if (full.indexOf(id) < 0) full.push(id); });
     kkMenuSaveOrder(wing, full);
-    /* 바꾼 순서가 폰·PC에서 똑같이 보이도록 바로 올려요 */
+    /* 바꾼 순서는 이 기기에 저장해 둡니다 (Gist는 상단 ↑ 저장에서) */
     try { toast('탭 순서를 저장했어요'); } catch (e1) { /* 무시 */ }
-    try { if (gistOn()) gistPush(true); } catch (e2) { /* 무시 */ }
   }
   document.addEventListener('pointerup', owCatDragEnd);
   document.addEventListener('pointercancel', function () {

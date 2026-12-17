@@ -957,12 +957,10 @@
     });
   }
 
-  var pushTimer = 0, pushing = false, pushAgain = false;
-  function scheduleSync() {
-    if (!gistOn()) return;
-    if (pushTimer) window.clearTimeout(pushTimer);
-    pushTimer = window.setTimeout(function () { pushTimer = 0; pushGist(); }, 900);
-  }
+  var pushing = false, pushAgain = false;
+  /* 2026-12-17 — 냉장고도 저절로 Gist에 올리지 않아요.
+     바뀐 것은 이 기기에만 표시해 두고, 상단 ↑ 저장을 눌렀을 때 함께 올라가요. */
+  function scheduleSync() { }
   function pushGist(silent) {
     if (!gistOn()) return Promise.resolve(false);
     if (!st.loaded || !hasUnpushed()) return Promise.resolve(false);
@@ -1283,23 +1281,16 @@
     renderRecipes();
   });
 
-  /* 앱이 냉장고 탭으로 넘어올 때 — 처음 한 번은 Gist에 새 내용이 있는지 조용히 봐요 */
-  var pulledOnce = false;
+  /* 앱이 냉장고 탭으로 넘어올 때 — 이 기기 내용만 그려요 (Gist는 ↓ 내려받기에서만) */
   function open() {
     var el = root();
     if (!el) return;
     el.hidden = false;
     if (!st.loaded) {
-      load().then(function () { paint(true); pullOnce(); });
+      load().then(function () { paint(true); });
     } else {
       paint(true);
-      pullOnce();
     }
-  }
-  function pullOnce() {
-    if (pulledOnce || !gistOn()) return;
-    pulledOnce = true;
-    window.setTimeout(function () { try { pullNow(); } catch (e) { /* 무시 */ } }, 700);
   }
 
   window.kkFridge = {

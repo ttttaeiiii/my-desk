@@ -12099,8 +12099,6 @@
       saveH();
       /* 끝난 뒤에 한 번 더 그려야 '업무지시' 버튼이 잠김에서 풀려요 */
       wkRender();
-      /* 실을 동안 미뤄 둔 Gist 자동 불러오기가 있으면 이제 한 번 해 봐요 */
-      try { if (K.gistNudge) K.gistNudge(); } catch (e) { /* 무시 */ }
     });
   }
 
@@ -12649,7 +12647,6 @@
     }
     wkSetBusy(false);
     wkRender();
-    try { if (K.gistNudge) K.gistNudge(); } catch (e) { /* 무시 */ }
     K.toast('작업을 중지했어요');
   }
 
@@ -12825,7 +12822,6 @@
     saveH();
     wkSetBusy(false);
     wkRender();
-    try { if (K.gistNudge) K.gistNudge(); } catch (e) { /* 무시 */ }
     if (done) done();
     K.toast('워크부장이 사진을 읽지 못해 멈췄어요 · 다시 업무지시를 눌러 주세요');
   }
