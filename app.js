@@ -8917,7 +8917,7 @@
     ESFP: 'WORK 팀장',
     ENTP: '금액 집계',
     COCO: '화장품 담당 (신입)',
-    fridge_bot: '냉장고 · 레시피',
+    fridge_bot: '레시피 담당',
     GLOW: '사진 → 텍스트 변환'
   };
   function ideaBotRoles() {

@@ -2,12 +2,7 @@
    냉장고 — 재료 · 레시피 (fridge.js 전용)
    파스텔 블루/화이트 카드 · 케로왕국 톤
    ========================================================= */
-#fridge-view{
-  position:relative;z-index:3;
-  flex:1 1 auto;min-height:0;width:100%;
-  overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;
-  padding:2px 12px calc(env(safe-area-inset-bottom,0px) + 92px);
-  background:linear-gradient(180deg,#eaf4ff 0%,#f4faff 34%,#fbfdff 100%);
+:root{
   --fr-ink:#24384f;
   --fr-sub:#6d87a3;
   --fr-line:#dbe8f8;
@@ -22,6 +17,13 @@
   --fr-mint:#3f9e86;
   --fr-mint-pale:#dff5ee;
   --fr-shadow:0 8px 20px rgba(96,140,190,.10);
+}
+#fridge-view{
+  position:relative;z-index:3;
+  flex:1 1 auto;min-height:0;width:100%;
+  overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;
+  padding:2px 12px calc(env(safe-area-inset-bottom,0px) + 92px);
+  background:linear-gradient(180deg,#eaf4ff 0%,#f4faff 34%,#fbfdff 100%);
 }
 body[data-wing="fridge"] .home{
   background:linear-gradient(180deg,#eaf4ff 0%,#f4faff 40%,#ffffff 100%);
@@ -215,7 +217,7 @@ body[data-wing="fridge"] .ow-decor{display:none}
 /* ---------- 플로팅 추가 ---------- */
 .fr-fab{
   position:fixed;z-index:12;display:none;align-items:center;gap:6px;
-  right:min(20px,calc(50% - 400px + 380px));bottom:calc(env(safe-area-inset-bottom,0px) + 20px);
+  right:24px;bottom:calc(env(safe-area-inset-bottom,0px) + 22px);
   padding:14px 20px;border-radius:999px;
   background:linear-gradient(180deg,#79b2e6,#5b96d3);color:#fff;
   font-size:14px;font-weight:900;letter-spacing:-.01em;
