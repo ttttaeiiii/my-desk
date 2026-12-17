@@ -5069,7 +5069,10 @@
     try { if (K.refreshPop) K.refreshPop(); } catch (eRp) { /* 무시 */ }
     if (!debtFromPop) return;
     debtFromPop = false;
-    try { if (K.ledgerDebtOpen) K.ledgerDebtOpen(); } catch (eLd) { /* 무시 */ }
+    /* 앱 시트는 '지우기'일 때 onDelete 뒤에 닫히므로 한 박자 뒤에 다시 열어요 */
+    window.setTimeout(function () {
+      try { if (K.ledgerDebtOpen) K.ledgerDebtOpen(); } catch (eLd) { /* 무시 */ }
+    }, 80);
   }
   function debtOpenList() {
     return debtStore().filter(function (d) { return !d.done; }).slice().sort(function (a, b) {
