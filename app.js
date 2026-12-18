@@ -107,7 +107,7 @@
     return {
       name: pet === 'vero' ? '베로' : (pet === 'peanut' ? '땅콩' : '케로'),
       breed: pet === 'peanut' ? '단모 치와와' : '',
-      birth: '', weight: '', size: '', note: '', memo: '',
+      birth: '', regNo: '', weight: '', size: '', note: '', memo: '',
       deworm: [], heart: []
     };
   }
@@ -942,6 +942,7 @@
     if (typeof src.name === 'string' && src.name.trim()) p.name = src.name.trim().slice(0, 20);
     p.breed = (typeof src.breed === 'string' && src.breed.trim()) ? src.breed.trim().slice(0, 20) : (pet === 'peanut' ? '단모 치와와' : '');
     p.birth = (typeof src.birth === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(src.birth)) ? src.birth : '';
+    p.regNo = (typeof src.regNo === 'string') ? src.regNo.trim().slice(0, 30) : '';
     p.weight = (typeof src.weight === 'string') ? src.weight : (typeof src.weight === 'number' ? String(src.weight) : '');
     p.size = (typeof src.size === 'string') ? src.size : '';
     p.note = (typeof src.note === 'string') ? src.note : '';
@@ -4314,6 +4315,10 @@
   function ppRow(label, value) {
     return '<div class="pp-row"><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>';
   }
+  function ppRowReg(regNo) {
+    var v = String(regNo || '').trim();
+    return '<div class="pp-row pp-row-reg"><dt>동물등록번호</dt><dd>' + esc(v || '—') + '</dd></div>';
+  }
 
   /* 특별한 일정 이름에 keyword가 들어간 첫 일정 — 구충제·심장사상충약 연동 */
   function specialByKeyword(keywords) {
@@ -4403,8 +4408,8 @@
       + petSexBadge()
       + '<button class="pp-edit" data-act="pp-edit" data-pet="' + pet + '" aria-label="' + esc(petName(pet)) + ' 정보 수정">✎</button></div>';
     html += '<dl class="pp-rows">';
-    html += ppRow('나이', age || '아직 몰라요');
-    html += ppRow('생일', p.birth ? shortDate(p.birth) : '—');
+    html += '<div class="pp-row-pair">' + ppRow('나이', age || '아직 몰라요') + ppRow('생일', p.birth ? shortDate(p.birth) : '—') + '</div>';
+    html += ppRowReg(p.regNo);
     html += ppRow('몸무게', p.weight ? p.weight + 'kg' : '—');
     html += ppRow('사이즈', p.size || '—');
     html += ppRow('특이사항', p.note || '—');
@@ -4526,8 +4531,8 @@
       + petSexBadge()
       + '<button class="pp-edit" data-act="pp-edit" data-pet="peanut" aria-label="' + esc(name) + ' 정보 수정">✎</button></div>';
     html += '<dl class="pp-rows">';
-    html += ppRow('나이', age || '아직 몰라요');
-    html += ppRow('생일', p.birth ? shortDate(p.birth) : '—');
+    html += '<div class="pp-row-pair">' + ppRow('나이', age || '아직 몰라요') + ppRow('생일', p.birth ? shortDate(p.birth) : '—') + '</div>';
+    html += ppRowReg(p.regNo);
     html += ppRow('몸무게', p.weight ? p.weight + 'kg' : '—');
     html += ppRow('사이즈', p.size || '—');
     html += ppRow('특이사항', p.note || '—');
@@ -4572,6 +4577,7 @@
     }
     fields = fields.concat([
       { name: 'birth', label: '생일 (선택)', type: 'date', value: p.birth },
+      { name: 'regNo', label: '동물등록번호', type: 'text', value: p.regNo || '', placeholder: '예: 410100012345678' },
       { name: 'weight', label: '몸무게 (kg)', type: 'text', value: p.weight, placeholder: '예) 6.0' },
       { name: 'size', label: '사이즈', type: 'text', value: p.size, placeholder: '예) 등길이 30cm · 가슴둘레 40cm' },
       { name: 'note', label: '특이사항 (한 줄)', type: 'text', value: p.note, placeholder: '예) 닭고기 알레르기 · OO동물병원' }
@@ -4589,12 +4595,14 @@
         p.name = String(v.name || '').trim().slice(0, 20) || (pet === 'vero' ? '베로' : (isPeanut ? '땅콩' : '케로'));
         if (isPeanut) p.breed = String(v.breed || '').trim().slice(0, 20) || '단모 치와와';
         p.birth = /^\d{4}-\d{2}-\d{2}$/.test(String(v.birth || '')) ? v.birth : '';
+        p.regNo = String(v.regNo || '').trim().slice(0, 30);
         p.weight = String(v.weight || '').trim().slice(0, 12);
         p.size = String(v.size || '').trim().slice(0, 60);
         p.note = String(v.note || '').trim().slice(0, 80);
         p.memo = String(v.memo || '').replace(/\s+/g, ' ').trim().slice(0, 120);
         save();
         renderPassport();
+        try { if (typeof kkPopIsOpen === 'function' && kkPopIsOpen()) kkPopRepaint(); } catch (e) { /* 무시 */ }
         toast(petName(pet) + ' 정보를 저장했어요');
       }
     });

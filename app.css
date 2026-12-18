@@ -2280,6 +2280,10 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .pp-row{display:flex;gap:6px;font-size:10.5px;line-height:1.45}
 .pp-row dt{flex:none;width:46px;font-weight:800;color:#bb93a2}
 .pp-row dd{margin:0;min-width:0;color:#5c4a54;font-weight:700;word-break:break-word}
+.pp-row-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 6px}
+.pp-row-pair .pp-row dt{width:auto;flex:none;white-space:nowrap}
+.pp-row-reg dt{width:auto;flex:none;white-space:nowrap}
+.pp-row-reg dd{overflow-wrap:anywhere;word-break:normal}
 .pp-track{margin:0 12px;padding:8px 0 10px;border-top:1px dashed rgba(120,160,200,.3)}
 .pp-card.vero .pp-track{border-top-color:rgba(214,131,160,.3)}
 .pp-track-head{display:flex;align-items:center;gap:6px;margin-bottom:5px}
