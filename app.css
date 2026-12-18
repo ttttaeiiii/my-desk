@@ -2280,7 +2280,8 @@ li.cb-hr .cb-divider{margin:9px 2px}
 .pp-row{display:flex;gap:6px;font-size:10.5px;line-height:1.45}
 .pp-row dt{flex:none;width:46px;font-weight:800;color:#bb93a2}
 .pp-row dd{margin:0;min-width:0;color:#5c4a54;font-weight:700;word-break:break-word}
-.pp-row-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 6px}
+.pp-row-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 6px;width:100%;max-width:200px}
+.pp-row-pair .pp-row{font-size:10px;gap:5px}
 .pp-row-pair .pp-row dt{width:auto;flex:none;white-space:nowrap}
 .pp-row-reg dt{width:auto;flex:none;white-space:nowrap}
 .pp-row-reg dd{overflow-wrap:anywhere;word-break:normal}
