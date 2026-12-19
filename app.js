@@ -6853,7 +6853,6 @@
     if (it.category) html += '<em class="wl-cat">' + esc(it.category) + '</em>';
     if (parts.platform) html += '<em class="wl-plat">' + esc(parts.platform) + '</em>';
     if (it.brand) html += '<em class="wl-brand">' + esc(it.brand) + '</em>';
-    if (it.ctype) html += '<em class="wl-type">' + esc(String(it.ctype).replace('실사용 후기형', '후기형')) + '</em>';
     if (it.insta) html += '<em class="wl-insta-chip wl-insta">인스타</em>';
     if (it.blog) html += '<em class="wl-insta-chip wl-blog">블로그</em>';
     if (it.clip) html += '<em class="wl-insta-chip wl-clip">클립</em>';

@@ -10535,7 +10535,6 @@
   function wkRowHtml(it) {
     var html = '';
     var parts = K.workItemParts ? K.workItemParts(it) : { title: it.title || '', platform: it.platform || '', amount: it.amount || 0 };
-    var typeTxt = it.ctype ? String(it.ctype).replace('실사용 후기형', '후기형') : '';
     var dday = wkDDay(it.due);
     var kw = [];
     if (it.kwMain) kw.push('#' + it.kwMain);
@@ -10543,7 +10542,6 @@
     var sub = [];
     if (it.brand) sub.push(it.brand);
     if (kw.length) sub.push(kw.join(' '));
-    if (typeTxt) sub.push(typeTxt);
     html += '<div class="wk-row' + (it.done ? ' done' : '') + (wkSel === it.id ? ' on' : '') + '">'
       + '<button type="button" class="wk-pick" data-kh="wk-sel" data-id="' + esc(it.id) + '">'
       + '<i class="wk-radio" aria-hidden="true"></i>'
