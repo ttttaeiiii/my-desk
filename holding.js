@@ -10883,17 +10883,235 @@
     if (hitAny.length) return hitAny[0];
     return ideaStaff();
   }
+  /* ---------------------------------------------------------
+     반려견 글감 중복 방지 — 문장부호·공백 무시 정규화 + 핵심 키워드 유사도
+     · '반려견 글감'에 이미 있는 항목, 과거 추천·추가 이력과 비슷한 주제는 거른다
+     · AI 가 실패하거나 부족하면 아래 로컬 풀에서도 같은 기준으로 골라 채운다
+  --------------------------------------------------------- */
+  var DOG_IDEA_SEEN_MAX = 400;
+  var DOG_IDEA_GENERIC = ['강아지', '반려견', '댕댕이', '막둥이', '뭉뭉이', '멍멍이'];
+  var DOG_IDEA_STOP = (function () {
+    var raw = '언제 어떻게 왜 무슨 어떤 무엇 뭘 뭐 이유 때 것 수 있는 있을까 있을까요 있나요 할까 할까요 될까 될까요 일까 일까요 까요 '
+      + '해요 해도 하면 하는 하고 해서 진짜 사실 정말 너무 최근 요즘 우리나라 총정리 정리 알아봐요 알아보기 확인 방법 궁금 걱정 비밀 '
+      + '사실일까요 뭘까요 어쩌지 좋을까요 괜찮을까요 해야할까요 맞을까요 걸까요 건가요 나요 인가요 '
+      + '대한 위해 통해 이번 오늘 저는 내가 우리가 그냥 다시 계속 얼마나 몇개 몇 마리 한개 두개 의미 있는지 무엇일까요 어떤건지 다 다른 이렇게 그렇게 저렇게 '
+      + '혹시 과연 대체 도대체 딱 꼭 더 잘 못 안 때문 하나 하나요 했을까 했을까요 해줄 필요 좋은 많은 많이 적게 조금 아주 매우 제일 가장 자주 가끔 아직 이미 절대 특히 항상 매번 '
+      + '미리 알고 준비하는 준비할 때마다 요즘같은 이런 저런 어떤게 어떤걸 엄청 완전 너무나 굉장히 어느순간 갑자기 '
+      + '알아둬야 알아야 알아볼까 알아볼까요 알아봐야 해야할까 해야하나 해야해요 해야한다면 해주면 해주는 해줘야 해줄까 해준다면 '
+      + '있을 때는 때도 때하면 거예요 거죠 거야 건데 안전한 위험한 크게 낮은 필수 보면 와서 주는 해줄 데도 없어도 없으면 아이 보호자 보호자님 집사 우리';
+    var o = {};
+    raw.split(/\s+/).forEach(function (w) { if (w) o[w] = 1; });
+    return o;
+  })();
+  var DOG_IDEA_PARTICLES = ['에서는', '에서도', '에게는', '한테는', '으로는', '으로도', '까지는', '부터는', '에서', '에게', '한테', '으로', '까지', '부터', '처럼', '같이', '보다', '이나', '이라도', '이라는', '이란', '라는', '은', '는', '이', '가', '을', '를', '에', '의', '도', '와', '과', '로', '만', '나', '야', '아'];
+  var DOG_IDEA_VERB_SUF = ['해야할까요', '해야할까', '있을까요', '있을까', '있나요', '있나', '할까요', '될까요', '일까요', '할까', '될까', '일까', '하는지', '하는걸까요', '하는걸까', '하는', '해서', '하면', '해도', '하고', '했다', '한다', '되는', '되어', '되나요', '되나', '있어요', '있다', '있는', '없는', '없이', '없나요', '먹어도', '먹으면', '먹을', '먹고', '먹는', '주면', '줘도', '줄까', '볼까요', '볼까', '갈까요', '갈까', '올까요', '올까', '해요', '이에요', '예요', '인가요', '까요', '게요', '데요', '군요', '네요', '지요', '어요', '아요', '여요', '세요', '으세요', '하면은', '해야', '해줘', '주는', '줄때', '줄', '왔을때'];
+  /* 로컬 폴백 글감 풀 — AI 가 실패·부족할 때 중복 필터를 통과한 것만 골라요 */
+  var DOG_IDEA_POOL = [
+    '강아지에게 크리스마스 선물로 장난감을 고를 때 피해야 할 소재와 안전 기준은?',
+    '연말 불꽃놀이와 폭죽 소리에 놀란 강아지를 위한 대비법은?',
+    '새해 카운트다운, 강아지와 함께 집에서 안전하게 보내는 방법은?',
+    '크리스마스 트리와 전구를 강아지가 건드리지 않게 하는 방법이 있을까?',
+    '겨울철 실내 난방으로 건조해진 강아지 피부, 보습 관리는 어떻게 할까?',
+    '한파에 산책 대신 집에서 할 수 있는 노즈워크 놀이에는 뭐가 있을까?',
+    '2027년 반려동물 관련 달라지는 제도, 미리 알아둬야 할 것은?',
+    '반려견 보험 가입 전 꼭 확인해야 할 보장 범위와 면책 조항은?',
+    '펫보험 청구가 거절되는 흔한 이유는 무엇일까?',
+    '반려견 유치원 등원 전 확인해야 할 적응 훈련과 준비물은?',
+    '펫시터에게 맡기기 전에 꼭 확인해야 할 안전 체크리스트는?',
+    '층간소음으로 인한 반려견 짖음 민원, 어떻게 줄이고 대처할까?',
+    '강아지가 산책 중 다른 개를 만나면 보내는 신호, 어떤 행동을 조심해야 할까?',
+    '강아지가 보호자 몰래 시선을 피할 때, 혹시 불안하다는 뜻일까?',
+    '강아지와 함께 사는 집에 손님이 왔을 때 스트레스를 줄이는 방법은?',
+    '강아지가 침대에 올라오는 행동, 허용해도 괜찮을까?',
+    '강아지가 문 앞에서 머뭇거리며 나가지 않으려 할 때는?',
+    '강아지가 물건을 숨기는 행동, 그냥 두어도 되나?',
+    '노령견에게 나타나는 인지기능장애 증상과 집에서 해줄 수 있는 환경 개선은?',
+    '강아지 슬개골 탈구 예방, 집안에서 해결할 수 있는 미끄럼 방지와 운동은?',
+    '수의사가 말하는 강아지 정기검진 항목, 나이대별로 무엇이 다를까?',
+    '강아지 치석 제거 후에도 재발하지 않게 하는 관리법은?',
+    '강아지가 밤에 자다가 일어나 헛짖을 때, 노화일까 불안일까?',
+    '겨울철 관절이 약한 노령견을 위한 실내 체온 관리 팁은?',
+    '강아지가 갑자기 물을 많이 마실 때 확인해야 할 질환은?',
+    '중성화한 강아지의 체중 관리, 사료량과 간식 조절은 어떻게 할까?',
+    '강아지 간식 알레르기, 흔한 원료와 대체 간식은?',
+    '강아지 식사 후 바로 구토할 때 사료 알갱이 크기가 원인일 수 있을까?',
+    '겨울철 강아지 수분 섭취, 물을 잘 안 마시면 어떻게 할까?',
+    '강아지 피부와 털로 보이는 영양 불균형 신호, 아연 결핍은 어떤 증상일까?',
+    '강아지 GPS 목걸이 선택 시 확인해야 할 통신 방식과 배터리 기준은?',
+    '강아지 자동급식기 사용 시 주의할 점, 사료가 눅눅해지지 않게 하려면?',
+    '반려견용 물티슈 워머, 진짜 필요할까?',
+    '강아지 미끄럼 방지 매트, 소재별 장단점은?',
+    '강아지 방석 세탁 주기와 소재별 관리법은?',
+    '반려견 유모차, 경사와 계단에서 안전하게 끄는 방법은?',
+    '요즘 인기인 강아지 노즈워크 매트, 실제 효과는?',
+    '반려견 전용 수영장 이용 전 고려할 점은?',
+    '2027년 반려동물 수제 간식 표시제, 달라지는 점은?',
+    '강아지가 좋아하는 음악 장르가 따로 있을까?',
+    '반려견과 함께 탈 수 있는 국내 기차·고속버스 규정 총정리',
+    '강아지 사진 잘 찍는 법, 초점과 조명만 바꿔도 달라지는 팁',
+    '반려견 동반 캠핑장 예약 시 확인해야 할 규정과 준비물은?',
+    '강아지가 택배 상자를 보면 신나하는 이유가 있을까?',
+    '겨울철 반려견 배변 패드 관리, 냄새 줄이는 보관법은?',
+    '강아지 이름 짓기, 부르기 좋은 발음과 피해야 할 이름은?',
+    '반려견 미용 후 스트레스 신호, 집에서 달래주는 방법은?',
+    '강아지 노즈워크 장난감을 처음 시작할 때 난이도 조절은?',
+    '강아지가 산책할 때 리드줄을 물고 놀려고 할 때 대처법은?',
+    '반려견 장례·추모 문화, 요즘은 어떻게 달라지고 있을까?',
+    '강아지와 함께 사는 1인 가구, 장시간 외출 시 안전 점검은?',
+    '겨울철 반려견 옷, 입히는 게 좋을까 체온으로 판단하는 기준은?',
+    '강아지가 신발을 보면 반가워하는 이유, 산책 예측일까?',
+    '반려견 영양제 성분표 보는 법, 함량과 원산지는 어떻게 확인할까?'
+  ];
+  var dogIdeaSigCache = {};
+
+  function dogIdeaNorm(t) {
+    var s = String(t || '').toLowerCase().replace(/[^0-9a-z\uac00-\ud7a3]+/g, '');
+    for (var i = 0; i < DOG_IDEA_GENERIC.length; i++) s = s.split(DOG_IDEA_GENERIC[i]).join('');
+    return s;
+  }
+  function dogIdeaTokens(t) {
+    var raw = String(t || '').toLowerCase().match(/[0-9a-z\uac00-\ud7a3]+/g) || [];
+    var out = [];
+    raw.forEach(function (w) {
+      if (DOG_IDEA_STOP[w]) return;
+      var i, p, sf;
+      for (i = 0; i < DOG_IDEA_PARTICLES.length; i++) {
+        p = DOG_IDEA_PARTICLES[i];
+        if (w.length - p.length >= 2 && w.slice(-p.length) === p) { w = w.slice(0, -p.length); break; }
+      }
+      if (DOG_IDEA_STOP[w]) return;
+      for (i = 0; i < DOG_IDEA_VERB_SUF.length; i++) {
+        sf = DOG_IDEA_VERB_SUF[i];
+        if (w.length - sf.length >= 2 && w.slice(-sf.length) === sf) { w = w.slice(0, -sf.length); break; }
+      }
+      if (w.length >= 2 && !DOG_IDEA_STOP[w] && out.indexOf(w) < 0) out.push(w);
+    });
+    return out;
+  }
+  function dogIdeaNgramSet(s, n) {
+    var o = {};
+    if (!s) return o;
+    if (s.length < n) { o[s] = 1; return o; }
+    for (var i = 0; i <= s.length - n; i++) o[s.slice(i, i + n)] = 1;
+    return o;
+  }
+  function dogIdeaDice(a, b) {
+    var ka = Object.keys(a), kb = Object.keys(b);
+    if (!ka.length || !kb.length) return 0;
+    var hit = 0;
+    for (var i = 0; i < ka.length; i++) if (b[ka[i]]) hit++;
+    return (2 * hit) / (ka.length + kb.length);
+  }
+  function dogIdeaSig(t) {
+    var s = String(t || '').replace(/\s+/g, ' ').trim();
+    var hit = dogIdeaSigCache[s];
+    if (hit) return hit;
+    if (Object.keys(dogIdeaSigCache).length > 800) dogIdeaSigCache = {};
+    var sig = { n: dogIdeaNorm(s), t: dogIdeaTokens(s), g2: null, g3: null };
+    dogIdeaSigCache[s] = sig;
+    return sig;
+  }
+  function dogIdeaTokenMatch(a, b) {
+    if (a === b) return true;
+    if (a.length >= 2 && b.length >= 2 && (a.indexOf(b) === 0 || b.indexOf(a) === 0)) return true;
+    return a.length >= 3 && b.length >= 3 && a.slice(0, 2) === b.slice(0, 2);
+  }
+  function dogIdeaSimilar(a, b) {
+    var sa = (a && typeof a === 'object') ? a : dogIdeaSig(a);
+    var sb = (b && typeof b === 'object') ? b : dogIdeaSig(b);
+    if (!sa || !sb || !sa.n || !sb.n) return false;
+    if (sa.n === sb.n) return true;
+    if (sa.n.length >= 8 && sb.n.length >= 8 && (sa.n.indexOf(sb.n) >= 0 || sb.n.indexOf(sa.n) >= 0)) return true;
+    if (sa.t.length && sb.t.length) {
+      var common = 0;
+      for (var i = 0; i < sa.t.length; i++) {
+        for (var j = 0; j < sb.t.length; j++) {
+          if (dogIdeaTokenMatch(sa.t[i], sb.t[j])) { common++; break; }
+        }
+      }
+      var mn = Math.min(sa.t.length, sb.t.length), mx = Math.max(sa.t.length, sb.t.length);
+      if (common >= 3 && (common / mx >= 0.3 || common / mn >= 0.5)) return true;
+      if (common >= 2 && common / mx >= 0.45) return true;
+      if (common >= 2 && common / mn >= 0.6 && mn <= 4) return true;
+    }
+    if (!sa.g2) sa.g2 = dogIdeaNgramSet(sa.n, 2);
+    if (!sb.g2) sb.g2 = dogIdeaNgramSet(sb.n, 2);
+    if (dogIdeaDice(sa.g2, sb.g2) >= 0.5) return true;
+    if (!sa.g3) sa.g3 = dogIdeaNgramSet(sa.n, 3);
+    if (!sb.g3) sb.g3 = dogIdeaNgramSet(sb.n, 3);
+    return dogIdeaDice(sa.g3, sb.g3) >= 0.38;
+  }
+  function dogIdeaListHas(list, t) {
+    var sig = dogIdeaSig(t);
+    for (var i = 0; i < list.length; i++) if (dogIdeaSimilar(sig, list[i])) return true;
+    return false;
+  }
+  function dogNoteTexts(note) {
+    var out = [];
+    ((note && note.items) || []).forEach(function (x) {
+      var t = String((x && x.text) || '').replace(/\s+/g, ' ').trim();
+      if (t) out.push(t);
+    });
+    return out;
+  }
+  /* 현재 '반려견 글감'에 있는 모든 항목 + 과거 추천·추가 이력 (정규화 기준 중복 제거) */
   function dogSeenList(note) {
     var st = dogIdeaState();
-    var out = [];
+    var out = [], keys = {};
     function push(t) {
       t = String(t || '').replace(/\s+/g, ' ').trim();
-      if (!t || out.indexOf(t) >= 0) return;
+      if (!t) return;
+      var k = dogIdeaNorm(t);
+      if (!k || keys[k]) return;
+      keys[k] = 1;
       out.push(t);
     }
-    (st.seen || []).forEach(push);
+    dogNoteTexts(note).forEach(push);
     (st.items || []).forEach(push);
-    ((note && note.items) || []).forEach(function (x) { push(x && x.text); });
+    (st.seen || []).forEach(push);
+    return out;
+  }
+  /* 현재 추천 목록에 남아 있던 항목 중 '반려견 글감'에 이미 있는 것·서로 비슷한 것을 정리 */
+  function dogPruneIdeas(note) {
+    var st = dogIdeaState();
+    if (!st.items.length) return false;
+    var noteSigs = dogNoteTexts(note).map(dogIdeaSig);
+    var kept = [];
+    var changed = false;
+    st.items.forEach(function (raw) {
+      var t = String(raw || '').replace(/\s+/g, ' ').trim();
+      if (!t) { changed = true; return; }
+      var sig = dogIdeaSig(t);
+      for (var i = 0; i < noteSigs.length; i++) {
+        if (dogIdeaSimilar(sig, noteSigs[i])) { changed = true; return; }
+      }
+      for (var j = 0; j < kept.length; j++) {
+        if (dogIdeaSimilar(sig, kept[j])) { changed = true; return; }
+      }
+      if (t !== raw) changed = true;
+      kept.push(t);
+    });
+    if (changed) {
+      st.items = kept;
+      try { saveH(); } catch (e) { /* 무시 */ }
+    }
+    return changed;
+  }
+  /* 로컬 폴백 풀에서 제외 목록과 겹치지 않는 글감을 골라요 */
+  function dogPickFallback(want, exclude) {
+    var out = [];
+    var pool = DOG_IDEA_POOL.slice();
+    for (var i = pool.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+    }
+    var ex = exclude || [];
+    for (var k = 0; k < pool.length && out.length < want; k++) {
+      var t = pool[k];
+      if (dogIdeaListHas(ex, t)) continue;
+      if (out.some(function (x) { return dogIdeaSimilar(x, t); })) continue;
+      out.push(t);
+    }
     return out;
   }
   function parseIdeaLines(text, seen, want) {
@@ -10904,10 +11122,12 @@
         .replace(/^\s*(?:[-•·*]|\d+[.)]|[①-⑳])\s*/, '')
         .replace(/^\s*주제\s*[:：]\s*/, '')
         .replace(/[*#`]/g, '')
+        .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
         .replace(/\s+/g, ' ').trim();
       if (!t || t.length < 4) return;
-      if (seen.indexOf(t) >= 0) return;
-      if (out.indexOf(t) >= 0) return;
+      if (/^[\[(]/.test(t)) return;
+      if (dogIdeaListHas(seen, t)) return;
+      if (out.some(function (x) { return dogIdeaSimilar(x, t); })) return;
       out.push(t.slice(0, 80));
     });
     return out.slice(0, max);
@@ -10915,7 +11135,7 @@
   function ensureDogIdeas(force, note) {
     var st = dogIdeaState();
     var t = K.todayKey();
-    if (!force && st.day === t && st.items.length) return;
+    if (!force && st.day === t) return;
     if (ideaBusy) return;
     /* 한 번 실패한 뒤에는 10분쯤 쉬어요 — 화면을 열 때마다 계속 부르지 않게 */
     if (!force && st.tryAt && Date.now() - num(st.tryAt) < 10 * 60 * 1000) return;
@@ -10924,15 +11144,18 @@
     var seen = dogSeenList(note);
     var want = dogIdeaCount();
     /* 사장님이 소재 > 반려견에 직접 적어 둔 주제 — 말투·길이·모양을 예시로 보여 줘요 */
-    var samples = ((note && note.items) || []).map(function (x) { return String((x && x.text) || '').replace(/\s+/g, ' ').trim(); }).filter(Boolean).slice(-12);
+    var samples = dogNoteTexts(note).slice(-12);
     var ownNote = K.botNoteBlock ? String(K.botNoteBlock(who) || '').trim() : '';
     var sys = (ownNote ? (ownNote + '\n\n') : '')
       + '너는 케로홀딩스 인턴 ' + (botName(who) || '사원') + '이다. 네이버 블로그 케로베로네(반려견 케로·베로 이야기)에 쓸 새 글감을 찾아 온다.\n'
       + '사장님은 짧고 구체적인 걸 좋아한다. 이미 쓴 주제와 겹치면 안 된다.\n'
       + '답은 글감만 한 줄에 하나씩 쓴다. 번호·따옴표·설명·인사말 없이 쓴다.';
-    var user = (seen.length ? ('[이미 추천했거나 쓴 글감 — 다시 내지 마]\n' + seen.slice(-40).map(function (x) { return '- ' + x; }).join('\n') + '\n\n') : '')
+    var user = (seen.length ? ('[이미 저장했거나 추천했던 주제 — 아래와 같거나 비슷한 주제는 절대 다시 내지 마]\n' + seen.map(function (x) { return '- ' + x; }).join('\n') + '\n\n') : '')
       + (samples.length ? ('[사장님이 직접 적어 둔 글감 — 이 문체·길이·모양 그대로 써]\n' + samples.map(function (x) { return '- ' + x; }).join('\n') + '\n\n') : '')
+      + '오늘은 ' + t + '이다.\n'
       + '이번에 처음 다룰 반려견 블로그 글감 ' + want + '개를 서로 다른 결로 골라 줘.\n'
+      + '· 위 목록의 주제와 핵심 소재(질환·행동·음식·용품·법규·계절 등)가 겹치거나 말만 바꾼 제목은 금지.\n'
+      + '· 최신 트렌드·계절·행동·건강·용품·법규·식습관 등 기존에 다루지 않은 방향에서 겨울·연말 등 지금 시기에 맞는 것도 섞어.\n'
       + '· "강아지 딸기 급여량 5kg 소형"처럼 키워드만 나열하지 말고, 위 예시처럼 사람이 블로그 제목으로 바로 쓸 수 있는 문장으로 써.\n'
       + '· 검색해서 유입될 만한 구체적인 주제로. 개수는 딱 ' + want + '개.';
     ideaBusy = true;
@@ -10941,40 +11164,64 @@
     try { saveH(); } catch (e0) { /* 무시 */ }
     /* 2026-12-17 — 하루 1회 글감 3개는 빠르고 가벼운 작업이라 Flash로 바로, 18초 안에?
        · fast:true (Flash 즉시 · thinking 꺼짐) · Pro는 건너뛰어요
-       · 그래도 안 끝나면 20초 워치독이 '찾는 중…'을 강제로 내리고, 실패 원인은 st.lastErr에 남겨요 */
+       · 그래도 안 끝나면 20초 워치독이 '찾는 중…'을 강제로 내리고, 실패 원인은 st.lastErr에 남겨요
+       · AI 가 실패하거나 답이 부족하면 로컬 풀에서 같은 중복 필터를 거쳐 보충해요 */
     var runTag = ++ideaSeq;
-    window.setTimeout(function () {
-      if (runTag !== ideaSeq || !ideaBusy) return;
-      ideaSeq++;              /* 늦게 오는 옛 답은 버려요 */
+    function finishResult(picked, why, ok) {
       ideaBusy = false;
-      try {
-        var sw = dogIdeaState();
-        if (sw.day !== t || !sw.items.length) { sw.lastErr = '시간 초과'; saveH(); }
-      } catch (ew) { /* 무시 */ }
-      srcRepaint();
-      if (force) K.toast('글감을 받지 못했어요 (시간 초과)');
-    }, 20000);
-    function finish(ok, text, why) {
-      if (runTag !== ideaSeq) return;   /* 이미 워치독이 접은 작업 */
-      ideaBusy = false;
-      if (ok) {
-        var s2 = dogIdeaState();
+      var s2 = dogIdeaState();
+      /* 답을 기다리는 사이 사장님이 '반려견 글감'에 추가한 항목도 다시 걸러요 */
+      var freshNote = kkWorkNoteByWordsDog() || note;
+      var noteSigs = dogNoteTexts(freshNote).map(dogIdeaSig);
+      var clean = [];
+      (picked || []).forEach(function (raw) {
+        var tt = String(raw || '').replace(/\s+/g, ' ').trim();
+        if (!tt) return;
+        var sg = dogIdeaSig(tt);
+        for (var i = 0; i < noteSigs.length; i++) if (dogIdeaSimilar(sg, noteSigs[i])) return;
+        if (clean.some(function (x) { return dogIdeaSimilar(sg, x); })) return;
+        clean.push(tt);
+      });
+      if (clean.length < want) {
+        var more = dogPickFallback(want - clean.length, seen.concat(clean));
+        clean = clean.concat(more);
+      }
+      if (clean.length) {
+        var outSeen = [], keys = {};
+        seen.concat(clean).forEach(function (x) {
+          var tt = String(x || '').replace(/\s+/g, ' ').trim();
+          if (!tt) return;
+          var k = dogIdeaNorm(tt);
+          if (!k || keys[k]) return;
+          keys[k] = 1;
+          outSeen.push(tt);
+        });
         s2.day = t;
-        s2.items = text;
-        s2.seen = seen.concat(text).slice(-200);
+        s2.items = clean;
+        s2.seen = outSeen.slice(-DOG_IDEA_SEEN_MAX);
         s2.tryAt = 0;
-        s2.lastErr = '';
+        s2.lastErr = ok ? '' : (why || '');
         saveH();
         srcRepaint();
         if (force) K.toast('새 글감을 받아 왔어요');
       } else {
-        /* 자동 실행이 실패해도 원인을 남겨 카드에 바로 보여 줘요 — 10분 쿨다운(st.tryAt) 동안은 다시 부르지 않아요 */
-        var s3 = dogIdeaState();
-        s3.lastErr = why || '알 수 없는 이유';
+        /* 실패 원인은 카드에 바로 보여 줘요 — 10분 쿨다운(st.tryAt) 동안은 다시 부르지 않아요 */
+        s2.lastErr = why || (ok ? '새 주제 없음' : '알 수 없는 이유');
         try { saveH(); } catch (eS) { /* 무시 */ }
         srcRepaint();
         if (force) K.toast('글감을 받지 못했어요 (' + (why || '알 수 없는 이유') + ')');
       }
+    }
+    window.setTimeout(function () {
+      if (runTag !== ideaSeq || !ideaBusy) return;
+      ideaSeq++;              /* 늦게 오는 옛 답은 버려요 */
+      finishResult([], '시간 초과', false);
+    }, 20000);
+    function finishCb(fn) {
+      return function (arg) {
+        if (runTag !== ideaSeq) return;   /* 이미 워치독이 접은 작업 */
+        fn(arg);
+      };
     }
     try {
       var run = K.callGemini(sys, [], user, {
@@ -10982,16 +11229,15 @@
         fast: true, smart: false, proOnce: false, fastOnFallback: true,
         perModelMs: 8000, timeoutMs: 18000, json: false
       });
-      if (!run || typeof run.then !== 'function') { finish(false, null, '연결 실패'); return; }
-      run.then(function (text) {
+      if (!run || typeof run.then !== 'function') { finishResult([], '연결 실패', false); return; }
+      run.then(finishCb(function (text) {
         var picked = parseIdeaLines(text, seen, want);
-        if (!picked.length) { finish(false, null, '빈 답'); return; }
-        finish(true, picked);
-      }).catch(function (err) {
-        finish(false, null, ideaErrText(err));
-      });
+        finishResult(picked, '', true);
+      })).catch(finishCb(function (err) {
+        finishResult([], ideaErrText(err), false);
+      }));
     } catch (e) {
-      finish(false, null, ideaErrText(e));
+      finishResult([], ideaErrText(e), false);
     }
   }
   /* 실패 토스트에 한 단어로 붙일 사유 */
@@ -11010,6 +11256,7 @@
     return '연결 실패';
   }
   function dogIdeasHtml(note) {
+    dogPruneIdeas(note);
     var st = dogIdeaState();
     var html = '<div class="wk-ideas">';
     html += '<div class="wk-ideas-h"><b>반려견 글감 추천</b>'
@@ -11025,7 +11272,8 @@
       html += '</div>';
     } else {
       var missHtml = ideaBusy ? '글감을 찾는 중…'
-        : (st.lastErr ? ('오늘 글감을 못 가져왔어요 (' + esc(st.lastErr) + ')') : '오늘의 글감을 기다리고 있어요');
+        : (st.day === K.todayKey() ? '새 글감은 ↻ 버튼으로 받아요'
+          : (st.lastErr ? ('오늘 글감을 못 가져왔어요 (' + esc(st.lastErr) + ')') : '오늘의 글감을 기다리고 있어요'));
       html += '<p class="wk-idea-empty">' + missHtml + '</p>';
     }
     html += '</div>';
@@ -11036,7 +11284,10 @@
     var note = srcNote(noteId);
     if (!note) return '';
     var isDog = srcIsDog(note);
-    if (isDog) ensureDogIdeas(false, note);
+    if (isDog) {
+      dogPruneIdeas(note);
+      ensureDogIdeas(false, note);
+    }
     var items = Array.isArray(note.items) ? note.items : [];
     if (srcSel && !items.some(function (x) { return x && x.id === srcSel; })) srcSel = '';
     if (!srcSel && items.length) srcSel = items[0].id;
@@ -11121,20 +11372,22 @@
     srcSave();
     srcRepaint();
   }
-  /* 추천 글감을 주제로 넣기 — 이력에도 남겨 다시 안 나오게 */
+  /* 추천 글감을 주제로 넣기 — 목록에서 바로 빼고 이력에도 남겨 다시 안 나오게 */
   function ideaAdd(i) {
     var st = dogIdeaState();
-    var t = st.items[i];
-    if (!t) return;
     var note = kkWorkNoteByWordsDog();
     if (!note) return;
+    var t = String(st.items[i] || '').replace(/\s+/g, ' ').trim();
+    if (!t) return;
     if (!Array.isArray(note.items)) note.items = [];
-    if (!note.items.some(function (x) { return x && String(x.text).trim() === t; })) {
-      note.items.unshift({ id: K.uid('wni-'), text: t });
+    if (!note.items.some(function (x) { return x && dogIdeaSimilar(x.text, t); })) {
+      note.items.unshift({ id: K.uid('wni-'), text: t.slice(0, 80) });
       srcSel = note.items[0].id;
     }
-    if (st.seen.indexOf(t) < 0) st.seen.push(t);
-    st.seen = st.seen.slice(-200);
+    /* 지금 추천 목록에서 같은 항목·비슷한 항목을 즉시 지워요 */
+    st.items = st.items.filter(function (x) { return !dogIdeaSimilar(x, t); });
+    if (!st.seen.some(function (x) { return dogIdeaSimilar(x, t); })) st.seen.push(t);
+    st.seen = st.seen.slice(-DOG_IDEA_SEEN_MAX);
     srcSave();
     saveH();
     srcRepaint();
