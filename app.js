@@ -16157,6 +16157,9 @@
       };
     });
     var tm = timersOf();
+    var ddaySig = (Array.isArray(st.ddays) ? st.ddays : []).map(function (dd) {
+      return String((dd && dd.id) || '') + '|' + String((dd && dd.date) || '') + '|' + String((dd && dd.title) || '').trim();
+    });
     return {
       checkCount: dcItems.length,
       checkDone: dcItems.filter(function (it) { return it && it.done; }).length,
@@ -16166,6 +16169,8 @@
       memoChars: memoChars, memoDone: memoDone,
       prodCount: Array.isArray(st.products) ? st.products.length : 0,
       lgSum: sums, lgCount: acct,
+      bal: Math.max(0, sums.income - sums.expense - (sums.saving - sums.saving_out)),
+      ddays: ddaySig,
       pet: pet,
       alarmStarts: Math.max(0, Math.round(Number(tm.stats && tm.stats.alarmStarts) || 0)),
       alarmFinishes: Math.max(0, Math.round(Number(tm.stats && tm.stats.alarmFinishes) || 0))
@@ -16330,7 +16335,7 @@
         if (nt > taskBestDay) taskBestDay = nt;
         if (nr > routineBestDay) routineBestDay = nr;
       }
-      if (k >= weekStart && k <= weekEnd) tasksWeek += nt;
+      if (k >= weekStart && k <= weekEnd && k >= since) tasksWeek += nt;
     });
     c.tasksDone = tasksDone; c.routineDone = routineDone;
     c.taskDays = countSince(taskDays); c.routineDays = countSince(routineDays); c.bothDays = countSince(bothDays);
@@ -16379,12 +16384,17 @@
     c.calSpecial = calSpecial; c.calWeek = calWeek;
 
     var dds = Array.isArray(st.ddays) ? st.ddays : [];
+    var baseDd = {};
+    (base.ddays || []).forEach(function (x) { baseDd[String(x)] = 1; });
     var ddaysUp = 0, ddayPass = 0;
     dds.forEach(function (dd) {
       if (!dd) return;
       var k = String(dd.date || '');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
-      if (!String(dd.title || '').trim()) return;
+      var ttl = String(dd.title || '').trim();
+      if (!ttl) return;
+      var sig = String(dd.id || '') + '|' + k + '|' + ttl;
+      if (baseDd[sig]) return;
       if (k >= today) { var diff = diffDays(today, k); if (diff > ddaysUp) ddaysUp = diff; }
       if (k >= since && k <= today) ddayPass++;
     });
@@ -16551,11 +16561,11 @@
         }
       }
       if (k === today) lgToday++;
-      if (k.slice(0, 7) === curMon) {
+      if (k >= since && k.slice(0, 7) === curMon) {
         lgMonthDaysSet[k] = 1;
         if (ty === 'saving') lgMonthSaving += amt;
       }
-      if (k >= weekStart && k <= weekEnd) lgWeekDaysSet[k] = 1;
+      if (k >= since && k >= weekStart && k <= weekEnd) lgWeekDaysSet[k] = 1;
     });
     var abag = (arch.years && Object.keys(arch.years).length) ? arch.years : (arch.months || {});
     Object.keys(abag).forEach(function (k) {
@@ -16591,7 +16601,7 @@
     var fixedSum = 0;
     fixed.forEach(function (f) { if (f) fixedSum += Math.max(0, Math.round(Number(f.amount) || 0)); });
     c.lgFixedCount = fixed.length; c.lgFixedSum = fixedSum;
-    c.lgBalance = Math.max(0, sums.income - sums.expense - (sums.saving - sums.saving_out));
+    c.lgBalance = Math.max(0, sums.income - sums.expense - (sums.saving - sums.saving_out) - (Number(base.bal) || 0));
     c.lgWeekend = lgWeekend; c.lgNight = lgNight; c.lgMorning = lgMorning;
     c.lgSmall = lgSmall; c.lgBig = lgBig; c.lgText = lgText;
     c.lgToday = lgToday;
@@ -16618,8 +16628,8 @@
         mark(k, 32);
       }
       if (k === today) waterToday = n;
-      if (k.slice(0, 7) === curMon) { waterMonthSum += n; if (n >= 8) waterMonth8++; }
-      if (k >= weekStart && k <= weekEnd) waterWeek++;
+      if (k >= since && k.slice(0, 7) === curMon) { waterMonthSum += n; if (n >= 8) waterMonth8++; }
+      if (k >= since && k >= weekStart && k <= weekEnd) waterWeek++;
     });
     c.waterSum = waterSum; c.waterDays = waterDays; c.water8Days = water8Days;
     c.waterBestDay = waterBestDay; c.waterToday = waterToday;
@@ -16634,8 +16644,8 @@
       if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || k > today) return;
       weighAll[k] = 1;
       if (k >= since) { weighSince[k] = 1; mark(k, 32); }
-      if (k.slice(0, 7) === curMon) weighMonth++;
-      if (k >= weekStart && k <= weekEnd) weighWeek++;
+      if (k >= since && k.slice(0, 7) === curMon) weighMonth++;
+      if (k >= since && k >= weekStart && k <= weekEnd) weighWeek++;
     });
     c.weighCount = countSince(weighSince);
     c.weighStreak = ttStreakFromSet(weighAll);
@@ -16647,7 +16657,7 @@
       var k = String(r && r.date || '');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || k > today) return;
       if (k >= since) { inbodySince[k] = 1; mark(k, 32); }
-      if (k.slice(0, 7) === curMon) inbodyMonth++;
+      if (k >= since && k.slice(0, 7) === curMon) inbodyMonth++;
     });
     c.inbodyCount = countSince(inbodySince);
     c.inbodyMonth = inbodyMonth;
@@ -16659,8 +16669,8 @@
       if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || k > today) return;
       skinAll[k] = 1;
       if (k >= since) { skinSince[k] = 1; mark(k, 32); }
-      if (k.slice(0, 7) === curMon) skinMonth++;
-      if (k >= weekStart && k <= weekEnd) skinWeek++;
+      if (k >= since && k.slice(0, 7) === curMon) skinMonth++;
+      if (k >= since && k >= weekStart && k <= weekEnd) skinWeek++;
     });
     c.skinCount = countSince(skinSince);
     c.skinStreak = ttStreakFromSet(skinAll);

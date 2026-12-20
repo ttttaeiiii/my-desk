@@ -1,10 +1,10 @@
 /* 케로왕국 서비스 워커 — 화면은 늘 새로 받고, 인터넷이 없을 때만 저장본을 써요 */
-var KK_CACHE = 'kerokingdom-v331';
+var KK_CACHE = 'kerokingdom-v332';
 var KK_CORE = [
   './',
   './index.html',
   './app.css?v=206',
-  './app.js?v=256',
+  './app.js?v=257',
   './holding.js?v=152',
   './mbti-core.js?v=4',
   './manifest.webmanifest',
