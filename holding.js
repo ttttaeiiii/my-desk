@@ -2859,14 +2859,16 @@
     refreshPendingReports(['finance']);
     return it;
   }
-  function addBought(text, like, price, brand) {
+  function addBought(text, like, price, brand, seller) {
     var h = H();
     var body = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
     var br = String(brand || '').replace(/\s+/g, ' ').trim().slice(0, 30);
     if (!body) body = br;
     if (!body) return null;
     var pr = Math.round(Number(price) || 0);
+    var sl = cleanSeller(seller);
     var it = { id: K.uid('sb-'), brand: br, text: body, like: like !== false, price: (isFinite(pr) && pr > 0) ? pr : 0, at: nowMs() };
+    if (sl) it.seller = sl;
     h.shop.bought.unshift(it);
     saveH();
     refreshPendingReports(['finance']);
@@ -4870,6 +4872,36 @@
     var priceText = num(w.price) ? String(num(w.price)) + ' ' + K.compactWon(num(w.price)) : '';
     return shopMatchWords(w.text + ' ' + priceText + ' ' + (w.prio || ''), q);
   }
+  /* 산 것 판매주소 — 앞뒤 공백·제어문자를 정리하고 500자까지 남겨요 */
+  function cleanSeller(raw) {
+    return String(raw === null || raw === undefined ? '' : raw)
+      .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 500);
+  }
+  var SELLER_HOST_RE = /^(?:www\.)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,24}|xn--[a-z0-9-]{2,})(?::\d{1,5})?(?:[\/?#].*)?$/i;
+  /* 판매주소가 URL이면 안전한 https:// 주소로 — javascript: 같은 위험 스킴·일반 글자는 빈 값 */
+  function sellerHref(raw) {
+    var s = cleanSeller(raw);
+    if (!s || /\s/.test(s)) return '';
+    var candidate = '';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(s)) {
+      if (!/^https?:\/\//i.test(s)) return '';
+      candidate = s.replace(/^http:\/\//i, 'https://');
+    } else if (s.indexOf('//') === 0) {
+      candidate = 'https:' + s;
+    } else if (SELLER_HOST_RE.test(s)) {
+      candidate = 'https://' + s;
+    } else {
+      return '';
+    }
+    try {
+      var u = new URL(candidate);
+      if (u.protocol !== 'https:' || !u.hostname) return '';
+      return u.href;
+    } catch (e) { return ''; }
+  }
   /* 좋아/싫어 — 옛 별점(4~5점 좋아 · 1~3점/재구매 금지 싫어)을 그대로 이어 받아요 */
   function boughtLike(b) {
     if (b && typeof b.like === 'boolean') return b.like;
@@ -4878,7 +4910,7 @@
   function shopBoughtHit(b) {
     var q = shopQueryNorm();
     var priceText = num(b.price) ? String(num(b.price)) + ' ' + K.compactWon(num(b.price)) : '';
-    return shopMatchWords(b.text + ' ' + (b.brand || '') + ' ' + priceText + ' ' + (boughtLike(b) ? '좋아' : '싫어'), q);
+    return shopMatchWords(b.text + ' ' + (b.brand || '') + ' ' + priceText + ' ' + (boughtLike(b) ? '좋아' : '싫어') + ' ' + (b.seller || ''), q);
   }
   function shopConsHit(c) {
     var q = shopQueryNorm();
@@ -4956,14 +4988,26 @@
       + '<button type="button" class="dislike' + (like ? '' : ' on') + '" data-kh="buy-rate" data-id="' + esc(id) + '" data-v="dislike" aria-pressed="' + (like ? 'false' : 'true') + '">싫어</button>'
       + '</span>';
   }
+  /* 판매주소 배지 — URL은 새 탭 링크, 일반 글자는 짧은 라벨 */
+  function boughtSellerBadgeHtml(raw) {
+    var seller = cleanSeller(raw);
+    if (!seller) return '';
+    var href = sellerHref(seller);
+    if (href) {
+      return '<a class="kh-seller kh-seller-link" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" title="' + esc(href) + '" aria-label="판매처 새 탭으로 열기">🔗 판매처</a>';
+    }
+    return '<span class="kh-seller kh-seller-text" title="' + esc(seller) + '">📍 ' + esc(seller) + '</span>';
+  }
   function boughtRowHtml(b) {
     var brand = String(b.brand || '').replace(/\s+/g, ' ').trim();
     var meta = [];
     if (brand) meta.push(brand);
     if (num(b.price)) meta.push(won(num(b.price)));
+    var sellerHtml = boughtSellerBadgeHtml(b && b.seller);
     var html = '<li class="kh-row bought" data-buy="' + esc(b.id) + '">'
       + '<span class="kh-row-main"><span class="kh-row-t">' + esc(b.text) + '</span>'
       + (meta.length ? '<span class="kh-row-sub">' + esc(meta.join(' · ')) + '</span>' : '')
+      + (sellerHtml ? '<span class="kh-bought-seller">' + sellerHtml + '</span>' : '')
       + '</span>'
       + rateButtonsHtml(b.id, boughtLike(b))
       + '<button type="button" class="kh-x" data-kh="buy-del" data-id="' + esc(b.id) + '" aria-label="지우기">✕</button>'
@@ -5063,6 +5107,9 @@
         + '<div class="kh-ab-line">'
         + '<input type="text" name="brand" maxlength="30" placeholder="브랜드명" aria-label="브랜드명 (비워도 돼요)">'
         + '<input type="text" name="price" inputmode="numeric" maxlength="9" placeholder="가격" aria-label="가격(원, 비워도 돼요)">'
+        + '</div>'
+        + '<div class="kh-ab-line">'
+        + '<input type="text" name="seller" maxlength="500" placeholder="판매주소 (선택)" aria-label="판매주소 (선택)">'
         + '</div>'
         + '<div class="kh-ab-line">'
         + '<input type="text" name="text" maxlength="40" placeholder="제품명" aria-label="제품명">'
@@ -8722,6 +8769,7 @@
       + '<label class="kh-field"><span>브랜드명 (비워도 돼요)</span><input type="text" name="brand" maxlength="30" value="' + esc(b.brand || '') + '" placeholder="예: 무신사"></label>'
       + '<label class="kh-field"><span>제품명</span><input type="text" name="text" maxlength="40" value="' + esc(b.text) + '"></label>'
       + '<label class="kh-field"><span>가격 (원 · 비워도 돼요)</span><input type="text" name="price" inputmode="numeric" maxlength="9" value="' + (num(b.price) ? num(b.price) : '') + '" placeholder="예: 12900"></label>'
+      + '<label class="kh-field"><span>판매주소 (선택)</span><input type="text" name="seller" maxlength="500" value="' + esc(cleanSeller(b.seller)) + '" placeholder="판매주소 (선택)"></label>'
       + '<div class="kh-field"><span>평가</span><div class="kh-rate-pick-row">'
       + '<label class="kh-rate-pick"><input type="radio" name="like" value="like"' + (like ? ' checked' : '') + '><span>좋아</span></label>'
       + '<label class="kh-rate-pick"><input type="radio" name="like" value="dislike"' + (like ? '' : ' checked') + '><span>싫어</span></label>'
@@ -9378,6 +9426,8 @@
       be.text = beName || beBrand;
       be.price = (isFinite(bePrice) && bePrice > 0) ? bePrice : 0;
       be.like = String(fd.get('like') || 'like') !== 'dislike';
+      var beSeller = cleanSeller(fd.get('seller'));
+      if (beSeller) be.seller = beSeller; else delete be.seller;
       saveH(); refreshPendingReports(['finance']);
       sheetClose(); paintDrawer();
       K.toast('산 것을 고쳤어요 · ' + (be.like ? '좋아' : '싫어'));
@@ -9411,7 +9461,7 @@
     if (kind === 'bought') {
       var bInLike = String(fd.get('like') || 'like') !== 'dislike';
       var bInPrice = Math.round(Number(String(fd.get('price') || '').replace(/[^0-9]/g, '')));
-      var bIn = addBought(String(fd.get('text') || ''), bInLike, bInPrice, String(fd.get('brand') || ''));
+      var bIn = addBought(String(fd.get('text') || ''), bInLike, bInPrice, String(fd.get('brand') || ''), String(fd.get('seller') || ''));
       paintDrawer();
       if (bIn) K.toast("'" + bIn.text + "' 산 것에 넣었어요 · " + (bInLike ? '좋아' : '싫어'));
       else K.toast('제품명을 적어 주세요');
@@ -9929,8 +9979,15 @@
   }
   function shopPressRow(target) {
     if (!target || !target.closest) return null;
+    if (target.closest('.kh-seller')) return null;
     return target.closest('[data-want]') || target.closest('[data-buy]') || target.closest('[data-cons]');
   }
+  /* 판매처 링크는 새 탭으로 열기만 하고 수정 팝업으로 번지지 않게 */
+  document.addEventListener('click', function (e) {
+    var chip = e.target && e.target.closest ? e.target.closest('.kh-seller') : null;
+    if (!chip) return;
+    e.stopPropagation();
+  });
   document.addEventListener('pointerdown', function (e) {
     var row = shopPressRow(e.target);
     if (!row) return;

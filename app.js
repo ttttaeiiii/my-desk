@@ -1197,37 +1197,6 @@
     }
   }
 
-  /* 가계부 판매주소 — 앞뒤 공백·제어문자를 정리하고 500자까지 남겨요 */
-  function cleanSeller(raw) {
-    return String(raw === null || raw === undefined ? '' : raw)
-      .replace(/[\u0000-\u001f\u007f]+/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 500);
-  }
-  var SELLER_HOST_RE = /^(?:www\.)?(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,24}|xn--[a-z0-9-]{2,})(?::\d{1,5})?(?:[\/?#].*)?$/i;
-  /* 판매주소가 URL이면 안전한 https:// 주소로 — javascript: 같은 위험 스킴·일반 글자는 빈 값 */
-  function sellerHref(raw) {
-    var s = cleanSeller(raw);
-    if (!s || /\s/.test(s)) return '';
-    var candidate = '';
-    if (/^[a-z][a-z0-9+.-]*:/i.test(s)) {
-      if (!/^https?:\/\//i.test(s)) return '';
-      candidate = s.replace(/^http:\/\//i, 'https://');
-    } else if (s.indexOf('//') === 0) {
-      candidate = 'https:' + s;
-    } else if (SELLER_HOST_RE.test(s)) {
-      candidate = 'https://' + s;
-    } else {
-      return '';
-    }
-    try {
-      var u = new URL(candidate);
-      if (u.protocol !== 'https:' || !u.hostname) return '';
-      return u.href;
-    } catch (e) { return ''; }
-  }
-
   /* 가계부 저장본 — 날짜·구분·내역·금액만 남기고 조용히 고쳐요 */
   function normalizeLedger(src) {
     var out = defaultLedger();
@@ -1277,17 +1246,14 @@
       if (!date) return;
       var amount = Math.round(Number(it.amount));
       if (!isFinite(amount) || amount <= 0) return;
-      var rec = {
+      out.items.push({
         id: it.id || ('lg-' + i),
         date: date,
         type: (it.type === 'saving' || it.type === 'saving_out') ? it.type : (it.type === 'income' ? 'income' : 'expense'),
         text: typeof it.text === 'string' ? it.text : '',
         amount: amount,
         createdAt: Number(it.createdAt) || 0
-      };
-      var seller = typeof it.seller === 'string' ? cleanSeller(it.seller) : '';
-      if (seller) rec.seller = seller;
-      out.items.push(rec);
+      });
     });
     return out;
   }
@@ -3990,33 +3956,19 @@
     return html;
   }
 
-  /* 판매주소 배지 — URL은 새 탭 링크, 일반 글자는 짧은 라벨 */
-  function ledgerSellerBadgeHtml(raw) {
-    var seller = cleanSeller(raw);
-    if (!seller) return '';
-    var href = sellerHref(seller);
-    if (href) {
-      return '<a class="ld-shop ld-shop-link" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" title="' + esc(href) + '" aria-label="판매처 새 탭으로 열기">🔗 판매처</a>';
-    }
-    return '<span class="ld-shop ld-shop-text" title="' + esc(seller) + '">📍 ' + esc(seller) + '</span>';
-  }
-
   /* 내역 한 줄 — 목록이 함께 써요 */
   function ledgerItemHtml(it, noPick) {
     var d = parseKey(it.date);
     var cls = it.type === 'income' ? ' in' : (it.type === 'saving' ? ' sv' : (it.type === 'saving_out' ? ' sv-out' : ''));
     var sign = it.type === 'income' ? '+' : (it.type === 'saving' ? '→ ' : (it.type === 'saving_out' ? '← ' : '-'));
     var label = it.type === 'saving' ? '저금' : (it.type === 'saving_out' ? '출금' : (it.type === 'income' ? '수입' : '지출'));
-    var sellerHtml = ledgerSellerBadgeHtml(it && it.seller);
-    var html = '<li class="ld-item' + cls + (sellerHtml ? ' has-seller' : '') + (!noPick && it.date === ledgerDayFocus ? ' pick' : '') + '" data-date="' + esc(it.date) + '">';
-    if (sellerHtml) html += '<div class="ld-item-top">';
+    var html = '<li class="ld-item' + cls + (!noPick && it.date === ledgerDayFocus ? ' pick' : '') + '" data-date="' + esc(it.date) + '">';
     html += '<button type="button" class="ld-main" data-act="ledger-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text || '내역') + ' 수정">';
     html += '<span class="ld-day">' + (d.getMonth() + 1) + '/' + d.getDate() + '</span>';
     html += '<span class="ld-text">' + esc(it.text || label) + '</span>';
     html += '<b class="ld-amt">' + sign + wonText(it.amount) + '</b>';
     html += '</button>';
     html += '<button type="button" class="ld-del" data-act="ledger-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.text || '내역') + ' 삭제">✕</button>';
-    if (sellerHtml) html += '</div><div class="ld-seller-row">' + sellerHtml + '</div>';
     html += '</li>';
     return html;
   }
@@ -4109,7 +4061,6 @@
         + '<select name="type" aria-label="구분"><option value="expense">지출</option><option value="income">수입</option><option value="saving">저금</option><option value="saving_out">출금</option></select>'
         + '<input type="text" name="text" maxlength="40" placeholder="내역" aria-label="내역">'
         + '<input type="text" name="amount" inputmode="numeric" maxlength="12" placeholder="금액" aria-label="금액">'
-        + '<input type="text" name="seller" maxlength="500" placeholder="판매주소 (선택)" aria-label="판매주소 (선택)">'
         + '<div class="ld-quick-chips">'
         + [['배달', 'expense'], ['캐시백', 'income'], ['일급', 'income'], ['교통비', 'expense']].map(function (w) {
           return '<button type="button" class="ld-qchip" data-act="ledger-chip" data-chip="' + esc(w[0]) + '" data-type="' + w[1] + '">' + esc(w[0]) + '</button>';
@@ -4296,23 +4247,19 @@
     var dateEl = form.querySelector('[name=date]');    var typeEl = form.querySelector('[name=type]');
     var textEl = form.querySelector('[name=text]');
     var amountEl = form.querySelector('[name=amount]');
-    var sellerEl = form.querySelector('[name=seller]');
     var date = dateEl ? String(dateEl.value || '') : '';
     var amount = Math.round(Number(String(amountEl ? amountEl.value : '').replace(/[^0-9]/g, '')));
     var text = String(textEl ? textEl.value : '').trim();
-    var seller = cleanSeller(sellerEl ? sellerEl.value : '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toast('날짜를 골라 주세요'); return; }
     if (!isFinite(amount) || amount <= 0) { toast('금액을 적어 주세요'); return; }
     var type = 'expense';
     if (typeEl && typeEl.value === 'income') type = 'income';
     else if (typeEl && typeEl.value === 'saving') type = 'saving';
     else if (typeEl && typeEl.value === 'saving_out') type = 'saving_out';
-    var item = {
+    ledgerOf().items.push({
       id: uid('lg-'), date: date, type: type,
       text: text, amount: amount, createdAt: Date.now()
-    };
-    if (seller) item.seller = seller;
-    ledgerOf().items.push(item);
+    });
     save();
     ledgerMonth = date.slice(0, 7);
     ledgerMode = 'day';
@@ -4346,8 +4293,7 @@
         { name: 'date', label: '날짜', type: 'date', value: it.date },
         { name: 'type', label: '구분', type: 'select', value: (it.type === 'income' || it.type === 'saving' || it.type === 'saving_out') ? it.type : 'expense', options: [{ value: 'expense', label: '지출' }, { value: 'income', label: '수입' }, { value: 'saving', label: '저금' }, { value: 'saving_out', label: '출금' }] },
         { name: 'text', label: '내역', type: 'text', value: it.text || '' },
-        { name: 'amount', label: '금액', type: 'text', value: String(it.amount || ''), placeholder: '예) 12000' },
-        { name: 'seller', label: '판매주소 (선택)', type: 'text', value: it.seller || '', placeholder: '판매주소 (선택)' }
+        { name: 'amount', label: '금액', type: 'text', value: String(it.amount || ''), placeholder: '예) 12000' }
       ],
       onSubmit: function (v) {
         var amount = Math.round(Number(String(v.amount || '').replace(/[^0-9]/g, '')));
@@ -4357,8 +4303,6 @@
         it.type = v.type === 'income' ? 'income' : (v.type === 'saving' ? 'saving' : (v.type === 'saving_out' ? 'saving_out' : 'expense'));
         it.text = String(v.text || '').trim();
         it.amount = amount;
-        var seller = cleanSeller(v.seller);
-        if (seller) it.seller = seller; else delete it.seller;
         ledgerMonth = it.date.slice(0, 7);
         ledgerMode = 'day';
         ledgerDayFocus = it.date;
