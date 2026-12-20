@@ -130,7 +130,7 @@
      · sleepSnap 은 state.sleep.days 와 마지막으로 맞춘 값이에요 (케톡 서랍에서 고친 것도 따라가게) */
   function defaultTimers() {
     return {
-      v: 1,
+      v: 2,
       alarm: { setMs: 0, remainMs: 0, endsAt: 0, sound: true },
       run: {
         sleep: { startAt: 0, baseMs: 0 }, fast: { startAt: 0, baseMs: 0 },
@@ -138,7 +138,11 @@
         alcohol: { startAt: 0, baseMs: 0 }
       },
       recs: { sleep: [], fast: [], exercise: [], study: [], alcohol: [] },
-      sleepSnap: {}
+      sleepSnap: {},
+      /* 카드 차례 · 직접 바꾼 이름 · 전자시계 알람 사용 횟수 (2026-12-20) */
+      order: ['sleep', 'fast', 'exercise', 'study', 'alcohol'],
+      names: {},
+      stats: { alarmStarts: 0, alarmFinishes: 0 }
     };
   }
 
@@ -1105,7 +1109,88 @@
         if (/^\d{4}-\d{2}-\d{2}$/.test(k)) out.sleepSnap[k] = Math.round(Number(legacySleepDays[k]) || 0);
       });
     }
+    /* 2026-12-20 — 카드 차례 · 직접 바꾼 이름 · 알람 사용 횟수 */
+    if (Array.isArray(src.order)) {
+      var ord = [];
+      src.order.forEach(function (id) {
+        id = String(id);
+        if (ids.indexOf(id) >= 0 && ord.indexOf(id) < 0) ord.push(id);
+      });
+      ids.forEach(function (id) { if (ord.indexOf(id) < 0) ord.push(id); });
+      out.order = ord;
+    }
+    if (src.names && typeof src.names === 'object') {
+      ids.forEach(function (id) {
+        var nm = src.names[id];
+        if (typeof nm === 'string' && nm.replace(/\s+/g, ' ').trim()) out.names[id] = nm.replace(/\s+/g, ' ').trim().slice(0, 12);
+      });
+    }
+    if (src.stats && typeof src.stats === 'object') {
+      out.stats.alarmStarts = Math.max(0, Math.round(Number(src.stats.alarmStarts) || 0));
+      out.stats.alarmFinishes = Math.max(0, Math.round(Number(src.stats.alarmFinishes) || 0));
+    }
+    if (src.migratedAlcohol && typeof src.migratedAlcohol === 'object') out.migratedAlcohol = src.migratedAlcohol;
     return out;
+  }
+
+  /* 칭호 진열장 저장본 — 대표칭호 · 해금 기록 */
+  function normalizeTitles(src) {
+    var out = { rep: '', unlocked: {} };
+    if (!src || typeof src !== 'object') return out;
+    if (typeof src.rep === 'string') out.rep = src.rep.slice(0, 60);
+    if (src.unlocked && typeof src.unlocked === 'object') {
+      Object.keys(src.unlocked).forEach(function (k) {
+        var v = Number(src.unlocked[k]);
+        out.unlocked[k] = (isFinite(v) && v > 0) ? v : 1;
+      });
+    }
+    return out;
+  }
+
+  /* 2026-12-20 — 기존 100일 챌린지의 운동·공부·금주를 영구 삭제하고,
+     금주 시작일(1일차)로 금주 타이머를 실행 상태로 이관해요.
+     · 이미 금주 타이머에 기록·진행이 있으면 덮어쓰지 않아요. */
+  function migrateChallenge261220(base, saved) {
+    var ch = base.challenge;
+    var legacyId = function (it) {
+      var id = String((it && it.id) || '');
+      return id === 'ch-manbo' || id === 'ch-geumju' || id === 'ch-study';
+    };
+    if (saved && saved.migratedChallenge261220) {
+      if (ch && Array.isArray(ch.items)) {
+        ch.items = ch.items.filter(function (it) { return !legacyId(it); });
+      }
+      return;
+    }
+    base.migratedChallenge261220 = true;
+    challengeMigratedNow = true;
+    if (!ch || typeof ch !== 'object') return;
+    var geumju = null;
+    if (Array.isArray(ch.items)) {
+      ch.items = ch.items.filter(function (it) {
+        if (!it || typeof it !== 'object') return false;
+        var id = String(it.id || '');
+        var nm = String(it.name || '').replace(/\s+/g, '');
+        if (id === 'ch-geumju' || nm === '금주') { geumju = it; return false; }
+        if (id === 'ch-manbo' || id === 'ch-study') return false;
+        if (nm === '운동' || nm === '공부' || /^만보/.test(nm)) return false;
+        return true;
+      });
+    }
+    var t = base.timers || (base.timers = defaultTimers());
+    var aRun = t.run && t.run.alcohol ? t.run.alcohol : null;
+    var aRecs = (t.recs && Array.isArray(t.recs.alcohol)) ? t.recs.alcohol : [];
+    var empty = (!aRun || (Number(aRun.startAt) === 0 && Number(aRun.baseMs) === 0)) && !aRecs.length;
+    if (geumju && empty) {
+      var startKey = /^\d{4}-\d{2}-\d{2}$/.test(String(geumju.start || '')) ? String(geumju.start) : String(ch.start || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(startKey)) startKey = todayKey();
+      var sp = startKey.split('-');
+      var startMs = new Date(Number(sp[0]), Number(sp[1]) - 1, Number(sp[2]), 0, 0, 0, 0).getTime();
+      if (!(startMs > 0) || startMs > Date.now()) startMs = Date.now();
+      t.run.alcohol.startAt = startMs;
+      t.run.alcohol.baseMs = 0;
+      t.migratedAlcohol = { from: startKey, at: Date.now() };
+    }
   }
 
   /* 가계부 저장본 — 날짜·구분·내역·금액만 남기고 조용히 고쳐요 */
@@ -1321,6 +1406,8 @@
       quoteIndex: -1,
       ideaBoard: null,
       ledgerBots: null,
+      /* 칭호 진열장 — 대표칭호(rep) · 해금 기록(unlocked[id] = ms) (2026-12-20) */
+      titles: { rep: '', unlocked: {} },
       migratedV2: true,
       migratedXmas2026: true,
       migratedChecklists: true,
@@ -1328,7 +1415,8 @@
       migratedBeautyV4: true,
       migratedNesipic: true,
       migratedMist261217: true,
-      migratedProdInfo: true
+      migratedProdInfo: true,
+      migratedChallenge261220: true
     };
   }
 
@@ -1549,6 +1637,10 @@
     }
     /* 2026-12-15 — 정원 글감(blogTopics)은 없앴어요 */
     if (saved.challenge && typeof saved.challenge === 'object') base.challenge = saved.challenge;
+    /* 2026-12-20 — 칭호 진열장 저장본 (대표칭호 · 해금 기록) */
+    base.titles = normalizeTitles(saved.titles);
+    /* 2026-12-20 — 목표(100일 챌린지)에서 운동·공부·금주 영구 삭제 + 금주 진척을 금주 타이머로 이관 */
+    migrateChallenge261220(base, saved);
 
     /* 장바구니 · 여행 준비물 · 추천 체크리스트는 예전 저장본에도 한 번만 합쳐요
        (사용자가 지운 체크리스트는 되살아나지 않도록 저장본에 표시를 남깁니다) */
@@ -1756,6 +1848,7 @@
     return base;
   }
 
+  var challengeMigratedNow = false;
   var state = loadState();
   var currentDay = todayKey();
   var currentRoom = 'home';
@@ -1763,6 +1856,8 @@
   function save() {
     /* 가계부 보관 기간 — 1년 지난 일간은 연·월 요약으로 남기고 지워요 */
     try { pruneLedgerRetention(); } catch (eLg) { /* 무시 */ }
+    /* 달성한 칭호는 저장할 때마다 조용히 해금 기록에 남겨요 */
+    try { titlesRefreshQuiet(); } catch (eTt) { /* 무시 */ }
     var cutoff = dayKey(addDays(new Date(), -60));
     Object.keys(state.days).forEach(function (k) {
       if (k < cutoff) delete state.days[k];
@@ -10481,7 +10576,7 @@
     }
     var inner = '';
     if (f.type === 'textarea') {
-      inner = '<textarea name="' + f.name + '" placeholder="' + esc(f.placeholder || '') + '">' + esc(f.value) + '</textarea>';
+      inner = '<textarea' + (f.tall ? ' class="kk-ta-tall"' : '') + ' name="' + f.name + '" placeholder="' + esc(f.placeholder || '') + '">' + esc(f.value) + '</textarea>';
     } else if (f.type === 'password') {
       inner = '<input type="password" name="' + f.name + '" value="' + esc(f.value) + '" placeholder="' + esc(f.placeholder || '') + '" autocomplete="off" spellcheck="false">';
     } else if (f.type === 'date') {
@@ -10517,6 +10612,9 @@
     var wasHidden = sheet.hidden;
     activeSheet = opts;
     sheetTitle.textContent = opts.title || '수정';
+    /* 2026-12-20 — 글이 길어도 가리지 않게 키우는 팝업(문구 수정 등) */
+    var tallSheet = !!opts.tall || !!(opts.fields || []).some(function (f) { return f && f.tall; });
+    if (sheet) sheet.classList.toggle('kk-sheet-tall', tallSheet);
     /* 오른쪽 위 작은 버튼(예: 방 편집 연필) — 팝업마다 비워 두어 이전 팝업 버튼이 남지 않게 */
     if (sheetTopEl) sheetTopEl.innerHTML = opts.topAction || '';
     if (opts.body !== undefined) sheetBodyEl.innerHTML = opts.body;
@@ -10771,6 +10869,7 @@
         clkA2.setMs = clkMs;
         clkA2.remainMs = clkMs;
         clkA2.endsAt = Date.now() + clkMs;
+        try { timersOf().stats.alarmStarts = (Number(timersOf().stats.alarmStarts) || 0) + 1; } catch (eSt1) { /* 무시 */ }
         save();
         tmPaintClock();
         tmTickEnsure();
@@ -10808,9 +10907,12 @@
         break;
       case 'tm-open': {
         if (Date.now() < tmSuppressUntil) { tmSuppressUntil = 0; break; }
-        openTmDetail(el.getAttribute('data-tm'));
+        tmToggleDetail(el.getAttribute('data-tm'));
         break;
       }
+      case 'tm-edit':
+        openTmEdit(el.getAttribute('data-tm'));
+        break;
       case 'tm-start':
         tmStart(el.getAttribute('data-tm'));
         break;
@@ -10821,18 +10923,21 @@
         tmStop(el.getAttribute('data-tm'));
         break;
       case 'tm-detail-close':
-        closeTmDetail();
+        tmCloseDetail();
         break;
       case 'tmd-view':
         tmDetail.view = el.getAttribute('data-view') || 'day';
-        renderTmDetail();
+        paintTmDetail();
         break;
       case 'tmd-nav':
         tmDetailShift(Number(el.getAttribute('data-d')) || 0);
-        renderTmDetail();
+        paintTmDetail();
         break;
       case 'tm-edit-close':
         closeTmEdit();
+        break;
+      case 'tme-name-save':
+        tmEditSaveName();
         break;
       case 'tme-save-cur':
         tmEditSaveCur(el.closest ? el.closest('.tme-row') : null);
@@ -11389,8 +11494,9 @@
       case 'add-phrase': {
         openSheet({
           title: '문구 추가',
+          tall: true,
           fields: [
-            { name: 'text', label: '문구', type: 'textarea', value: '', placeholder: '자주 쓰는 문구를 적어 두세요' }
+            { name: 'text', label: '문구', type: 'textarea', value: '', placeholder: '자주 쓰는 문구를 적어 두세요', tall: true }
           ],
           onSubmit: function (v) {
             if (!v.text.trim()) return;
@@ -11405,8 +11511,9 @@
         if (!phrase) break;
         openSheet({
           title: '문구 수정',
+          tall: true,
           fields: [
-            { name: 'text', label: '문구', type: 'textarea', value: phrase.text }
+            { name: 'text', label: '문구', type: 'textarea', value: phrase.text, tall: true }
           ],
           onSubmit: function (v) {
             if (!v.text.trim()) return;
@@ -12757,6 +12864,7 @@
   var SYNC_KEYS = ['tasks', 'dailyChecks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
     'quads', 'ddays', 'ddayOrder', 'phrases', 'officeListMemo', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'timers', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
+    'titles', 'migratedChallenge261220',
     'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo', 'migratedMist261217',
     'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder', 'officeV2'];
   /* 사용량(USAGE_KEY)은 이 기기가 오늘 부른 횟수라 기기마다 따로 세요 — 동기화하지 않아요 */
@@ -13664,7 +13772,7 @@
     var KNOWN = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
       'quads', 'ddays', 'phrases', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor',
       'quoteIndex', 'ideaBoard', 'workNotes', 'petPassport', 'diet', 'ledger', 'sleep', 'diy', 'ledgerBots',
-      'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog'];
+      'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'timers', 'titles', 'challenge', 'holding'];
     var looksRight = !!data && KNOWN.some(function (k) { return data[k] !== undefined; });
     if (!looksRight) { toast('이 앱의 백업 파일이 아니에요'); return; }
     if (!window.confirm('이 기기의 데이터를 백업 내용으로 바꿀까요? 지금 데이터는 덮어써요.')) return;
@@ -14582,10 +14690,7 @@
        들어갈 때 자동으로 함께 그려져요 (대소문자·공백 무관).
   --------------------------------------------------------- */
   var CH_DEFAULT_ITEMS = [
-    { id: 'ch-manbo', name: '운동', color: '#7fc9b0' },
-    { id: 'ch-geumju', name: '금주', color: '#f0a3b7' },
-    { id: 'ch-blog', name: '블로그', color: '#f3cd8b' },
-    { id: 'ch-study', name: '공부', color: '#b7a8ea' }
+    { id: 'ch-blog', name: '블로그', color: '#f3cd8b' }
   ];
   var CH_COLORS = ['#7fc9b0', '#9fd2f2', '#f0a3b7', '#f3cd8b', '#b7a8ea', '#f5b48f', '#cfd98f', '#dcb0e8'];
   var CH_MAX_ITEMS = 10;
@@ -14612,12 +14717,14 @@
       });
     }
     c.goals = goals;
-    /* 처음 열 때만 기본 네 개를 담아요 — 다 지우면 빈 채로 남겨 둡니다 */
+    /* 처음 열 때만 기본 항목(블로그)을 담아요 — 다 지우면 빈 채로 남겨 둡니다 */
     if (!Array.isArray(c.items)) c.items = chItemDefaults();
-    c.items = c.items.filter(function (it) { return it && typeof it === 'object'; }).map(function (it, i) {
-      var nm = (typeof it.name === 'string' && it.name.trim()) ? it.name.trim().slice(0, 16) : '챌린지';
-      /* 2026-12-20 — '만보걷기' 챌린지는 '운동'으로 (기록·색·시작일은 그대로) */
-      if (it.id === 'ch-manbo' || /^만\s*보(\s*걷기|\s*걸음|\s*걸이)?$/.test(nm)) nm = '운동';
+    c.items = c.items.filter(function (it) {
+      /* 2026-12-20 — 운동·공부·금주는 영구 삭제했어요 (예전 저장본 id는 다시 살아나지 않게 걸러요) */
+      var lid = String((it && it.id) || '');
+      return !!it && typeof it === 'object' && lid !== 'ch-manbo' && lid !== 'ch-geumju' && lid !== 'ch-study';
+    }).map(function (it, i) {
+      var nm = (typeof it.name === 'string' && it.name.trim()) ? it.name.trim().slice(0, 16) : '목표';
       var o = {
         id: (typeof it.id === 'string' && it.id) ? it.id : ('ch-' + i + '-' + nowMs().toString(36)),
         name: nm,
@@ -14698,7 +14805,7 @@
     html += '<button type="button" class="ch-state' + (cur ? ' s-' + cur : ' s-none') + '" data-act="ch-today" data-id="' + esc(it.id) + '"'
       + ' aria-label="오늘 ' + esc(it.name) + ' 상태 고르기">' + boxMark + '</button>';
     html += '</div>';
-    html += '<div class="ch-grid" role="group" aria-label="' + esc(it.name) + ' 100일 기록">';
+    html += '<div class="ch-grid" role="group" aria-label="' + esc(it.name) + ' 목표 기록">';
     for (var i = 1; i <= 100; i++) {
       var v = it.days[String(i)] || '';
       html += '<button type="button" class="ch-cell' + (v ? ' s-' + v : '') + (i === today ? ' today' : '') + '"'
@@ -14714,9 +14821,9 @@
     tmReconcileSleep();
     var html = '<div class="ch-wrap">';
 
-    /* 기존 챌린지(목표 여섯 칸 + 100일 챌린지) — 접이식, 기본은 접힘 고정 */
+    /* 기존 챌린지(목표 여섯 칸 + 목표) — 접이식, 기본은 접힘 고정 */
     html += '<details class="ch-old">';
-    html += '<summary class="ch-old-sum"><span class="ch-old-t"><b>100일 챌린지</b><em class="ch-old-n">' + c.items.length + '</em></span><i class="ch-old-chev" aria-hidden="true">▾</i></summary>';
+    html += '<summary class="ch-old-sum"><span class="ch-old-t"><b>목표</b><em class="ch-old-n">' + c.items.length + '</em></span><i class="ch-old-chev" aria-hidden="true">▾</i></summary>';
     html += '<div class="ch-old-body">';
 
     /* 목표 여섯 칸 — 제목 없이 칸만, 칸 안은 제목만 가운데로 */
@@ -14734,9 +14841,9 @@
     });
     html += '</div></section>';
 
-    html += '<section class="ch-list" aria-label="100일 챌린지">';
+    html += '<section class="ch-list" aria-label="목표">';
     c.items.forEach(function (it) { html += chCardHtml(it); });
-    html += '<div class="ch-addrow"><button type="button" class="ch-add" data-act="ch-add">＋ 챌린지 추가</button></div>';
+    html += '<div class="ch-addrow"><button type="button" class="ch-add" data-act="ch-add">＋ 목표 추가</button></div>';
     html += '</section>';
     html += '</div></details>';
 
@@ -14762,6 +14869,7 @@
         if (nd) nd.open = true;
       }
     });
+    if (tmDetail.open) { try { paintTmDetail(); } catch (eTpc) { /* 무시 */ } }
     tmPaintAll();
     tmTickEnsure();
   }
@@ -14786,6 +14894,7 @@
     play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
     pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>',
     stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.4"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="M4 20h4.1l10.5-10.5a2 2 0 0 0 0-2.8l-1.3-1.3a2 2 0 0 0-2.8 0L4 15.9V20z"/><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M13.6 6.6l3.8 3.8"/></svg>',
     reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M4.8 5.2v4h4"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M5.1 9.2a7 7 0 1 1-.2 5.6"/></svg>',
     bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2a5.2 5.2 0 0 0-5.2 5.2v3.4c0 1.4-.5 2.5-1.4 3.5-.5.5-.1 1.4.6 1.4h12c.7 0 1.1-.9.6-1.4-.9-1-1.4-2.1-1.4-3.5V8.4A5.2 5.2 0 0 0 12 3.2zm0 17.1a2.2 2.2 0 0 0 2.1-1.6H9.9a2.2 2.2 0 0 0 2.1 1.6z"/></svg>',
     slash: '<svg class="clk-slash" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M4.5 4.5l15 15"/></svg>',
@@ -14813,7 +14922,36 @@
       if (!Array.isArray(t.recs[tid])) t.recs[tid] = [];
     });
     if (!t.sleepSnap || typeof t.sleepSnap !== 'object') t.sleepSnap = {};
+    if (!Array.isArray(t.order)) t.order = TM_IDS.slice();
+    var ord0 = [];
+    t.order.forEach(function (id) {
+      id = String(id);
+      if (TM_IDS.indexOf(id) >= 0 && ord0.indexOf(id) < 0) ord0.push(id);
+    });
+    TM_IDS.forEach(function (id) { if (ord0.indexOf(id) < 0) ord0.push(id); });
+    t.order = ord0;
+    if (!t.names || typeof t.names !== 'object') t.names = {};
+    if (!t.stats || typeof t.stats !== 'object') t.stats = { alarmStarts: 0, alarmFinishes: 0 };
+    if (!isFinite(Number(t.stats.alarmStarts)) || Number(t.stats.alarmStarts) < 0) t.stats.alarmStarts = 0;
+    if (!isFinite(Number(t.stats.alarmFinishes)) || Number(t.stats.alarmFinishes) < 0) t.stats.alarmFinishes = 0;
     return t;
+  }
+
+  function tmOrder() { return timersOf().order.slice(); }
+  function tmName(tid) {
+    var t = timersOf();
+    var n = t.names ? t.names[tid] : '';
+    if (typeof n === 'string' && n.replace(/\s+/g, ' ').trim()) return n.replace(/\s+/g, ' ').trim().slice(0, 12);
+    return tmDef(tid).name;
+  }
+  function tmSetName(tid, name) {
+    if (!tmValidId(tid)) return;
+    var t = timersOf();
+    var nm = String(name === undefined || name === null ? '' : name).replace(/\s+/g, ' ').trim().slice(0, 12);
+    var defName = tmDef(tid).name;
+    if (!nm || nm === defName) { delete t.names[tid]; return tmName(tid); }
+    t.names[tid] = nm;
+    return nm;
   }
 
   function tmElapsed(tid) {
@@ -14915,20 +15053,24 @@
   /* ---- 5종 타이머 카드 ---- */
   function challengeTimersHtml() {
     var html = '<section class="tm-list" aria-label="타이머">';
-    TM_DEFS.forEach(function (def) {
-      var r = timersOf().run[def.id];
+    tmOrder().forEach(function (tid) {
+      var def = tmDef(tid);
+      var nm = tmName(tid);
+      var r = timersOf().run[tid];
       var running = r.startAt > 0;
       var paused = !running && r.baseMs > 0;
-      var ms = tmElapsed(def.id);
-      html += '<article class="tm-card tm-' + def.id + (running ? ' running' : (paused ? ' paused' : '')) + '" data-tm-card="' + def.id + '" data-tm="' + def.id + '" data-act="tm-open" tabindex="0">';
-      html += '<span class="tm-name"><i class="tm-dot" aria-hidden="true"></i>' + esc(def.name) + '</span>';
-      html += '<span class="tm-time" data-tm-clock="' + def.id + '">' + fmtTmDuration(ms) + '</span>';
+      var ms = tmElapsed(tid);
+      var isOpen = !!(tmDetail.open && tmDetail.tm === tid);
+      html += '<article class="tm-card tm-' + tid + (running ? ' running' : (paused ? ' paused' : '')) + (isOpen ? ' tm-open' : '') + '" data-tm-card="' + tid + '" data-tm="' + tid + '" data-act="tm-open" tabindex="0" aria-expanded="' + (isOpen ? 'true' : 'false') + '">';
+      html += '<span class="tm-name"><i class="tm-dot" aria-hidden="true"></i><b data-tm-name="' + tid + '">' + esc(nm) + '</b></span>';
+      html += '<span class="tm-time" data-tm-clock="' + tid + '">' + fmtTmDuration(ms) + '</span>';
       html += '<span class="tm-btns">'
-        + '<button type="button" class="tm-btn tm-b-play' + (running ? ' on' : '') + '" data-act="tm-start" data-tm="' + def.id + '" aria-label="' + esc(def.name) + ' 시작">' + TM_ICON.play + '</button>'
-        + '<button type="button" class="tm-btn tm-b-pause' + (paused ? ' on' : '') + '" data-act="tm-pause" data-tm="' + def.id + '" aria-label="' + esc(def.name) + ' 일시정지">' + TM_ICON.pause + '</button>'
-        + '<button type="button" class="tm-btn tm-b-stop" data-act="tm-stop" data-tm="' + def.id + '" aria-label="' + esc(def.name) + ' 정지">' + TM_ICON.stop + '</button>'
+        + '<button type="button" class="tm-btn tm-b-play' + (running ? ' on' : '') + '" data-act="tm-start" data-tm="' + tid + '" aria-label="' + esc(nm) + ' 시작">' + TM_ICON.play + '</button>'
+        + '<button type="button" class="tm-btn tm-b-stop" data-act="tm-stop" data-tm="' + tid + '" aria-label="' + esc(nm) + ' 정지">' + TM_ICON.stop + '</button>'
+        + '<button type="button" class="tm-btn tm-b-edit" data-act="tm-edit" data-tm="' + tid + '" aria-label="' + esc(nm) + ' 수정">' + TM_ICON.edit + '</button>'
         + '</span>';
       html += '</article>';
+      if (isOpen) html += tmInlineDetailHtml(tid, true);
     });
     html += '</section>';
     return html;
@@ -14939,12 +15081,13 @@
       var running = r.startAt > 0;
       var paused = !running && r.baseMs > 0;
       var text = fmtTmDuration(tmElapsed(def.id));
+      var nm = tmName(def.id);
       $all('[data-tm-clock="' + def.id + '"]').forEach(function (n) { if (n.textContent !== text) n.textContent = text; });
+      $all('[data-tm-name="' + def.id + '"]').forEach(function (n) { if (n.textContent !== nm) n.textContent = nm; });
       $all('[data-tm-card="' + def.id + '"]').forEach(function (c) {
         c.classList.toggle('running', running);
         c.classList.toggle('paused', paused);
         var bp = c.querySelector('.tm-b-play'); if (bp) bp.classList.toggle('on', running);
-        var bq = c.querySelector('.tm-b-pause'); if (bq) bq.classList.toggle('on', paused);
       });
     });
   }
@@ -14957,6 +15100,7 @@
     tmSyncRunLegacy(tid);
     save();
     tmPaintAll();
+    if (tmDetail.open && tmDetail.tm === tid) { try { paintTmDetail(); } catch (eT1) { /* 무시 */ } }
     tmTickEnsure();
   }
   function tmPause(tid) {
@@ -14991,8 +15135,9 @@
     tmSyncRunLegacy(tid);
     save();
     tmPaintAll();
+    if (tmDetail.open && tmDetail.tm === tid) { try { paintTmDetail(); } catch (eT2) { /* 무시 */ } }
     tmTickEnsure();
-    if (rec) toast(tmDef(tid).name + ' · ' + tmHuman(rec.ms) + ' 기록했어요');
+    if (rec) toast(tmName(tid) + ' · ' + tmHuman(rec.ms) + ' 기록했어요');
   }
 
   /* ---- 전자시계 카운트다운 알람 ---- */
@@ -15088,6 +15233,7 @@
     var a = clkOf();
     a.endsAt = 0;
     a.remainMs = 0;
+    try { timersOf().stats.alarmFinishes = (Number(timersOf().stats.alarmFinishes) || 0) + 1; } catch (eSt2) { /* 무시 */ }
     save();
     tmPaintAll();
     tmTickEnsure();
@@ -15237,40 +15383,69 @@
       else tmPaintClock();
     }
     tmPaintCards();
+    if (tmDetail.open && tmDetail.tm && tmDetail.view === 'day') {
+      var runD = timersOf().run[tmDetail.tm];
+      if (runD && runD.startAt > 0 && Date.now() - tmDetailPaintAt > 900) {
+        tmDetailPaintAt = Date.now();
+        try { paintTmDetail(); } catch (eTmd) { /* 무시 */ }
+      }
+    }
     if (!tmAnyActive()) tmTickEnsure();
   }
+  var tmDetailPaintAt = 0;
   function tmPaintAll() {
     tmPaintCards();
     tmPaintClock();
   }
 
-  /* ---- 카드 탭 → 일 | 주 | 월 | 년 상세 그래프 ---- */
-  var tmDetail = { tm: '', view: 'day', anchor: '' };
-  function openTmDetail(tid) {
+  /* ---- 카드 탭 → 카드 바로 아래로 슬라이드 펼침 (일 | 주 | 월 | 년 상세 그래프) ---- */
+  var tmDetail = { tm: '', view: 'day', anchor: '', open: false };
+  function tmInlineDetailHtml(tid, on) {
+    return '<div class="tm-detail-inline' + (on ? ' on' : '') + '" data-tm-detail="' + tid + '">'
+      + '<div class="tm-detail-clip"><div class="tmd-card tmd-inline-card" data-tm="' + tid + '"></div></div></div>';
+  }
+  function tmCloseDetailInstant() {
+    var el = document.querySelector('.tm-detail-inline');
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+    $all('.tm-card.tm-open').forEach(function (c) { c.classList.remove('tm-open'); c.setAttribute('aria-expanded', 'false'); });
+    tmDetail.open = false;
+    tmDetail.tm = '';
+  }
+  function tmCloseDetail() {
+    var el = document.querySelector('.tm-detail-inline');
+    var card = document.querySelector('.tm-card.tm-open');
+    if (card) { card.classList.remove('tm-open'); card.setAttribute('aria-expanded', 'false'); }
+    tmDetail.open = false;
+    tmDetail.tm = '';
+    if (el) {
+      el.classList.remove('on');
+      window.setTimeout(function () { if (el && el.parentNode) el.parentNode.removeChild(el); }, 300);
+    }
+  }
+  function hideTmDetail() { tmCloseDetail(); }
+  function tmToggleDetail(tid) {
     if (!tmValidId(tid)) return;
     tmReconcileSleep();
+    if (tmDetail.open && tmDetail.tm === tid) { tmCloseDetail(); return; }
+    tmCloseDetailInstant();
     tmDetail.tm = tid;
     tmDetail.view = 'day';
     tmDetail.anchor = todayKey();
-    var el = $('#tm-detail');
-    if (!el) return;
-    renderTmDetail();
-    var wasHidden = el.hidden;
-    el.hidden = false;
-    document.body.style.overflow = 'hidden';
-    if (wasHidden) ovPush('tmdetail');
+    tmDetail.open = true;
+    var card = document.querySelector('.tm-card[data-tm="' + tid + '"]');
+    if (!card || !card.parentNode) return;
+    var box = document.createElement('div');
+    box.innerHTML = tmInlineDetailHtml(tid, false);
+    var el = box.firstChild;
+    card.parentNode.insertBefore(el, card.nextSibling);
+    card.classList.add('tm-open');
+    card.setAttribute('aria-expanded', 'true');
+    paintTmDetail();
+    void el.offsetHeight;
+    el.classList.add('on');
   }
-  function hideTmDetail() {
-    var el = $('#tm-detail');
-    if (el) el.hidden = true;
-    tmDetail.tm = '';
-    tmOverflowReset();
-  }
-  function closeTmDetail() {
-    var top = ovStack[ovStack.length - 1];
-    if (top && top.kind === 'tmdetail') { ovPopTop(); return; }
-    hideTmDetail();
-  }
+  function closeTmDetail() { tmCloseDetail(); }
+  function openTmDetail(tid) { tmToggleDetail(tid); }
   function tmDetailShift(dir) {
     if (!dir) return;
     var d = parseKey(tmDetail.anchor || todayKey());
@@ -15424,17 +15599,11 @@
     svg += '</svg>';
     return svg;
   }
-  function renderTmDetail() {
-    var body = $('#tm-detail-body');
-    if (!body) return;
+  function tmDetailBodyHtml() {
     var tid = tmDetail.tm;
-    if (!tmValidId(tid)) return;
-    var def = tmDef(tid);
+    if (!tmValidId(tid)) return '';
+    var nm = tmName(tid);
     var m = tmDetailModel();
-    var titleEl = $('#tmd-title');
-    if (titleEl) titleEl.textContent = def.name;
-    var card = document.querySelector('#tm-detail .tmd-card');
-    if (card) card.setAttribute('data-tm', tid);
     var html = '<div class="tmd-segs" role="tablist">';
     [['day', '일'], ['week', '주'], ['month', '월'], ['year', '년']].forEach(function (v) {
       html += '<button type="button" class="tmd-seg' + (tmDetail.view === v[0] ? ' on' : '') + '" data-act="tmd-view" data-view="' + v[0] + '" role="tab" aria-selected="' + (tmDetail.view === v[0] ? 'true' : 'false') + '">' + v[1] + '</button>';
@@ -15445,7 +15614,7 @@
       + '<div class="tmd-center"><span class="tmd-range">' + esc(m.range) + '</span><b class="tmd-total">' + esc(tmHuman(m.total)) + '</b></div>'
       + '<button type="button" class="tmd-arrow" data-act="tmd-nav" data-d="1" aria-label="다음">' + TM_ICON.chevR + '</button>'
       + '</div>';
-    html += '<div class="tmd-chart">' + tmChartSvg(m.vals, m.labels, { label: def.name + ' 그래프', titles: m.titles }) + '</div>';
+    html += '<div class="tmd-chart">' + tmChartSvg(m.vals, m.labels, { label: nm + ' 그래프', titles: m.titles }) + '</div>';
     if (tmDetail.view === 'day') {
       if (m.sessions && m.sessions.length) {
         html += '<div class="tmd-list">';
@@ -15457,10 +15626,19 @@
         html += '<div class="tmd-empty">기록 없음</div>';
       }
     }
-    body.innerHTML = html;
+    return html;
   }
+  function paintTmDetail() {
+    var tid = tmDetail.tm;
+    if (!tmValidId(tid)) return;
+    var host = document.querySelector('.tm-detail-inline[data-tm-detail="' + tid + '"] .tmd-inline-card');
+    if (!host) return;
+    host.setAttribute('data-tm', tid);
+    host.innerHTML = tmDetailBodyHtml();
+  }
+  function renderTmDetail() { paintTmDetail(); }
 
-  /* ---- 카드 꾹 누르기(롱프레스·우클릭) → 기록 수정/삭제 ---- */
+  /* ---- 타이머 ✎ 수정 팝업 — 이름 · 진행 시간 · 최근 기록 수정/삭제 ---- */
   var tmEdit = { tm: '' };
   var TM_EDIT_ROWS = 5;
   function tmEditParts(ms) {
@@ -15493,13 +15671,16 @@
     if (!tmValidId(tid)) return;
     var def = tmDef(tid);
     var title = $('#tme-title');
-    if (title) title.textContent = def.name + ' 고치기';
+    if (title) title.textContent = tmName(tid) + ' 고치기';
     var card = document.querySelector('#tm-edit .tme-card');
     if (card) card.setAttribute('data-tm', tid);
     var tm = timersOf();
     var r = tm.run[tid];
     var el = tmElapsed(tid);
-    var html = '';
+    var html = '<div class="tme-name-row">'
+      + '<input class="tme-name" data-tme-name type="text" maxlength="12" value="' + esc(tmName(tid)) + '" aria-label="타이머 이름" placeholder="' + esc(def.name) + '">'
+      + '<button type="button" class="tme-name-save" data-act="tme-name-save">이름 저장</button>'
+      + '</div>';
     if (el > 0 || r.startAt > 0 || r.baseMs > 0) {
       html += '<div class="tme-row" data-tme-cur="1">'
         + '<div class="tme-row-h"><b>' + (r.startAt > 0 ? '<i class="tm-dot on"></i>' : '') + '지금</b><span>' + esc(fmtTmDuration(el)) + '</span></div>'
@@ -15520,9 +15701,28 @@
         + '<button type="button" class="tme-del" data-act="tme-del-rec">삭제</button></div>'
         + '</div>';
     });
-    if (!html) html = '<div class="tme-none">기록 없음</div>';
+    if (!recs.length && !(el > 0 || r.startAt > 0 || r.baseMs > 0)) html += '<div class="tme-none">기록 없음</div>';
     body.innerHTML = html;
   }
+  function tmEditSaveName() {
+    if (!tmValidId(tmEdit.tm)) return;
+    var inp = document.querySelector('#tm-edit [data-tme-name]');
+    if (!inp) return;
+    var tid = tmEdit.tm;
+    var before = tmName(tid);
+    var nm = tmSetName(tid, inp.value);
+    if (inp.value !== nm) inp.value = nm;
+    var title = $('#tme-title');
+    if (title) title.textContent = nm + ' 고치기';
+    save();
+    tmPaintAll();
+    if (nm !== before) toast('이름을 바꿨어요 · ' + nm);
+  }
+  document.addEventListener('change', function (e) {
+    var inp = e.target;
+    if (!inp || !inp.getAttribute || !inp.getAttribute('data-tme-name')) return;
+    tmEditSaveName();
+  });
   function openTmEdit(tid) {
     if (!tmValidId(tid)) return;
     tmReconcileSleep();
@@ -15607,13 +15807,42 @@
     renderTmEdit();
     if (tmDetail.tm) renderTmDetail();
   }
-  /* 꾹 누르기(550ms) · 우클릭 — 그 뒤에 따라오는 일반 탭(상세 모달)은 삼켜요 */
-  var tmPress = { timer: 0, card: null, x: 0, y: 0, fired: false };
+  /* 꾹 누르기(550ms) → 카드 순서 바꾸기(드래그) · 그 뒤에 따라오는 탭은 삼켜요 */
+  var tmPress = { timer: 0, card: null, list: null, x: 0, y: 0, dragging: false };
   var tmSuppressUntil = 0;
   function tmPressCancel() {
     if (tmPress.timer) { window.clearTimeout(tmPress.timer); tmPress.timer = 0; }
     tmPress.card = null;
-    tmPress.fired = false;
+    tmPress.list = null;
+    tmPress.dragging = false;
+  }
+  function tmDragMove(cy) {
+    var card = tmPress.card, list = tmPress.list;
+    if (!card || !list) return;
+    var cards = Array.prototype.slice.call(list.querySelectorAll('.tm-card'));
+    if (cards.length < 2) return;
+    var before = null;
+    for (var i = 0; i < cards.length; i++) {
+      var c = cards[i];
+      if (c === card) continue;
+      var r = c.getBoundingClientRect();
+      if (cy < r.top + r.height / 2) { before = c; break; }
+    }
+    if (before) {
+      if (card.nextElementSibling !== before) list.insertBefore(card, before);
+    } else {
+      var last = cards[cards.length - 1];
+      if (last !== card) list.appendChild(card);
+    }
+  }
+  function tmSaveOrder(list) {
+    var box = list || document.querySelector('.tm-list');
+    if (!box) return;
+    var order = Array.prototype.map.call(box.querySelectorAll('.tm-card'), function (c) { return c.getAttribute('data-tm'); })
+      .filter(function (id) { return TM_IDS.indexOf(id) >= 0; });
+    if (!order.length) return;
+    timersOf().order = order;
+    save();
   }
   document.addEventListener('pointerdown', function (e) {
     if (e.button !== undefined && e.button > 0) return;
@@ -15624,44 +15853,61 @@
     if (!card) return;
     tmPressCancel();
     tmPress.card = card;
-    tmPress.x = e.clientX; tmPress.y = e.clientY; tmPress.fired = false;
-    var tid = card.getAttribute('data-tm');
+    tmPress.list = card.parentNode;
+    tmPress.x = e.clientX; tmPress.y = e.clientY;
     tmPress.timer = window.setTimeout(function () {
       if (!tmPress.card) return;
       tmPress.timer = 0;
-      tmPress.fired = true;
-      tmSuppressUntil = Date.now() + 900;
+      tmPress.dragging = true;
+      tmSuppressUntil = Date.now() + 1500;
       try { if (navigator.vibrate) navigator.vibrate(26); } catch (err) { /* 무시 */ }
-      openTmEdit(tid);
+      var card0 = tmPress.card, list0 = tmPress.list;
+      if (tmDetail.open) tmCloseDetailInstant();
+      if (card0) card0.classList.add('dragging');
+      if (list0) list0.classList.add('tm-sorting');
     }, 550);
   });
   document.addEventListener('pointermove', function (e) {
     if (!tmPress.card) return;
-    if (Math.abs(e.clientX - tmPress.x) > 10 || Math.abs(e.clientY - tmPress.y) > 10) {
-      if (!tmPress.fired) tmPressCancel();
+    if (tmPress.dragging) {
+      if (e.cancelable) { try { e.preventDefault(); } catch (err) { /* 무시 */ } }
+      tmDragMove(e.clientY);
+      return;
     }
-  });
+    if (Math.abs(e.clientX - tmPress.x) > 10 || Math.abs(e.clientY - tmPress.y) > 10) {
+      if (tmPress.timer) { window.clearTimeout(tmPress.timer); tmPress.timer = 0; }
+      tmPress.card = null; tmPress.list = null;
+    }
+  }, { passive: false });
   ['pointerup', 'pointercancel'].forEach(function (evName) {
     document.addEventListener(evName, function () {
       if (!tmPress.card) return;
-      var fired = tmPress.fired;
-      tmPressCancel();
-      if (fired) tmSuppressUntil = Date.now() + 700;
+      var wasDrag = tmPress.dragging;
+      var card = tmPress.card;
+      var list = tmPress.list;
+      if (wasDrag) {
+        tmSuppressUntil = Date.now() + 500;
+        card.classList.remove('dragging');
+        if (list) list.classList.remove('tm-sorting');
+        tmSaveOrder(list);
+        tmPressCancel();
+      } else {
+        if (tmPress.timer) { window.clearTimeout(tmPress.timer); tmPress.timer = 0; }
+        tmPress.card = null; tmPress.list = null;
+      }
     });
   });
   document.addEventListener('contextmenu', function (e) {
     var card = e.target && e.target.closest ? e.target.closest('.tm-card') : null;
     if (!card) return;
     e.preventDefault();
-    tmSuppressUntil = Date.now() + 700;
-    openTmEdit(card.getAttribute('data-tm'));
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     var tg = e.target;
     if (!tg || !tg.classList || !tg.classList.contains('tm-card')) return;
     e.preventDefault();
-    openTmDetail(tg.getAttribute('data-tm'));
+    tmToggleDetail(tg.getAttribute('data-tm'));
   });
   /* 전자시계 숫자 직접 입력 — 숫자만, 시 99 · 분/초 59까지 */
   document.addEventListener('focusin', function (e) {
@@ -15697,6 +15943,447 @@
     if (digits !== '' && Number(digits) > max) digits = String(max);
     if (inp.value !== digits) inp.value = digits;
   });
+
+  /* ---------------------------------------------------------
+     2026-12-20 — 칭호 진열장 (200개 · 케톡 📱 > 친구 | 칭호)
+     · 조건은 케로왕국 개인 기록만: 하우스 데일리 · 전자시계 알람 ·
+       5종 타이머 · 가계부 · 뷰티 · 메모 · 댕댕이수첩 · 오피스 리스트
+     · 오피스의 다른 기능(프롬포트·메모·워크집계·소재·글감분석)과
+       직원 상호작용(케톡 대화·직원 추가/수정)은 조건에 넣지 않아요.
+     · 대표칭호 · 해금 기록은 state.titles(SYNC_KEYS)에 저장해요
+  --------------------------------------------------------- */
+  function titlesState() {
+    if (!state.titles || typeof state.titles !== 'object') state.titles = { rep: '', unlocked: {} };
+    var t = state.titles;
+    if (typeof t.rep !== 'string') t.rep = '';
+    if (!t.unlocked || typeof t.unlocked !== 'object') t.unlocked = {};
+    return t;
+  }
+
+  function ttStreakFromSet(set) {
+    var cur = parseKey(todayKey());
+    if (!set[dayKey(cur)]) cur = addDays(cur, -1);
+    var n = 0;
+    while (set[dayKey(cur)]) { n++; cur = addDays(cur, -1); }
+    return n;
+  }
+
+  function titleCtx() {
+    var c = {
+      dailyStreak: 0, dailyTasks: 0, dailyRoutine: 0, dailyCal: 0, dailyCheck: 0, dday: 0,
+      alarmStarts: 0,
+      ledgerExpense: 0, ledgerIncome: 0, ledgerSaving: 0, ledgerOut: 0, ledgerBalance: 0, ledgerDays: 0,
+      water: 0, weigh: 0, inbody: 0, skin: 0, products: 0,
+      memoCount: 0,
+      petInfo: 0, petDeworm: 0, petHeart: 0,
+      listAdd: 0, listDone: 0
+    };
+    var active = {};
+    var st = state || {};
+
+    /* --- 데일리 --- */
+    var days = st.days && typeof st.days === 'object' ? st.days : {};
+    Object.keys(days).forEach(function (k) {
+      var d = days[k] || {};
+      var any = false;
+      var tk = d.tasks || {};
+      Object.keys(tk).forEach(function (id) { if (tk[id]) { c.dailyTasks++; any = true; } });
+      var rk = d.routines || {};
+      Object.keys(rk).forEach(function (id) { if (rk[id]) { c.dailyRoutine++; any = true; } });
+      if (any) active[k] = 1;
+    });
+    var dci = (st.dailyChecks && Array.isArray(st.dailyChecks.items)) ? st.dailyChecks.items : [];
+    dci.forEach(function (it) { if (it && it.done) c.dailyCheck++; });
+    (st.calendarNotes || []).forEach(function (n) {
+      var dk = String((n && (n.start || n.date)) || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dk)) active[dk] = 1;
+    });
+    c.dailyCal = (st.calendarNotes || []).length + (st.specials || []).length;
+    (st.ddays || []).forEach(function (dd) { if (dd && (dd.title || dd.date)) c.dday++; });
+
+    /* --- 타이머 · 알람 --- */
+    var t = timersOf();
+    c.alarmStarts = Number(t.stats && t.stats.alarmStarts) || 0;
+    TM_IDS.forEach(function (tid) {
+      var recs = t.recs[tid] || [];
+      var total = 0;
+      var dates = {};
+      recs.forEach(function (r) {
+        if (!r) return;
+        total += Number(r.ms) || 0;
+        if (r.date) { dates[r.date] = 1; active[r.date] = 1; }
+      });
+      var run = t.run[tid] || { startAt: 0, baseMs: 0 };
+      var el = tmElapsed(tid);
+      total += el;
+      var count = recs.length + (el > 0 ? 1 : 0);
+      if (run.startAt > 0 || run.baseMs > 0) {
+        /* 진행 중인 타이머는 오늘도 기록한 날로 */
+        dates[todayKey()] = 1;
+      }
+      c['tm_' + tid + '_time'] = total;
+      c['tm_' + tid + '_count'] = count;
+      c['tm_' + tid + '_streak'] = ttStreakFromSet(dates);
+    });
+
+    /* --- 가계부 --- */
+    var lg = st.ledger && typeof st.ledger === 'object' ? st.ledger : {};
+    var litems = Array.isArray(lg.items) ? lg.items : [];
+    var ldateSet = {};
+    litems.forEach(function (it) {
+      if (!it) return;
+      var amt = Math.round(Number(it.amount) || 0);
+      if (amt > 0) {
+        if (it.type === 'income') c.ledgerIncome += amt;
+        else if (it.type === 'saving') c.ledgerSaving += amt;
+        else if (it.type === 'saving_out') c.ledgerOut += amt;
+        else c.ledgerExpense += amt;
+      }
+      var dk = String(it.date || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dk)) { ldateSet[dk] = 1; active[dk] = 1; }
+    });
+    var arch = lg.archives && typeof lg.archives === 'object' ? lg.archives : {};
+    var abag = (arch.years && Object.keys(arch.years).length) ? arch.years : (arch.months || {});
+    Object.keys(abag).forEach(function (k) {
+      var r = abag[k] || {};
+      c.ledgerIncome += Math.round(Number(r.income) || 0);
+      c.ledgerExpense += Math.round(Number(r.expense) || 0);
+      c.ledgerSaving += Math.round(Number(r.saving) || 0);
+      c.ledgerOut += Math.round(Number(r.saving_out) || 0);
+    });
+    c.ledgerDays = Object.keys(ldateSet).length;
+    c.ledgerBalance = Math.max(0, c.ledgerIncome - c.ledgerExpense - (c.ledgerSaving - c.ledgerOut));
+
+    /* --- 뷰티 --- */
+    var diet = st.diet && typeof st.diet === 'object' ? st.diet : {};
+    var water = diet.water && typeof diet.water === 'object' ? diet.water : {};
+    Object.keys(water).forEach(function (k) {
+      var n = Number(water[k]) || 0;
+      if (n > 0) { c.water += n; active[k] = 1; }
+    });
+    var weigh = Array.isArray(diet.weigh) ? diet.weigh : [];
+    c.weigh = weigh.length;
+    weigh.forEach(function (r) { if (r && r.date) active[r.date] = 1; });
+    var hd = st.holding && typeof st.holding === 'object' ? st.holding : {};
+    c.inbody = Array.isArray(hd.inbody) ? hd.inbody.length : 0;
+    var slog = Array.isArray(st.skinLog) ? st.skinLog : [];
+    c.skin = slog.length;
+    slog.forEach(function (r) { if (r && r.date) active[r.date] = 1; });
+    c.products = Array.isArray(st.products) ? st.products.length : 0;
+
+    /* --- 메모 --- */
+    c.memoCount = (Array.isArray(st.memos) ? st.memos : []).filter(function (m) { return m && m.type !== 'hr'; }).length;
+
+    /* --- 댕댕이수첩 --- */
+    var pp = st.petPassport && typeof st.petPassport === 'object' ? st.petPassport : {};
+    ['kero', 'vero', 'peanut'].forEach(function (pet) {
+      var p = pp[pet] && typeof pp[pet] === 'object' ? pp[pet] : {};
+      ['breed', 'birth', 'regNo', 'weight', 'size', 'note', 'memo'].forEach(function (f) {
+        var v = p[f];
+        if (String(v === undefined || v === null ? '' : v).trim()) c.petInfo++;
+      });
+      c.petDeworm += Array.isArray(p.deworm) ? p.deworm.length : 0;
+      c.petHeart += Array.isArray(p.heart) ? p.heart.length : 0;
+    });
+
+    /* --- 오피스 리스트 --- */
+    var wl = Array.isArray(st.workList) ? st.workList : [];
+    c.listAdd = wl.length;
+    wl.forEach(function (it) {
+      if (!it) return;
+      if (it.done) {
+        c.listDone++;
+        if (it.checkedAt && /^\d{4}-\d{2}-\d{2}$/.test(it.checkedAt)) active[it.checkedAt] = 1;
+      }
+    });
+
+    /* 연속 기록 일수 — 오늘(또는 어제)까지 이어진 날 */
+    c.dailyStreak = ttStreakFromSet(active);
+    return c;
+  }
+
+  /* 39개 체인 × 5~7단계 = 200개 칭호 */
+  var TT_CHAINS = [
+    /* 데일리 */
+    { key: 'daily-streak', cat: '데일리', metric: 'dailyStreak', label: '연속 기록', unit: '일',
+      need: [1, 3, 7, 14, 30, 60, 100],
+      names: ['첫 발자국', '꾸준한 새싹', '일주일 기록러', '2주 개근왕', '한 달 수호자', '두 달 레전드', '100일 전설'],
+      icons: ['🐣', '🌱', '🍀', '⭐', '🌙', '🔥', '👑'] },
+    { key: 'daily-tasks', cat: '데일리', metric: 'dailyTasks', label: '할 일 완료', unit: '개',
+      need: [1, 5, 10, 25, 50, 100],
+      names: ['할 일 한 개', '할 일 수집가', '체크 마스터', '할 일 사냥꾼', '생산성 달인', '할 일 제왕'],
+      icons: ['✅', '📝', '☑️', '🎯', '⚡', '🏆'] },
+    { key: 'daily-routine', cat: '데일리', metric: 'dailyRoutine', label: '루틴 완료', unit: '회',
+      need: [1, 3, 7, 15, 30],
+      names: ['루틴 입문', '루틴 지킴이', '습관 메이커', '루틴 장인', '갓생 루틴러'],
+      icons: ['🔄', '📅', '🌈', '💎', '🌟'] },
+    { key: 'daily-cal', cat: '데일리', metric: 'dailyCal', label: '달력 기록', unit: '개',
+      need: [1, 3, 5, 10, 20, 50],
+      names: ['달력 첫 줄', '일정 메모러', '스케줄러', '달력 큐레이터', '일정 마법사', '시간의 지배자'],
+      icons: ['🗓️', '✏️', '📌', '🎨', '🪄', '⏳'] },
+    { key: 'daily-check', cat: '데일리', metric: 'dailyCheck', label: '체크 완료', unit: '개',
+      need: [1, 3, 5, 10, 15],
+      names: ['체크 시작', '체크 요정', '체크 리스트', '척척 체커', '완벽 체크'],
+      icons: ['✔️', '🧚', '📋', '🚀', '💯'] },
+    { key: 'daily-dday', cat: '데일리', metric: 'dday', label: 'D-DAY 설정', unit: '칸',
+      need: [1, 2, 3, 4, 5, 6],
+      names: ['디데이 첫 칸', '약속 지킴이', '카운트다운', '미래 설계자', '목표 레이더', 'D-DAY 마스터'],
+      icons: ['🎈', '🗓️', '⏱️', '🧭', '🎯', '🚩'] },
+
+    /* 전자시계 알람 */
+    { key: 'alarm-start', cat: '알람', metric: 'alarmStarts', label: '알람 시작', unit: '회',
+      need: [1, 5, 10, 25, 50],
+      names: ['알람 첫 울림', '시간 지킴이', '알람 단골', '분초 사냥꾼', '시간의 마법사'],
+      icons: ['⏰', '🕰️', '🔔', '⏳', '🪄'] },
+
+    /* 5종 타이머 — 수면 */
+    { key: 'tm-sleep-time', cat: '타이머', metric: 'tm_sleep_time', div: 3600000, label: '수면 누적', unit: '시간',
+      need: [1, 10, 50, 100, 300],
+      names: ['꿀잠 입문', '숙면 루키', '꿀잠 요정', '수면 마스터', '꿈나라 왕'],
+      icons: ['😴', '🛏️', '🌙', '💤', '👑'] },
+    { key: 'tm-sleep-count', cat: '타이머', metric: 'tm_sleep_count', label: '수면 기록', unit: '회',
+      need: [1, 3, 7, 15, 30],
+      names: ['수면 기록 첫장', '잠 기록 수집가', '수면 분석가', '꿀잠 큐레이터', '수면 연대기'],
+      icons: ['📖', '📚', '🔍', '🗂️', '🌌'] },
+    { key: 'tm-sleep-streak', cat: '타이머', metric: 'tm_sleep_streak', label: '수면 연속', unit: '일',
+      need: [1, 3, 7, 14, 30],
+      names: ['수면 루틴 시작', '3일 꿀잠', '일주일 숙면', '2주 꿀잠', '한 달 꿀잠왕'],
+      icons: ['🌛', '💫', '🛌', '☁️', '👑'] },
+    /* 단식 */
+    { key: 'tm-fast-time', cat: '타이머', metric: 'tm_fast_time', div: 3600000, label: '단식 누적', unit: '시간',
+      need: [12, 24, 72, 168, 336], texts: ['12시간', '1일', '3일', '7일', '14일'],
+      names: ['단식 첫걸음', '공복 적응', '단식 러너', '공복 달인', '단식 그랜드마스터'],
+      icons: ['🥣', '⏳', '🏃', '💪', '🏆'] },
+    { key: 'tm-fast-count', cat: '타이머', metric: 'tm_fast_count', label: '단식 기록', unit: '회',
+      need: [1, 3, 7, 15, 30],
+      names: ['단식 기록', '공복 메모', '단식 트래커', '단식 장인', '단식 전설'],
+      icons: ['📝', '🗒️', '📈', '⚒️', '🌠'] },
+    { key: 'tm-fast-streak', cat: '타이머', metric: 'tm_fast_streak', label: '단식 연속', unit: '일',
+      need: [1, 3, 7, 14, 30],
+      names: ['단식 시작', '3일 공복', '일주일 단식', '2주 공복', '한 달 단식왕'],
+      icons: ['🌅', '🔥', '🧘', '🪐', '👑'] },
+    /* 운동 */
+    { key: 'tm-exercise-time', cat: '타이머', metric: 'tm_exercise_time', div: 3600000, label: '운동 누적', unit: '시간',
+      need: [0.5, 3, 10, 30, 100], texts: ['30분', '3시간', '10시간', '30시간', '100시간'],
+      names: ['운동 첫발', '가벼운 땀', '운동 루키', '체력 상승', '운동 마스터'],
+      icons: ['👟', '💧', '🏃', '💪', '🏆'] },
+    { key: 'tm-exercise-count', cat: '타이머', metric: 'tm_exercise_count', label: '운동 기록', unit: '회',
+      need: [1, 3, 7, 15, 30],
+      names: ['운동 기록 시작', '꾸준한 운동', '운동 일지', '트레이닝 로그', '운동 전설'],
+      icons: ['📝', '🎽', '📒', '🏋️', '🌟'] },
+    { key: 'tm-exercise-streak', cat: '타이머', metric: 'tm_exercise_streak', label: '운동 연속', unit: '일',
+      need: [1, 3, 7, 14, 30],
+      names: ['운동 시작', '3일 연속', '일주일 운동', '2주 연속', '한 달 운동왕'],
+      icons: ['🌱', '🔥', '🏅', '⚡', '👑'] },
+    /* 공부 */
+    { key: 'tm-study-time', cat: '타이머', metric: 'tm_study_time', div: 3600000, label: '공부 누적', unit: '시간',
+      need: [0.5, 3, 10, 30, 100], texts: ['30분', '3시간', '10시간', '30시간', '100시간'],
+      names: ['공부 첫 페이지', '집중 입문', '스터디 루키', '지식 탐험가', '공부 마스터'],
+      icons: ['📖', '✏️', '📚', '🧠', '🎓'] },
+    { key: 'tm-study-count', cat: '타이머', metric: 'tm_study_count', label: '공부 기록', unit: '회',
+      need: [1, 3, 7, 15, 30],
+      names: ['공부 기록', '노트 수집가', '스터디 트래커', '열공 기록장', '공부 전설'],
+      icons: ['🗒️', '📓', '📈', '🖊️', '🌟'] },
+    { key: 'tm-study-streak', cat: '타이머', metric: 'tm_study_streak', label: '공부 연속', unit: '일',
+      need: [1, 3, 7, 14, 30],
+      names: ['공부 시작', '3일 집중', '일주일 공부', '2주 연속', '한 달 공부왕'],
+      icons: ['🌱', '🔥', '🏅', '⚡', '👑'] },
+    /* 금주 */
+    { key: 'tm-alcohol-time', cat: '타이머', metric: 'tm_alcohol_time', div: 86400000, label: '금주 누적', unit: '일',
+      need: [1, 3, 7, 14, 30],
+      names: ['금주 첫날', '3일 금주', '일주일 금주', '2주 금주', '한 달 금주'],
+      icons: ['🌱', '🛡️', '💗', '✨', '🏆'] },
+    { key: 'tm-alcohol-count', cat: '타이머', metric: 'tm_alcohol_count', label: '금주 기록', unit: '회',
+      need: [1, 3, 7, 15, 30],
+      names: ['금주 기록', '금주 메모', '금주 트래커', '금주 장인', '금주 전설'],
+      icons: ['📝', '🗒️', '📈', '⚒️', '🌟'] },
+    { key: 'tm-alcohol-streak', cat: '타이머', metric: 'tm_alcohol_streak', label: '금주 연속', unit: '일',
+      need: [1, 3, 7, 14, 30],
+      names: ['금주 시작', '3일 금주', '일주일 금주', '2주 금주', '한 달 금주왕'],
+      icons: ['🌱', '🛡️', '💗', '✨', '👑'] },
+
+    /* 가계부 */
+    { key: 'ledger-expense', cat: '가계부', metric: 'ledgerExpense', label: '지출 누적', unit: '원',
+      need: [10000, 50000, 200000, 1000000, 3000000],
+      names: ['지출 새싹', '알뜰 소비', '가계부 루키', '소비 분석가', '재테크 달인'],
+      icons: ['🌱', '🛒', '🧾', '📊', '💰'] },
+    { key: 'ledger-income', cat: '가계부', metric: 'ledgerIncome', label: '수입 누적', unit: '원',
+      need: [10000, 100000, 500000, 2000000, 10000000],
+      names: ['첫 수입 기록', '수입 메모', '월급 정리', '수입 관리자', '머니 마스터'],
+      icons: ['🌅', '💵', '🗂️', '📈', '🏦'] },
+    { key: 'ledger-saving', cat: '가계부', metric: 'ledgerSaving', label: '저금 누적', unit: '원',
+      need: [10000, 100000, 500000, 2000000, 10000000],
+      names: ['저금 시작', '쌈짓돈', '저축 습관', '모으는 재미', '저금 왕'],
+      icons: ['🐷', '🪙', '🏦', '💎', '👑'] },
+    { key: 'ledger-out', cat: '가계부', metric: 'ledgerOut', label: '출금 누적', unit: '원',
+      need: [1000, 50000, 200000, 1000000, 3000000],
+      names: ['출금 첫 기록', '저금 인출', '출금 관리', '계획 지출', '출금 마스터'],
+      icons: ['💸', '🏧', '🧮', '📋', '🎯'] },
+    { key: 'ledger-balance', cat: '가계부', metric: 'ledgerBalance', label: '잔액', unit: '원',
+      need: [10000, 100000, 500000, 2000000, 5000000],
+      names: ['통장 플러스', '잔액 탄탄', '재정 안정', '여유 자금', '부자의 길'],
+      icons: ['➕', '🪨', '🛡️', '☕', '💎'] },
+    { key: 'ledger-days', cat: '가계부', metric: 'ledgerDays', label: '기록한 날', unit: '일',
+      need: [1, 5, 15, 30, 60],
+      names: ['가계부 첫날', '5일 기록', '보름 기록', '한 달 기록', '가계부 장인'],
+      icons: ['📅', '✏️', '🗓️', '📚', '🏆'] },
+
+    /* 뷰티 */
+    { key: 'beauty-water', cat: '뷰티', metric: 'water', label: '물 누적', unit: '잔',
+      need: [1, 10, 30, 60, 150],
+      names: ['물 한 모금', '수분 충전', '물 잘 마심', '수분 마스터', '물의 여신'],
+      icons: ['💧', '🥤', '🚰', '🌊', '👑'] },
+    { key: 'beauty-weigh', cat: '뷰티', metric: 'weigh', label: '체중 기록', unit: '회',
+      need: [1, 5, 10, 30, 60],
+      names: ['체중 첫 기록', '체중 체크', '체중 트래커', '몸 관리 달인', '체중 마스터'],
+      icons: ['⚖️', '📏', '📈', '💪', '🏆'] },
+    { key: 'beauty-inbody', cat: '뷰티', metric: 'inbody', label: '인바디 기록', unit: '회',
+      need: [1, 2, 5, 10, 20],
+      names: ['인바디 첫장', '몸속 탐험', '인바디 기록', '건강 분석가', '몸의 설계자'],
+      icons: ['📄', '🔬', '🧬', '🩺', '🧠'] },
+    { key: 'beauty-skin', cat: '뷰티', metric: 'skin', label: '피부 체크', unit: '회',
+      need: [1, 3, 7, 15, 30],
+      names: ['피부 첫 체크', '피부 관찰자', '피부 루틴', '피부 박사', '피부 천사'],
+      icons: ['🧴', '🔍', '✨', '🌸', '👑'] },
+    { key: 'beauty-products', cat: '뷰티', metric: 'products', label: '화장품 보유', unit: '종',
+      need: [5, 10, 15, 20, 25],
+      names: ['화장품 수집', '뷰티 루키', '룸 정리', '뷰티 컬렉터', '뷰티 마스터'],
+      icons: ['💄', '🧴', '🗄️', '💎', '👑'] },
+
+    /* 메모 */
+    { key: 'memo-count', cat: '메모', metric: 'memoCount', label: '메모장', unit: '개',
+      need: [1, 3, 5, 10, 20],
+      names: ['메모 첫장', '메모 수집가', '메모 정리', '메모 장인', '메모 제왕'],
+      icons: ['🗒️', '📝', '📚', '✒️', '👑'] },
+
+    /* 댕댕이수첩 */
+    { key: 'pet-info', cat: '댕댕이수첩', metric: 'petInfo', label: '수첩 정보', unit: '칸',
+      need: [3, 6, 10, 15, 21],
+      names: ['댕댕이 입양', '수첩 시작', '견생 기록', '댕댕이 박사', '수첩 마스터'],
+      icons: ['🐶', '📔', '🐾', '🎓', '👑'] },
+    { key: 'pet-deworm', cat: '댕댕이수첩', metric: 'petDeworm', label: '구충 기록', unit: '회',
+      need: [1, 3, 6, 12, 24],
+      names: ['구충제 첫 약속', '3번 구충', '건강 지킴이', '구충 루틴', '구충 마스터'],
+      icons: ['💊', '📅', '🛡️', '🔄', '🏆'] },
+    { key: 'pet-heart', cat: '댕댕이수첩', metric: 'petHeart', label: '심장사상충 기록', unit: '회',
+      need: [1, 3, 6, 12, 24],
+      names: ['심장 첫 기록', '마음 지킴이', '사상충 예방', '예방 루틴', '심장 마스터'],
+      icons: ['❤️', '🩺', '💉', '🛡️', '👑'] },
+
+    /* 오피스 리스트 */
+    { key: 'office-list-add', cat: '리스트', metric: 'listAdd', label: '리스트 등록', unit: '개',
+      need: [1, 5, 10, 25, 50],
+      names: ['리스트 시작', '할 일 등록', '업무 정리', '리스트 달인', '업무 마스터'],
+      icons: ['📝', '📋', '🗂️', '🎯', '🏆'] },
+    { key: 'office-list-done', cat: '리스트', metric: 'listDone', label: '리스트 완료', unit: '개',
+      need: [1, 5, 10, 25, 50],
+      names: ['첫 완료', '척척 완료', '완료 러시', '성취 수집가', '완료 제왕'],
+      icons: ['✅', '☑️', '🚀', '🏅', '👑'] }
+  ];
+
+  function ttNeedText(need, unit) {
+    var n = Number(need) || 0;
+    if (unit === '원') {
+      if (n >= 100000000) return (Math.round(n / 100000000 * 10) / 10) + '억원';
+      if (n >= 10000) return (Math.round(n / 10000 * 10) / 10) + '만원';
+      return n.toLocaleString('ko-KR') + '원';
+    }
+    var v = n >= 10 ? Math.round(n) : (Math.round(n * 10) / 10);
+    return v + (unit || '');
+  }
+  function ttCurText(raw, unit) {
+    var n = Math.max(0, Number(raw) || 0);
+    if (unit === '원') return ttNeedText(n, unit);
+    var v = n >= 100 ? Math.floor(n) : (Math.floor(n * 10) / 10);
+    return v + (unit || '');
+  }
+
+  function titlesRefreshQuiet() {
+    var st = titlesState();
+    var ctx = titleCtx();
+    var changed = false;
+    var now = Date.now();
+    TT_CHAINS.forEach(function (ch) {
+      var div = Number(ch.div) || 1;
+      var cur = (Number(ctx[ch.metric]) || 0) / div;
+      for (var i = 0; i < ch.need.length; i++) {
+        if (cur >= ch.need[i]) {
+          var id = ch.key + '-' + (i + 1);
+          if (!st.unlocked[id]) { st.unlocked[id] = now; changed = true; }
+        }
+      }
+    });
+    return changed;
+  }
+
+  function titlesEvaluate() {
+    var st = titlesState();
+    titlesRefreshQuiet();
+    var ctx = titleCtx();
+    var out = [];
+    TT_CHAINS.forEach(function (ch) {
+      var div = Number(ch.div) || 1;
+      var raw = (Number(ctx[ch.metric]) || 0) / div;
+      for (var i = 0; i < ch.need.length; i++) {
+        var id = ch.key + '-' + (i + 1);
+        var need = ch.need[i];
+        var on = raw >= need;
+        out.push({
+          id: id, cat: ch.cat, lv: i + 1, max: ch.need.length,
+          name: ch.names[i] || ch.label, icon: ch.icons[i] || '🏅',
+          label: ch.label, unit: ch.unit || '',
+          need: need, cur: on ? need : raw,
+          targetText: ch.texts ? ch.texts[i] : ttNeedText(need, ch.unit),
+          on: on
+        });
+      }
+    });
+    return out;
+  }
+
+  function titlesShowcaseHtml() {
+    var st = titlesState();
+    var list = titlesEvaluate();
+    var total = list.length;
+    var got = 0;
+    list.forEach(function (x) { if (x.on) got++; });
+    var rep = st.rep;
+    var repOk = false;
+    if (rep) list.forEach(function (x) { if (x.id === rep && x.on) repOk = true; });
+    if (!repOk) rep = '';
+    var html = '<div class="tt-head"><b class="tt-title">🏆 칭호 진열장</b><span class="tt-count">획득 <b>' + got + '</b> / ' + total + '</span></div>';
+    html += '<div class="tt-grid">';
+    list.forEach(function (x) {
+      var isRep = rep === x.id;
+      html += '<button type="button" class="tt-card tt-lv' + x.lv + (x.on ? ' on' : ' off') + (isRep ? ' rep' : '') + '" data-kh="tt-rep" data-id="' + esc(x.id) + '" data-cat="' + esc(x.cat) + '" aria-pressed="' + (isRep ? 'true' : 'false') + '" aria-label="' + esc(x.name + ' · ' + x.label + ' ' + x.targetText + (isRep ? ' · 대표칭호' : '')) + '">';
+      html += '<span class="tt-cond">' + esc(x.label + ' ' + x.targetText) + '</span>';
+      html += '<span class="tt-ico"><span class="tt-e">' + x.icon + '</span><i class="tt-sp s1">✦</i><i class="tt-sp s2">✧</i><i class="tt-sp s3">✷</i></span>';
+      html += '<span class="tt-name">' + esc(x.name) + '</span>';
+      if (isRep) html += '<span class="tt-rep-tag">대표칭호</span>';
+      html += '<span class="tt-prog' + (x.on ? ' done' : '') + '">' + (x.on ? '✓ 달성' : esc(ttCurText(x.cur, x.unit) + ' / ' + x.targetText)) + '</span>';
+      html += '</button>';
+    });
+    html += '</div>';
+    return html;
+  }
+
+  function titlesSetRep(id) {
+    var list = titlesEvaluate();
+    var found = null;
+    list.forEach(function (x) { if (x.id === id) found = x; });
+    if (!found) return;
+    var st = titlesState();
+    if (!found.on) { toast('아직 달성하지 못한 칭호예요'); return; }
+    if (st.rep === id) {
+      st.rep = '';
+      save();
+      toast('대표칭호를 해제했어요');
+      return;
+    }
+    st.rep = id;
+    save();
+    toast('"' + found.name + '" 대표칭호로 지정했어요');
+  }
 
   function openChGoal(i) {
     var c = challengeState();
@@ -15737,25 +16424,25 @@
     var editId = item ? item.id : '';
     var editName = item ? item.name : '';
     if (isNew && c.items.length >= CH_MAX_ITEMS) {
-      toast('챌린지는 ' + CH_MAX_ITEMS + '개까지 담을 수 있어요');
+      toast('목표는 ' + CH_MAX_ITEMS + '개까지 담을 수 있어요');
       return;
     }
     var color = item ? item.color : CH_COLORS[c.items.length % CH_COLORS.length];
     /* 시작 날짜는 c.start를 바로 써요 — chStartOf가 상태를 다시 정리하면
        아래에서 고칠 item(item 참조)이 목록에서 끊겨 버려요. */
     var start = item ? ((/^\d{4}-\d{2}-\d{2}$/.test(String(item.start || ''))) ? item.start : c.start) : currentDay;
-    var body = '<div class="field"><label>챌린지 이름</label>'
-      + '<input type="text" name="name" maxlength="16" value="' + esc(item ? item.name : '') + '" placeholder="예) 만보걷기"></div>'
+    var body = '<div class="field"><label>목표 이름</label>'
+      + '<input type="text" name="name" maxlength="16" value="' + esc(item ? item.name : '') + '" placeholder="예) 블로그"></div>'
       + '<div class="field"><label>시작 날짜 (1일차)</label>'
       + '<input type="date" name="start" value="' + esc(start) + '">'
-      + '<p class="hint">이 챌린지는 고른 날을 1일차로 세요.</p></div>'
+      + '<p class="hint">이 목표는 고른 날을 1일차로 세요.</p></div>'
       + '<div class="field"><label>색</label><div class="ch-sw-row">'
       + CH_COLORS.map(function (cc) {
         return '<button type="button" class="ch-sw' + (cc === color ? ' on' : '') + '" data-act="ch-swatch" data-color="' + cc + '" style="background:' + cc + '" aria-label="색 ' + cc + '"></button>';
       }).join('')
       + '</div><input type="hidden" name="color" value="' + color + '"></div>';
     openSheet({
-      title: isNew ? '챌린지 추가' : '챌린지 고치기',
+      title: isNew ? '목표 추가' : '목표 고치기',
       body: body,
       onSubmit: function (v) {
         /* 창을 연 사이에 방이 다시 그려져 아이템이 새 객체로 바뀔 수 있어요 —
@@ -15775,17 +16462,17 @@
         }
         save();
         paintChallenge();
-        toast(isNew ? name + ' 챌린지를 담았어요' : name + ' 챌린지를 고쳤어요');
+        toast(isNew ? name + ' 목표를 담았어요' : name + ' 목표를 고쳤어요');
       },
       onDelete: isNew ? null : function () {
         var cs = challengeState();
         cs.items = cs.items.filter(function (x) { return x.id !== editId; });
         save();
         paintChallenge();
-        toast(editName + ' 챌린지를 지웠어요');
+        toast(editName + ' 목표를 지웠어요');
       },
       deleteLabel: '지우기',
-      deleteText: isNew ? '' : '"' + editName + '" 100일 기록을 지울까요? 되돌릴 수 없어요.'
+      deleteText: isNew ? '' : '"' + editName + '" 목표 기록을 지울까요? 되돌릴 수 없어요.'
     });
   }
 
@@ -16945,6 +17632,9 @@
     dewormNextKey: dewormNextKey, heartNextKey: heartNextKey,
     specialNextKey: specialNextKey, specialByKeyword: specialByKeyword,
     challenge: function () { return challengeState(); },
+    titlesHtml: titlesShowcaseHtml,
+    titleSetRep: titlesSetRep,
+    titlesList: titlesEvaluate,
     renderRoom8: renderRoom8,
     renderBeauty: renderBeauty,
     /* 화장품 담당 신입(코코) · 2번 방이 같이 쓰는 값 */
@@ -17659,8 +18349,9 @@
   function openOfficeMemoSheet() {
     openSheet({
       title: '메모 수정',
+      tall: true,
       fields: [
-        { name: 'text', label: '메모', type: 'textarea', value: officeMemoText() }
+        { name: 'text', label: '메모', type: 'textarea', value: officeMemoText(), tall: true }
       ],
       onSubmit: function (v) {
         state.officeListMemo = (v.text === undefined || v.text === null) ? '' : String(v.text);
@@ -18014,6 +18705,7 @@
     popRoomHost = null;
     popRoomKeys = null;
     host.body.innerHTML = kkPopBody(kkPopKind);
+    if (tmDetail.open) { try { paintTmDetail(); } catch (eTpop) { /* 무시 */ } }
     var rk = kkRoomKind(kkPopKind);
     if (rk) {
       var slot = host.body.querySelector('.kk-room-slot');
@@ -18323,6 +19015,11 @@
     if (prmCatDirty) {
       prmCatDirty = false;
       try { save(); } catch (e9) { /* 무시 */ }
+    }
+    /* 2026-12-20 — 목표 정리·금주 타이머 이관을 한 번 저장해 둬요 */
+    if (challengeMigratedNow) {
+      challengeMigratedNow = false;
+      try { save(); } catch (e10) { /* 무시 */ }
     }
   }
 

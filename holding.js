@@ -7809,6 +7809,7 @@
     return document.getElementById('briefing-body');
   }
   var talkTab = 'chats';
+  var talkScreen = 'friends';
   var chatFilter = 'dm';
   var openKey = '';
   var drafts = {};
@@ -8122,10 +8123,21 @@
       + '<div class="kh-mb bot">' + linkify(briefHeadless(m.text)) + '</div>' + acts + '</div>' + timeTag + '</div>';
   }
 
+  function talkFolderTabsHtml() {
+    var onF = talkScreen !== 'titles';
+    return '<div class="kh-ftabs" role="tablist" aria-label="케톡">'
+      + '<button type="button" class="kh-ftab' + (onF ? ' on' : '') + '" data-kh="talk-tab" data-tab="friends" role="tab" aria-selected="' + (onF ? 'true' : 'false') + '">친구</button>'
+      + '<button type="button" class="kh-ftab' + (!onF ? ' on' : '') + '" data-kh="talk-tab" data-tab="titles" role="tab" aria-selected="' + (!onF ? 'true' : 'false') + '">칭호</button>'
+      + '</div>';
+  }
+
   function talkHtml() {
     if (openKey) return chatScreenHtml(openKey);
-    /* 하단 탭 없이 친구 목록이 첫 화면 — 누르면 바로 그 직원과의 채팅이 열려요 */
-    return friendsHtml();
+    /* 상단 폴더형 친구 | 칭호 탭 — 친구창은 그대로, 칭호는 진열장으로 교체 */
+    if (talkScreen === 'titles') {
+      return talkFolderTabsHtml() + '<div class="kh-titles">' + (K.titlesHtml ? K.titlesHtml() : '') + '</div>';
+    }
+    return talkFolderTabsHtml() + friendsHtml();
   }
 
   function scrollMsgs() {
@@ -8140,13 +8152,14 @@
     var body = talkBodyEl();
     if (!body) return null;
     if (openKey) return body.querySelector('.kh-msgs');
-    return body.querySelector('.kh-friends') || body.querySelector('.kh-chat-list');
+    return body.querySelector('.kh-friends') || body.querySelector('.kh-chat-list') || body.querySelector('.kh-titles');
   }
   function talkScrollKind(el) {
     if (!el || !el.classList) return '';
     if (el.classList.contains('kh-msgs')) return 'msg';
     if (el.classList.contains('kh-friends')) return 'friends';
     if (el.classList.contains('kh-chat-list')) return 'chats';
+    if (el.classList.contains('kh-titles')) return 'titles';
     return '';
   }
 
@@ -9037,6 +9050,18 @@
           chatFilter = chatFilter === 'dm' ? 'group' : 'dm';
         }
         talkTab = tb; setOpenKey(''); renderTalk(); break;
+      }
+      case 'talk-tab': {
+        talkScreen = el.getAttribute('data-tab') === 'titles' ? 'titles' : 'friends';
+        setOpenKey('');
+        renderTalk();
+        break;
+      }
+      case 'tt-rep': {
+        var ttId = el.getAttribute('data-id') || '';
+        if (K.titleSetRep) K.titleSetRep(ttId);
+        renderTalk();
+        break;
       }
       case 'filter': chatFilter = el.getAttribute('data-v') === 'group' ? 'group' : 'dm'; renderTalk(); break;
       case 'open-chat':
