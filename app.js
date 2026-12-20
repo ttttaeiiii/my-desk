@@ -10311,10 +10311,10 @@
       add('8', '가계부', it.text, [it.date ? md(it.date) : '', wonText(it.amount), it.type === 'income' ? '수입' : (it.type === 'saving' ? '저금' : (it.type === 'saving_out' ? '출금' : '지출'))].filter(Boolean).join(' · '));
     });
     ledgerFixedList().forEach(function (f) { add('8', '고정지출', f.name, wonText(f.amount) + ' · ' + fixedDayText(f)); });
-    /* 케로홀딩스 — 쇼핑·소모품·일기·스터디·펫케어 (기록은 각 담당 방에서 열려요) */
+    /* 케로홀딩스 — 쇼핑·소모품·스터디·펫케어 (일기는 2026-12-20 데일리 화면에서 없앴어요) */
     var h = state.holding;
     if (h && typeof h === 'object') {
-      var holdRid = { '살 것': '8', '산 것': '8', '소모품': '8', '일기': '1', '스터디': '1', '식단': '2', '펫케어': 'pp' };
+      var holdRid = { '살 것': '8', '산 것': '8', '소모품': '8', '스터디': '1', '식단': '2', '펫케어': 'pp' };
       var holdAdd = function (kind, text, meta) { add(holdRid[kind] || '1', kind, text, meta); };
       var shop = h.shop || {};
       (shop.want || []).forEach(function (w) { holdAdd('살 것', w.text, Number(w.price) > 0 ? wonText(w.price) : '가격 미정'); });
@@ -10329,7 +10329,6 @@
         var gap = next ? diffDays(todayKey(), next) : null;
         holdAdd('소모품', c.text, cyc + '일 주기 · ' + (gap === null ? '' : (gap === 0 ? '오늘 교체' : (gap > 0 ? 'D-' + gap : 'D+' + (-gap) + ' 지남'))));
       });
-      (h.diary || []).forEach(function (d2) { holdAdd('일기', d2.text, d2.date ? md(d2.date) : ''); });
       (h.study || []).forEach(function (s) { holdAdd('스터디', s.name, [s.type, s.date ? md(s.date) : ''].filter(Boolean).join(' · ')); });
       (h.meals || []).forEach(function (m) { holdAdd('식단', m.text, m.date ? md(m.date) : ''); });
       var dog = h.dog || {};
@@ -16993,7 +16992,7 @@
     'wk-analysis:seo': 'SEO 분석', 'wk-approved:seo': '승인건', 'wk-set:seo': '설정',
     'wk-analysis:idea': '글감분석', 'wk-approved:idea': '글감분석 · 승인건', 'wk-set:idea': '글감분석 · 설정',
     'room:1': 'DAILY', 'room:4': '메모', 'room:5': 'NEW',
-    'daily-memo': '일기장', 'daily-cal': '달력', 'daily-list': '리스트',
+    'daily-cal': '달력', 'daily-list': '리스트',
     ledger: '가계부', 'shop-want': '살 것', 'shop-bought': '산 것', 'shop-cons': '소모품',
     pt: 'PT', beauty: '뷰티', challenge: '챌린지', passport: '댕댕이수첩'
   };
@@ -17019,15 +17018,15 @@
       ] }
     ],
     house: [
-      /* 달력 부제는 없앴어요 — DAILY 안에 D-DAY와 달력이 함께 있어요 */
+      /* 달력 부제는 없앴어요 — DAILY 안에 D-DAY와 달력이 함께 있어요
+         2026-12-20 — 일기장 부제를 없애고, 챌린지 탭을 데일리 > 서브탭 '챌린지'로 옮겼어요 */
       { id: 'daily', label: '데일리', subs: [
-        { k: 'room:1', t: 'DAILY' }, { k: 'daily-memo', t: '일기장' }
+        { k: 'room:1', t: 'DAILY' }, { k: 'challenge', t: '챌린지' }
       ] },
       { id: 'ledger', label: '가계부', kind: 'ledger', subs: [
         { k: 'shop-want', t: '살 것' }, { k: 'shop-bought', t: '산 것' }, { k: 'shop-cons', t: '소모품' }
       ] },
       { id: 'beauty', label: '뷰티', kind: 'beauty' },
-      { id: 'challenge', label: '챌린지', kind: 'challenge' },
       { id: 'memo', label: '메모', kind: 'room:4' },
       { id: 'new', label: 'NEW', kind: 'room:5' },
       { id: 'passport', label: '댕댕이수첩', kind: 'passport' }
@@ -17742,7 +17741,6 @@
   function kkPopBody(kind) {
     var KH = window.KH || {};
     /* 하우스 메뉴 */
-    if (kind === 'daily-memo') return '<div class="kh-root kk-kh">' + (KH.dailyDrawerHtml ? KH.dailyDrawerHtml() : '') + '</div>';
     if (kind === 'ledger') {
       /* 맨 위 3칸(고정지출·구독 · 미납·채무 · 이번 달 예산) → 달력 → 합계·내역 */
       return '<div class="kk-ledger">'
@@ -18029,7 +18027,7 @@
       }
     }
     /* 팝업 안에서는 접힌 보고서 칸도 펼쳐서 보여 줘요 — 메모장 칸과 접이 카드는 접은 그대로 둡니다 */
-    var keepMemo = (kkPopKind === 'room:4' || kkPopKind === 'room:1' || kkPopKind === 'daily-memo');
+    var keepMemo = (kkPopKind === 'room:4' || kkPopKind === 'room:1');
     Array.prototype.forEach.call(host.body.querySelectorAll('details'), function (d) {
       /* 알림 탭으로 모인 메모장(자주 쓰는 문구·소스·내 메모)은 접힌 채로 둬요 */
       if (keepMemo || (d.classList && (d.classList.contains('phrase-acc') || d.classList.contains('wn-card') || d.classList.contains('memo-board') || d.classList.contains('kh-fold') || d.classList.contains('wk-done-card')

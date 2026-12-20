@@ -5947,31 +5947,10 @@
     return html;
   }
 
+  /* 2026-12-20 — 하우스 데일리 탭의 일기장 카드·지난 일기 목록·보기 창을 모두 없앴어요
+     · 저장된 일기 값(h.diary)은 지우지 않고 그대로 두어요 */
   function dailyDrawer() {
-    var h = H();
-    var t = K.todayKey();
-    var today = h.diary.filter(function (d) { return d.date === t; })[0];
-    var past = h.diary.filter(function (d) { return d.date !== t; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
-    var html = '';
-    html += '<div class="kh-card"><div class="kh-card-h"><b>일기</b><span>' + K.md(t) + ' ' + weekdayOf(t) + '</span></div>';
-    html += '<form data-kh-form="diary"><textarea name="text" rows="4" maxlength="1000" placeholder="오늘 있었던 일" aria-label="오늘 일기">' + esc(today ? today.text : '') + '</textarea>'
-      + '<div class="kh-form-foot"><button type="submit" class="kh-save">저장</button></div></form>';
-    /* 지난 일기 — 두 달치(60일)를 목록으로 보여 주고, 누르면 전체를 다시 읽어요 */
-    html += '<div class="kh-diary-head"><b>지난 일기</b><span>최근 두 달 · ' + (past.length + (today ? 1 : 0)) + '일</span></div>';
-    if (past.length) {
-      html += '<ul class="kh-rows kh-diary-list">';
-      past.forEach(function (d) {
-        html += '<li><button type="button" class="kh-diary-row" data-kh="diary-open" data-date="' + esc(d.date) + '" aria-label="' + esc(K.md(d.date)) + ' 일기 보기">'
-          + '<span class="kh-sub">' + K.shortDate(d.date) + ' ' + weekdayOf(d.date) + '</span>'
-          + '<span class="kh-row-t">' + esc(String(d.text || '').replace(/\s+/g, ' ').slice(0, 60)) + '</span>'
-          + '<span class="kh-diary-go" aria-hidden="true">›</span></button></li>';
-      });
-      html += '</ul>';
-    } else {
-      html += '<p class="kh-empty-row">지난 일기가 아직 없어요 · 적은 일기는 두 달 동안 여기에 모여요</p>';
-    }
-    html += '</div>';
-    return html;
+    return '';
   }
 
   function weekWeights() {
@@ -8739,19 +8718,6 @@
     sheetOpen(html);
   }
 
-  /* 지난 일기 하나 — 두 달치 목록에서 골라 전체를 다시 읽고 잘못 적은 곳만 고쳐요 */
-  function openDiarySheet(date) {
-    var h = H();
-    var d = h.diary.filter(function (x) { return x.date === date; })[0];
-    if (!d) return;
-    var html = '<form data-kh-form="diary-days" data-date="' + esc(date) + '">'
-      + '<div class="kh-pop-head"><b>' + K.md(date) + ' ' + weekdayOf(date) + '</b><em>일기</em></div>'
-      + '<textarea class="kh-diary-full" name="text" rows="8" maxlength="1000" aria-label="' + esc(K.md(date)) + ' 일기">' + esc(d.text || '') + '</textarea>'
-      + '<div class="kh-pop-btns"><button type="submit" class="kh-pop-edit">고친 곳 저장</button>'
-      + '<button type="button" class="kh-pop-close" data-kh="sheet-close">닫기</button></div></form>';
-    sheetOpen(html);
-  }
-
   /* 저장 용량 — 버그봇을 누르면 바로 보여 줘요 */
   function kbText(n) {
     var v = Math.max(0, Number(n) || 0);
@@ -9183,7 +9149,6 @@
       case 'want-price': openPriceSheet(el.getAttribute('data-id')); break;
       case 'want-edit': openWantSheet(el.getAttribute('data-id')); break;
       case 'buy-edit': openBoughtSheet(el.getAttribute('data-id')); break;
-      case 'diary-open': openDiarySheet(el.getAttribute('data-date')); break;
       case 'cons-done': consDone(el.getAttribute('data-id')); paintDrawer(); break;
       case 'cons-edit': openConsSheet(el.getAttribute('data-id')); break;
       case 'cons-del': {
