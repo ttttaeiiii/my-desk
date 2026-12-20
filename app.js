@@ -15418,12 +15418,37 @@
     tmPaintCards();
     if (tmDetail.open && tmDetail.tm && tmDetail.view === 'day') {
       var runD = timersOf().run[tmDetail.tm];
-      if (runD && runD.startAt > 0 && Date.now() - tmDetailPaintAt > 900) {
+      if (runD && (runD.startAt > 0 || runD.baseMs > 0) && Date.now() - tmDetailPaintAt > 900) {
         tmDetailPaintAt = Date.now();
-        try { paintTmDetail(); } catch (eTmd) { /* 무시 */ }
+        try { tmDetailLivePatch(); } catch (eTmd) { /* 무시 */ }
       }
     }
     if (!tmAnyActive()) tmTickEnsure();
+  }
+  /* 진행 중인 타이머는 버튼을 다시 그리지 않고 숫자·그래프·목록만 조용히 갱신해요 */
+  function tmDetailLivePatch() {
+    var tid = tmDetail.tm;
+    if (!tmValidId(tid)) return;
+    var host = document.querySelector('.tm-detail-inline[data-tm-detail="' + tid + '"] .tmd-inline-card');
+    if (!host) return;
+    var m = tmDetailModel();
+    var tot = host.querySelector('.tmd-total');
+    if (tot) tot.textContent = tmHuman(m.total);
+    var chart = host.querySelector('.tmd-chart');
+    if (chart) chart.innerHTML = tmChartSvg(m.vals, m.labels, { label: tmName(tid) + ' 그래프', titles: m.titles });
+    var list = host.querySelector('.tmd-list');
+    if (m.sessions && m.sessions.length) {
+      if (!list) {
+        list = document.createElement('div');
+        list.className = 'tmd-list';
+        host.appendChild(list);
+        var emp = host.querySelector('.tmd-empty');
+        if (emp && emp.parentNode) emp.parentNode.removeChild(emp);
+      }
+      list.innerHTML = m.sessions.map(function (s) {
+        return '<div class="tmd-row' + (s.running ? ' on' : '') + '"><span class="tmd-when">' + esc(tmSessionWhen(s)) + '</span><b class="tmd-dur">' + esc(tmHuman(s.ms)) + '</b></div>';
+      }).join('');
+    }
   }
   var tmDetailPaintAt = 0;
   function tmPaintAll() {
