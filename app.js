@@ -16160,6 +16160,9 @@
     var ddaySig = (Array.isArray(st.ddays) ? st.ddays : []).map(function (dd) {
       return String((dd && dd.id) || '') + '|' + String((dd && dd.date) || '') + '|' + String((dd && dd.title) || '').trim();
     });
+    var fixedBase = Array.isArray(lg.fixed) ? lg.fixed : [];
+    var fixedBaseSum = 0;
+    fixedBase.forEach(function (f) { if (f) fixedBaseSum += Math.max(0, Math.round(Number(f.amount) || 0)); });
     return {
       checkCount: dcItems.length,
       checkDone: dcItems.filter(function (it) { return it && it.done; }).length,
@@ -16170,6 +16173,8 @@
       prodCount: Array.isArray(st.products) ? st.products.length : 0,
       lgSum: sums, lgCount: acct,
       bal: Math.max(0, sums.income - sums.expense - (sums.saving - sums.saving_out)),
+      budget: Math.max(0, Math.round(Number(lg.budget) || 0)),
+      fixedCount: fixedBase.length, fixedSum: fixedBaseSum,
       ddays: ddaySig,
       pet: pet,
       alarmStarts: Math.max(0, Math.round(Number(tm.stats && tm.stats.alarmStarts) || 0)),
@@ -16596,11 +16601,12 @@
     c.lgIncomeDays = countSince(lgTypeSince.income);
     c.lgOutDays = countSince(lgTypeSince.saving_out);
     c.lgMaxExpense = maxExp; c.lgMaxIncome = maxInc;
-    c.lgBudget = Math.max(0, Math.round(Number(lg.budget) || 0));
+    c.lgBudget = Math.max(0, Math.round(Number(lg.budget) || 0) - (Number(base.budget) || 0));
     var fixed = Array.isArray(lg.fixed) ? lg.fixed : [];
     var fixedSum = 0;
     fixed.forEach(function (f) { if (f) fixedSum += Math.max(0, Math.round(Number(f.amount) || 0)); });
-    c.lgFixedCount = fixed.length; c.lgFixedSum = fixedSum;
+    c.lgFixedCount = Math.max(0, fixed.length - (Number(base.fixedCount) || 0));
+    c.lgFixedSum = Math.max(0, fixedSum - (Number(base.fixedSum) || 0));
     c.lgBalance = Math.max(0, sums.income - sums.expense - (sums.saving - sums.saving_out) - (Number(base.bal) || 0));
     c.lgWeekend = lgWeekend; c.lgNight = lgNight; c.lgMorning = lgMorning;
     c.lgSmall = lgSmall; c.lgBig = lgBig; c.lgText = lgText;
