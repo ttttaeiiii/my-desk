@@ -10615,6 +10615,7 @@
     /* 2026-12-20 — 글이 길어도 가리지 않게 키우는 팝업(문구 수정 등) */
     var tallSheet = !!opts.tall || !!(opts.fields || []).some(function (f) { return f && f.tall; });
     if (sheet) sheet.classList.toggle('kk-sheet-tall', tallSheet);
+    if (sheetForm) sheetForm.classList.toggle('kk-sheet-tall', tallSheet);
     /* 오른쪽 위 작은 버튼(예: 방 편집 연필) — 팝업마다 비워 두어 이전 팝업 버튼이 남지 않게 */
     if (sheetTopEl) sheetTopEl.innerHTML = opts.topAction || '';
     if (opts.body !== undefined) sheetBodyEl.innerHTML = opts.body;
