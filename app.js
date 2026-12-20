@@ -14824,7 +14824,7 @@
 
     /* 기존 챌린지(목표 여섯 칸 + 목표) — 접이식, 기본은 접힘 고정 */
     html += '<details class="ch-old">';
-    html += '<summary class="ch-old-sum"><span class="ch-old-t"><b>목표</b><em class="ch-old-n">' + c.items.length + '</em></span><i class="ch-old-chev" aria-hidden="true">▾</i></summary>';
+    html += '<summary class="ch-old-sum"><span class="ch-old-t"><b>목표</b></span><i class="ch-old-chev" aria-hidden="true">▾</i></summary>';
     html += '<div class="ch-old-body">';
 
     /* 목표 여섯 칸 — 제목 없이 칸만, 칸 안은 제목만 가운데로 */
