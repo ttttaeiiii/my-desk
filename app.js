@@ -17814,6 +17814,8 @@
 
   /* 맑고 경쾌한 3음 차임벨 — 전자시계 알람(784Hz 반복)과 다른 미-솔-도 도약 소리 */
   function ttChime() {
+    /* 차임벨이 끝날 때까지 클릭 물방울 '뾱!'은 양보해요 (아래 kkSfx) */
+    try { kkSfxChimeUntil = kkSfxNow() + 950; } catch (eTc0) { /* 무시 */ }
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
@@ -20649,6 +20651,136 @@
     window.addEventListener('pointercancel', function (e) { if (drag) done(e); });
   }
   window.KK_SPLIT = { init: splitInit, apply: splitApply, saved: splitSaved };
+
+  /* ---------------------------------------------------------
+     2026-12-20 — 버튼·탭·아이콘 클릭 물방울 '뾱!' 효과음 (Web Audio API)
+     · 하우스·오피스 전체: 버튼·탭·서브탭·칩·체크박스·아코디언·달력·카드·링크·아이콘 등
+       누를 수 있는 모든 요소에 이벤트 위임 (별도 class·data 속성 없이도 커서로 판별)
+     · 텍스트 입력칸·textarea·select, 드래그·롱프레스, 비활성화 버튼에서는 조용히
+     · 칭호 축하 '띠리링~' 차임벨과 겹치면 뾱!은 삼켜 차임벨이 또렷하게 들리도록
+  --------------------------------------------------------- */
+  var kkSfxCtx = null;
+  var kkSfxLastAt = 0;
+  var kkSfxCount = 0;
+  var kkSfxChimeUntil = 0;
+  var KK_SFX_CD = 35;          /* 연속 클릭 쿨다운 35ms */
+  var KK_SFX_TAP_PX = 10;      /* 이보다 더 끌면 드래그 */
+  var KK_SFX_HOLD_MS = 400;    /* 이보다 오래 누르고 있으면 롱프레스 */
+  var KK_SFX_TAP_SEL = 'button, a[href], summary, label, select, input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="file"], [role="button"], [role="tab"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"], [role="link"], [role="radio"], [onclick], [data-act], [data-kh], [data-owcat], .tab, .subtab';
+  var KK_SFX_TEXT_INPUT = { text: 1, search: 1, email: 1, url: 1, password: 1, tel: 1, number: 1, date: 1, time: 1, 'datetime-local': 1, month: 1, week: 1 };
+  function kkSfxNow() {
+    return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+  }
+  function kkSfxCtxGet() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!kkSfxCtx) kkSfxCtx = new AC();
+      if (kkSfxCtx.state === 'suspended' && kkSfxCtx.resume) {
+        try { kkSfxCtx.resume(); } catch (e1) { /* 무시 */ }
+      }
+      return kkSfxCtx;
+    } catch (e2) { return null; }
+  }
+  /* 짧고 맑은 물방울 '뾱!' — 420Hz에서 880Hz로 톡 튀어 오르는 78ms 사인파 */
+  function playBubble() {
+    var now = kkSfxNow();
+    if (now < kkSfxChimeUntil) return false;          /* 칭호 '띠리링~'이 울리는 중 */
+    if (now - kkSfxLastAt < KK_SFX_CD) return false;  /* 35ms 쿨다운 */
+    var ctx = kkSfxCtxGet();
+    if (!ctx) return false;
+    kkSfxLastAt = now;
+    kkSfxCount++;
+    try {
+      var t0 = ctx.currentTime + 0.004;
+      var dur = 0.078;
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420, t0);
+      osc.frequency.exponentialRampToValueAtTime(880, t0 + dur * 0.62);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.105, t0 + 0.007);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+      return true;
+    } catch (e3) { return false; }
+  }
+  function kkSfxIsTextEntry(el) {
+    if (!el) return false;
+    var tag = String(el.tagName || '').toLowerCase();
+    if (tag === 'textarea' || tag === 'select') return true;
+    if (tag === 'input') {
+      var ty = String(el.getAttribute('type') || 'text').toLowerCase();
+      return !!KK_SFX_TEXT_INPUT[ty];
+    }
+    if (el.isContentEditable) return true;
+    var ce = el.getAttribute ? el.getAttribute('contenteditable') : null;
+    return ce === '' || ce === 'true' || ce === 'plaintext-only';
+  }
+  /* 누를 수 있는 요소인지 — 타고 올라가며 버튼·역할·동작 속성·포인터 커서로 판별 */
+  function kkSfxTappable(el) {
+    var cur = el;
+    var steps = 0;
+    while (cur && cur.nodeType === 1 && steps++ < 20) {
+      if (cur === document.body || cur === document.documentElement) break;
+      if (cur.disabled === true) return false;
+      var ad = cur.getAttribute ? cur.getAttribute('aria-disabled') : null;
+      if (ad === 'true') return false;
+      try { if (cur.matches && cur.matches(KK_SFX_TAP_SEL)) return true; } catch (e1) { /* 무시 */ }
+      try { if (window.getComputedStyle(cur).cursor === 'pointer') return true; } catch (e2) { /* 무시 */ }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+  var kkSfxDown = null;   /* 누르고 있는 동안의 시작점 */
+  var kkSfxTap = null;    /* 방금 손을 뗀 동작이 탭인지 (드래그·롱프레스 구분) */
+  document.addEventListener('pointerdown', function (e) {
+    if (e.isPrimary === false) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    kkSfxDown = { x: e.clientX, y: e.clientY, t: kkSfxNow(), id: e.pointerId, moved: false };
+    kkSfxTap = null;
+  }, true);
+  document.addEventListener('pointermove', function (e) {
+    var d = kkSfxDown;
+    if (!d || e.pointerId !== d.id || d.moved) return;
+    var dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (dx * dx + dy * dy > KK_SFX_TAP_PX * KK_SFX_TAP_PX) d.moved = true;
+  }, true);
+  document.addEventListener('pointerup', function (e) {
+    var d = kkSfxDown;
+    if (!d || e.pointerId !== d.id) return;
+    kkSfxTap = { ok: !d.moved && (kkSfxNow() - d.t <= KK_SFX_HOLD_MS) };
+    kkSfxDown = null;
+  }, true);
+  document.addEventListener('pointercancel', function (e) {
+    if (kkSfxDown && e.pointerId === kkSfxDown.id) { kkSfxTap = { ok: false }; kkSfxDown = null; }
+  }, true);
+  document.addEventListener('click', function (e) {
+    if (!e.isTrusted) return;
+    if (e.button && e.button > 0) return;
+    var tap = kkSfxTap;
+    kkSfxTap = null;
+    if (tap && !tap.ok) return;                      /* 드래그 · 롱프레스 */
+    var t = e.target;
+    if (t && t.nodeType !== 1) t = t.parentElement;
+    if (!t || !t.closest) return;
+    var field = t.closest('input, textarea, select, [contenteditable]');
+    if (field && kkSfxIsTextEntry(field)) return;   /* 텍스트 입력칸·textarea·select */
+    if (!kkSfxTappable(t)) return;
+    kkSfxCtxGet();                                   /* 첫 클릭 제스처 안에서 안전하게 준비·resume */
+    /* 같은 클릭으로 칭호 차임벨이 울리는지 잠깐 뒤 확인 — 차임벨이 우선 */
+    window.setTimeout(function () { playBubble(); }, 16);
+  }, true);
+  window.KK_SFX = {
+    play: playBubble,
+    info: function () {
+      return { count: kkSfxCount, lastAt: kkSfxLastAt, chimeUntil: kkSfxChimeUntil, state: kkSfxCtx ? kkSfxCtx.state : 'none' };
+    }
+  };
 
   /* ---------------------------------------------------------
      20. 시작

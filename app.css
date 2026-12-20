@@ -3878,9 +3878,7 @@ body .dragging{box-shadow:0 18px 34px rgba(120,105,140,.26),0 4px 10px rgba(120,
 .vero-wrap .vero-body:has(.kh-talk-root){padding:0;overflow:hidden}
 .kh-talk-root{
   position:relative;display:flex;flex-direction:column;height:calc(90dvh - 118px);min-height:430px;
-  background:
-    repeating-linear-gradient(135deg, rgba(255,255,255,.34) 0 2px, rgba(255,255,255,0) 2px 9px),
-    #f4efea;
+  background:#f4efea;
   border-radius:18px;overflow:hidden;
 }
 .kh-talk-head{display:flex;justify-content:space-between;align-items:baseline;padding:13px 16px 6px}
@@ -6467,16 +6465,17 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .sheet.kk-sheet-tall{max-width:560px;max-height:94dvh}
 .field textarea.kk-ta-tall{min-height:320px;height:min(52dvh,460px);line-height:1.62}
 
-/* ⑥ 케톡 폴더형 친구 | 칭호 탭 */
-.kh-ftabs{flex:none;display:flex;align-items:flex-end;gap:6px;padding:10px 14px 0;position:relative;z-index:3}
-.kh-ftab{position:relative;padding:7px 20px 7px;border-radius:14px 14px 5px 5px;
-  border:1.6px solid rgba(150,120,150,.26);border-bottom:0;background:rgba(255,255,255,.55);
-  color:#9a8794;font-size:11.5px;font-weight:900;letter-spacing:-.02em;
-  box-shadow:0 -2px 6px rgba(150,120,150,.08);transition:all .16s ease;transform:translateY(3px)}
-.kh-ftab.on{padding:10px 24px 9px;border-color:rgba(170,130,180,.5);
-  background:linear-gradient(180deg,#fffdfb,#fff6fb);color:#6b4478;font-size:12.5px;
-  box-shadow:0 -4px 10px rgba(160,110,170,.16);transform:translateY(1px)}
-.kh-ftab:active{transform:translateY(1px) scale(.97)}
+/* ⑥ 케톡 알약(pill) 탭 — 친구 | 칭호 (+ 추가 버튼처럼 둥근 알약) */
+.kh-ftabs{flex:none;display:flex;align-items:center;gap:8px;padding:11px 14px 6px;position:relative;z-index:3}
+.kh-ftab{padding:7px 19px;border-radius:999px;
+  border:1.6px solid rgba(150,125,160,.32);background:#fffdfb;
+  color:#9a8794;font-size:12px;font-weight:900;letter-spacing:-.02em;
+  box-shadow:0 2px 6px rgba(150,125,170,.10);
+  transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .12s ease}
+.kh-ftab.on{border:1.8px solid #6f5a9c;
+  background:linear-gradient(180deg,#f0e9ff,#e3d7fb);color:#543d84;
+  box-shadow:0 2px 0 #6f5a9c, 0 5px 12px rgba(140,110,190,.18)}
+.kh-ftab:active{transform:scale(.96)}
 
 /* ⑦ 칭호 진열장 */
 .kh-titles{flex:1;min-height:0;overflow-y:auto;padding:2px 10px 64px;-webkit-overflow-scrolling:touch}
