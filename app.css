@@ -6558,3 +6558,167 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 @media (prefers-reduced-motion:reduce){
   .tt-sp,.tt-card.tt-lv7,.tt-card.tt-lv7 .tt-ico{animation:none!important}
 }
+
+/* =========================================================
+   2026-12-20 (v2) — 반응형 편집 팝업 · 타이머 막대 툴팁 · 승진형 칭호 카드
+   ========================================================= */
+/* ① 편집 팝업 — 최소·최대만 정하고 화면 크기에 따라 자동 조절 */
+.sheet{width:clamp(290px, 92vw, 440px);max-width:100%}
+@media (min-width:760px){.sheet{width:clamp(320px, 60vw, 520px)}}
+.sheet.kk-sheet-tall{
+  width:clamp(310px, 88vw, 920px);max-width:100%;
+  height:clamp(360px, 78vh, 860px);height:clamp(360px, 78dvh, 860px);
+  max-height:88vh;max-height:88dvh;
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.sheet.kk-sheet-tall .sheet-body{
+  flex:1 1 auto;min-height:0;overflow-y:auto;display:flex;flex-direction:column;padding-bottom:2px;
+}
+.sheet.kk-sheet-tall .sheet-body > .field{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;margin-bottom:10px}
+.sheet.kk-sheet-tall .field textarea,
+.field textarea.kk-ta-tall{
+  flex:1 1 auto;min-height:clamp(220px, 52vh, 580px);height:auto;resize:vertical;line-height:1.62;
+}
+.sheet.kk-sheet-tall .sheet-actions{flex:none;margin-top:10px}
+@media (max-width:480px){
+  .sheet.kk-sheet-tall{width:100%;max-height:92dvh;height:clamp(340px, 80dvh, 760px)}
+  .sheet.kk-sheet-tall .field textarea,.field textarea.kk-ta-tall{min-height:clamp(200px, 46vh, 580px)}
+}
+
+/* ② 타이머 그래프 — 막대 누르면 날짜·시간 툴팁 + 강조 */
+.tmd-chart{position:relative}
+.tmd-hit{fill:transparent;cursor:pointer}
+.tmd-bar{transition:opacity .12s ease}
+.tmd-bar.sel{fill:var(--tmd-hi,#6c5ce7);opacity:1;stroke:#fff;stroke-width:1.4;filter:drop-shadow(0 0 5px var(--tmd-hi,#6c5ce7))}
+.tmd-card[data-tm="sleep"]{--tmd-hi:#7b5ce6}
+.tmd-card[data-tm="fast"]{--tmd-hi:#3f8fd8}
+.tmd-card[data-tm="exercise"]{--tmd-hi:#27a071}
+.tmd-card[data-tm="study"]{--tmd-hi:#c98a10}
+.tmd-card[data-tm="alcohol"]{--tmd-hi:#d94f8a}
+.tmd-tip{
+  position:absolute;left:50%;top:2px;transform:translateX(-50%);z-index:2;
+  display:flex;flex-direction:column;align-items:center;gap:1px;
+  padding:6px 12px 7px;border-radius:12px;pointer-events:none;white-space:nowrap;
+  background:rgba(255,253,251,.97);box-shadow:inset 0 0 0 1.5px var(--tmd-a,#a98eea),0 6px 16px rgba(110,90,150,.22);
+  animation:tmdTipIn .14s ease-out both;
+}
+.tmd-tip b{font-size:11px;font-weight:900;color:var(--tmd-ink,#5b4a86);letter-spacing:-.02em}
+.tmd-tip span{font-size:15px;font-weight:900;color:#3d4d66;font-variant-numeric:tabular-nums;line-height:1.15}
+@keyframes tmdTipIn{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translate(-50%,0)}}
+
+/* ③ 칭호 진열장 v2 — 카드 1개가 Lv.1~Lv.7 승진 */
+.tt-count{display:inline-flex;align-items:center;gap:6px}
+.tt-count em{font-style:normal;font-size:10.5px;font-weight:800;color:#9a8ab0;padding-left:6px;border-left:1px solid rgba(150,130,170,.28)}
+.tt-count em b{font-size:11.5px;color:#7a5aa8}
+.tt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+@media (min-width:720px){.tt-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.tt-card{
+  position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;
+  min-height:152px;padding:10px 8px 10px;border-radius:16px;border:1.6px solid #e2dceb;
+  background:#fffdfb;text-align:center;overflow:hidden;
+  transition:transform .12s ease,box-shadow .12s ease;
+}
+.tt-card:active{transform:scale(.96)}
+.tt-lvbadge{
+  position:absolute;top:7px;right:7px;z-index:2;
+  font-size:9.5px;font-weight:900;letter-spacing:-.01em;padding:2px 7px;border-radius:999px;
+  background:#eceaf3;color:#9a93a8;font-variant-numeric:tabular-nums;
+}
+.tt-ico{position:relative;display:grid;place-items:center;width:48px;height:48px;margin-top:8px;
+  border-radius:14px;background:#f6f3fb;font-size:25px;line-height:1;flex:none;
+  transition:clip-path .2s ease,box-shadow .2s ease,background .2s ease,filter .2s ease}
+.tt-e{display:block;filter:drop-shadow(0 2px 3px rgba(120,100,140,.18));line-height:1}
+.tt-name{font-size:11.5px;font-weight:900;color:#5a4a6a;line-height:1.22;letter-spacing:-.02em;word-break:keep-all}
+.tt-next{font-size:9px;font-weight:800;color:#8f7fa6;line-height:1.2;letter-spacing:-.02em;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tt-bar{display:block;width:86%;height:5px;border-radius:999px;background:#ece8f3;overflow:hidden}
+.tt-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#c9b8f5,#a9d6f5);transition:width .25s ease}
+.tt-prog{font-size:8.6px;font-weight:800;color:#a396b5;line-height:1.15;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.tt-prog.done{color:#c48b1f;font-weight:900}
+.tt-sp{display:none;position:absolute;font-style:normal;line-height:1;pointer-events:none;color:#fff;text-shadow:0 0 4px rgba(255,200,80,.9)}
+.tt-sp.s1{top:-7px;right:-7px;font-size:10px}
+.tt-sp.s2{bottom:-5px;left:-8px;font-size:9px}
+.tt-sp.s3{top:2px;left:-9px;font-size:8px}
+.tt-card.off{opacity:.62;filter:saturate(.35);border-style:dashed;background:#fbfafc}
+.tt-card.off .tt-e{filter:grayscale(.7) drop-shadow(0 1px 2px rgba(120,100,140,.12))}
+.tt-card.off .tt-lvbadge{background:#f1eff5;color:#b3acbe}
+.tt-card.off .tt-bar i{background:#d9d5e2}
+
+/* Lv.1 — 동그란 아이콘 · 보라 배지 */
+.tt-card.tt-lv1{border-color:#d8d2e8}
+.tt-card.tt-lv1 .tt-ico{border-radius:50%;background:#f1ecfb;font-size:25px}
+.tt-card.tt-lv1 .tt-lvbadge{background:#e9e4f6;color:#7b66a6}
+.tt-card.tt-lv1 .tt-bar i{background:linear-gradient(90deg,#c9b8f5,#a9d6f5)}
+
+/* Lv.2 — 둥근 네모 · 하늘 배지 · 반짝임 1개 */
+.tt-card.tt-lv2{border-color:#b9d8f4;background:linear-gradient(165deg,#f5fbff,#fffdfb)}
+.tt-card.tt-lv2 .tt-ico{border-radius:12px;background:#e3f1ff;font-size:26px;box-shadow:0 0 0 1.5px #c5e0f7}
+.tt-card.tt-lv2 .tt-lvbadge{background:#d9edff;color:#3b78ad}
+.tt-card.tt-lv2 .tt-sp.s1{display:block;color:#8fc4f0}
+.tt-card.tt-lv2 .tt-bar i{background:linear-gradient(90deg,#a9d6f5,#8fc4f0)}
+
+/* Lv.3 — 육각형 · 민트 배지 */
+.tt-card.tt-lv3{border-color:#a5dcc0;background:linear-gradient(165deg,#f1fcf5,#fffdfb);box-shadow:0 3px 10px rgba(120,190,160,.18)}
+.tt-card.tt-lv3 .tt-ico{width:50px;height:50px;border-radius:0;clip-path:polygon(50% 0%,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%);
+  background:linear-gradient(150deg,#dff7ea,#e6f3ff);font-size:26px;box-shadow:none;filter:drop-shadow(0 2px 6px rgba(120,190,160,.45))}
+.tt-card.tt-lv3 .tt-lvbadge{background:#dff5e8;color:#2f8a63}
+.tt-card.tt-lv3 .tt-sp.s1,.tt-card.tt-lv3 .tt-sp.s2{display:block;color:#7fd0a8;animation:ttTwinkle 2s ease-in-out infinite}
+.tt-card.tt-lv3 .tt-bar i{background:linear-gradient(90deg,#9fe3c3,#8fd4e8)}
+
+/* Lv.4 — 다이아몬드 · 보라 배지 · 반짝임 3개 */
+.tt-card.tt-lv4{border-color:#d2b2ee;background:linear-gradient(160deg,#f5ecff 0%,#fff7fd 55%,#f2f8ff 100%);box-shadow:0 4px 13px rgba(170,120,220,.22)}
+.tt-card.tt-lv4 .tt-ico{width:52px;height:52px;border-radius:0;clip-path:polygon(50% 0%,100% 50%,50% 100%,0% 50%);
+  background:linear-gradient(140deg,#efe0ff,#dff0ff);font-size:26px;box-shadow:none;filter:drop-shadow(0 3px 8px rgba(170,120,220,.5))}
+.tt-card.tt-lv4 .tt-lvbadge{background:#ecd9ff;color:#7d4cb8}
+.tt-card.tt-lv4 .tt-sp.s1,.tt-card.tt-lv4 .tt-sp.s2,.tt-card.tt-lv4 .tt-sp.s3{display:block;color:#c79bf0;animation:ttTwinkle 1.8s ease-in-out infinite}
+.tt-card.tt-lv4 .tt-sp.s2{animation-delay:.5s}
+.tt-card.tt-lv4 .tt-bar i{background:linear-gradient(90deg,#c9a8f5,#a9c8f5)}
+
+/* Lv.5 — 방패형 · 금빛 배지 · 금빛 반짝임 */
+.tt-card.tt-lv5{border-color:#efc75f;background:linear-gradient(155deg,#fff6d8 0%,#fffaf0 45%,#ffeef8 100%);box-shadow:0 0 0 1.5px rgba(239,199,95,.55),0 6px 18px rgba(230,170,70,.3)}
+.tt-card.tt-lv5 .tt-ico{width:52px;height:52px;border-radius:0;clip-path:polygon(50% 0%,100% 22%,92% 78%,50% 100%,8% 78%,0% 22%);
+  background:radial-gradient(circle at 35% 28%,#fffbe8,#ffe7a8 62%,#f5c85c);font-size:27px;box-shadow:none;filter:drop-shadow(0 3px 10px rgba(255,200,80,.65))}
+.tt-card.tt-lv5 .tt-lvbadge{background:linear-gradient(120deg,#ffe9a6,#ffd25e);color:#8a6410;box-shadow:0 2px 6px rgba(230,170,70,.4)}
+.tt-card.tt-lv5 .tt-sp{display:block;color:#ffd451;animation:ttTwinkle 1.5s ease-in-out infinite;filter:drop-shadow(0 0 3px rgba(255,190,60,.9))}
+.tt-card.tt-lv5 .tt-sp.s2{animation-delay:.4s;color:#ffb3d1}
+.tt-card.tt-lv5 .tt-sp.s3{animation-delay:.8s;color:#fff0a8}
+.tt-card.tt-lv5 .tt-bar i{background:linear-gradient(90deg,#ffd978,#ffb86b)}
+.tt-card.tt-lv5 .tt-prog{color:#b4862a}
+
+/* Lv.6 — 팔각 별 · 그라데이션 배지 */
+.tt-card.tt-lv6{border-color:#b9a6ff;background:linear-gradient(135deg,#ffeaf5 0%,#eaf5ff 40%,#edffe9 75%,#fff7e0 100%);box-shadow:0 0 0 1.5px rgba(185,166,255,.65),0 8px 20px rgba(150,130,240,.28)}
+.tt-card.tt-lv6 .tt-ico{width:54px;height:54px;border-radius:0;clip-path:polygon(50% 0%,85% 15%,100% 50%,85% 85%,50% 100%,15% 85%,0% 50%,15% 15%);
+  background:conic-gradient(from 20deg,#ffd6ec,#cfe9ff,#d9ffd8,#fff2bf,#ffd6ec);font-size:27px;box-shadow:none;filter:drop-shadow(0 0 8px rgba(170,140,255,.7))}
+.tt-card.tt-lv6 .tt-lvbadge{background:linear-gradient(120deg,#d9c8ff,#bce0ff);color:#fff;box-shadow:0 2px 7px rgba(150,130,240,.4)}
+.tt-card.tt-lv6 .tt-sp{display:block;color:#fff;text-shadow:0 0 5px rgba(180,130,255,.95);animation:ttTwinkle 1.4s ease-in-out infinite}
+.tt-card.tt-lv6 .tt-sp.s2{animation-delay:.45s}
+.tt-card.tt-lv6 .tt-sp.s3{animation-delay:.9s}
+.tt-card.tt-lv6 .tt-bar i{background:linear-gradient(90deg,#d4b6ff,#9fd4ff,#b8f0c6)}
+.tt-card.tt-lv6 .tt-prog{color:#7a5cc4}
+
+/* Lv.7 — 전설의 16각 별 · 무지개 테두리 · 왕관 */
+.tt-card.tt-lv7{border:2px solid transparent;
+  background:linear-gradient(#fffdfb,#fffdfb) padding-box,linear-gradient(120deg,#ffb6d9,#a9d6ff,#b8f0c6,#ffe48f,#d4b6ff,#ffb6d9) border-box;
+  background-size:100% 100%,240% 240%;animation:ttHolo 4s linear infinite;
+  box-shadow:0 0 0 1.5px rgba(255,255,255,.7),0 0 22px rgba(200,150,255,.5),0 8px 22px rgba(150,120,220,.28)}
+.tt-card.tt-lv7::before{content:'👑';position:absolute;top:5px;left:7px;z-index:2;font-size:13px;line-height:1;filter:drop-shadow(0 1px 2px rgba(255,170,60,.55))}
+.tt-card.tt-lv7 .tt-ico{width:56px;height:56px;border-radius:0;
+  clip-path:polygon(50% 0%,61% 18%,82% 12%,82% 35%,100% 50%,82% 65%,82% 88%,61% 82%,50% 100%,39% 82%,18% 88%,18% 65%,0% 50%,18% 35%,18% 12%,39% 18%);
+  background:conic-gradient(from 0deg,#ffe08a,#ffb6d9,#b8d8ff,#b9f2c8,#e5c0ff,#ffe08a);font-size:27px;box-shadow:none;
+  animation:ttHue 6s linear infinite;filter:drop-shadow(0 0 10px rgba(255,180,220,.85))}
+.tt-card.tt-lv7 .tt-lvbadge{background:linear-gradient(120deg,#ff9fc8,#a9d0ff,#b8f0c6,#ffe08a);background-size:240% 240%;animation:ttHolo 3s linear infinite;color:#fff;text-shadow:0 1px 2px rgba(120,90,150,.45);box-shadow:0 2px 8px rgba(200,150,255,.45)}
+.tt-card.tt-lv7 .tt-sp{display:block;color:#ffd76b;text-shadow:0 0 5px rgba(255,150,220,.95);animation:ttTwinkle 1.2s ease-in-out infinite}
+.tt-card.tt-lv7 .tt-sp.s2{animation-delay:.4s;color:#ff9fd0}
+.tt-card.tt-lv7 .tt-sp.s3{animation-delay:.8s;color:#8fd4ff}
+.tt-card.tt-lv7 .tt-bar i{background:linear-gradient(90deg,#ff9fc8,#a9d0ff,#b8f0c6,#ffe08a);background-size:240% 100%;animation:ttHolo 3s linear infinite}
+.tt-card.tt-lv7 .tt-prog.done{color:#c27a1e}
+
+.tt-card.rep{border-color:#a26bd6;box-shadow:0 0 0 2.5px #ecd4ff,0 8px 20px rgba(170,110,230,.34),0 0 18px rgba(170,110,230,.28);transform:translateY(-2px);opacity:1;filter:none}
+.tt-card.rep .tt-name{color:#6a3f8f}
+.tt-rep-tag{position:absolute;bottom:-1px;left:50%;transform:translateX(-50%);font-size:8.2px;font-weight:900;color:#fff;
+  background:linear-gradient(120deg,#b98be0,#8fb8ee);padding:2px 8px;border-radius:999px;letter-spacing:-.02em;
+  box-shadow:0 2px 6px rgba(150,110,210,.3);white-space:nowrap}
+.tt-card.rep{padding-bottom:16px}
+
+@media (prefers-reduced-motion:reduce){
+  .tt-sp,.tt-card.tt-lv7,.tt-card.tt-lv7 .tt-ico,.tt-card.tt-lv7 .tt-lvbadge,.tt-card.tt-lv7 .tt-bar i,.tmd-tip{animation:none!important}
+}

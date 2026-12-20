@@ -1133,17 +1133,21 @@
     return out;
   }
 
-  /* 칭호 진열장 저장본 — 대표칭호 · 해금 기록 */
+  /* 칭호 진열장 저장본 v2 — 승진형(카드 1개 = Lv.1~Lv.7) · 시작 스냅숏 · 누적 기록 */
   function normalizeTitles(src) {
-    var out = { rep: '', unlocked: {} };
-    if (!src || typeof src !== 'object') return out;
-    if (typeof src.rep === 'string') out.rep = src.rep.slice(0, 60);
+    var out = { v: 2, rep: '', unlocked: {}, start: '', startMs: 0, base: null, tally: null };
+    if (!src || typeof src !== 'object' || src.v !== 2) return out;
+    if (typeof src.rep === 'string') out.rep = src.rep.slice(0, 80);
     if (src.unlocked && typeof src.unlocked === 'object') {
       Object.keys(src.unlocked).forEach(function (k) {
-        var v = Number(src.unlocked[k]);
-        out.unlocked[k] = (isFinite(v) && v > 0) ? v : 1;
+        var v = Math.round(Number(src.unlocked[k]));
+        if (isFinite(v) && v > 0) out.unlocked[k] = Math.min(7, v);
       });
     }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(src.start || ''))) out.start = String(src.start);
+    out.startMs = Math.max(0, Number(src.startMs) || 0);
+    if (src.base && typeof src.base === 'object') out.base = src.base;
+    if (src.tally && typeof src.tally === 'object') out.tally = src.tally;
     return out;
   }
 
@@ -1406,8 +1410,8 @@
       quoteIndex: -1,
       ideaBoard: null,
       ledgerBots: null,
-      /* 칭호 진열장 — 대표칭호(rep) · 해금 기록(unlocked[id] = ms) (2026-12-20) */
-      titles: { rep: '', unlocked: {} },
+      /* 칭호 진열장 v2 — 대표칭호(rep) · 해금 단계(unlocked[key] = Lv) (2026-12-20) */
+      titles: { v: 2, rep: '', unlocked: {}, start: '', startMs: 0, base: null, tally: null },
       migratedV2: true,
       migratedXmas2026: true,
       migratedChecklists: true,
@@ -1852,6 +1856,8 @@
   var state = loadState();
   var currentDay = todayKey();
   var currentRoom = 'home';
+  /* 2026-12-20 — 칭호 진열장 v2: 앱을 연 시점의 누적값을 기준으로 잡아 둬요 */
+  try { titlesEnsureBase(); } catch (eTb) { /* 무시 */ }
 
   function save() {
     /* 가계부 보관 기간 — 1년 지난 일간은 연·월 요약으로 남기고 지워요 */
@@ -6403,7 +6409,7 @@
         { name: 'title', label: '제목', type: 'text', value: '체크리스트 ' + n, placeholder: '예) 장바구니' }
       ] : [
         { name: 'title', label: '제목', type: 'text', value: '메모장 ' + n, placeholder: '예) 메모장 1' },
-        { name: 'text', label: '메모 (선택)', type: 'textarea', value: '', placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.' }
+        { name: 'text', label: '메모 (선택)', type: 'textarea', value: '', placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.', tall: true }
       ],
       onSubmit: function (v) {
         var made = {
@@ -10928,12 +10934,21 @@
         break;
       case 'tmd-view':
         tmDetail.view = el.getAttribute('data-view') || 'day';
+        tmDetail.sel = -1;
         paintTmDetail();
         break;
       case 'tmd-nav':
         tmDetailShift(Number(el.getAttribute('data-d')) || 0);
+        tmDetail.sel = -1;
         paintTmDetail();
         break;
+      case 'tmd-bar': {
+        var tmdI = Number(el.getAttribute('data-i'));
+        if (!isFinite(tmdI)) break;
+        tmDetail.sel = (tmDetail.sel === tmdI) ? -1 : tmdI;
+        paintTmDetail();
+        break;
+      }
       case 'tm-edit-close':
         closeTmEdit();
         break;
@@ -11272,7 +11287,7 @@
           title: '메모 칸 추가',
           fields: [
             { name: 'title', label: '칸 이름', type: 'text', value: '', placeholder: '예) 제목 아이디어' },
-            { name: 'text', label: '첫 글 (선택)', type: 'textarea', value: '', placeholder: '자유롭게 적어 두세요. 나중에 ✎로 고칠 수 있어요.' }
+            { name: 'text', label: '첫 글 (선택)', type: 'textarea', value: '', placeholder: '자유롭게 적어 두세요. 나중에 ✎로 고칠 수 있어요.', tall: true }
           ],
           onSubmit: function (v) {
             var title = String(v.title || '').trim();
@@ -11294,7 +11309,7 @@
           title: '메모 칸 수정',
           fields: [
             { name: 'title', label: '칸 이름', type: 'text', value: wnEdit.title },
-            { name: 'text', label: '내용', type: 'textarea', value: wnEdit.text, placeholder: '줄바꿈도 그대로 남아요' }
+            { name: 'text', label: '내용', type: 'textarea', value: wnEdit.text, placeholder: '줄바꿈도 그대로 남아요', tall: true }
           ],
           onSubmit: function (v) {
             var t = String(v.title || '').trim();
@@ -11756,7 +11771,7 @@
             { name: 'title', label: '제목', type: 'text', value: memo.title, placeholder: '예) 장바구니' }
           ] : [
             { name: 'title', label: '제목', type: 'text', value: memo.title, placeholder: '예) 메모장 1' },
-            { name: 'text', label: '메모 내용', type: 'textarea', value: memo.text, placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.' }
+            { name: 'text', label: '메모 내용', type: 'textarea', value: memo.text, placeholder: '자유롭게 적어 두세요. 줄바꿈도 그대로 남아요.', tall: true }
           ],
           onSubmit: function (v) {
             memo.title = String(v.title || '').trim() || (isCheck ? '체크리스트' : '메모장');
@@ -15435,7 +15450,11 @@
     var tot = host.querySelector('.tmd-total');
     if (tot) tot.textContent = tmHuman(m.total);
     var chart = host.querySelector('.tmd-chart');
-    if (chart) chart.innerHTML = tmChartSvg(m.vals, m.labels, { label: tmName(tid) + ' 그래프', titles: m.titles });
+    if (chart) {
+      var keepSel = tmDetail.sel;
+      chart.outerHTML = tmChartBlockHtml(m, tid);
+      tmDetail.sel = keepSel;
+    }
     var list = host.querySelector('.tmd-list');
     if (m.sessions && m.sessions.length) {
       if (!list) {
@@ -15457,7 +15476,7 @@
   }
 
   /* ---- 카드 탭 → 카드 바로 아래로 슬라이드 펼침 (일 | 주 | 월 | 년 상세 그래프) ---- */
-  var tmDetail = { tm: '', view: 'day', anchor: '', open: false };
+  var tmDetail = { tm: '', view: 'day', anchor: '', open: false, sel: -1 };
   function tmInlineDetailHtml(tid, on) {
     return '<div class="tm-detail-inline' + (on ? ' on' : '') + '" data-tm-detail="' + tid + '">'
       + '<div class="tm-detail-clip"><div class="tmd-card tmd-inline-card" data-tm="' + tid + '"></div></div></div>';
@@ -15489,6 +15508,7 @@
     tmDetail.tm = tid;
     tmDetail.view = 'day';
     tmDetail.anchor = todayKey();
+    tmDetail.sel = -1;
     tmDetail.open = true;
     var card = document.querySelector('.tm-card[data-tm="' + tid + '"]');
     if (!card || !card.parentNode) return;
@@ -15574,22 +15594,25 @@
     }
     return '기록';
   }
+  function tmDowKor(d) { return ['일', '월', '화', '수', '목', '금', '토'][d.getDay()]; }
   function tmDetailModel() {
     var tid = tmDetail.tm;
     var view = tmDetail.view;
     var anchor = tmDetail.anchor || todayKey();
     var d = parseKey(anchor);
     var map = tmTotalsByDay(tid);
-    var keys = [], labels = [], vals = [], titles = [], range = '', sessions = null, total = 0, i;
+    var keys = [], labels = [], vals = [], titles = [], tipLabels = [], range = '', sessions = null, total = 0, i;
     if (view === 'day') {
       var k = dayKey(d);
       range = (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+      var dayHead = (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + tmDowKor(d) + ')';
       sessions = tmSessionsOn(tid, k);
       for (i = 0; i < sessions.length; i++) {
         var s = sessions[i];
         vals.push(s.ms);
         labels.push(s.start > 0 ? tmClockHM(s.start) : '기록');
         titles.push((labels[i]) + ' · ' + tmHuman(s.ms));
+        tipLabels.push(dayHead + ' · ' + tmSessionWhen(s));
         total += s.ms;
       }
     } else if (view === 'week') {
@@ -15602,6 +15625,7 @@
         var v1 = Number(map[kk]) || 0;
         keys.push(kk); labels.push(wdl[i]); vals.push(v1); total += v1;
         titles.push((dd.getMonth() + 1) + '/' + dd.getDate() + ' · ' + tmHuman(v1));
+        tipLabels.push((dd.getMonth() + 1) + '월 ' + dd.getDate() + '일 (' + wdl[i] + ')');
       }
       range = md(dayKey(mon)) + ' - ' + md(dayKey(addDays(mon, 6)));
     } else if (view === 'month') {
@@ -15614,6 +15638,7 @@
         keys.push(k2); vals.push(v2); total += v2;
         labels.push((i === 1 || i % 5 === 0 || i === last) ? (i + '일') : '');
         titles.push(i + '일 · ' + tmHuman(v2));
+        tipLabels.push((mo + 1) + '월 ' + i + '일 (' + tmDowKor(new Date(y, mo, i)) + ')');
       }
     } else {
       var yy = d.getFullYear();
@@ -15627,9 +15652,10 @@
       for (i = 0; i < 12; i++) {
         vals.push(months[i]); total += months[i]; labels.push((i + 1) + '월');
         titles.push((i + 1) + '월 · ' + tmHuman(months[i]));
+        tipLabels.push(yy + '년 ' + (i + 1) + '월');
       }
     }
-    return { keys: keys, labels: labels, vals: vals, titles: titles, range: range, total: total, sessions: sessions };
+    return { keys: keys, labels: labels, vals: vals, titles: titles, tipLabels: tipLabels, range: range, total: total, sessions: sessions };
   }
   function tmNiceScale(maxV) {
     var steps = [60000, 120000, 300000, 600000, 900000, 1800000, 3600000, 7200000, 10800000, 14400000,
@@ -15655,6 +15681,8 @@
   function tmChartSvg(vals, labels, opt) {
     opt = opt || {};
     var n = vals.length;
+    var sel = Number(opt.sel);
+    if (!(sel >= 0 && sel < n)) sel = -1;
     var W = 340, H = 188, L = 36, R = 8, T = 12, B = 24;
     var plotW = W - L - R, plotH = H - T - B;
     var maxV = 0;
@@ -15679,7 +15707,9 @@
           var bh = Math.max(2, (v / top) * plotH);
           var by = T + plotH - bh;
           svg += '<g><title>' + esc(opt.titles && opt.titles[i] ? opt.titles[i] : '') + '</title>'
-            + '<rect class="tmd-bar" x="' + f1(cx - bw / 2) + '" y="' + f1(by) + '" width="' + f1(bw) + '" height="' + f1(bh) + '" rx="' + f1(Math.min(3, bw / 2)) + '"/></g>';
+            + '<rect class="tmd-bar' + (sel === i ? ' sel' : '') + '" x="' + f1(cx - bw / 2) + '" y="' + f1(by) + '" width="' + f1(bw) + '" height="' + f1(bh) + '" rx="' + f1(Math.min(3, bw / 2)) + '"/></g>';
+          /* 막대를 누르면 날짜·시간이 뜨도록 — 좁은 막대도 누르기 쉽게 칸 전체를 누름 영역으로 */
+          svg += '<rect class="tmd-hit" data-act="tmd-bar" data-i="' + i + '" x="' + f1(L + slot * i) + '" y="' + T + '" width="' + f1(slot) + '" height="' + f1(plotH) + '"' + (sel === i ? ' data-sel="1"' : '') + '/>';
         }
         if (labels[i]) {
           svg += '<text class="tmd-xlab" x="' + f1(cx) + '" y="' + (H - 7) + '" text-anchor="middle">' + esc(labels[i]) + '</text>';
@@ -15688,6 +15718,18 @@
     }
     svg += '</svg>';
     return svg;
+  }
+  /* 그래프 + 막대 누르면 뜨는 툴팁 박스(날짜·기간 · 아래에 시간) */
+  function tmChartBlockHtml(m, tid) {
+    var sel = Number(tmDetail.sel);
+    if (!(sel >= 0 && sel < m.vals.length) || !(Number(m.vals[sel]) > 0)) sel = -1;
+    var tip = '';
+    if (sel >= 0) {
+      var when = m.tipLabels && m.tipLabels[sel] ? m.tipLabels[sel] : '';
+      tip = '<div class="tmd-tip" role="status"><b>' + esc(when) + '</b><span>' + esc(tmHuman(m.vals[sel])) + '</span></div>';
+    }
+    return '<div class="tmd-chart">' + tip
+      + tmChartSvg(m.vals, m.labels, { label: tmName(tid) + ' 그래프', titles: m.titles, sel: sel }) + '</div>';
   }
   function tmDetailBodyHtml() {
     var tid = tmDetail.tm;
@@ -15704,7 +15746,7 @@
       + '<div class="tmd-center"><span class="tmd-range">' + esc(m.range) + '</span><b class="tmd-total">' + esc(tmHuman(m.total)) + '</b></div>'
       + '<button type="button" class="tmd-arrow" data-act="tmd-nav" data-d="1" aria-label="다음">' + TM_ICON.chevR + '</button>'
       + '</div>';
-    html += '<div class="tmd-chart">' + tmChartSvg(m.vals, m.labels, { label: nm + ' 그래프', titles: m.titles }) + '</div>';
+    html += tmChartBlockHtml(m, tid);
     if (tmDetail.view === 'day') {
       if (m.sessions && m.sessions.length) {
         html += '<div class="tmd-list">';
@@ -16036,18 +16078,24 @@
   });
 
   /* ---------------------------------------------------------
-     2026-12-20 — 칭호 진열장 (200개 · 케톡 📱 > 친구 | 칭호)
+     2026-12-20 — 칭호 진열장 v2 (승진형 · 카드 1개 = Lv.1~Lv.7 · 200카드)
      · 조건은 케로왕국 개인 기록만: 하우스 데일리 · 전자시계 알람 ·
        5종 타이머 · 가계부 · 뷰티 · 메모 · 댕댕이수첩 · 오피스 리스트
      · 오피스의 다른 기능(프롬포트·메모·워크집계·소재·글감분석)과
        직원 상호작용(케톡 대화·직원 추가/수정)은 조건에 넣지 않아요.
-     · 대표칭호 · 해금 기록은 state.titles(SYNC_KEYS)에 저장해요
+     · 시작 시점의 누적값은 base에 스냅숏으로 남겨, 예전 기록 때문에
+       진열장이 무더기로 열리지 않게 해요. (연속 기록은 진행 중인 값을 반영)
+     · 대표칭호 · 해금 단계는 state.titles(SYNC_KEYS)에 저장해요
   --------------------------------------------------------- */
   function titlesState() {
-    if (!state.titles || typeof state.titles !== 'object') state.titles = { rep: '', unlocked: {} };
+    if (!state.titles || typeof state.titles !== 'object') state.titles = { v: 2, rep: '', unlocked: {}, start: '', startMs: 0, base: null, tally: null };
     var t = state.titles;
     if (typeof t.rep !== 'string') t.rep = '';
     if (!t.unlocked || typeof t.unlocked !== 'object') t.unlocked = {};
+    if (!t.base || typeof t.base !== 'object') t.base = null;
+    if (!t.tally || typeof t.tally !== 'object') t.tally = null;
+    if (t.start === undefined || typeof t.start !== 'string') t.start = '';
+    if (typeof t.startMs !== 'number' || !isFinite(t.startMs)) t.startMs = 0;
     return t;
   }
 
@@ -16059,329 +16107,1007 @@
     return n;
   }
 
-  function titleCtx() {
-    var c = {
-      dailyStreak: 0, dailyTasks: 0, dailyRoutine: 0, dailyCal: 0, dailyCheck: 0, dday: 0,
-      alarmStarts: 0,
-      ledgerExpense: 0, ledgerIncome: 0, ledgerSaving: 0, ledgerOut: 0, ledgerBalance: 0, ledgerDays: 0,
-      water: 0, weigh: 0, inbody: 0, skin: 0, products: 0,
-      memoCount: 0,
-      petInfo: 0, petDeworm: 0, petHeart: 0,
-      listAdd: 0, listDone: 0
-    };
-    var active = {};
+  /* 시작 시점 누적값 스냅숏 — 기존에 쌓인 기록은 진열장에 미리 반영되지 않아요 */
+  function ttBaseSnapshot() {
     var st = state || {};
-
-    /* --- 데일리 --- */
-    var days = st.days && typeof st.days === 'object' ? st.days : {};
-    Object.keys(days).forEach(function (k) {
-      var d = days[k] || {};
-      var any = false;
-      var tk = d.tasks || {};
-      Object.keys(tk).forEach(function (id) { if (tk[id]) { c.dailyTasks++; any = true; } });
-      var rk = d.routines || {};
-      Object.keys(rk).forEach(function (id) { if (rk[id]) { c.dailyRoutine++; any = true; } });
-      if (any) active[k] = 1;
+    var dcItems = (st.dailyChecks && Array.isArray(st.dailyChecks.items)) ? st.dailyChecks.items : [];
+    var notes = Array.isArray(st.calendarNotes) ? st.calendarNotes : [];
+    var sps = Array.isArray(st.specials) ? st.specials : [];
+    var memos = Array.isArray(st.memos) ? st.memos.filter(function (m) { return m && m.type !== 'hr'; }) : [];
+    var memoChars = 0, memoDone = 0;
+    memos.forEach(function (m) {
+      memoChars += String(m.title || '').length + String(m.text || '').length;
+      (m.items || []).forEach(function (it) { if (it) { memoChars += String(it.text || '').length; if (it.done) memoDone++; } });
     });
-    var dci = (st.dailyChecks && Array.isArray(st.dailyChecks.items)) ? st.dailyChecks.items : [];
-    dci.forEach(function (it) { if (it && it.done) c.dailyCheck++; });
-    (st.calendarNotes || []).forEach(function (n) {
-      var dk = String((n && (n.start || n.date)) || '');
-      if (/^\d{4}-\d{2}-\d{2}$/.test(dk)) active[dk] = 1;
-    });
-    c.dailyCal = (st.calendarNotes || []).length + (st.specials || []).length;
-    (st.ddays || []).forEach(function (dd) { if (dd && (dd.title || dd.date)) c.dday++; });
-
-    /* --- 타이머 · 알람 --- */
-    var t = timersOf();
-    c.alarmStarts = Number(t.stats && t.stats.alarmStarts) || 0;
-    TM_IDS.forEach(function (tid) {
-      var recs = t.recs[tid] || [];
-      var total = 0;
-      var dates = {};
-      recs.forEach(function (r) {
-        if (!r) return;
-        total += Number(r.ms) || 0;
-        var dm = tmRecDateMap(r);
-        Object.keys(dm).forEach(function (k) { dates[k] = 1; active[k] = 1; });
-      });
-      var run = t.run[tid] || { startAt: 0, baseMs: 0 };
-      var el = tmElapsed(tid);
-      total += el;
-      var count = recs.length + (el > 0 ? 1 : 0);
-      if (run.startAt > 0) {
-        /* 진행 중인 타이머 — 시작한 날부터 오늘까지 연속 일수에 넣어요 */
-        var d0 = new Date(run.startAt);
-        var guard = 0;
-        var curD = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate());
-        while (guard < 4000) {
-          dates[dayKey(curD)] = 1;
-          var nx = addDays(curD, 1);
-          if (nx.getTime() > Date.now()) break;
-          curD = nx; guard++;
-        }
-      } else if (run.baseMs > 0) {
-        dates[todayKey()] = 1;
-      }
-      c['tm_' + tid + '_time'] = total;
-      c['tm_' + tid + '_count'] = count;
-      c['tm_' + tid + '_streak'] = ttStreakFromSet(dates);
-    });
-
-    /* --- 가계부 --- */
     var lg = st.ledger && typeof st.ledger === 'object' ? st.ledger : {};
     var litems = Array.isArray(lg.items) ? lg.items : [];
-    var ldateSet = {};
+    var sums = { income: 0, expense: 0, saving: 0, saving_out: 0 };
+    var acct = { income: 0, expense: 0, saving: 0, saving_out: 0 };
     litems.forEach(function (it) {
       if (!it) return;
-      var amt = Math.round(Number(it.amount) || 0);
-      if (amt > 0) {
-        if (it.type === 'income') c.ledgerIncome += amt;
-        else if (it.type === 'saving') c.ledgerSaving += amt;
-        else if (it.type === 'saving_out') c.ledgerOut += amt;
-        else c.ledgerExpense += amt;
-      }
-      var dk = String(it.date || '');
-      if (/^\d{4}-\d{2}-\d{2}$/.test(dk)) { ldateSet[dk] = 1; active[dk] = 1; }
+      var a = Math.round(Number(it.amount) || 0);
+      if (a <= 0) return;
+      var ty = (it.type === 'income' || it.type === 'saving' || it.type === 'saving_out') ? it.type : 'expense';
+      sums[ty] += a; acct[ty]++;
     });
     var arch = lg.archives && typeof lg.archives === 'object' ? lg.archives : {};
     var abag = (arch.years && Object.keys(arch.years).length) ? arch.years : (arch.months || {});
     Object.keys(abag).forEach(function (k) {
       var r = abag[k] || {};
-      c.ledgerIncome += Math.round(Number(r.income) || 0);
-      c.ledgerExpense += Math.round(Number(r.expense) || 0);
-      c.ledgerSaving += Math.round(Number(r.saving) || 0);
-      c.ledgerOut += Math.round(Number(r.saving_out) || 0);
+      sums.income += Math.round(Number(r.income) || 0);
+      sums.expense += Math.round(Number(r.expense) || 0);
+      sums.saving += Math.round(Number(r.saving) || 0);
+      sums.saving_out += Math.round(Number(r.saving_out) || 0);
     });
-    c.ledgerDays = Object.keys(ldateSet).length;
-    c.ledgerBalance = Math.max(0, c.ledgerIncome - c.ledgerExpense - (c.ledgerSaving - c.ledgerOut));
-
-    /* --- 뷰티 --- */
-    var diet = st.diet && typeof st.diet === 'object' ? st.diet : {};
-    var water = diet.water && typeof diet.water === 'object' ? diet.water : {};
-    Object.keys(water).forEach(function (k) {
-      var n = Number(water[k]) || 0;
-      if (n > 0) { c.water += n; active[k] = 1; }
-    });
-    var weigh = Array.isArray(diet.weigh) ? diet.weigh : [];
-    c.weigh = weigh.length;
-    weigh.forEach(function (r) { if (r && r.date) active[r.date] = 1; });
-    var hd = st.holding && typeof st.holding === 'object' ? st.holding : {};
-    c.inbody = Array.isArray(hd.inbody) ? hd.inbody.length : 0;
-    var slog = Array.isArray(st.skinLog) ? st.skinLog : [];
-    c.skin = slog.length;
-    slog.forEach(function (r) { if (r && r.date) active[r.date] = 1; });
-    c.products = Array.isArray(st.products) ? st.products.length : 0;
-
-    /* --- 메모 --- */
-    c.memoCount = (Array.isArray(st.memos) ? st.memos : []).filter(function (m) { return m && m.type !== 'hr'; }).length;
-
-    /* --- 댕댕이수첩 --- */
     var pp = st.petPassport && typeof st.petPassport === 'object' ? st.petPassport : {};
-    ['kero', 'vero', 'peanut'].forEach(function (pet) {
-      var p = pp[pet] && typeof pp[pet] === 'object' ? pp[pet] : {};
+    var pet = {};
+    ['kero', 'vero', 'peanut'].forEach(function (p) {
+      var o = pp[p] && typeof pp[p] === 'object' ? pp[p] : {};
+      var vals = {};
       ['breed', 'birth', 'regNo', 'weight', 'size', 'note', 'memo'].forEach(function (f) {
-        var v = p[f];
-        if (String(v === undefined || v === null ? '' : v).trim()) c.petInfo++;
+        vals[f] = String(o[f] == null ? '' : o[f]).trim();
       });
-      c.petDeworm += Array.isArray(p.deworm) ? p.deworm.length : 0;
-      c.petHeart += Array.isArray(p.heart) ? p.heart.length : 0;
+      var ids = function (arr) {
+        return (Array.isArray(arr) ? arr : []).map(function (r) { return r && r.id ? String(r.id) : ''; }).filter(Boolean);
+      };
+      pet[p] = {
+        vals: vals,
+        chars: String(o.note || '').length + String(o.memo || '').length,
+        deworm: ids(o.deworm), heart: ids(o.heart)
+      };
     });
+    var tm = timersOf();
+    return {
+      checkCount: dcItems.length,
+      checkDone: dcItems.filter(function (it) { return it && it.done; }).length,
+      noteIds: notes.map(function (n) { return n && n.id; }).filter(Boolean),
+      specialIds: sps.map(function (s) { return s && s.id; }).filter(Boolean),
+      memoIds: memos.map(function (m) { return String(m.id); }),
+      memoChars: memoChars, memoDone: memoDone,
+      prodCount: Array.isArray(st.products) ? st.products.length : 0,
+      lgSum: sums, lgCount: acct,
+      pet: pet,
+      alarmStarts: Math.max(0, Math.round(Number(tm.stats && tm.stats.alarmStarts) || 0)),
+      alarmFinishes: Math.max(0, Math.round(Number(tm.stats && tm.stats.alarmFinishes) || 0))
+    };
+  }
 
-    /* --- 오피스 리스트 --- */
-    var wl = Array.isArray(st.workList) ? st.workList : [];
-    c.listAdd = wl.length;
+  function ttTallyInit() {
+    var tm = timersOf();
+    var wl = Array.isArray(state.workList) ? state.workList : [];
+    var a = tm.alarm || {};
+    var ids = function (doneOnly) {
+      return wl.filter(function (it) { return it && it.id && (!doneOnly || it.done); }).map(function (it) { return String(it.id); });
+    };
+    return {
+      wlIds: ids(false), wlDoneIds: ids(true),
+      wlAdded: 0, wlDue: 0, wlInsta: 0, wlBlog: 0, wlAmt: 0, wlAmtSum: 0, wlAmtHigh: 0, wlPlatforms: [], wlTitleLong: 0,
+      wlDone: 0, wlDoneDue: 0, wlDueEarly: 0, wlSameDay: 0, wlDoneDates: {}, wlDoneAmtSum: 0,
+      alarmSeenStarts: Math.max(0, Math.round(Number(tm.stats && tm.stats.alarmStarts) || 0)),
+      alarmSeenFinishes: Math.max(0, Math.round(Number(tm.stats && tm.stats.alarmFinishes) || 0)),
+      alarmDates: {}, alarmMorning: 0, alarmAfternoon: 0, alarmEvening: 0, alarmNight: 0,
+      alarmMaxMs: 0, alarmLastRemain: Number(a.remainMs) || 0
+    };
+  }
+
+  function titlesEnsureBase() {
+    var t = titlesState();
+    if (t.base && t.tally && t.start) return false;
+    var now = Date.now();
+    t.start = dayKey(new Date(now));
+    t.startMs = now;
+    if (!t.base) t.base = ttBaseSnapshot();
+    if (!t.tally) t.tally = ttTallyInit();
+    return true;
+  }
+
+  /* 오피스 리스트 · 전자시계 알람 — 다음 날 지워지는 항목도 누적되게 조용히 기록 */
+  function ttTallyUpdate(st) {
+    var t = st.tally;
+    if (!t) return false;
+    var changed = false;
+    var wl = Array.isArray(state.workList) ? state.workList : [];
+    if (!Array.isArray(t.wlIds)) t.wlIds = [];
+    if (!Array.isArray(t.wlDoneIds)) t.wlDoneIds = [];
+    if (!t.wlDoneDates || typeof t.wlDoneDates !== 'object') t.wlDoneDates = {};
+    if (!Array.isArray(t.wlPlatforms)) t.wlPlatforms = [];
+    var idSet = {}, doneSet = {};
+    t.wlIds.forEach(function (x) { idSet[String(x)] = 1; });
+    t.wlDoneIds.forEach(function (x) { doneSet[String(x)] = 1; });
     wl.forEach(function (it) {
-      if (!it) return;
-      if (it.done) {
-        c.listDone++;
-        if (it.checkedAt && /^\d{4}-\d{2}-\d{2}$/.test(it.checkedAt)) active[it.checkedAt] = 1;
+      if (!it || !it.id) return;
+      var id = String(it.id);
+      var amt = Math.max(0, Math.round(Number(it.amount) || 0));
+      if (!idSet[id]) {
+        idSet[id] = 1; t.wlIds.push(id); t.wlAdded = (Number(t.wlAdded) || 0) + 1;
+        if (it.due) t.wlDue = (Number(t.wlDue) || 0) + 1;
+        if (it.insta) t.wlInsta = (Number(t.wlInsta) || 0) + 1;
+        if (it.blog) t.wlBlog = (Number(t.wlBlog) || 0) + 1;
+        if (amt > 0) {
+          t.wlAmt = (Number(t.wlAmt) || 0) + 1;
+          t.wlAmtSum = (Number(t.wlAmtSum) || 0) + amt;
+          if (amt >= 30000) t.wlAmtHigh = (Number(t.wlAmtHigh) || 0) + 1;
+        }
+        var plat = String(it.platform || '').trim();
+        if (plat && t.wlPlatforms.indexOf(plat) < 0) t.wlPlatforms.push(plat);
+        var ttl = String(it.title || it.text || '').trim();
+        if (ttl.length >= 15) t.wlTitleLong = (Number(t.wlTitleLong) || 0) + 1;
+        changed = true;
+      }
+      if (it.done && !doneSet[id]) {
+        doneSet[id] = 1; t.wlDoneIds.push(id); t.wlDone = (Number(t.wlDone) || 0) + 1;
+        var ck = /^\d{4}-\d{2}-\d{2}$/.test(String(it.checkedAt || '')) ? String(it.checkedAt) : todayKey();
+        t.wlDoneDates[ck] = (Number(t.wlDoneDates[ck]) || 0) + 1;
+        if (amt > 0) t.wlDoneAmtSum = (Number(t.wlDoneAmtSum) || 0) + amt;
+        if (it.due) {
+          t.wlDoneDue = (Number(t.wlDoneDue) || 0) + 1;
+          if (ck <= it.due) t.wlDueEarly = (Number(t.wlDueEarly) || 0) + 1;
+        }
+        var cAt = Number(it.created) || 0;
+        if (cAt > 0 && dayKey(new Date(cAt)) === ck) t.wlSameDay = (Number(t.wlSameDay) || 0) + 1;
+        changed = true;
       }
     });
+    /* 전자시계 알람 */
+    var tm = timersOf();
+    var stats = tm.stats || {};
+    var curS = Math.max(0, Math.round(Number(stats.alarmStarts) || 0));
+    var curF = Math.max(0, Math.round(Number(stats.alarmFinishes) || 0));
+    if (t.alarmSeenStarts === undefined) t.alarmSeenStarts = curS;
+    if (t.alarmSeenFinishes === undefined) t.alarmSeenFinishes = curF;
+    if (curS > t.alarmSeenStarts) {
+      var diff = curS - t.alarmSeenStarts;
+      t.alarmSeenStarts = curS;
+      var tk = todayKey();
+      if (!t.alarmDates || typeof t.alarmDates !== 'object') t.alarmDates = {};
+      t.alarmDates[tk] = (Number(t.alarmDates[tk]) || 0) + diff;
+      var hh = new Date().getHours();
+      if (hh >= 5 && hh < 12) t.alarmMorning = (Number(t.alarmMorning) || 0) + diff;
+      else if (hh >= 12 && hh < 18) t.alarmAfternoon = (Number(t.alarmAfternoon) || 0) + diff;
+      else if (hh >= 18 && hh < 22) t.alarmEvening = (Number(t.alarmEvening) || 0) + diff;
+      else t.alarmNight = (Number(t.alarmNight) || 0) + diff;
+      changed = true;
+    }
+    if (curF > t.alarmSeenFinishes) { t.alarmSeenFinishes = curF; changed = true; }
+    try {
+      var a = clkOf();
+      var mx = Math.max(Number(a.setMs) || 0, Number(a.remainMs) || 0, a.endsAt > 0 ? (Number(a.setMs) || 0) : 0);
+      var lastR = Number(t.alarmLastRemain) || 0;
+      if (mx > (Number(t.alarmMaxMs) || 0) && (a.endsAt > 0 || (Number(a.remainMs) || 0) !== lastR)) {
+        t.alarmMaxMs = mx; changed = true;
+      }
+      if (!(a.endsAt > 0)) t.alarmLastRemain = Number(a.remainMs) || 0;
+    } catch (eAl) { /* 무시 */ }
+    return changed;
+  }
 
-    /* 연속 기록 일수 — 오늘(또는 어제)까지 이어진 날 */
-    c.dailyStreak = ttStreakFromSet(active);
+  function titleCtx() {
+    var st = state || {};
+    var ts = titlesState();
+    var since = ts.start || todayKey();
+    var startMs = Number(ts.startMs) || 0;
+    var base = ts.base || {};
+    var tally = ts.tally || {};
+    var today = todayKey();
+    var now = Date.now();
+    var curMon = today.slice(0, 7);
+    var weekStart = weekStartKey();
+    var weekEnd = dayKey(addDays(parseKey(weekStart), 6));
+    var c = {};
+    var dom = {};
+    function mark(k, bit) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(k))) return;
+      dom[k] = (dom[k] || 0) | bit;
+    }
+    function pop(n) { var x = 0; while (n) { x += n & 1; n >>= 1; } return x; }
+    function dowOf(k) { return parseKey(k).getDay(); }
+    function isWeekend(k) { var w = dowOf(k); return w === 0 || w === 6; }
+    function countSince(set) {
+      var n = 0;
+      Object.keys(set).forEach(function (k) { if (k >= since && k <= today) n++; });
+      return n;
+    }
+
+    /* ---------- 데일리: 할 일 · 루틴 · 체크 · 달력 · D-DAY ---------- */
+    var days = st.days && typeof st.days === 'object' ? st.days : {};
+    var tasksDone = 0, routineDone = 0, tasksWeek = 0;
+    var taskDays = {}, routineDays = {}, bothDays = {}, taskOrAll = {};
+    var taskBestDay = 0, routineBestDay = 0, todayTasks = 0, todayRoutine = 0;
+    Object.keys(days).forEach(function (k) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || k > today) return;
+      var d = days[k] || {};
+      var tk = d.tasks || {}, rk = d.routines || {};
+      var nt = 0, nr = 0, id;
+      for (id in tk) if (Object.prototype.hasOwnProperty.call(tk, id) && tk[id]) nt++;
+      for (id in rk) if (Object.prototype.hasOwnProperty.call(rk, id) && rk[id]) nr++;
+      if (nt > 0 || nr > 0) { taskOrAll[k] = 1; mark(k, 1); }
+      if (nt > 0) taskDays[k] = 1;
+      if (nr > 0) routineDays[k] = 1;
+      if (nt > 0 && nr > 0) bothDays[k] = 1;
+      if (k === today) { todayTasks = nt; todayRoutine = nr; }
+      if (k >= since) {
+        tasksDone += nt; routineDone += nr;
+        if (nt > taskBestDay) taskBestDay = nt;
+        if (nr > routineBestDay) routineBestDay = nr;
+      }
+      if (k >= weekStart && k <= weekEnd) tasksWeek += nt;
+    });
+    c.tasksDone = tasksDone; c.routineDone = routineDone;
+    c.taskDays = countSince(taskDays); c.routineDays = countSince(routineDays); c.bothDays = countSince(bothDays);
+    c.taskBestDay = taskBestDay; c.routineBestDay = routineBestDay;
+    c.todayTasks = todayTasks; c.todayRoutine = todayRoutine;
+    c.tasksWeek = tasksWeek;
+    c.stTask = ttStreakFromSet(taskDays);
+    c.stRoutine = ttStreakFromSet(routineDays);
+    c.stTaskOrRoutine = ttStreakFromSet(taskOrAll);
+
+    var dcItems = (st.dailyChecks && Array.isArray(st.dailyChecks.items)) ? st.dailyChecks.items : [];
+    var dcCount = dcItems.length, dcDone = 0;
+    dcItems.forEach(function (it) { if (it && it.done) dcDone++; });
+    c.checkAdd = Math.max(0, dcCount - (Number(base.checkCount) || 0));
+    c.checkDone = Math.max(0, dcDone - (Number(base.checkDone) || 0));
+    c.checkTotal = c.checkAdd + c.checkDone;
+
+    var baseNoteIds = {};
+    (base.noteIds || []).forEach(function (id) { baseNoteIds[String(id)] = 1; });
+    var notes = Array.isArray(st.calendarNotes) ? st.calendarNotes : [];
+    var calNotes = 0, calNoteDaysSet = {}, calWeek = 0;
+    notes.forEach(function (n) {
+      if (!n || !n.id || baseNoteIds[String(n.id)]) return;
+      calNotes++;
+      var k = String(n.start || n.date || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k)) {
+        calNoteDaysSet[k] = 1;
+        if (k <= today) mark(k, 2);
+        if (k >= weekStart && k <= weekEnd) calWeek++;
+      }
+    });
+    var baseSpIds = {};
+    (base.specialIds || []).forEach(function (id) { baseSpIds[String(id)] = 1; });
+    var sps = Array.isArray(st.specials) ? st.specials : [];
+    var calSpecial = 0;
+    sps.forEach(function (s) {
+      if (!s || !s.id || baseSpIds[String(s.id)]) return;
+      calSpecial++;
+      var k = String(s.start || '');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k)) {
+        if (k <= today) mark(k, 2);
+        if (k >= weekStart && k <= weekEnd) calWeek++;
+      }
+    });
+    c.calNotes = calNotes; c.calNoteDays = Object.keys(calNoteDaysSet).length;
+    c.calSpecial = calSpecial; c.calWeek = calWeek;
+
+    var dds = Array.isArray(st.ddays) ? st.ddays : [];
+    var ddaysUp = 0, ddayPass = 0;
+    dds.forEach(function (dd) {
+      if (!dd) return;
+      var k = String(dd.date || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+      if (!String(dd.title || '').trim()) return;
+      if (k >= today) { var diff = diffDays(today, k); if (diff > ddaysUp) ddaysUp = diff; }
+      if (k >= since && k <= today) ddayPass++;
+    });
+    c.ddaysUpcoming = ddaysUp; c.ddayPassed = ddayPass;
+
+    /* ---------- 전자시계 알람 ---------- */
+    var tm = timersOf();
+    var tmStats = tm.stats || {};
+    c.alarmStarts = Math.max(0, (Number(tmStats.alarmStarts) || 0) - (Number(base.alarmStarts) || 0));
+    c.alarmFinishes = Math.max(0, (Number(tmStats.alarmFinishes) || 0) - (Number(base.alarmFinishes) || 0));
+    c.alarmTotal = c.alarmStarts + c.alarmFinishes;
+    var alarmDates = tally.alarmDates && typeof tally.alarmDates === 'object' ? tally.alarmDates : {};
+    var alSet = {}, alWeek = 0;
+    Object.keys(alarmDates).forEach(function (k) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+      alSet[k] = 1;
+      if (k >= weekStart && k <= weekEnd) alWeek++;
+    });
+    c.alarmDays = Object.keys(alSet).length;
+    c.alarmStreak = ttStreakFromSet(alSet);
+    c.alarmWeek = alWeek;
+    Object.keys(alSet).forEach(function (k) { if (k <= today) mark(k, 4); });
+    c.alarmMorning = Number(tally.alarmMorning) || 0;
+    c.alarmAfternoon = Number(tally.alarmAfternoon) || 0;
+    c.alarmEvening = Number(tally.alarmEvening) || 0;
+    c.alarmNight = Number(tally.alarmNight) || 0;
+    c.alarmMaxMs = Number(tally.alarmMaxMs) || 0;
+
+    /* ---------- 5종 타이머 ---------- */
+    var TMK = ['sleep', 'fast', 'exercise', 'study', 'alcohol'];
+    var tmAllDates = {}, tmAllCount = 0, tmAllMs = 0, tmWeekend = 0, tmMulti = {};
+    var sleepDayMap = null, exerciseDayMap = null, tmPreToday = {};
+    TMK.forEach(function (tid) {
+      var recs = tm.recs[tid] || [];
+      var run = tm.run[tid] || { startAt: 0, baseMs: 0 };
+      /* 진행 중인 타이머는 앱을 연 시점 이후 흐른 시간만 누적에 더해요 (연속 일수는 진행 중인 36일차처럼 그대로 반영) */
+      var runEl = 0;
+      if (run.startAt > 0) runEl = Math.max(0, now - Math.max(run.startAt, startMs));
+      else if (run.baseMs > 0) runEl = Math.max(0, Math.min(Number(run.baseMs) || 0, now - startMs));
+      var preToday = 0;
+      if (run.startAt > 0 && startMs > run.startAt) {
+        var preMap = {};
+        tmSplitRange(run.startAt, Math.min(now, startMs), preMap);
+        preToday = Number(preMap[today]) || 0;
+      }
+      tmPreToday[tid] = preToday;
+      var sumMs = 0, count = 0, best = 0, dates = {};
+      var morning = 0, afternoon = 0, evening = 0, night = 0, weekend = 0, long1h = 0;
+      recs.forEach(function (r) {
+        if (!r) return;
+        var ms = Math.max(0, Number(r.ms) || 0);
+        var dm = tmRecDateMap(r);
+        var ks = Object.keys(dm);
+        var i;
+        for (i = 0; i < ks.length; i++) dates[ks[i]] = 1;
+        var st0 = Number(r.start) || 0;
+        var rd = String(r.date || '');
+        var fresh = (st0 > 0 && st0 >= startMs) || (!!rd && rd >= since) || ks.some(function (k) { return k >= since; });
+        if (!fresh) return;
+        sumMs += ms;
+        if (ms > 0) count++;
+        if (ms > best) best = ms;
+        if (ms >= 3600000) long1h++;
+        if (st0 > 0) {
+          var h = new Date(st0).getHours();
+          if (h >= 5 && h < 12) morning++;
+          if (h >= 12 && h < 17) afternoon++;
+          if (h >= 17 && h < 22) evening++;
+          if (h >= 22 || h < 5) night++;
+        }
+        var dk = /^\d{4}-\d{2}-\d{2}$/.test(rd) ? rd : (st0 > 0 ? dayKey(new Date(st0)) : (ks[0] || ''));
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dk) && isWeekend(dk)) weekend++;
+      });
+      if (runEl > 0 || (run.startAt > 0 && run.startAt >= startMs)) {
+        sumMs += runEl;
+        count += 1;
+        if (runEl > best) best = runEl;
+        if (runEl >= 3600000) long1h++;
+      }
+      if (run.startAt > 0) {
+        tmSplitRange(run.startAt, now, dates);
+      } else if (run.baseMs > 0) {
+        tmSplitRange(now - (Number(run.baseMs) || 0), now, dates);
+      }
+      var daysSince = 0, streakSet = {};
+      Object.keys(dates).forEach(function (k) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || k > today) return;
+        streakSet[k] = 1;
+        mark(k, 8);
+        tmAllDates[k] = 1;
+        if (k >= since) { daysSince++; tmMulti[k] = (tmMulti[k] || 0) + 1; }
+      });
+      c['tm_' + tid + '_ms'] = sumMs;
+      c['tm_' + tid + '_count'] = count;
+      c['tm_' + tid + '_best'] = best;
+      c['tm_' + tid + '_days'] = daysSince;
+      c['tm_' + tid + '_streak'] = ttStreakFromSet(streakSet);
+      c['tm_' + tid + '_morning'] = morning;
+      c['tm_' + tid + '_afternoon'] = afternoon;
+      c['tm_' + tid + '_evening'] = evening;
+      c['tm_' + tid + '_night'] = night;
+      c['tm_' + tid + '_weekend'] = weekend;
+      c['tm_' + tid + '_long'] = long1h;
+      tmAllCount += count; tmAllMs += sumMs; tmWeekend += weekend;
+    });
+    var todayTimerMs = 0;
+    TMK.forEach(function (tid) {
+      var m = tmTotalsByDay(tid);
+      todayTimerMs += Math.max(0, (Number(m[today]) || 0) - (Number(tmPreToday[tid]) || 0));
+      if (tid === 'sleep') sleepDayMap = m;
+      if (tid === 'exercise') exerciseDayMap = m;
+    });
+    c.tm_today_min = todayTimerMs;
+    c.tm_all_count = tmAllCount;
+    c.tm_all_ms = tmAllMs;
+    c.tm_all_days = countSince(tmAllDates);
+    c.tm_all_streak = ttStreakFromSet(tmAllDates);
+    var multiTm = 0;
+    Object.keys(tmMulti).forEach(function (k) { if (tmMulti[k] >= 2) multiTm++; });
+    c.tm_multi_days = multiTm;
+    c.tm_weekend = tmWeekend;
+
+    /* ---------- 가계부 ---------- */
+    var lg = st.ledger && typeof st.ledger === 'object' ? st.ledger : {};
+    var litems = Array.isArray(lg.items) ? lg.items : [];
+    var arch = lg.archives && typeof lg.archives === 'object' ? lg.archives : {};
+    var sums = { income: 0, expense: 0, saving: 0, saving_out: 0 };
+    var acct = { income: 0, expense: 0, saving: 0, saving_out: 0 };
+    var lgDatesAll = {}, lgTypeAll = { income: {}, expense: {}, saving: {}, saving_out: {} };
+    var lgTypeSince = { income: {}, expense: {}, saving: {}, saving_out: {} };
+    var lgMulti = {};
+    var maxExp = 0, maxInc = 0, lgSmall = 0, lgBig = 0, lgText = 0, lgWeekend = 0, lgNight = 0, lgMorning = 0;
+    var lgToday = 0, lgMonthDaysSet = {}, lgWeekDaysSet = {}, lgMonthSaving = 0;
+    litems.forEach(function (it) {
+      if (!it) return;
+      var amt = Math.round(Number(it.amount) || 0);
+      if (amt <= 0) return;
+      var ty = (it.type === 'income' || it.type === 'saving' || it.type === 'saving_out') ? it.type : 'expense';
+      sums[ty] += amt; acct[ty]++;
+      var k = String(it.date || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+      lgDatesAll[k] = 1; lgTypeAll[ty][k] = 1;
+      if (k <= today) mark(k, 16);
+      if (k >= since && k <= today) {
+        lgTypeSince[ty][k] = 1;
+        if (!lgMulti[k]) lgMulti[k] = {};
+        lgMulti[k][ty] = 1;
+      }
+      var cAt = Number(it.createdAt) || 0;
+      var fresh = (cAt > 0 && cAt >= startMs) || (k >= since && k <= today);
+      if (fresh) {
+        if (ty === 'expense') {
+          if (amt > maxExp) maxExp = amt;
+          if (amt <= 5000) lgSmall++;
+          if (amt >= 50000) lgBig++;
+        }
+        if (ty === 'income' && amt > maxInc) maxInc = amt;
+        if (String(it.text || '').trim().length >= 2) lgText++;
+        if (k >= since && isWeekend(k)) lgWeekend++;
+        if (cAt > 0 && cAt >= startMs) {
+          var h = new Date(cAt).getHours();
+          if (h >= 22 || h < 5) lgNight++;
+          else if (h >= 5 && h < 10) lgMorning++;
+        }
+      }
+      if (k === today) lgToday++;
+      if (k.slice(0, 7) === curMon) {
+        lgMonthDaysSet[k] = 1;
+        if (ty === 'saving') lgMonthSaving += amt;
+      }
+      if (k >= weekStart && k <= weekEnd) lgWeekDaysSet[k] = 1;
+    });
+    var abag = (arch.years && Object.keys(arch.years).length) ? arch.years : (arch.months || {});
+    Object.keys(abag).forEach(function (k) {
+      var r = abag[k] || {};
+      sums.income += Math.round(Number(r.income) || 0);
+      sums.expense += Math.round(Number(r.expense) || 0);
+      sums.saving += Math.round(Number(r.saving) || 0);
+      sums.saving_out += Math.round(Number(r.saving_out) || 0);
+    });
+    var bLgS = base.lgSum || {}, bLgC = base.lgCount || {};
+    c.lgExpenseSum = Math.max(0, sums.expense - (Number(bLgS.expense) || 0));
+    c.lgIncomeSum = Math.max(0, sums.income - (Number(bLgS.income) || 0));
+    c.lgSavingSum = Math.max(0, sums.saving - (Number(bLgS.saving) || 0));
+    c.lgOutSum = Math.max(0, sums.saving_out - (Number(bLgS.saving_out) || 0));
+    c.lgExpenseCount = Math.max(0, acct.expense - (Number(bLgC.expense) || 0));
+    c.lgIncomeCount = Math.max(0, acct.income - (Number(bLgC.income) || 0));
+    c.lgSavingCount = Math.max(0, acct.saving - (Number(bLgC.saving) || 0));
+    c.lgOutCount = Math.max(0, acct.saving_out - (Number(bLgC.saving_out) || 0));
+    c.lgCount = c.lgExpenseCount + c.lgIncomeCount + c.lgSavingCount + c.lgOutCount;
+    c.lgDays = countSince(lgDatesAll);
+    c.lgStreak = ttStreakFromSet(lgDatesAll);
+    c.lgExpStreak = ttStreakFromSet(lgTypeAll.expense);
+    c.lgSavStreak = ttStreakFromSet(lgTypeAll.saving);
+    var lgMultiDays = 0;
+    Object.keys(lgMulti).forEach(function (k) { if (Object.keys(lgMulti[k]).length >= 2) lgMultiDays++; });
+    c.lgMultiDays = lgMultiDays;
+    c.lgSavingDays = countSince(lgTypeSince.saving);
+    c.lgIncomeDays = countSince(lgTypeSince.income);
+    c.lgOutDays = countSince(lgTypeSince.saving_out);
+    c.lgMaxExpense = maxExp; c.lgMaxIncome = maxInc;
+    c.lgBudget = Math.max(0, Math.round(Number(lg.budget) || 0));
+    var fixed = Array.isArray(lg.fixed) ? lg.fixed : [];
+    var fixedSum = 0;
+    fixed.forEach(function (f) { if (f) fixedSum += Math.max(0, Math.round(Number(f.amount) || 0)); });
+    c.lgFixedCount = fixed.length; c.lgFixedSum = fixedSum;
+    c.lgBalance = Math.max(0, sums.income - sums.expense - (sums.saving - sums.saving_out));
+    c.lgWeekend = lgWeekend; c.lgNight = lgNight; c.lgMorning = lgMorning;
+    c.lgSmall = lgSmall; c.lgBig = lgBig; c.lgText = lgText;
+    c.lgToday = lgToday;
+    c.lgMonthDays = Object.keys(lgMonthDaysSet).length;
+    c.lgWeekDays = Object.keys(lgWeekDaysSet).length;
+    c.lgMonthSaving = lgMonthSaving;
+
+    /* ---------- 뷰티 ---------- */
+    var diet = st.diet && typeof st.diet === 'object' ? st.diet : {};
+    var water = diet.water && typeof diet.water === 'object' ? diet.water : {};
+    var waterAll = {}, water8All = {}, waterSince = {}, water8Since = {};
+    var waterSum = 0, waterDays = 0, water8Days = 0, waterBestDay = 0, waterToday = 0;
+    var waterMonthSum = 0, waterMonth8 = 0, waterWeek = 0;
+    Object.keys(water).forEach(function (k) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || k > today) return;
+      var n = Number(water[k]) || 0;
+      if (!(n > 0)) return;
+      waterAll[k] = 1;
+      if (n >= 8) water8All[k] = 1;
+      if (k >= since) {
+        waterSince[k] = 1; waterSum += n; waterDays++;
+        if (n >= 8) { water8Since[k] = 1; water8Days++; }
+        if (n > waterBestDay) waterBestDay = n;
+        mark(k, 32);
+      }
+      if (k === today) waterToday = n;
+      if (k.slice(0, 7) === curMon) { waterMonthSum += n; if (n >= 8) waterMonth8++; }
+      if (k >= weekStart && k <= weekEnd) waterWeek++;
+    });
+    c.waterSum = waterSum; c.waterDays = waterDays; c.water8Days = water8Days;
+    c.waterBestDay = waterBestDay; c.waterToday = waterToday;
+    c.waterMonthSum = waterMonthSum; c.waterMonth8 = waterMonth8; c.waterWeek = waterWeek;
+    c.waterStreak = ttStreakFromSet(waterAll);
+    c.water8Streak = ttStreakFromSet(water8All);
+
+    var weigh = Array.isArray(diet.weigh) ? diet.weigh : [];
+    var weighAll = {}, weighSince = {}, weighMonth = 0, weighWeek = 0;
+    weigh.forEach(function (r) {
+      var k = String(r && r.date || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || k > today) return;
+      weighAll[k] = 1;
+      if (k >= since) { weighSince[k] = 1; mark(k, 32); }
+      if (k.slice(0, 7) === curMon) weighMonth++;
+      if (k >= weekStart && k <= weekEnd) weighWeek++;
+    });
+    c.weighCount = countSince(weighSince);
+    c.weighStreak = ttStreakFromSet(weighAll);
+    c.weighMonth = weighMonth; c.weighWeek = weighWeek;
+
+    var ib = (st.holding && Array.isArray(st.holding.inbody)) ? st.holding.inbody : [];
+    var inbodySince = {}, inbodyMonth = 0;
+    ib.forEach(function (r) {
+      var k = String(r && r.date || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || k > today) return;
+      if (k >= since) { inbodySince[k] = 1; mark(k, 32); }
+      if (k.slice(0, 7) === curMon) inbodyMonth++;
+    });
+    c.inbodyCount = countSince(inbodySince);
+    c.inbodyMonth = inbodyMonth;
+
+    var slog = Array.isArray(st.skinLog) ? st.skinLog : [];
+    var skinAll = {}, skinSince = {}, skinMonth = 0, skinWeek = 0;
+    slog.forEach(function (r) {
+      var k = String(r && r.date || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || k > today) return;
+      skinAll[k] = 1;
+      if (k >= since) { skinSince[k] = 1; mark(k, 32); }
+      if (k.slice(0, 7) === curMon) skinMonth++;
+      if (k >= weekStart && k <= weekEnd) skinWeek++;
+    });
+    c.skinCount = countSince(skinSince);
+    c.skinStreak = ttStreakFromSet(skinAll);
+    c.skinMonth = skinMonth; c.skinWeek = skinWeek;
+
+    var prodN = Array.isArray(st.products) ? st.products.length : 0;
+    c.productsDelta = Math.max(0, prodN - (Number(base.prodCount) || 0));
+
+    var beautyAll = {}, beautySince = {};
+    [waterAll, weighAll, skinAll, inbodySince].forEach(function (set) {
+      Object.keys(set).forEach(function (k) { beautyAll[k] = 1; if (k >= since) beautySince[k] = 1; });
+    });
+    c.beautyDays = Object.keys(beautySince).length;
+    c.beautyStreak = ttStreakFromSet(beautyAll);
+
+    var sleep7Set = {}, sleep7Days = 0;
+    if (sleepDayMap) {
+      Object.keys(sleepDayMap).forEach(function (k) {
+        if (k <= today && (Number(sleepDayMap[k]) || 0) >= 7 * 3600000) sleep7Set[k] = 1;
+      });
+    }
+    Object.keys(sleep7Set).forEach(function (k) { if (k >= since) sleep7Days++; });
+    c.sleep7Days = sleep7Days;
+    c.sleep7Streak = ttStreakFromSet(sleep7Set);
+
+    var waterSkinDays = 0, sleepWaterDays = 0, moveWaterDays = 0, skinSleepDays = 0;
+    Object.keys(water8Since).forEach(function (k) {
+      if (skinSince[k]) waterSkinDays++;
+      if (sleep7Set[k]) sleepWaterDays++;
+      if (exerciseDayMap && (Number(exerciseDayMap[k]) || 0) > 0) moveWaterDays++;
+    });
+    Object.keys(skinSince).forEach(function (k) { if (sleep7Set[k]) skinSleepDays++; });
+    c.waterSkinDays = waterSkinDays; c.sleepWaterDays = sleepWaterDays;
+    c.moveWaterDays = moveWaterDays; c.skinSleepDays = skinSleepDays;
+    var selfSet = {}, selfAll = {};
+    [water8All, skinAll, weighAll].forEach(function (set) {
+      Object.keys(set).forEach(function (k) { selfAll[k] = 1; if (k >= since) selfSet[k] = 1; });
+    });
+    [water8Since, skinSince, weighSince, inbodySince].forEach(function (set) {
+      Object.keys(set).forEach(function (k) { selfSet[k] = 1; });
+    });
+    Object.keys(sleep7Set).forEach(function (k) { selfAll[k] = 1; if (k >= since) selfSet[k] = 1; });
+    c.selfCareDays = Object.keys(selfSet).length;
+    c.stSelfCare = ttStreakFromSet(selfAll);
+
+    /* ---------- 댕댕이수첩 ---------- */
+    var pp = st.petPassport && typeof st.petPassport === 'object' ? st.petPassport : {};
+    var petKey = { kero: 'Kero', vero: 'Vero', peanut: 'Peanut' };
+    var petFieldsTotal = 0, petCharsTotal = 0, petDewormTotal = 0, petHeartTotal = 0, petRecDates = {};
+    ['kero', 'vero', 'peanut'].forEach(function (p) {
+      var o = pp[p] && typeof pp[p] === 'object' ? pp[p] : {};
+      var b = (base.pet && base.pet[p]) || { vals: {}, chars: 0, deworm: [], heart: [] };
+      var bv = b.vals || {};
+      var fields = 0;
+      ['breed', 'birth', 'regNo', 'weight', 'size', 'note', 'memo'].forEach(function (f) {
+        var cur = String(o[f] == null ? '' : o[f]).trim();
+        if (cur && cur !== String(bv[f] == null ? '' : bv[f])) fields++;
+      });
+      var chars = Math.max(0, (String(o.note || '').length + String(o.memo || '').length) - (Number(b.chars) || 0));
+      function newRecs(arr, baseIds) {
+        var seen = {};
+        (baseIds || []).forEach(function (id) { seen[String(id)] = 1; });
+        var n = 0;
+        (Array.isArray(arr) ? arr : []).forEach(function (r) {
+          if (!r) return;
+          var id = String(r.id || '');
+          if (id && seen[id]) return;
+          if (id) seen[id] = 1;
+          n++;
+          var k = String(r.date || '');
+          if (/^\d{4}-\d{2}-\d{2}$/.test(k) && k <= today) petRecDates[k] = 1;
+        });
+        return n;
+      }
+      var dw = newRecs(o.deworm, b.deworm);
+      var hr = newRecs(o.heart, b.heart);
+      c['pet' + petKey[p] + 'Fields'] = fields;
+      c['pet' + petKey[p] + 'Deworm'] = dw;
+      c['pet' + petKey[p] + 'Heart'] = hr;
+      c['pet' + petKey[p] + 'Care'] = dw + hr;
+      petFieldsTotal += fields; petCharsTotal += chars; petDewormTotal += dw; petHeartTotal += hr;
+    });
+    c.petFieldsDelta = petFieldsTotal;
+    c.petCharsDelta = petCharsTotal;
+    c.dewormDelta = petDewormTotal;
+    c.heartDelta = petHeartTotal;
+    c.petCareDelta = petDewormTotal + petHeartTotal;
+    c.petMaster = petFieldsTotal + petDewormTotal + petHeartTotal;
+    c.petRecordDays = Object.keys(petRecDates).length;
+    Object.keys(petRecDates).forEach(function (k) { if (k <= today) mark(k, 64); });
+
+    /* ---------- 메모 ---------- */
+    var memos = Array.isArray(st.memos) ? st.memos.filter(function (m) { return m && m.type !== 'hr'; }) : [];
+    var bMemoIds = {};
+    (base.memoIds || []).forEach(function (id) { bMemoIds[String(id)] = 1; });
+    var memoNew = 0, memoNewNote = 0, memoNewCheck = 0, memoNewItems = 0, memoNewMaxItems = 0;
+    var memoNewLong = 0, memoNewChars = 0, memoNewMaxChars = 0, memoNewText = 0, memoBigCheck = 0;
+    var memoCharsNow = 0, memoDoneNow = 0;
+    memos.forEach(function (m) {
+      var title = String(m.title || ''), text = String(m.text || '');
+      var items = Array.isArray(m.items) ? m.items : [];
+      var chars = title.length + text.length;
+      var done = 0;
+      items.forEach(function (it) { if (!it) return; chars += String(it.text || '').length; if (it.done) done++; });
+      memoCharsNow += chars; memoDoneNow += done;
+      if (bMemoIds[String(m.id)]) return;
+      memoNew++;
+      if (m.type === 'check') {
+        memoNewCheck++; memoNewItems += items.length;
+        if (items.length > memoNewMaxItems) memoNewMaxItems = items.length;
+        if (items.length >= 5) memoBigCheck++;
+      } else memoNewNote++;
+      if (text.length >= 100) memoNewLong++;
+      if (text.trim()) memoNewText++;
+      memoNewChars += chars;
+      if (chars > memoNewMaxChars) memoNewMaxChars = chars;
+    });
+    c.memoNew = memoNew; c.memoNewNote = memoNewNote; c.memoNewCheck = memoNewCheck;
+    c.memoNewItems = memoNewItems; c.memoNewMaxItems = memoNewMaxItems;
+    c.memoNewLong = memoNewLong; c.memoNewChars = memoNewChars; c.memoNewMaxChars = memoNewMaxChars;
+    c.memoNewText = memoNewText; c.memoBigCheck = memoBigCheck;
+    c.memoCharsDelta = Math.max(0, memoCharsNow - (Number(base.memoChars) || 0));
+    c.memoDoneDelta = Math.max(0, memoDoneNow - (Number(base.memoDone) || 0));
+    c.memoNewBoth = Math.min(memoNewNote, memoNewCheck);
+    c.memoHabit = memoNew + memoNewItems;
+    c.memoPack = memoNew + memoNewItems + c.memoDoneDelta;
+
+    /* ---------- 오피스 리스트 ---------- */
+    c.wlAdded = Number(tally.wlAdded) || 0;
+    c.wlDone = Number(tally.wlDone) || 0;
+    c.wlDue = Number(tally.wlDue) || 0;
+    c.wlDoneDue = Number(tally.wlDoneDue) || 0;
+    c.wlInsta = Number(tally.wlInsta) || 0;
+    c.wlBlog = Number(tally.wlBlog) || 0;
+    c.wlAmt = Number(tally.wlAmt) || 0;
+    c.wlAmtSum = Number(tally.wlAmtSum) || 0;
+    c.wlAmtHigh = Number(tally.wlAmtHigh) || 0;
+    c.wlPlatforms = Array.isArray(tally.wlPlatforms) ? tally.wlPlatforms.length : 0;
+    c.wlTitleLong = Number(tally.wlTitleLong) || 0;
+    c.wlDoneAmtSum = Number(tally.wlDoneAmtSum) || 0;
+    c.wlDueEarly = Number(tally.wlDueEarly) || 0;
+    c.wlSameDay = Number(tally.wlSameDay) || 0;
+    var wdDates = tally.wlDoneDates && typeof tally.wlDoneDates === 'object' ? tally.wlDoneDates : {};
+    var wdSet = {}, wdToday = 0, wdWeek = 0, wdMax = 0;
+    Object.keys(wdDates).forEach(function (k) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+      wdSet[k] = 1;
+      var n = Number(wdDates[k]) || 0;
+      if (n > wdMax) wdMax = n;
+      if (k === today) wdToday = n;
+      if (k >= weekStart && k <= weekEnd) wdWeek += n;
+    });
+    c.wlDoneDays = Object.keys(wdSet).length;
+    c.wlDoneStreak = ttStreakFromSet(wdSet);
+    Object.keys(wdSet).forEach(function (k) { if (k <= today) mark(k, 128); });
+    c.wlDoneBestDay = wdMax;
+    c.wlToday = wdToday;
+    c.wlThisWeek = wdWeek;
+    c.wlFlow = c.wlAdded + c.wlDone;
+    c.wlChannels = c.wlInsta + c.wlBlog;
+
+    /* ---------- 날짜별 활동 비트 · 콤보 ---------- */
+    var activeDays = 0, weekendActive = 0, weekdayActive = 0, allRoundDays = 0, twoDomainsDays = 0;
+    var activeAllSet = {};
+    Object.keys(dom).forEach(function (k) {
+      if (k > today) return;
+      activeAllSet[k] = 1;
+      if (k < since) return;
+      var bits = pop(dom[k]);
+      if (bits <= 0) return;
+      activeDays++;
+      if (isWeekend(k)) weekendActive++; else weekdayActive++;
+      if (bits >= 3) allRoundDays++;
+      if (bits >= 2) twoDomainsDays++;
+    });
+    c.activeDays = activeDays;
+    c.stDaily = ttStreakFromSet(activeAllSet);
+    c.weekendActive = weekendActive;
+    c.weekdayActive = weekdayActive;
+    c.allRoundDays = allRoundDays;
+    c.twoDomainsDays = twoDomainsDays;
+    c.todayDomains = pop(dom[today] || 0);
+
+    var du = 0;
+    if (tasksDone > 0 || routineDone > 0) du++;
+    if (c.calNotes > 0 || c.calSpecial > 0) du++;
+    if (c.checkAdd > 0 || c.checkDone > 0) du++;
+    if (c.alarmStarts > 0 || c.alarmFinishes > 0) du++;
+    if (tmAllCount > 0) du++;
+    if (c.lgCount > 0) du++;
+    if (c.waterDays > 0 || c.weighCount > 0 || c.inbodyCount > 0 || c.skinCount > 0 || c.productsDelta > 0) du++;
+    if (c.memoNew > 0 || c.memoCharsDelta > 0 || c.memoDoneDelta > 0) du++;
+    if (c.petFieldsDelta > 0 || c.dewormDelta > 0 || c.heartDelta > 0) du++;
+    if (c.wlAdded > 0 || c.wlDone > 0) du++;
+    if (c.ddayPassed > 0) du++;
+    c.domainsUsed = du;
+
+    c.totalLogs = tasksDone + routineDone + c.checkDone + c.calNotes + c.calSpecial
+      + c.alarmStarts + c.alarmFinishes + tmAllCount + c.lgCount
+      + c.waterDays + c.weighCount + c.inbodyCount + c.skinCount
+      + c.memoNew + c.memoNewItems + c.petFieldsDelta + c.dewormDelta + c.heartDelta
+      + c.wlAdded + c.wlDone;
+    c.taskCalCombo = tasksDone + c.calNotes;
+    c.memoCalCombo = c.memoNew + c.calNotes;
+    c.wlCombo = c.wlDone + c.lgCount;
     return c;
   }
 
-  /* 39개 체인 × 5~7단계 = 200개 칭호 */
-  var TT_CHAINS = [
-    /* 데일리 */
-    { key: 'daily-streak', cat: '데일리', metric: 'dailyStreak', label: '연속 기록', unit: '일',
-      need: [1, 3, 7, 14, 30, 60, 100],
-      names: ['첫 발자국', '꾸준한 새싹', '일주일 기록러', '2주 개근왕', '한 달 수호자', '두 달 레전드', '100일 전설'],
-      icons: ['🐣', '🌱', '🍀', '⭐', '🌙', '🔥', '👑'] },
-    { key: 'daily-tasks', cat: '데일리', metric: 'dailyTasks', label: '할 일 완료', unit: '개',
-      need: [1, 5, 10, 25, 50, 100],
-      names: ['할 일 한 개', '할 일 수집가', '체크 마스터', '할 일 사냥꾼', '생산성 달인', '할 일 제왕'],
-      icons: ['✅', '📝', '☑️', '🎯', '⚡', '🏆'] },
-    { key: 'daily-routine', cat: '데일리', metric: 'dailyRoutine', label: '루틴 완료', unit: '회',
-      need: [1, 3, 7, 15, 30],
-      names: ['루틴 입문', '루틴 지킴이', '습관 메이커', '루틴 장인', '갓생 루틴러'],
-      icons: ['🔄', '📅', '🌈', '💎', '🌟'] },
-    { key: 'daily-cal', cat: '데일리', metric: 'dailyCal', label: '달력 기록', unit: '개',
-      need: [1, 3, 5, 10, 20, 50],
-      names: ['달력 첫 줄', '일정 메모러', '스케줄러', '달력 큐레이터', '일정 마법사', '시간의 지배자'],
-      icons: ['🗓️', '✏️', '📌', '🎨', '🪄', '⏳'] },
-    { key: 'daily-check', cat: '데일리', metric: 'dailyCheck', label: '체크 완료', unit: '개',
-      need: [1, 3, 5, 10, 15],
-      names: ['체크 시작', '체크 요정', '체크 리스트', '척척 체커', '완벽 체크'],
-      icons: ['✔️', '🧚', '📋', '🚀', '💯'] },
-    { key: 'daily-dday', cat: '데일리', metric: 'dday', label: 'D-DAY 설정', unit: '칸',
-      need: [1, 2, 3, 4, 5, 6],
-      names: ['디데이 첫 칸', '약속 지킴이', '카운트다운', '미래 설계자', '목표 레이더', 'D-DAY 마스터'],
-      icons: ['🎈', '🗓️', '⏱️', '🧭', '🎯', '🚩'] },
+  /* 200카드 × 7단계(Lv.1~Lv.7) 승진형 칭호 — 카드 1개가 한 계열이에요 */
+  var TT_CHAINS = (function () {
+    var a = [];
+    var HR = 3600000, MIN = 60000, DAY = 86400000;
+    function add(key, cat, name, icon, metric, need, unit) {
+      a.push({ key: key, cat: cat, name: name, icon: icon, metric: metric, need: need, unit: unit || '', div: 1 });
+    }
+    function addDiv(key, cat, name, icon, metric, need, unit, div) {
+      a.push({ key: key, cat: cat, name: name, icon: icon, metric: metric, need: need, unit: unit || '', div: div });
+    }
 
-    /* 전자시계 알람 */
-    { key: 'alarm-start', cat: '알람', metric: 'alarmStarts', label: '알람 시작', unit: '회',
-      need: [1, 5, 10, 25, 50],
-      names: ['알람 첫 울림', '시간 지킴이', '알람 단골', '분초 사냥꾼', '시간의 마법사'],
-      icons: ['⏰', '🕰️', '🔔', '⏳', '🪄'] },
+    /* === 데일리 (30) === */
+    add('d-streak', '데일리', '꾸준함의 화신', '🔥', 'stDaily', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('d-active', '데일리', '기록의 달인', '📆', 'activeDays', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('d-task-total', '데일리', '할 일 사냥꾼', '✅', 'tasksDone', [1, 5, 10, 25, 50, 100, 200], '개');
+    add('d-task-today', '데일리', '오늘의 할 일왕', '🎯', 'todayTasks', [1, 2, 3, 4, 5, 7, 10], '개');
+    add('d-task-days', '데일리', '할 일 개근러', '📝', 'taskDays', [1, 3, 5, 10, 20, 40, 80], '일');
+    add('d-task-best', '데일리', '오늘은 일꾼', '🏅', 'taskBestDay', [2, 4, 6, 8, 10, 12, 15], '개');
+    add('d-task-streak', '데일리', '할 일 루틴', '⚡', 'stTask', [1, 3, 5, 7, 14, 30, 60], '일');
+    add('d-task-week', '데일리', '이번 주 할 일', '🗂️', 'tasksWeek', [1, 3, 5, 10, 15, 25, 40], '개');
+    add('d-routine-total', '데일리', '루틴 장인', '🔄', 'routineDone', [1, 3, 7, 15, 30, 60, 100], '회');
+    add('d-routine-days', '데일리', '루틴 달력', '🌈', 'routineDays', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('d-routine-streak', '데일리', '루틴 지킴이', '🍀', 'stRoutine', [1, 2, 3, 5, 7, 14, 30], '일');
+    add('d-both-days', '데일리', '할 일도 루틴도', '🎀', 'bothDays', [1, 3, 5, 10, 20, 40, 80], '일');
+    add('d-taskoroutine-streak', '데일리', '생활 리듬', '🎵', 'stTaskOrRoutine', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('d-check-add', '데일리', '체크리스트 수집가', '📋', 'checkAdd', [1, 3, 5, 10, 20, 40, 80], '개');
+    add('d-check-done', '데일리', '체크 마스터', '✔️', 'checkDone', [1, 3, 5, 10, 20, 40, 80], '개');
+    add('d-check-total', '데일리', '체크 성실왕', '💯', 'checkTotal', [2, 6, 12, 25, 50, 100, 200], '개');
+    add('d-cal-notes', '데일리', '일정 예약자', '🗓️', 'calNotes', [1, 3, 5, 10, 20, 40, 80], '개');
+    add('d-cal-days', '데일리', '달력 지휘관', '📌', 'calNoteDays', [1, 3, 5, 10, 20, 40, 80], '일');
+    add('d-cal-special', '데일리', '기념일 수호자', '🎈', 'calSpecial', [1, 2, 4, 6, 10, 15, 25], '개');
+    add('d-cal-week', '데일리', '이번 주 일정', '🧭', 'calWeek', [1, 2, 3, 4, 5, 6, 8], '개');
+    add('d-task-cal', '데일리', '스케줄러', '🧷', 'taskCalCombo', [1, 5, 10, 25, 50, 100, 200], '개');
+    add('d-dday-far', '데일리', '먼 미래 설계자', '🏹', 'ddaysUpcoming', [7, 14, 30, 60, 90, 180, 365], '일');
+    add('d-dday-pass', '데일리', '디데이 완주', '🚩', 'ddayPassed', [1, 2, 3, 4, 6, 8, 12], '개');
+    add('d-weekend', '데일리', '주말에도 기록', '🛋️', 'weekendActive', [1, 2, 4, 6, 8, 12, 20], '일');
+    add('d-weekday', '데일리', '평일 기록왕', '💼', 'weekdayActive', [1, 3, 5, 10, 20, 40, 80], '일');
+    add('d-allround', '데일리', '올라운더의 하루', '🌟', 'allRoundDays', [1, 2, 4, 6, 9, 14, 21], '일');
+    add('d-two-domains', '데일리', '취향 저격 하루', '🎨', 'twoDomainsDays', [1, 3, 5, 10, 20, 40, 80], '일');
+    add('d-domains', '데일리', '만능 수집가', '🧩', 'domainsUsed', [2, 3, 4, 5, 6, 7, 9], '종');
+    add('d-total-logs', '데일리', '기록 제국', '📚', 'totalLogs', [5, 15, 30, 60, 120, 250, 500], '개');
+    add('d-active-today', '데일리', '오늘의 기록왕', '✨', 'todayDomains', [1, 2, 3, 4, 5, 6, 7], '종');
 
-    /* 5종 타이머 — 수면 */
-    { key: 'tm-sleep-time', cat: '타이머', metric: 'tm_sleep_time', div: 3600000, label: '수면 누적', unit: '시간',
-      need: [1, 10, 50, 100, 300],
-      names: ['꿀잠 입문', '숙면 루키', '꿀잠 요정', '수면 마스터', '꿈나라 왕'],
-      icons: ['😴', '🛏️', '🌙', '💤', '👑'] },
-    { key: 'tm-sleep-count', cat: '타이머', metric: 'tm_sleep_count', label: '수면 기록', unit: '회',
-      need: [1, 3, 7, 15, 30],
-      names: ['수면 기록 첫장', '잠 기록 수집가', '수면 분석가', '꿀잠 큐레이터', '수면 연대기'],
-      icons: ['📖', '📚', '🔍', '🗂️', '🌌'] },
-    { key: 'tm-sleep-streak', cat: '타이머', metric: 'tm_sleep_streak', label: '수면 연속', unit: '일',
-      need: [1, 3, 7, 14, 30],
-      names: ['수면 루틴 시작', '3일 꿀잠', '일주일 숙면', '2주 꿀잠', '한 달 꿀잠왕'],
-      icons: ['🌛', '💫', '🛌', '☁️', '👑'] },
-    /* 단식 */
-    { key: 'tm-fast-time', cat: '타이머', metric: 'tm_fast_time', div: 3600000, label: '단식 누적', unit: '시간',
-      need: [12, 24, 72, 168, 336], texts: ['12시간', '1일', '3일', '7일', '14일'],
-      names: ['단식 첫걸음', '공복 적응', '단식 러너', '공복 달인', '단식 그랜드마스터'],
-      icons: ['🥣', '⏳', '🏃', '💪', '🏆'] },
-    { key: 'tm-fast-count', cat: '타이머', metric: 'tm_fast_count', label: '단식 기록', unit: '회',
-      need: [1, 3, 7, 15, 30],
-      names: ['단식 기록', '공복 메모', '단식 트래커', '단식 장인', '단식 전설'],
-      icons: ['📝', '🗒️', '📈', '⚒️', '🌠'] },
-    { key: 'tm-fast-streak', cat: '타이머', metric: 'tm_fast_streak', label: '단식 연속', unit: '일',
-      need: [1, 3, 7, 14, 30],
-      names: ['단식 시작', '3일 공복', '일주일 단식', '2주 공복', '한 달 단식왕'],
-      icons: ['🌅', '🔥', '🧘', '🪐', '👑'] },
-    /* 운동 */
-    { key: 'tm-exercise-time', cat: '타이머', metric: 'tm_exercise_time', div: 3600000, label: '운동 누적', unit: '시간',
-      need: [0.5, 3, 10, 30, 100], texts: ['30분', '3시간', '10시간', '30시간', '100시간'],
-      names: ['운동 첫발', '가벼운 땀', '운동 루키', '체력 상승', '운동 마스터'],
-      icons: ['👟', '💧', '🏃', '💪', '🏆'] },
-    { key: 'tm-exercise-count', cat: '타이머', metric: 'tm_exercise_count', label: '운동 기록', unit: '회',
-      need: [1, 3, 7, 15, 30],
-      names: ['운동 기록 시작', '꾸준한 운동', '운동 일지', '트레이닝 로그', '운동 전설'],
-      icons: ['📝', '🎽', '📒', '🏋️', '🌟'] },
-    { key: 'tm-exercise-streak', cat: '타이머', metric: 'tm_exercise_streak', label: '운동 연속', unit: '일',
-      need: [1, 3, 7, 14, 30],
-      names: ['운동 시작', '3일 연속', '일주일 운동', '2주 연속', '한 달 운동왕'],
-      icons: ['🌱', '🔥', '🏅', '⚡', '👑'] },
-    /* 공부 */
-    { key: 'tm-study-time', cat: '타이머', metric: 'tm_study_time', div: 3600000, label: '공부 누적', unit: '시간',
-      need: [0.5, 3, 10, 30, 100], texts: ['30분', '3시간', '10시간', '30시간', '100시간'],
-      names: ['공부 첫 페이지', '집중 입문', '스터디 루키', '지식 탐험가', '공부 마스터'],
-      icons: ['📖', '✏️', '📚', '🧠', '🎓'] },
-    { key: 'tm-study-count', cat: '타이머', metric: 'tm_study_count', label: '공부 기록', unit: '회',
-      need: [1, 3, 7, 15, 30],
-      names: ['공부 기록', '노트 수집가', '스터디 트래커', '열공 기록장', '공부 전설'],
-      icons: ['🗒️', '📓', '📈', '🖊️', '🌟'] },
-    { key: 'tm-study-streak', cat: '타이머', metric: 'tm_study_streak', label: '공부 연속', unit: '일',
-      need: [1, 3, 7, 14, 30],
-      names: ['공부 시작', '3일 집중', '일주일 공부', '2주 연속', '한 달 공부왕'],
-      icons: ['🌱', '🔥', '🏅', '⚡', '👑'] },
-    /* 금주 */
-    { key: 'tm-alcohol-time', cat: '타이머', metric: 'tm_alcohol_time', div: 86400000, label: '금주 누적', unit: '일',
-      need: [1, 3, 7, 14, 30],
-      names: ['금주 첫날', '3일 금주', '일주일 금주', '2주 금주', '한 달 금주'],
-      icons: ['🌱', '🛡️', '💗', '✨', '🏆'] },
-    { key: 'tm-alcohol-count', cat: '타이머', metric: 'tm_alcohol_count', label: '금주 기록', unit: '회',
-      need: [1, 3, 7, 15, 30],
-      names: ['금주 기록', '금주 메모', '금주 트래커', '금주 장인', '금주 전설'],
-      icons: ['📝', '🗒️', '📈', '⚒️', '🌟'] },
-    { key: 'tm-alcohol-streak', cat: '타이머', metric: 'tm_alcohol_streak', label: '금주 연속', unit: '일',
-      need: [1, 3, 7, 14, 30],
-      names: ['금주 연속 시작', '3일 연속 금주', '일주일 연속 금주', '2주 연속 금주', '한 달 금주왕'],
-      icons: ['🌱', '🛡️', '💗', '✨', '👑'] },
+    /* === 전자시계 알람 (10) === */
+    add('al-starts', '알람', '알람 스타터', '⏰', 'alarmStarts', [1, 3, 5, 10, 25, 50, 100], '회');
+    add('al-finishes', '알람', '알람 마스터', '🔔', 'alarmFinishes', [1, 3, 5, 10, 25, 50, 100], '회');
+    add('al-total', '알람', '알람 연금술사', '🔮', 'alarmTotal', [2, 6, 12, 25, 50, 100, 200], '회');
+    add('al-days', '알람', '시간 지킴이', '🕰️', 'alarmDays', [1, 2, 3, 5, 7, 14, 30], '일');
+    add('al-streak', '알람', '알람 루틴', '⏳', 'alarmStreak', [1, 2, 3, 5, 7, 14, 30], '일');
+    add('al-week', '알람', '이번 주 알람', '📆', 'alarmWeek', [1, 2, 3, 4, 5, 6, 7], '일');
+    addDiv('al-long', '알람', '긴 알람 챌린저', '🪄', 'alarmMaxMs', [1, 5, 10, 15, 20, 30, 60], '분', MIN);
+    add('al-morning', '알람', '아침 알람러', '🌅', 'alarmMorning', [1, 3, 5, 10, 20, 40, 80], '회');
+    add('al-evening', '알람', '저녁 알람러', '🌆', 'alarmEvening', [1, 3, 5, 10, 20, 40, 80], '회');
+    add('al-night', '알람', '밤 알람러', '🌙', 'alarmNight', [1, 3, 5, 10, 20, 40, 80], '회');
 
-    /* 가계부 */
-    { key: 'ledger-expense', cat: '가계부', metric: 'ledgerExpense', label: '지출 누적', unit: '원',
-      need: [10000, 50000, 200000, 1000000, 3000000],
-      names: ['지출 새싹', '알뜰 소비', '가계부 루키', '소비 분석가', '재테크 달인'],
-      icons: ['🌱', '🛒', '🧾', '📊', '💰'] },
-    { key: 'ledger-income', cat: '가계부', metric: 'ledgerIncome', label: '수입 누적', unit: '원',
-      need: [10000, 100000, 500000, 2000000, 10000000],
-      names: ['첫 수입 기록', '수입 메모', '월급 정리', '수입 관리자', '머니 마스터'],
-      icons: ['🌅', '💵', '🗂️', '📈', '🏦'] },
-    { key: 'ledger-saving', cat: '가계부', metric: 'ledgerSaving', label: '저금 누적', unit: '원',
-      need: [10000, 100000, 500000, 2000000, 10000000],
-      names: ['저금 시작', '쌈짓돈', '저축 습관', '모으는 재미', '저금 왕'],
-      icons: ['🐷', '🪙', '🏦', '💎', '👑'] },
-    { key: 'ledger-out', cat: '가계부', metric: 'ledgerOut', label: '출금 누적', unit: '원',
-      need: [1000, 50000, 200000, 1000000, 3000000],
-      names: ['출금 첫 기록', '저금 인출', '출금 관리', '계획 지출', '출금 마스터'],
-      icons: ['💸', '🏧', '🧮', '📋', '🎯'] },
-    { key: 'ledger-balance', cat: '가계부', metric: 'ledgerBalance', label: '잔액', unit: '원',
-      need: [10000, 100000, 500000, 2000000, 5000000],
-      names: ['통장 플러스', '잔액 탄탄', '재정 안정', '여유 자금', '부자의 길'],
-      icons: ['➕', '🪨', '🛡️', '☕', '💎'] },
-    { key: 'ledger-days', cat: '가계부', metric: 'ledgerDays', label: '기록한 날', unit: '일',
-      need: [1, 5, 15, 30, 60],
-      names: ['가계부 첫날', '5일 기록', '보름 기록', '한 달 기록', '가계부 장인'],
-      icons: ['📅', '✏️', '🗓️', '📚', '🏆'] },
+    /* === 타이머 · 수면 (7) === */
+    addDiv('tm-sleep-hrs', '타이머', '꿀잠 수집가', '🌙', 'tm_sleep_ms', [1, 5, 10, 25, 50, 100, 200], '시간', HR);
+    add('tm-sleep-count', '타이머', '수면 기록장', '🛏️', 'tm_sleep_count', [1, 3, 5, 10, 20, 40, 80], '회');
+    add('tm-sleep-streak', '타이머', '숙면 루틴', '💤', 'tm_sleep_streak', [1, 3, 5, 7, 14, 30, 60], '일');
+    add('tm-sleep-days', '타이머', '꿀잠 달력', '🌌', 'tm_sleep_days', [1, 5, 10, 20, 40, 80, 150], '일');
+    addDiv('tm-sleep-best', '타이머', '통잠 달인', '😴', 'tm_sleep_best', [4, 5, 6, 7, 8, 9, 10], '시간', HR);
+    add('tm-sleep-evening', '타이머', '저녁 잠자리', '🌛', 'tm_sleep_evening', [1, 3, 5, 10, 20, 40, 80], '회');
+    add('tm-sleep-night', '타이머', '밤잠 수호자', '🦉', 'tm_sleep_night', [1, 3, 5, 10, 20, 40, 80], '회');
 
-    /* 뷰티 */
-    { key: 'beauty-water', cat: '뷰티', metric: 'water', label: '물 누적', unit: '잔',
-      need: [1, 10, 30, 60, 150],
-      names: ['물 한 모금', '수분 충전', '물 잘 마심', '수분 마스터', '물의 여신'],
-      icons: ['💧', '🥤', '🚰', '🌊', '👑'] },
-    { key: 'beauty-weigh', cat: '뷰티', metric: 'weigh', label: '체중 기록', unit: '회',
-      need: [1, 5, 10, 30, 60],
-      names: ['체중 첫 기록', '체중 체크', '체중 트래커', '몸 관리 달인', '체중 마스터'],
-      icons: ['⚖️', '📏', '📈', '💪', '🏆'] },
-    { key: 'beauty-inbody', cat: '뷰티', metric: 'inbody', label: '인바디 기록', unit: '회',
-      need: [1, 2, 5, 10, 20],
-      names: ['인바디 첫장', '몸속 탐험', '인바디 기록', '건강 분석가', '몸의 설계자'],
-      icons: ['📄', '🔬', '🧬', '🩺', '🧠'] },
-    { key: 'beauty-skin', cat: '뷰티', metric: 'skin', label: '피부 체크', unit: '회',
-      need: [1, 3, 7, 15, 30],
-      names: ['피부 첫 체크', '피부 관찰자', '피부 루틴', '피부 박사', '피부 천사'],
-      icons: ['🧴', '🔍', '✨', '🌸', '👑'] },
-    { key: 'beauty-products', cat: '뷰티', metric: 'products', label: '화장품 보유', unit: '종',
-      need: [5, 10, 15, 20, 25],
-      names: ['화장품 수집', '뷰티 루키', '룸 정리', '뷰티 컬렉터', '뷰티 마스터'],
-      icons: ['💄', '🧴', '🗄️', '💎', '👑'] },
+    /* === 타이머 · 단식 (6) === */
+    addDiv('tm-fast-hrs', '타이머', '공복 입문', '🥣', 'tm_fast_ms', [12, 24, 48, 100, 200, 400, 800], '시간', HR);
+    add('tm-fast-count', '타이머', '단식 기록관', '📝', 'tm_fast_count', [1, 3, 5, 10, 20, 40, 80], '회');
+    add('tm-fast-streak', '타이머', '단식 루틴', '🔥', 'tm_fast_streak', [1, 2, 3, 5, 7, 14, 30], '일');
+    add('tm-fast-days', '타이머', '공복 달력', '⏳', 'tm_fast_days', [1, 5, 10, 20, 40, 80, 150], '일');
+    addDiv('tm-fast-best', '타이머', '장거리 공복', '🌅', 'tm_fast_best', [12, 14, 16, 18, 20, 24, 48], '시간', HR);
+    add('tm-fast-evening', '타이머', '저녁부터 단식', '🍽️', 'tm_fast_evening', [1, 3, 5, 10, 20, 40, 80], '회');
 
-    /* 메모 */
-    { key: 'memo-count', cat: '메모', metric: 'memoCount', label: '메모장', unit: '개',
-      need: [1, 3, 5, 10, 20],
-      names: ['메모 첫장', '메모 수집가', '메모 정리', '메모 장인', '메모 제왕'],
-      icons: ['🗒️', '📝', '📚', '✒️', '👑'] },
+    /* === 타이머 · 운동 (7) === */
+    addDiv('tm-exercise-hrs', '타이머', '운동 첫발', '👟', 'tm_exercise_ms', [0.5, 2, 5, 10, 20, 50, 100], '시간', HR);
+    add('tm-exercise-count', '타이머', '운동 기록장', '🏃', 'tm_exercise_count', [1, 3, 5, 10, 20, 40, 80], '회');
+    add('tm-exercise-streak', '타이머', '운동 루틴', '💪', 'tm_exercise_streak', [1, 3, 5, 7, 14, 30, 60], '일');
+    add('tm-exercise-days', '타이머', '운동 달력', '📅', 'tm_exercise_days', [1, 3, 7, 14, 30, 60, 100], '일');
+    addDiv('tm-exercise-best', '타이머', '한 방 운동', '🏋️', 'tm_exercise_best', [10, 20, 30, 45, 60, 90, 120], '분', MIN);
+    add('tm-exercise-morning', '타이머', '아침 운동러', '🌅', 'tm_exercise_morning', [1, 3, 5, 10, 20, 40, 80], '회');
+    add('tm-exercise-evening', '타이머', '저녁 운동러', '🌆', 'tm_exercise_evening', [1, 3, 5, 10, 20, 40, 80], '회');
 
-    /* 댕댕이수첩 */
-    { key: 'pet-info', cat: '댕댕이수첩', metric: 'petInfo', label: '수첩 정보', unit: '칸',
-      need: [3, 6, 10, 15, 21],
-      names: ['댕댕이 입양', '수첩 시작', '견생 기록', '댕댕이 박사', '수첩 마스터'],
-      icons: ['🐶', '📔', '🐾', '🎓', '👑'] },
-    { key: 'pet-deworm', cat: '댕댕이수첩', metric: 'petDeworm', label: '구충 기록', unit: '회',
-      need: [1, 3, 6, 12, 24],
-      names: ['구충제 첫 약속', '3번 구충', '건강 지킴이', '구충 루틴', '구충 마스터'],
-      icons: ['💊', '📅', '🛡️', '🔄', '🏆'] },
-    { key: 'pet-heart', cat: '댕댕이수첩', metric: 'petHeart', label: '심장사상충 기록', unit: '회',
-      need: [1, 3, 6, 12, 24],
-      names: ['심장 첫 기록', '마음 지킴이', '사상충 예방', '예방 루틴', '심장 마스터'],
-      icons: ['❤️', '🩺', '💉', '🛡️', '👑'] },
+    /* === 타이머 · 공부 (7) === */
+    addDiv('tm-study-hrs', '타이머', '공부 첫 페이지', '📖', 'tm_study_ms', [0.5, 2, 5, 10, 25, 50, 100], '시간', HR);
+    add('tm-study-count', '타이머', '열공 기록장', '✏️', 'tm_study_count', [1, 3, 5, 10, 20, 40, 80], '회');
+    add('tm-study-streak', '타이머', '공부 루틴', '🧠', 'tm_study_streak', [1, 3, 5, 7, 14, 30, 60], '일');
+    add('tm-study-days', '타이머', '지식 달력', '📚', 'tm_study_days', [1, 3, 7, 14, 30, 60, 100], '일');
+    addDiv('tm-study-best', '타이머', '집중 달인', '🎓', 'tm_study_best', [10, 20, 30, 45, 60, 90, 120], '분', MIN);
+    add('tm-study-morning', '타이머', '아침 공부러', '🌅', 'tm_study_morning', [1, 3, 5, 10, 20, 40, 80], '회');
+    add('tm-study-night', '타이머', '밤 공부러', '🦉', 'tm_study_night', [1, 3, 5, 10, 20, 40, 80], '회');
 
-    /* 오피스 리스트 */
-    { key: 'office-list-add', cat: '리스트', metric: 'listAdd', label: '리스트 등록', unit: '개',
-      need: [1, 5, 10, 25, 50],
-      names: ['리스트 시작', '할 일 등록', '업무 정리', '리스트 달인', '업무 마스터'],
-      icons: ['📝', '📋', '🗂️', '🎯', '🏆'] },
-    { key: 'office-list-done', cat: '리스트', metric: 'listDone', label: '리스트 완료', unit: '개',
-      need: [1, 5, 10, 25, 50],
-      names: ['첫 완료', '척척 완료', '완료 러시', '성취 수집가', '완료 제왕'],
-      icons: ['✅', '☑️', '🚀', '🏅', '👑'] }
-  ];
+    /* === 타이머 · 금주 (5) === */
+    addDiv('tm-alcohol-time', '타이머', '금주 기록', '🛡️', 'tm_alcohol_ms', [1, 3, 7, 14, 30, 60, 100], '일', DAY);
+    add('tm-alcohol-count', '타이머', '금주 일지', '📖', 'tm_alcohol_count', [1, 3, 5, 10, 20, 40, 80], '회');
+    add('tm-alcohol-streak', '타이머', '금주 연속', '💗', 'tm_alcohol_streak', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('tm-alcohol-days', '타이머', '금주 달력', '🗓️', 'tm_alcohol_days', [1, 3, 7, 14, 30, 60, 100], '일');
+    addDiv('tm-alcohol-best', '타이머', '최장 금주', '🏆', 'tm_alcohol_best', [1, 3, 7, 14, 30, 60, 100], '일', DAY);
+
+    /* === 타이머 · 공용 (7) === */
+    add('tm-all-count', '타이머', '타이머 수집가', '⏱️', 'tm_all_count', [1, 5, 10, 25, 50, 100, 200], '회');
+    addDiv('tm-all-hrs', '타이머', '시간 부자', '💎', 'tm_all_ms', [1, 10, 25, 50, 100, 200, 400], '시간', HR);
+    add('tm-all-days', '타이머', '타이머 달력', '🗂️', 'tm_all_days', [1, 5, 10, 20, 40, 80, 150], '일');
+    add('tm-all-streak', '타이머', '타이머 연속', '🔗', 'tm_all_streak', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('tm-multi-days', '타이머', '멀티 타이머', '🎛️', 'tm_multi_days', [1, 2, 4, 6, 9, 14, 21], '일');
+    add('tm-weekend', '타이머', '주말 타이머', '🏖️', 'tm_weekend', [1, 3, 5, 10, 20, 40, 80], '회');
+    addDiv('tm-today', '타이머', '오늘의 타이머', '⏲️', 'tm_today_min', [10, 30, 60, 120, 240, 480, 720], '분', MIN);
+
+    /* === 가계부 (33) === */
+    add('lg-exp-sum', '가계부', '지출 기록러', '🧾', 'lgExpenseSum', [1000, 10000, 50000, 200000, 500000, 1000000, 3000000], '원');
+    add('lg-inc-sum', '가계부', '수입 관리자', '💵', 'lgIncomeSum', [10000, 100000, 300000, 500000, 1000000, 3000000, 10000000], '원');
+    add('lg-sav-sum', '가계부', '저금왕', '🐷', 'lgSavingSum', [1000, 10000, 50000, 100000, 300000, 500000, 1000000], '원');
+    add('lg-out-sum', '가계부', '출금 매니저', '🏧', 'lgOutSum', [1000, 10000, 50000, 100000, 300000, 500000, 1000000], '원');
+    add('lg-count', '가계부', '가계부 입문', '📒', 'lgCount', [1, 5, 10, 25, 50, 100, 200], '건');
+    add('lg-exp-count', '가계부', '지출 정복', '🛒', 'lgExpenseCount', [1, 5, 10, 25, 50, 100, 200], '건');
+    add('lg-inc-count', '가계부', '수입 체크', '🌅', 'lgIncomeCount', [1, 2, 5, 10, 20, 50, 100], '건');
+    add('lg-sav-count', '가계부', '저축 버릇', '🪙', 'lgSavingCount', [1, 2, 5, 10, 20, 40, 80], '건');
+    add('lg-out-count', '가계부', '출금 이해', '💸', 'lgOutCount', [1, 2, 5, 10, 20, 40, 80], '건');
+    add('lg-days', '가계부', '가계부 개근', '📅', 'lgDays', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('lg-streak', '가계부', '연속 가계부', '🔥', 'lgStreak', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('lg-max-exp', '가계부', '큰 지출도 기록', '💳', 'lgMaxExpense', [1000, 5000, 10000, 30000, 50000, 100000, 300000], '원');
+    add('lg-max-inc', '가계부', '목돈 기록', '💰', 'lgMaxIncome', [10000, 50000, 100000, 300000, 500000, 1000000, 3000000], '원');
+    add('lg-budget', '가계부', '예산 설계자', '📐', 'lgBudget', [10000, 100000, 300000, 500000, 1000000, 2000000, 5000000], '원');
+    add('lg-fixed', '가계부', '고정지출 파악', '📌', 'lgFixedCount', [1, 2, 3, 4, 5, 6, 8], '개');
+    add('lg-fixed-sum', '가계부', '고정지출 합계', '🧮', 'lgFixedSum', [10000, 30000, 50000, 100000, 200000, 400000, 800000], '원');
+    add('lg-weekend', '가계부', '주말 결산러', '🛋️', 'lgWeekend', [1, 3, 5, 10, 20, 40, 80], '건');
+    add('lg-night', '가계부', '밤 결산러', '🌙', 'lgNight', [1, 3, 5, 10, 20, 40, 80], '건');
+    add('lg-morning', '가계부', '아침 결산러', '🌅', 'lgMorning', [1, 3, 5, 10, 20, 40, 80], '건');
+    add('lg-multi-days', '가계부', '올인원 가계부', '🎨', 'lgMultiDays', [1, 3, 5, 10, 20, 40, 80], '일');
+    add('lg-sav-days', '가계부', '저금한 날', '🌱', 'lgSavingDays', [1, 3, 5, 10, 20, 40, 80], '일');
+    add('lg-inc-days', '가계부', '월급날 정리', '💼', 'lgIncomeDays', [1, 2, 3, 5, 8, 12, 20], '일');
+    add('lg-out-days', '가계부', '출금한 날', '🧾', 'lgOutDays', [1, 2, 3, 5, 8, 12, 20], '일');
+    add('lg-balance', '가계부', '흑자 지킴이', '🏦', 'lgBalance', [10000, 50000, 100000, 300000, 500000, 1000000, 3000000], '원');
+    add('lg-month-days', '가계부', '이번 달 결산왕', '🗓️', 'lgMonthDays', [1, 3, 5, 10, 15, 20, 25], '일');
+    add('lg-week-days', '가계부', '주간 가계부', '📆', 'lgWeekDays', [1, 2, 3, 4, 5, 6, 7], '일');
+    add('lg-small', '가계부', '알뜰 기록', '🔍', 'lgSmall', [1, 5, 10, 25, 50, 100, 200], '건');
+    add('lg-big', '가계부', '큰맘 소비', '🛍️', 'lgBig', [1, 2, 5, 10, 20, 40, 80], '건');
+    add('lg-text', '가계부', '꼼꼼 내역', '✒️', 'lgText', [1, 5, 10, 25, 50, 100, 200], '건');
+    add('lg-today', '가계부', '오늘 가계부', '✏️', 'lgToday', [1, 2, 3, 4, 5, 6, 8], '건');
+    add('lg-month-saving', '가계부', '이번 달 저금', '💎', 'lgMonthSaving', [1000, 5000, 10000, 30000, 50000, 100000, 300000], '원');
+    add('lg-exp-streak', '가계부', '지출 연속', '📉', 'lgExpStreak', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('lg-sav-streak', '가계부', '저금 연속', '🐖', 'lgSavStreak', [1, 2, 3, 5, 7, 14, 30], '일');
+
+    /* === 뷰티 (31) === */
+    add('bt-water-sum', '뷰티', '수분 충전', '💧', 'waterSum', [8, 30, 80, 200, 400, 800, 1500], '잔');
+    add('bt-water-days', '뷰티', '물 마신 날', '🥤', 'waterDays', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('bt-water8-days', '뷰티', '물 8잔 달성', '🚰', 'water8Days', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('bt-water-streak', '뷰티', '물 연속', '🌊', 'waterStreak', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('bt-water8-streak', '뷰티', '8잔 연속', '🏄', 'water8Streak', [1, 2, 3, 5, 7, 14, 30], '일');
+    add('bt-water-best', '뷰티', '물 폭풍', '🧊', 'waterBestDay', [8, 9, 10, 12, 14, 16, 20], '잔');
+    add('bt-water-today', '뷰티', '오늘 물', '🥛', 'waterToday', [1, 2, 3, 4, 5, 6, 8], '잔');
+    add('bt-water-month', '뷰티', '이번 달 수분', '🫧', 'waterMonthSum', [8, 30, 60, 100, 150, 200, 300], '잔');
+    add('bt-water8-month', '뷰티', '이번 달 8잔', '🌈', 'waterMonth8', [1, 3, 5, 7, 10, 14, 20], '일');
+    add('bt-water-week', '뷰티', '이번 주 물', '🗓️', 'waterWeek', [1, 2, 3, 4, 5, 6, 7], '일');
+    add('bt-weigh-count', '뷰티', '체중 기록러', '⚖️', 'weighCount', [1, 3, 7, 15, 30, 60, 100], '회');
+    add('bt-weigh-streak', '뷰티', '체중 연속', '📏', 'weighStreak', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('bt-weigh-month', '뷰티', '이번 달 체중', '🗓️', 'weighMonth', [1, 2, 3, 5, 7, 10, 15], '회');
+    add('bt-weigh-week', '뷰티', '이번 주 체중', '📊', 'weighWeek', [1, 2, 3, 4, 5, 6, 7], '회');
+    add('bt-inbody-count', '뷰티', '인바디 분석가', '🔬', 'inbodyCount', [1, 2, 4, 6, 9, 12, 18], '회');
+    add('bt-inbody-month', '뷰티', '이번 달 인바디', '🧬', 'inbodyMonth', [1, 2, 3, 4, 5, 6, 8], '회');
+    add('bt-skin-count', '뷰티', '피부 관찰자', '🧴', 'skinCount', [1, 3, 7, 15, 30, 45, 60], '회');
+    add('bt-skin-streak', '뷰티', '피부 체크 연속', '✨', 'skinStreak', [1, 3, 7, 14, 30, 45, 60], '일');
+    add('bt-skin-month', '뷰티', '이번 달 피부', '🌸', 'skinMonth', [1, 2, 3, 5, 7, 10, 15], '회');
+    add('bt-skin-week', '뷰티', '이번 주 피부', '🪞', 'skinWeek', [1, 2, 3, 4, 5, 6, 7], '일');
+    add('bt-products', '뷰티', '뷰티 컬렉터', '💄', 'productsDelta', [1, 2, 3, 5, 8, 12, 20], '종');
+    add('bt-beauty-days', '뷰티', '뷰티 루틴', '💖', 'beautyDays', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('bt-beauty-streak', '뷰티', '뷰티 연속', '🎀', 'beautyStreak', [1, 3, 7, 14, 30, 60, 100], '일');
+    add('bt-water-skin', '뷰티', '수분+피부 케어', '🌷', 'waterSkinDays', [1, 3, 5, 10, 20, 40, 80], '일');
+    add('bt-sleep-water', '뷰티', '잘 자고 물 마시기', '💫', 'sleepWaterDays', [1, 2, 4, 6, 9, 14, 21], '일');
+    add('bt-move-water', '뷰티', '운동+수분', '🏃', 'moveWaterDays', [1, 2, 4, 6, 9, 14, 21], '일');
+    add('bt-sleep7-streak', '뷰티', '7시간 숙면', '🛌', 'sleep7Streak', [1, 3, 5, 7, 14, 30, 60], '일');
+    add('bt-sleep7-days', '뷰티', '숙면 달성일', '🌙', 'sleep7Days', [1, 3, 5, 10, 20, 40, 80], '일');
+    add('bt-skin-sleep', '뷰티', '잘 자고 피부 체크', '🌜', 'skinSleepDays', [1, 2, 4, 6, 9, 14, 21], '일');
+    add('bt-selfcare', '뷰티', '셀프케어 실천', '🧖', 'selfCareDays', [1, 3, 5, 10, 20, 40, 80], '일');
+    add('bt-selfcare-streak', '뷰티', '셀프케어 연속', '🌺', 'stSelfCare', [1, 3, 5, 7, 14, 30, 60], '일');
+
+    /* === 메모 (16) === */
+    add('memo-new', '메모', '메모 첫장', '🗒️', 'memoNew', [1, 2, 3, 5, 8, 12, 20], '개');
+    add('memo-note', '메모', '글 메모 수집가', '📝', 'memoNewNote', [1, 2, 3, 5, 8, 12, 20], '개');
+    add('memo-check', '메모', '체크 메모 수집가', '☑️', 'memoNewCheck', [1, 2, 3, 5, 8, 12, 20], '개');
+    add('memo-items', '메모', '체크리스트 빌더', '📋', 'memoNewItems', [1, 3, 5, 10, 20, 40, 80], '개');
+    add('memo-max-items', '메모', '긴 체크리스트', '🪜', 'memoNewMaxItems', [3, 5, 8, 10, 15, 20, 30], '개');
+    add('memo-big-check', '메모', '알찬 체크리스트', '🧺', 'memoBigCheck', [1, 2, 3, 4, 5, 6, 8], '개');
+    add('memo-long', '메모', '장문 메모', '📜', 'memoNewLong', [1, 2, 3, 4, 5, 6, 8], '개');
+    add('memo-chars', '메모', '메모 부자', '✍️', 'memoCharsDelta', [50, 200, 500, 1000, 2000, 4000, 8000], '자');
+    add('memo-new-chars', '메모', '새 메모의 힘', '💬', 'memoNewChars', [30, 100, 300, 600, 1200, 2500, 5000], '자');
+    add('memo-done', '메모', '체크 완료왕', '✅', 'memoDoneDelta', [1, 5, 10, 25, 50, 100, 200], '개');
+    add('memo-max-chars', '메모', '한 편의 메모', '📖', 'memoNewMaxChars', [20, 50, 100, 200, 400, 800, 1500], '자');
+    add('memo-text', '메모', '내용 있는 메모', '🖊️', 'memoNewText', [1, 2, 3, 5, 8, 12, 20], '개');
+    add('memo-both', '메모', '메모와 체크 둘 다', '🎯', 'memoNewBoth', [1, 2, 3, 4, 5, 6, 8], '쌍');
+    add('memo-habit', '메모', '메모 습관', '🗂️', 'memoHabit', [1, 3, 5, 10, 20, 40, 80], '개');
+    add('memo-cal', '메모', '기록의 달인', '🧷', 'memoCalCombo', [1, 5, 10, 25, 50, 100, 200], '개');
+    add('memo-pack', '메모', '생각 정리팩', '🎁', 'memoPack', [2, 10, 25, 50, 100, 200, 400], '개');
+
+    /* === 댕댕이수첩 (19) === */
+    add('pet-fields', '댕댕이수첩', '수첩 채우기', '🐶', 'petFieldsDelta', [1, 3, 5, 8, 12, 16, 21], '칸');
+    add('pet-chars', '댕댕이수첩', '우리 아이 소개', '💌', 'petCharsDelta', [10, 30, 60, 100, 200, 300, 500], '자');
+    add('pet-deworm', '댕댕이수첩', '구충제 챙기기', '💊', 'dewormDelta', [1, 2, 3, 5, 7, 10, 15], '회');
+    add('pet-heart', '댕댕이수첩', '심장사상충 예방', '❤️', 'heartDelta', [1, 2, 3, 5, 7, 10, 15], '회');
+    add('pet-care', '댕댕이수첩', '댕댕이 건강 지킴', '🩺', 'petCareDelta', [1, 2, 4, 6, 9, 12, 18], '회');
+    add('pet-kero-deworm', '댕댕이수첩', '케로 구충', '🐕', 'petKeroDeworm', [1, 2, 3, 4, 5, 6, 8], '회');
+    add('pet-vero-deworm', '댕댕이수첩', '베로 구충', '🐩', 'petVeroDeworm', [1, 2, 3, 4, 5, 6, 8], '회');
+    add('pet-peanut-deworm', '댕댕이수첩', '땅콩 구충', '🐭', 'petPeanutDeworm', [1, 2, 3, 4, 5, 6, 8], '회');
+    add('pet-kero-heart', '댕댕이수첩', '케로 심장', '💗', 'petKeroHeart', [1, 2, 3, 4, 5, 6, 8], '회');
+    add('pet-vero-heart', '댕댕이수첩', '베로 심장', '💞', 'petVeroHeart', [1, 2, 3, 4, 5, 6, 8], '회');
+    add('pet-peanut-heart', '댕댕이수첩', '땅콩 심장', '💖', 'petPeanutHeart', [1, 2, 3, 4, 5, 6, 8], '회');
+    add('pet-kero-fields', '댕댕이수첩', '케로 프로필', '📔', 'petKeroFields', [1, 2, 3, 4, 5, 6, 7], '칸');
+    add('pet-vero-fields', '댕댕이수첩', '베로 프로필', '📗', 'petVeroFields', [1, 2, 3, 4, 5, 6, 7], '칸');
+    add('pet-peanut-fields', '댕댕이수첩', '땅콩 프로필', '📘', 'petPeanutFields', [1, 2, 3, 4, 5, 6, 7], '칸');
+    add('pet-record-days', '댕댕이수첩', '챙긴 날', '📅', 'petRecordDays', [1, 2, 3, 5, 7, 10, 15], '일');
+    add('pet-kero-care', '댕댕이수첩', '케로 케어', '🦴', 'petKeroCare', [1, 2, 4, 6, 9, 12, 18], '회');
+    add('pet-vero-care', '댕댕이수첩', '베로 케어', '🎀', 'petVeroCare', [1, 2, 4, 6, 9, 12, 18], '회');
+    add('pet-peanut-care', '댕댕이수첩', '땅콩 케어', '🌼', 'petPeanutCare', [1, 2, 4, 6, 9, 12, 18], '회');
+    add('pet-master', '댕댕이수첩', '수첩 마스터', '🏆', 'petMaster', [1, 5, 10, 15, 25, 40, 60], '개');
+
+    /* === 오피스 리스트 (22) === */
+    add('wl-added', '리스트', '리스트 정리왕', '🗒️', 'wlAdded', [1, 3, 5, 10, 20, 40, 80], '개');
+    add('wl-done', '리스트', '완료 제왕', '✅', 'wlDone', [1, 3, 5, 10, 20, 40, 80], '개');
+    add('wl-flow', '리스트', '리스트 성실왕', '🎯', 'wlFlow', [2, 6, 12, 25, 50, 100, 200], '개');
+    add('wl-due', '리스트', '기한 지킴이', '📅', 'wlDue', [1, 2, 4, 6, 10, 15, 25], '개');
+    add('wl-done-due', '리스트', '약속 완료', '🤝', 'wlDoneDue', [1, 2, 4, 6, 10, 15, 25], '개');
+    add('wl-due-early', '리스트', '기한 전 완료', '⏱️', 'wlDueEarly', [1, 2, 4, 6, 10, 15, 25], '개');
+    add('wl-same-day', '리스트', '당일 완료', '💨', 'wlSameDay', [1, 2, 4, 6, 10, 15, 25], '개');
+    add('wl-insta', '리스트', '인스타 리스트', '📸', 'wlInsta', [1, 2, 4, 6, 10, 15, 25], '개');
+    add('wl-blog', '리스트', '블로그 리스트', '✏️', 'wlBlog', [1, 2, 4, 6, 10, 15, 25], '개');
+    add('wl-channels', '리스트', '양쪽 채널 준비', '📣', 'wlChannels', [1, 3, 5, 10, 20, 40, 80], '개');
+    add('wl-amt', '리스트', '금액 기입', '💰', 'wlAmt', [1, 2, 4, 6, 10, 15, 25], '개');
+    add('wl-amt-sum', '리스트', '리스트 금액 합산', '🧾', 'wlAmtSum', [1000, 5000, 10000, 30000, 50000, 100000, 300000], '원');
+    add('wl-amt-high', '리스트', '고액 리스트', '💎', 'wlAmtHigh', [1, 2, 3, 4, 5, 6, 8], '개');
+    add('wl-done-amt', '리스트', '완료 금액', '💵', 'wlDoneAmtSum', [1000, 5000, 10000, 30000, 50000, 100000, 300000], '원');
+    add('wl-platforms', '리스트', '플랫폼 수집가', '🛍️', 'wlPlatforms', [1, 2, 3, 4, 5, 6, 8], '종');
+    add('wl-title-long', '리스트', '꼼꼼한 제목', '🔎', 'wlTitleLong', [1, 2, 4, 6, 10, 15, 25], '개');
+    add('wl-done-days', '리스트', '완료한 날', '🗓️', 'wlDoneDays', [1, 2, 3, 5, 7, 14, 30], '일');
+    add('wl-done-streak', '리스트', '리스트 연속 완료', '🔥', 'wlDoneStreak', [1, 2, 3, 5, 7, 14, 30], '일');
+    add('wl-done-best', '리스트', '오늘은 정리왕', '🏅', 'wlDoneBestDay', [1, 2, 3, 4, 5, 6, 8], '개');
+    add('wl-today', '리스트', '오늘 완료', '⚡', 'wlToday', [1, 2, 3, 4, 5, 6, 8], '개');
+    add('wl-week', '리스트', '이번 주 완료', '📆', 'wlThisWeek', [1, 2, 3, 4, 5, 6, 8], '개');
+    add('wl-combo', '리스트', '업무와 살림', '⚖️', 'wlCombo', [1, 5, 10, 25, 50, 100, 200], '개');
+
+    return a;
+  })();
 
   function ttNeedText(need, unit) {
     var n = Number(need) || 0;
@@ -16400,70 +17126,77 @@
     return v + (unit || '');
   }
 
+  /* 저장할 때마다 조용히 해금 단계 · 누적 기록을 갱신해요 */
   function titlesRefreshQuiet() {
+    titlesEnsureBase();
     var st = titlesState();
+    var changed = ttTallyUpdate(st);
     var ctx = titleCtx();
-    var changed = false;
-    var now = Date.now();
-    TT_CHAINS.forEach(function (ch) {
-      var div = Number(ch.div) || 1;
-      var cur = (Number(ctx[ch.metric]) || 0) / div;
-      for (var i = 0; i < ch.need.length; i++) {
-        if (cur >= ch.need[i]) {
-          var id = ch.key + '-' + (i + 1);
-          if (!st.unlocked[id]) { st.unlocked[id] = now; changed = true; }
-        }
-      }
-    });
+    var i, j;
+    for (i = 0; i < TT_CHAINS.length; i++) {
+      var ch = TT_CHAINS[i];
+      var v = (Number(ctx[ch.metric]) || 0) / (Number(ch.div) || 1);
+      var lv = 0;
+      for (j = 0; j < ch.need.length; j++) if (v >= ch.need[j] - 1e-9) lv = j + 1;
+      if (lv > (Number(st.unlocked[ch.key]) || 0)) { st.unlocked[ch.key] = lv; changed = true; }
+    }
     return changed;
   }
 
   function titlesEvaluate() {
+    titlesEnsureBase();
     var st = titlesState();
-    titlesRefreshQuiet();
     var ctx = titleCtx();
     var out = [];
     TT_CHAINS.forEach(function (ch) {
       var div = Number(ch.div) || 1;
-      var raw = (Number(ctx[ch.metric]) || 0) / div;
-      for (var i = 0; i < ch.need.length; i++) {
-        var id = ch.key + '-' + (i + 1);
-        var need = ch.need[i];
-        /* 한 번 달성한 칭호는 기록이 바뀌어도 해금 상태를 유지해요 */
-        var on = raw >= need || !!st.unlocked[id];
-        out.push({
-          id: id, cat: ch.cat, lv: i + 1, max: ch.need.length,
-          name: ch.names[i] || ch.label, icon: ch.icons[i] || '🏅',
-          label: ch.label, unit: ch.unit || '',
-          need: need, cur: on ? need : raw,
-          targetText: ch.texts ? ch.texts[i] : ttNeedText(need, ch.unit),
-          on: on
-        });
-      }
+      var cur = Math.max(0, Number(ctx[ch.metric]) || 0) / div;
+      var computed = 0;
+      for (var i = 0; i < ch.need.length; i++) if (cur >= ch.need[i] - 1e-9) computed = i + 1;
+      var saved = Math.min(7, Math.max(0, Math.round(Number(st.unlocked[ch.key]) || 0)));
+      var lv = Math.max(computed, saved);
+      var nextNeed = lv < ch.need.length ? ch.need[lv] : ch.need[ch.need.length - 1];
+      out.push({
+        id: ch.key, cat: ch.cat, name: ch.name, icon: ch.icon,
+        lv: lv, max: 7, on: lv >= 1,
+        cur: cur, unit: ch.unit || '', lead: ch.cat,
+        nextNeed: nextNeed, nextLv: lv < 7 ? lv + 1 : 7,
+        nextText: ttNeedText(nextNeed, ch.unit),
+        curText: lv >= 7 ? ttNeedText(nextNeed, ch.unit) : ttCurText(Math.min(cur, nextNeed), ch.unit)
+      });
     });
     return out;
   }
 
   function titlesShowcaseHtml() {
     var st = titlesState();
+    titlesRefreshQuiet();
     var list = titlesEvaluate();
     var total = list.length;
-    var got = 0;
-    list.forEach(function (x) { if (x.on) got++; });
+    var got = 0, lvSum = 0;
+    list.forEach(function (x) { if (x.lv >= 1) got++; lvSum += x.lv; });
     var rep = st.rep;
     var repOk = false;
-    if (rep) list.forEach(function (x) { if (x.id === rep && x.on) repOk = true; });
+    if (rep) list.forEach(function (x) { if (x.id === rep && x.lv >= 1) repOk = true; });
     if (!repOk) rep = '';
-    var html = '<div class="tt-head"><b class="tt-title">🏆 칭호 진열장</b><span class="tt-count">획득 <b>' + got + '</b> / ' + total + '</span></div>';
+    var html = '<div class="tt-head">'
+      + '<b class="tt-title">🏆 칭호 진열장</b>'
+      + '<span class="tt-count">획득 <b>' + got + '</b> / ' + total + '<em>Lv <b>' + lvSum + '</b> / ' + (total * 7) + '</em></span>'
+      + '</div>';
     html += '<div class="tt-grid">';
     list.forEach(function (x) {
       var isRep = rep === x.id;
-      html += '<button type="button" class="tt-card tt-lv' + x.lv + (x.on ? ' on' : ' off') + (isRep ? ' rep' : '') + '" data-kh="tt-rep" data-id="' + esc(x.id) + '" data-cat="' + esc(x.cat) + '" aria-pressed="' + (isRep ? 'true' : 'false') + '" aria-label="' + esc(x.name + ' · ' + x.label + ' ' + x.targetText + (isRep ? ' · 대표칭호' : '')) + '">';
-      html += '<span class="tt-cond">' + esc(x.label + ' ' + x.targetText) + '</span>';
+      var isMax = x.lv >= 7;
+      var pct = isMax ? 100 : Math.max(0, Math.min(100, Math.round((x.cur / x.nextNeed) * 100)));
+      var aria = x.name + ' · Lv.' + x.lv + ' · ' + (isMax ? '최고 단계 ' + x.nextText : '다음 Lv.' + x.nextLv + ' ' + x.nextText);
+      html += '<button type="button" class="tt-card tt-lv' + x.lv + (x.lv >= 1 ? ' on' : ' off') + (isRep ? ' rep' : '') + '" data-kh="tt-rep" data-id="' + esc(x.id) + '" data-cat="' + esc(x.cat) + '" aria-pressed="' + (isRep ? 'true' : 'false') + '" aria-label="' + esc(aria) + '">';
+      html += '<span class="tt-lvbadge">Lv.' + x.lv + '</span>';
       html += '<span class="tt-ico"><span class="tt-e">' + x.icon + '</span><i class="tt-sp s1">✦</i><i class="tt-sp s2">✧</i><i class="tt-sp s3">✷</i></span>';
       html += '<span class="tt-name">' + esc(x.name) + '</span>';
+      html += '<span class="tt-next">' + esc(isMax ? '최고 Lv.7 · ' + x.nextText : '다음 Lv.' + x.nextLv + ' · ' + x.nextText) + '</span>';
+      html += '<span class="tt-bar"' + (isMax ? ' data-max="1"' : '') + '><i style="width:' + pct + '%"></i></span>';
+      html += '<span class="tt-prog' + (isMax ? ' done' : '') + '">' + esc(isMax ? '만렙 달성' : x.curText + ' / ' + x.nextText) + '</span>';
       if (isRep) html += '<span class="tt-rep-tag">대표칭호</span>';
-      html += '<span class="tt-prog' + (x.on ? ' done' : '') + '">' + (x.on ? '✓ 달성' : esc(ttCurText(x.cur, x.unit) + ' / ' + x.targetText)) + '</span>';
       html += '</button>';
     });
     html += '</div>';
@@ -16476,7 +17209,7 @@
     list.forEach(function (x) { if (x.id === id) found = x; });
     if (!found) return;
     var st = titlesState();
-    if (!found.on) { toast('아직 달성하지 못한 칭호예요'); return; }
+    if (found.lv < 1) { toast('아직 Lv.1이 되지 않은 칭호예요'); return; }
     if (st.rep === id) {
       st.rep = '';
       save();
@@ -18362,6 +19095,7 @@
       + '<textarea name="text" class="prm-ta" rows="12" spellcheck="false" placeholder="내용">' + esc(it ? prmText(it) : '') + '</textarea></div>';
     openSheet({
       title: it ? '프롬포트 수정' : '새 프롬포트',
+      tall: true,
       body: body,
       onDelete: it ? function () {
         state.prompts = promptsOf().filter(function (x) { return x.id !== it.id; });
