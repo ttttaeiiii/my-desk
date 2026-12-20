@@ -14986,11 +14986,43 @@
   }
 
   /* ---- 예전 수면(state.sleep.days) · 단식(state.diet.fast) 기록과 맞추기 ---- */
+  /* 날짜 경계(자정 00:00)로 구간을 날짜별로 나눠요 — 하루 최대 24시간 */
+  function tmSplitRange(startMs, endMs, out) {
+    var s = Number(startMs), e = Number(endMs);
+    if (!(s > 0 && e > s)) return out;
+    var cur = new Date(s);
+    var guard = 0;
+    while (cur.getTime() < e && guard < 5000) {
+      guard++;
+      var y = cur.getFullYear(), m = cur.getMonth(), d = cur.getDate();
+      var dayStart = new Date(y, m, d, 0, 0, 0, 0).getTime();
+      var dayEnd = new Date(y, m, d + 1, 0, 0, 0, 0).getTime();
+      var segS = Math.max(s, dayStart);
+      var segE = Math.min(e, dayEnd);
+      if (segE > segS) {
+        var k = y + '-' + pad2(m + 1) + '-' + pad2(d);
+        out[k] = (out[k] || 0) + (segE - segS);
+      }
+      if (!(dayEnd > dayStart)) break;
+      cur = new Date(dayEnd);
+    }
+    return out;
+  }
+  function tmRecDateMap(r) {
+    var out = {};
+    if (!r) return out;
+    var ms = Number(r.ms) || 0;
+    if (r.start > 0 && r.end > r.start) tmSplitRange(r.start, r.end, out);
+    else if (r.date && ms > 0) out[r.date] = (out[r.date] || 0) + ms;
+    return out;
+  }
+  function tmRefreshDatesForRec(tid, rec) {
+    var m = tmRecDateMap(rec);
+    Object.keys(m).forEach(function (k) { tmRefreshDay(tid, k); });
+  }
   function tmDayTotalMs(tid, key, withRunning) {
-    var sum = 0;
-    (timersOf().recs[tid] || []).forEach(function (r) { if (r.date === key) sum += Number(r.ms) || 0; });
-    if (withRunning && key === todayKey()) sum += tmElapsed(tid);
-    return sum;
+    var map = tmTotalsByDay(tid, withRunning);
+    return Number(map[key]) || 0;
   }
   function tmSleepRefreshDay(key) {
     var total = tmDayTotalMs('sleep', key, false);
@@ -15131,7 +15163,7 @@
       };
       t.recs[tid].push(rec);
       if (t.recs[tid].length > TM_MAX_RECS) t.recs[tid] = t.recs[tid].slice(-TM_MAX_RECS);
-      tmRefreshDay(tid, rec.date);
+      tmRefreshDatesForRec(tid, rec);
     }
     tmSyncRunLegacy(tid);
     save();
@@ -15456,33 +15488,65 @@
     else d = new Date(d.getFullYear() + dir, 0, 1);
     tmDetail.anchor = dayKey(d);
   }
-  function tmTotalsByDay(tid) {
+  function tmTotalsByDay(tid, includeRunning) {
     var out = {};
-    (timersOf().recs[tid] || []).forEach(function (r) {
-      if (r && r.date) out[r.date] = (out[r.date] || 0) + (Number(r.ms) || 0);
+    var t = timersOf();
+    (t.recs[tid] || []).forEach(function (r) {
+      var m = tmRecDateMap(r);
+      Object.keys(m).forEach(function (k) { out[k] = (out[k] || 0) + m[k]; });
     });
-    var el = tmElapsed(tid);
-    if (el > 0) { var k = todayKey(); out[k] = (out[k] || 0) + el; }
+    /* 진행 중인 타이머는 startAt ~ now 를 자정 기준으로 날짜별 분할 (오늘은 자정~지금) */
+    if (includeRunning !== false) {
+      var run = t.run[tid] || { startAt: 0, baseMs: 0 };
+      var now = Date.now();
+      if (run.startAt > 0) tmSplitRange(run.startAt, now, out);
+      else if (run.baseMs > 0) tmSplitRange(now - run.baseMs, now, out);
+    }
+    Object.keys(out).forEach(function (k) { if (out[k] > 86400000) out[k] = 86400000; });
     return out;
+  }
+  function tmDayBounds(key) {
+    var p = String(key || '').split('-');
+    var y = Number(p[0]), m = Number(p[1]) - 1, d = Number(p[2]);
+    var s = new Date(y, m, d, 0, 0, 0, 0).getTime();
+    var e = new Date(y, m, d + 1, 0, 0, 0, 0).getTime();
+    return { start: s, end: e };
   }
   function tmSessionsOn(tid, key) {
     var out = [];
-    (timersOf().recs[tid] || []).forEach(function (r) {
-      if (r.date === key) out.push({ id: r.id, start: r.start, end: r.end, ms: r.ms });
-    });
-    if (key === todayKey()) {
-      var el = tmElapsed(tid);
-      if (el > 0) {
-        var now = Date.now();
-        out.push({ id: '', start: now - el, end: now, ms: el, running: true });
+    var b = tmDayBounds(key);
+    var t = timersOf();
+    (t.recs[tid] || []).forEach(function (r) {
+      if (!r) return;
+      var ms = Number(r.ms) || 0;
+      if (r.start > 0 && r.end > r.start) {
+        /* 여러 날에 걸친 기록은 이 날짜의 몫만 잘라서 보여 줘요 */
+        var s = Math.max(r.start, b.start), e = Math.min(r.end, b.end);
+        if (e > s) out.push({ id: r.id, start: s, end: e, ms: e - s });
+      } else if (r.date === key && ms > 0) {
+        out.push({ id: r.id, start: r.start, end: r.end, ms: ms });
       }
+    });
+    /* 진행 중(또는 멈춰 둔) 타이머가 이 날짜에 걸친 시간 */
+    var run = t.run[tid] || { startAt: 0, baseMs: 0 };
+    var now = Date.now();
+    var rStart = 0;
+    if (run.startAt > 0) rStart = run.startAt;
+    else if (run.baseMs > 0) rStart = now - run.baseMs;
+    if (rStart > 0 && rStart < b.end && now > b.start) {
+      var rs = Math.max(rStart, b.start), re = Math.min(now, b.end);
+      if (re > rs) out.push({ id: '', start: rs, end: re, ms: re - rs, running: run.startAt > 0 });
     }
-    out.sort(function (a, b) { return (a.start || 0) - (b.start || 0); });
+    out.sort(function (a, b2) { return (a.start || 0) - (b2.start || 0); });
     return out;
   }
   function tmSessionWhen(s) {
     if (s.running && s.start > 0) return tmClockHM(s.start) + ' ~ 지금';
-    if (s.start > 0 && s.end > 0) return tmClockHM(s.start) + ' ~ ' + tmClockHM(s.end);
+    if (s.start > 0 && s.end > 0) {
+      var ed = new Date(s.end);
+      if (ed.getHours() === 0 && ed.getMinutes() === 0 && (s.end - s.start) >= 86400000 - 60000) return tmClockHM(s.start) + ' ~ 24:00';
+      return tmClockHM(s.start) + ' ~ ' + tmClockHM(s.end);
+    }
     return '기록';
   }
   function tmDetailModel() {
@@ -15779,15 +15843,15 @@
     var target = null;
     recs.forEach(function (r) { if (r.id === rid) target = r; });
     if (!target) return;
-    var oldDate = target.date;
+    var oldDates = tmRecDateMap(target);
     if (ms <= 0) {
       timersOf().recs[tmEdit.tm] = recs.filter(function (r) { return r.id !== rid; });
-      tmRefreshDay(tmEdit.tm, oldDate);
+      Object.keys(oldDates).forEach(function (k) { tmRefreshDay(tmEdit.tm, k); });
     } else {
       target.ms = ms;
       if (nd) target.date = nd;
-      tmRefreshDay(tmEdit.tm, oldDate);
-      if (target.date !== oldDate) tmRefreshDay(tmEdit.tm, target.date);
+      Object.keys(oldDates).forEach(function (k) { tmRefreshDay(tmEdit.tm, k); });
+      tmRefreshDatesForRec(tmEdit.tm, target);
     }
     save();
     tmPaintAll();
@@ -15801,8 +15865,9 @@
     var target = null;
     recs.forEach(function (r) { if (r.id === rid) target = r; });
     if (!target) return;
+    var delDates = tmRecDateMap(target);
     timersOf().recs[tmEdit.tm] = recs.filter(function (r) { return r.id !== rid; });
-    tmRefreshDay(tmEdit.tm, target.date);
+    Object.keys(delDates).forEach(function (k) { tmRefreshDay(tmEdit.tm, k); });
     save();
     tmPaintAll();
     renderTmEdit();
@@ -16012,7 +16077,8 @@
       recs.forEach(function (r) {
         if (!r) return;
         total += Number(r.ms) || 0;
-        if (r.date) { dates[r.date] = 1; active[r.date] = 1; }
+        var dm = tmRecDateMap(r);
+        Object.keys(dm).forEach(function (k) { dates[k] = 1; active[k] = 1; });
       });
       var run = t.run[tid] || { startAt: 0, baseMs: 0 };
       var el = tmElapsed(tid);
