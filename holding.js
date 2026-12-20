@@ -10901,6 +10901,7 @@
       + '있을 때는 때도 때하면 거예요 거죠 거야 건데 안전한 위험한 크게 낮은 필수 보면 와서 주는 해줄 데도 없어도 없으면 아이 보호자 보호자님 집사 우리';
     var o = {};
     raw.split(/\s+/).forEach(function (w) { if (w) o[w] = 1; });
+    DOG_IDEA_GENERIC.forEach(function (w) { o[w] = 1; });
     return o;
   })();
   var DOG_IDEA_PARTICLES = ['에서는', '에서도', '에게는', '한테는', '으로는', '으로도', '까지는', '부터는', '에서', '에게', '한테', '으로', '까지', '부터', '처럼', '같이', '보다', '이나', '이라도', '이라는', '이란', '라는', '은', '는', '이', '가', '을', '를', '에', '의', '도', '와', '과', '로', '만', '나', '야', '아'];
@@ -11023,10 +11024,10 @@
     if (sa.n === sb.n) return true;
     if (sa.n.length >= 8 && sb.n.length >= 8 && (sa.n.indexOf(sb.n) >= 0 || sb.n.indexOf(sa.n) >= 0)) return true;
     if (sa.t.length && sb.t.length) {
-      var common = 0;
+      var common = 0, usedB = {};
       for (var i = 0; i < sa.t.length; i++) {
         for (var j = 0; j < sb.t.length; j++) {
-          if (dogIdeaTokenMatch(sa.t[i], sb.t[j])) { common++; break; }
+          if (!usedB[j] && dogIdeaTokenMatch(sa.t[i], sb.t[j])) { common++; usedB[j] = 1; break; }
         }
       }
       var mn = Math.min(sa.t.length, sb.t.length), mx = Math.max(sa.t.length, sb.t.length);
