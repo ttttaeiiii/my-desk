@@ -16429,7 +16429,8 @@
       for (var i = 0; i < ch.need.length; i++) {
         var id = ch.key + '-' + (i + 1);
         var need = ch.need[i];
-        var on = raw >= need;
+        /* 한 번 달성한 칭호는 기록이 바뀌어도 해금 상태를 유지해요 */
+        var on = raw >= need || !!st.unlocked[id];
         out.push({
           id: id, cat: ch.cat, lv: i + 1, max: ch.need.length,
           name: ch.names[i] || ch.label, icon: ch.icons[i] || '🏅',
