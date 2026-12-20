@@ -11300,12 +11300,6 @@
     html += '<form class="wk-src-add" data-kh-form="src-add" data-note="' + esc(note.id) + '" autocomplete="off">'
       + '<input type="text" name="topic" maxlength="80" placeholder="주제" aria-label="주제">'
       + '<button type="submit">등록</button></form>';
-    html += '<div class="wk-acts">'
-      + '<button type="button" class="wk-order' + (srcSel && !wkBusy ? ' on' : '') + '" data-kh="src-order"'
-      + (srcSel && !wkBusy ? '' : ' disabled aria-disabled="true"') + '>업무지시</button>'
-      + '<button type="button" class="wk-stop' + (running ? ' on' : '') + '" data-kh="wk-stop" aria-label="작업 중지"'
-      + (running ? '' : ' disabled aria-disabled="true"') + '>업무중지</button>'
-      + '</div>';
     /* 주제 목록 — 적은 차례대로 */
     html += '<div class="wk-src-list">';
     if (!items.length) html += '<p class="kh-empty-row">아직 주제가 없어요 · 위에 적고 등록해 보세요</p>';
@@ -11337,10 +11331,16 @@
         html += '<button type="button" class="wk-open-done" data-kh="wk-go-done">' + (run.topic ? '글감분석에서 보기' : '제품 분석에서 보기') + '</button>';
       }
       if (run.status === 'stopped') {
-        html += '<div class="wk-halted">중지했어요 · 다시 하려면 위의 업무지시를 눌러 주세요</div>';
+        html += '<div class="wk-halted">중지했어요 · 다시 하려면 시작을 눌러 주세요</div>';
       }
       html += '</div>';
     }
+    /* 시작 / 중지 — 오른쪽 아래 둥 떠 있는 버튼 (스크롤해도 그 자리) */
+    var canStart = !!(srcSel && !wkBusy);
+    html += running
+      ? '<button type="button" class="wk-fab stop on" data-kh="wk-stop">중지</button>'
+      : '<button type="button" class="wk-fab start' + (canStart ? ' on' : '') + '" data-kh="src-order"'
+        + (canStart ? '' : ' disabled aria-disabled="true"') + '>시작</button>';
     html += '</div>';
     return html;
   }
@@ -11700,7 +11700,7 @@
     stage = wkStageNorm(stage);
     var rows = wkAnalysisRows(stage, 'pending');
     var html = '<div class="wk-cards">';
-    if (!rows.length) html += '<p class="kh-empty-row">아직 올라온 분석이 없어요 · 업무지시를 보내면 여기로 올라와요</p>';
+    if (!rows.length) html += '<p class="kh-empty-row">아직 올라온 분석이 없어요 · 시작을 누르면 여기로 올라와요</p>';
     rows.forEach(function (row) {
       html += '<details class="wk-cres" data-wkc="' + esc(row.id) + '"' + (wkCardOpen[row.id] || rows.length === 1 ? ' open' : '') + '>'
         + '<summary><b>' + esc(row.title) + '</b><em>' + esc((row.brand ? row.brand + ' · ' : '') + fileTime(row.at)) + '</em></summary>'

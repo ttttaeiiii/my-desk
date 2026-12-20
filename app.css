@@ -5838,6 +5838,33 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 }
 .wk-idea-empty{margin:2px 0;font-size:10.5px;font-weight:800;color:#a2909a}
 
+/* 2026-12-20 — 소재 탭 시작/중지 둥 떠 있는 버튼 (오른쪽 아래 고정) */
+.wk-src{padding-bottom:78px}
+.wk-fab{
+  position:fixed;right:18px;bottom:max(20px, calc(env(safe-area-inset-bottom,0px) + 14px));
+  z-index:11000;width:68px;height:68px;padding:0;border-radius:50%;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-family:inherit;font-size:14.5px;font-weight:900;letter-spacing:-.03em;line-height:1;
+  color:#4d327a;border:2.5px solid rgba(122,90,170,.55);
+  background:linear-gradient(180deg,#eef4ff 0%,#dcc9fb 100%);
+  box-shadow:0 3px 0 rgba(122,90,170,.32),0 10px 20px rgba(120,100,140,.22);
+  cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+.wk-fab:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(169,143,216,.4),0 3px 0 rgba(122,90,170,.32)}
+.wk-fab:active:not([disabled]){transform:translateY(2px);box-shadow:0 1px 0 rgba(122,90,170,.32)}
+.wk-fab.start:not(.on),.wk-fab[disabled]{
+  color:#9a8fa4;border-color:rgba(120,110,140,.28);cursor:default;opacity:.82;
+  background:linear-gradient(180deg,#f5f2fa,#e8e2ef);
+  box-shadow:0 2px 0 rgba(120,110,140,.16),0 6px 12px rgba(120,100,140,.12);
+}
+.wk-fab.stop.on{
+  color:#a53b52;border-color:#c9586d;background:linear-gradient(180deg,#ffe7ed,#ffd2dd);
+  box-shadow:0 3px 0 rgba(180,70,95,.3),0 10px 20px rgba(180,70,95,.22);
+}
+@media (max-width:430px){
+  .wk-fab{width:62px;height:62px;font-size:13.5px}
+}
+
 /* ⑤ 알림 — 옮겨 온 메모장(자주 쓰는 문구 · 소스 · 내 메모) */
 .kk-alert-notes{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .kk-pop-body > .phrase-acc + .phrase-acc{margin-top:6px}
@@ -5883,6 +5910,7 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   .ow-side .kk-pop-body .dday-grid{max-width:1100px;grid-template-columns:repeat(3,minmax(0,180px));justify-content:start}
   .wk-acts{max-width:720px}
   .wk-acts .wk-order,.wk-acts .wk-stop,.wk-acts .wk-copy-btn{flex:0 0 auto;min-width:96px}
+  .wk-fab{right:22px}
 }
 /* 알림 탭 — 알림 · 자주 쓰는 문구 · 메모장을 한 칸에, PC에서는 2열 */
 .kk-alert-wrap{display:flex;flex-direction:column;gap:8px}
