@@ -16017,8 +16017,18 @@
       var el = tmElapsed(tid);
       total += el;
       var count = recs.length + (el > 0 ? 1 : 0);
-      if (run.startAt > 0 || run.baseMs > 0) {
-        /* 진행 중인 타이머는 오늘도 기록한 날로 */
+      if (run.startAt > 0) {
+        /* 진행 중인 타이머 — 시작한 날부터 오늘까지 연속 일수에 넣어요 */
+        var d0 = new Date(run.startAt);
+        var guard = 0;
+        var curD = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate());
+        while (guard < 4000) {
+          dates[dayKey(curD)] = 1;
+          var nx = addDays(curD, 1);
+          if (nx.getTime() > Date.now()) break;
+          curD = nx; guard++;
+        }
+      } else if (run.baseMs > 0) {
         dates[todayKey()] = 1;
       }
       c['tm_' + tid + '_time'] = total;
@@ -16199,7 +16209,7 @@
       icons: ['📝', '🗒️', '📈', '⚒️', '🌟'] },
     { key: 'tm-alcohol-streak', cat: '타이머', metric: 'tm_alcohol_streak', label: '금주 연속', unit: '일',
       need: [1, 3, 7, 14, 30],
-      names: ['금주 시작', '3일 금주', '일주일 금주', '2주 금주', '한 달 금주왕'],
+      names: ['금주 연속 시작', '3일 연속 금주', '일주일 연속 금주', '2주 연속 금주', '한 달 금주왕'],
       icons: ['🌱', '🛡️', '💗', '✨', '👑'] },
 
     /* 가계부 */
