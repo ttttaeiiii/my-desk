@@ -6858,3 +6858,88 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .ttd-step.now .ttd-stepstate{color:#7b5aa8}
 .ttd-note{margin:0;font-size:10px;font-weight:700;color:#a99bb8;line-height:1.5;text-align:center}
 .routine-list .row{user-select:none;-webkit-user-select:none}
+
+/* =========================================================
+   2026-12-20 — 칭호 획득·승진 축하 배너 (상단 슬라이드 + 반짝임 + 꽃가루)
+   ========================================================= */
+.ttc-layer{
+  position:fixed;left:0;right:0;top:0;z-index:15000;
+  display:flex;justify-content:center;pointer-events:none;
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 0;
+}
+.ttc-layer[hidden]{display:none}
+.ttc-stage{position:relative;width:100%;max-width:430px}
+.ttc-banner{
+  position:relative;display:flex;align-items:stretch;
+  transform:translateY(-140%);opacity:0;
+  transition:transform .42s cubic-bezier(.2,1.35,.4,1),opacity .22s ease;
+  pointer-events:none;
+}
+.ttc-layer.show .ttc-banner{transform:translateY(0);opacity:1;pointer-events:auto}
+.ttc-card{
+  flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:11px;text-align:left;
+  padding:11px 40px 11px 12px;border-radius:20px;
+  border:1.6px solid rgba(255,255,255,.95);
+  background:linear-gradient(135deg,#fff 0%,#fff6fb 46%,#f3f0ff 78%,#eef8ff 100%);
+  box-shadow:0 0 0 1.5px rgba(210,170,230,.4),0 14px 34px rgba(150,110,180,.3),0 4px 12px rgba(150,110,180,.18);
+  color:#4d3a5c;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  animation:ttcGlow 2.2s ease-in-out infinite;
+}
+.ttc-card:active{transform:translateY(1px)}
+.ttc-ico{
+  flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
+  background:conic-gradient(from 210deg,#ffe0ef,#fff4c9,#d9f6e3,#d6e9ff,#ecdfff,#ffe0ef);
+  box-shadow:0 0 0 2px #fff,0 4px 12px rgba(180,140,220,.35);
+}
+.ttc-e{font-size:23px;line-height:1;filter:drop-shadow(0 1px 2px rgba(120,80,140,.25))}
+.ttc-text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ttc-kicker{font-size:11px;font-weight:900;letter-spacing:-.01em;color:#b0558a}
+.ttc-name{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:14px;font-weight:900;letter-spacing:-.02em;color:#4d3a5c;line-height:1.25}
+.ttc-name b{font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.ttc-name em{font-style:normal;flex:none;font-size:10.5px;font-weight:900;color:#fff;background:linear-gradient(120deg,#c594e8,#8fb6ee);padding:2px 7px;border-radius:999px;box-shadow:0 2px 6px rgba(150,110,210,.3)}
+.ttc-more{flex:none;font-size:10px;font-weight:900;color:#8a6aa8;background:rgba(255,255,255,.85);border:1.2px solid rgba(170,140,210,.45);padding:1px 7px;border-radius:999px}
+.ttc-sub{font-size:11px;font-weight:700;color:#8a778f;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ttc-x{
+  position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;
+  display:grid;place-items:center;font-size:11px;font-weight:900;color:#a48aae;
+  background:rgba(255,255,255,.82);box-shadow:0 1px 5px rgba(150,120,170,.22);
+}
+.ttc-fx{position:absolute;left:0;right:0;top:50%;height:0;pointer-events:none}
+.ttc-sp{position:absolute;font-style:normal;font-size:13px;line-height:1;opacity:0;color:#ffd56b;text-shadow:0 0 6px rgba(255,200,120,.85)}
+.ttc-layer.show .ttc-sp{animation:ttcTw 1.25s ease-in-out infinite}
+.ttc-sp.s1{left:-6px;top:-34px;color:#ffd56b;animation-delay:.05s}
+.ttc-sp.s2{right:-4px;top:-30px;color:#ffb3d6;animation-delay:.35s;font-size:11px}
+.ttc-sp.s3{left:8%;top:-48px;color:#b9a6ff;animation-delay:.6s;font-size:10px}
+.ttc-sp.s4{right:10%;top:-46px;color:#ffd56b;animation-delay:.15s;font-size:10px}
+.ttc-sp.s5{left:-2px;bottom:-30px;color:#a8e3c4;animation-delay:.45s;font-size:11px}
+.ttc-sp.s6{right:0;bottom:-28px;color:#ffb3d6;animation-delay:.75s;font-size:12px}
+.ttc-cf{
+  position:absolute;left:50%;top:50%;width:7px;height:7px;border-radius:2px;
+  opacity:0;transform:translate(-50%,-50%) scale(.4);
+}
+.ttc-layer.show .ttc-cf{animation:ttcFly 1.05s cubic-bezier(.16,.72,.34,1) forwards}
+@keyframes ttcFly{
+  0%{opacity:0;transform:translate(-50%,-50%) scale(.35) rotate(0deg)}
+  12%{opacity:1}
+  70%{opacity:1}
+  100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1) rotate(var(--rot))}
+}
+@keyframes ttcTw{
+  0%,100%{opacity:0;transform:scale(.5) rotate(-12deg)}
+  50%{opacity:1;transform:scale(1.15) rotate(10deg)}
+}
+@keyframes ttcGlow{
+  0%,100%{box-shadow:0 0 0 1.5px rgba(210,170,230,.4),0 14px 34px rgba(150,110,180,.3),0 4px 12px rgba(150,110,180,.18)}
+  50%{box-shadow:0 0 0 2.5px rgba(220,170,240,.6),0 14px 38px rgba(160,110,200,.42),0 0 22px rgba(210,170,255,.45)}
+}
+@media (max-width:360px){
+  .ttc-card{gap:8px;padding:9px 34px 9px 9px}
+  .ttc-ico{width:38px;height:38px}
+  .ttc-e{font-size:20px}
+  .ttc-name{font-size:12.5px}
+  .ttc-sub{font-size:10px}
+}
+@media (prefers-reduced-motion:reduce){
+  .ttc-banner{transition:opacity .2s ease}
+  .ttc-layer.show .ttc-sp,.ttc-layer.show .ttc-cf,.ttc-card{animation:none!important}
+}

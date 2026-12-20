@@ -10074,6 +10074,15 @@
      19. 시작
   --------------------------------------------------------- */
   K.renderTalk = renderTalk;
+  /* 2026-12-20 — 칭호 축하 배너를 누르면 케톡 > 칭호 진열장으로 바로 열어요 */
+  K.showTitles = function () {
+    talkScreen = 'titles';
+    talkTab = 'friends';
+    chatFilter = 'dm';
+    openKey = '';
+    if (K.openBriefing) K.openBriefing();
+    renderTalk();
+  };
   K.renderHoldingRoom = renderHoldingRoom;
   /* 통합 검색에서 케로홀딩스 기록을 누르면 그 서랍·칸을 바로 펼쳐요 */
   /* x게시판 등에서 '재무 부서 서랍을 펼쳐 줘' 하고 부를 때 — 그 방으로 가서 서랍을 편다 */

@@ -1317,6 +1317,51 @@
     return out;
   }
 
+  /* 2026-12-20 — 나이트·샤워 루틴 추천 항목 10개씩
+     · 사용자가 아직 아무것도 넣지 않은 초기 상태일 때만 한 번 채워요
+     · routineSeeded261220 표시가 남으면 지운 뒤에도 다시 채우지 않아요 */
+  var ROUTINE_SEED_261220 = {
+    night: [
+      '내일 할 일 1~2가지 미리 적어두기',
+      '나이트 스킨케어 · 목주름 케어 바르기',
+      '립밤 · 핸드크림 · 큐티클 오일 바르기',
+      '케로·베로 물그릇 씻고 새 물 갈아주기',
+      '잠들기 전 실내 환기 5분 & 가습 확인',
+      '폰 충전기 꽂고 블루라이트 줄이기',
+      '따뜻한 물 반 컵 마시고 화장실 다녀오기',
+      '어깨 · 승모근 · 종아리 가볍게 풀기',
+      '내일 입을 옷·가방 한곳에 챙겨두기',
+      '수면 타이머 누르고 불 끄기'
+    ],
+    shower: [
+      '미지근한 물로 두피 먼저 충분히 불리기',
+      '약산성 샴푸 거품 내서 두피 마사지하기',
+      '트리트먼트 2~3분 방치 후 꼼꼼히 헹구기',
+      '세안은 자극 없이 미온수로 마무리하기',
+      '바디워시 후 물기 톡톡 두드려 닦기',
+      '물기 마르기 전 3분 안에 바디로션 바르기',
+      '두피부터 찬바람·미지근한 바람으로 말리기',
+      '긴 머리 끝부분 헤어에센스 발라주기',
+      '샤워실 머리카락 치우고 환풍기 켜기',
+      '수건 젖은 채 두지 말고 빨래바구니에 넣기'
+    ]
+  };
+  function routineSeedIfNeeded(base, saved) {
+    if (saved && saved.routineSeeded261220) { base.routineSeeded261220 = true; return base; }
+    var rt = (base && base.routineTasks && typeof base.routineTasks === 'object') ? base.routineTasks : null;
+    if (!rt) return base;
+    ['night', 'shower'].forEach(function (g) {
+      var arr = Array.isArray(rt[g]) ? rt[g] : [];
+      if (arr.length) return;   /* 사용자가 이미 넣어 둔 항목은 그대로 둬요 */
+      ROUTINE_SEED_261220[g].forEach(function (text, i) {
+        arr.push({ id: 'rt-' + g + '-seed-' + (i + 1), text: text, note: '' });
+      });
+      rt[g] = arr;
+    });
+    base.routineSeeded261220 = true;
+    return base;
+  }
+
   /* 1번 방 데일리 '체크' 칸 — 내가 적어 둔 항목은 글자·체크 상태 그대로 살려요 */
   function normalizeDailyChecks(src) {
     var out = { items: [] };
@@ -1435,6 +1480,7 @@
       /* 2026-12-20 — 루틴 탭: 오늘의 업로드 체크(최근 30일 보관) · 나이트/샤워 루틴 항목(모닝은 state.tasks 그대로) */
       routineUpload: defaultRoutineUpload(),
       routineTasks: { night: [], shower: [] },
+      routineSeeded261220: false,
       routines: DEFAULT_ROUTINES.map(function (r, i) {
         return { id: 'r' + (i + 1), weekday: r.weekday, title: r.title, note: r.note, everyOtherWeek: r.everyOtherWeek };
       }),
@@ -1572,10 +1618,10 @@
     var base = defaultState();
     var raw = null;
     try { raw = window.localStorage.getItem(KEY); } catch (e) { raw = null; }
-    if (!raw) return base;
+    if (!raw) return routineSeedIfNeeded(base, null);
     var saved = null;
-    try { saved = JSON.parse(raw); } catch (e) { return base; }
-    if (!saved || typeof saved !== 'object') return base;
+    try { saved = JSON.parse(raw); } catch (e) { return routineSeedIfNeeded(base, null); }
+    if (!saved || typeof saved !== 'object') return routineSeedIfNeeded(base, null);
 
     ['tasks', 'routines', 'specials', 'products', 'days', 'weeks', 'quads', 'ddays', 'ddayOrder', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList'].forEach(function (k) {
       if (saved[k] !== undefined && saved[k] !== null) base[k] = saved[k];
@@ -1687,6 +1733,7 @@
     /* 2026-12-20 — 루틴 탭 업로드 체크 · 나이트/샤워 루틴 항목 */
     base.routineUpload = normalizeRoutineUpload(saved.routineUpload || base.routineUpload);
     base.routineTasks = normalizeRoutineTasks(saved.routineTasks || base.routineTasks);
+    routineSeedIfNeeded(base, saved);
     pruneRoutineUpload(base.routineUpload);
 
     /* 1번 방 케로베로 수첩 · 2번 방 다이어트 존 — 저장본을 안전하게 다듬어요 */
@@ -4367,6 +4414,47 @@
   }
 
   /* ---------------------------------------------------------
+     2026-12-20 — 공용 접이식 카드 (데일리 '체크'와 같은 모양·동작)
+     · 제목을 누르면 접히고 펴져요. 접힘 상태는 이 기기에 기억해 둡니다.
+  --------------------------------------------------------- */
+  var FOLD_OPEN_KEY = 'kk-fold-open-v1';
+  var foldOpenCache = null;
+  function foldOpenMap() {
+    if (foldOpenCache !== null) return foldOpenCache;
+    foldOpenCache = {};
+    try {
+      var raw = window.localStorage.getItem(FOLD_OPEN_KEY);
+      var o = raw ? JSON.parse(raw) : null;
+      if (o && typeof o === 'object') foldOpenCache = o;
+    } catch (e) { foldOpenCache = {}; }
+    return foldOpenCache;
+  }
+  function foldOpen(key) {
+    var m = foldOpenMap();
+    if (m[key] === undefined) return true;   /* 처음 한 번은 펼쳐서 보여 줘요 */
+    return !!m[key];
+  }
+  function setFoldOpen(key, on) {
+    var m = foldOpenMap();
+    m[key] = !!on;
+    try { window.localStorage.setItem(FOLD_OPEN_KEY, JSON.stringify(m)); } catch (e) { /* 무시 */ }
+  }
+  function foldHeadHtml(key, name, countHtml, addHtml) {
+    var open = foldOpen(key);
+    var html = '<div class="sec-title dc-head">';
+    html += '<button type="button" class="dc-fold" data-act="fold-toggle" data-fold="' + esc(key)
+      + '" aria-expanded="' + (open ? 'true' : 'false')
+      + '" aria-label="' + esc(name) + ' ' + (open ? '접기' : '펼치기') + '">';
+    html += '<span class="dc-chev" aria-hidden="true">' + (open ? '\u25be' : '\u25b8') + '</span>';
+    html += '<span class="dc-name">' + esc(name) + '</span>';
+    if (countHtml) html += countHtml;
+    html += '</button>';
+    html += addHtml || '';
+    html += '</div>';
+    return html;
+  }
+
+  /* ---------------------------------------------------------
      2026-12-20 — 데일리 > 루틴 탭
      · 오늘의 업로드(콘텐츠 체크): 블로그 1~5 · 인스타 릴스 · 유튜브 쇼츠 · 클립 영상 · 클립 피드 · 먹스타(이틀 주기)
      · 루틴 체크리스트 3종: 모닝(기존 state.tasks · d.tasks 그대로) · 나이트 · 샤워
@@ -4417,8 +4505,13 @@
     var doneMap = routineDoneMap(group);
     var items = routineItems(group);
     var consDue = (group === 'morning') ? dailyConsDue() : [];
-    var html = '<div class="sec-title">' + routineGroupLabel(group)
-      + '<button class="sec-add" data-act="add-task" data-group="' + group + '">＋ 추가</button></div>';
+    var doneN = 0;
+    items.forEach(function (t) { if (doneMap[t.id]) doneN++; });
+    var gKey = 'routine-' + group;
+    var gCount = items.length ? ('<small class="dc-count' + (doneN === items.length ? ' all' : '') + '">' + doneN + '/' + items.length + '</small>') : '';
+    var html = foldHeadHtml(gKey, routineGroupLabel(group), gCount,
+      '<button class="sec-add" data-act="add-task" data-group="' + group + '">＋ 추가</button>');
+    html += '<div class="dc-body" data-fold-body="' + gKey + '"' + (foldOpen(gKey) ? '' : ' hidden') + '>';
     html += '<ul class="list routine-list" id="routine-list-' + group + '">';
     consDue.forEach(function (x) {
       var note = x.cycle + '일 주기 · ' + (x.gap === 0 ? '오늘 교체' : 'D+' + (-x.gap) + ' 지남');
@@ -4444,6 +4537,7 @@
       html += '</li>';
     });
     html += '</ul>';
+    html += '</div>';
     return html;
   }
 
@@ -4559,11 +4653,14 @@
 
     /* 매일 할 일 카드는 2026-12-20 루틴 탭 > '모닝'으로 옮겼어요 (DAILY에서는 빠짐) */
 
-    /* 이번 주 루틴 */
-    var routines = '<div class="sec-title">이번 주 루틴<button class="sec-add" data-act="add-routine">＋ 추가</button></div>';
+    /* 이번 주 루틴 — '체크'처럼 접었다 폈다 해요 */
+    var week = state.routines.slice();
+    var routines = foldHeadHtml('daily-routines', '이번 주 루틴',
+      (week.length ? '<small class="dc-count">' + week.length + '개</small>' : ''),
+      '<button class="sec-add" data-act="add-routine">＋ 추가</button>');
+    routines += '<div class="dc-body" data-fold-body="daily-routines"' + (foldOpen('daily-routines') ? '' : ' hidden') + '>';
     routines += '<ul class="list">';
     /* 이번 주 루틴 — 사용자가 꾹 눌러 정한 차례대로 보여 줘요 */
-    var week = state.routines.slice();
     if (!week.length) {
       routines += '<li class="row"><div class="row-main"><span class="row-note">요일 루틴이 없어요.</span></div></li>';
     }
@@ -4590,10 +4687,14 @@
       routines += '</li>';
     });
     routines += '</ul>';
+    routines += '</div>';
     parts.routines = routines;
 
-    /* 특별한 일정 */
-    var specials = '<div class="sec-title">특별한 일정<button class="sec-add" data-act="add-special">＋ 추가</button></div>';
+    /* 특별한 일정 — '체크'처럼 접었다 폈다 해요 */
+    var specials = foldHeadHtml('daily-specials', '특별한 일정',
+      (state.specials.length ? '<small class="dc-count">' + state.specials.length + '개</small>' : ''),
+      '<button class="sec-add" data-act="add-special">＋ 추가</button>');
+    specials += '<div class="dc-body" data-fold-body="daily-specials"' + (foldOpen('daily-specials') ? '' : ' hidden') + '>';
     specials += '<ul class="list special-card">';
     if (!state.specials.length) {
       specials += '<li class="row"><div class="row-main"><span class="row-note">특별한 일정이 없어요.</span></div></li>';
@@ -4642,6 +4743,7 @@
       specials += '</li>';
     });
     specials += '</ul>';
+    specials += '</div>';
     parts.specials = specials;
 
     paintRoom('1', parts);
@@ -11476,6 +11578,20 @@
         closeBriefing();
         break;
 
+      /* ---- 2026-12-20 — 칭호 획득·승진 축하 배너 ---- */
+      case 'ttc-open': {
+        ttCelebHide();
+        try {
+          if (window.KH && KH.showTitles) KH.showTitles();
+          else openBriefing();
+        } catch (eTtO) { /* 무시 */ }
+        break;
+      }
+      case 'ttc-close': {
+        ttCelebHide();
+        break;
+      }
+
       /* ---- 앱 안 확인 모달 ---- */
       case 'ask-ok':
         closeAsk(true);
@@ -12173,6 +12289,27 @@
         el.setAttribute('aria-label', '체크 ' + (dcWillOpen ? '접기' : '펼치기'));
         var dcChev = el.querySelector('.dc-chev');
         if (dcChev) dcChev.textContent = dcWillOpen ? '\u25be' : '\u25b8';
+        break;
+      }
+      /* ---- 2026-12-20 — 공용 접이식 카드(특별한 일정·이번 주 루틴·모닝·나이트·샤워) ---- */
+      case 'fold-toggle': {
+        var fKey = el.getAttribute('data-fold') || '';
+        if (!fKey) break;
+        var fWillOpen = !foldOpen(fKey);
+        setFoldOpen(fKey, fWillOpen);
+        var fBodies = document.querySelectorAll('.dc-body[data-fold-body="' + fKey + '"]');
+        Array.prototype.forEach.call(fBodies, function (fb) {
+          if (fWillOpen) fb.removeAttribute('hidden');
+          else fb.setAttribute('hidden', '');
+        });
+        var fBtns = document.querySelectorAll('[data-act="fold-toggle"][data-fold="' + fKey + '"]');
+        Array.prototype.forEach.call(fBtns, function (bt) {
+          bt.setAttribute('aria-expanded', fWillOpen ? 'true' : 'false');
+          var fNameEl = bt.querySelector('.dc-name');
+          bt.setAttribute('aria-label', (fNameEl ? fNameEl.textContent : '') + ' ' + (fWillOpen ? '접기' : '펼치기'));
+          var fChev = bt.querySelector('.dc-chev');
+          if (fChev) fChev.textContent = fWillOpen ? '\u25be' : '\u25b8';
+        });
         break;
       }
       case 'dcheck-add': {
@@ -13156,7 +13293,7 @@
   var GIST_API = 'https://api.github.com';
   var GIST_TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=kerokingdom-sync';
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
-  var SYNC_KEYS = ['tasks', 'dailyChecks', 'routineUpload', 'routineTasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
+  var SYNC_KEYS = ['tasks', 'dailyChecks', 'routineUpload', 'routineTasks', 'routineSeeded261220', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
     'quads', 'ddays', 'ddayOrder', 'phrases', 'officeListMemo', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'timers', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
     'titles', 'migratedChallenge261220',
@@ -13322,10 +13459,12 @@
     /* 예전 동기화본(글감 소재가 4번 방에 있던 시절)을 불러오면 3번 방으로 한 번 더 옮겨요 */
     if (!data.migratedWorkNotes) state.migratedWorkNotes = false;
     gist.applying = true;
+    ttCelebMute++;
     try {
       save();
       state = loadState();
     } finally {
+      ttCelebMute--;
       gist.applying = false;
     }
     currentDay = todayKey();
@@ -14064,7 +14203,7 @@
     var data = (parsed && typeof parsed === 'object')
       ? ((parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed)
       : null;
-    var KNOWN = ['tasks', 'dailyChecks', 'routineUpload', 'routineTasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
+    var KNOWN = ['tasks', 'dailyChecks', 'routineUpload', 'routineTasks', 'routineSeeded261220', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
       'quads', 'ddays', 'phrases', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor',
       'quoteIndex', 'ideaBoard', 'workNotes', 'petPassport', 'diet', 'ledger', 'sleep', 'diy', 'ledgerBots',
       'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'timers', 'titles', 'challenge', 'holding'];
@@ -14080,7 +14219,8 @@
     state = loadState();
     currentDay = todayKey();
     day();
-    save();
+    ttCelebMute++;
+    try { save(); } finally { ttCelebMute--; }
     closeSheet();
     rerender();
     toast('📋 백업에서 복원했어요');
@@ -14927,6 +15067,9 @@
       if (!el) return;
       var t = el.querySelector('.sec-title');
       if (t) {
+        /* 2026-12-20 — 접이식 카드 머리는 이름이 .dc-name 안에 있어요 */
+        var dcName = t.querySelector('.dc-name');
+        if (dcName) { dcName.textContent = b.title; return; }
         var node = null;
         for (var i = 0; i < t.childNodes.length; i++) {
           if (t.childNodes[i].nodeType === 3 && String(t.childNodes[i].nodeValue).trim()) { node = t.childNodes[i]; break; }
@@ -17626,21 +17769,167 @@
     return v + (unit || '');
   }
 
-  /* 저장할 때마다 조용히 해금 단계 · 누적 기록을 갱신해요 */
-  function titlesRefreshQuiet() {
+  /* 저장할 때마다 조용히 해금 단계 · 누적 기록을 갱신해요
+     · silent 가 아니고 실제 사용 중 새로 달성·승진한 칭호가 있으면 축하 배너를 띄워요 */
+  function titlesRefreshQuiet(silent) {
     titlesEnsureBase();
     var st = titlesState();
     var changed = ttTallyUpdate(st);
     var ctx = titleCtx();
+    var ups = [];
     var i, j;
     for (i = 0; i < TT_CHAINS.length; i++) {
       var ch = TT_CHAINS[i];
       var v = (Number(ctx[ch.metric]) || 0) / (Number(ch.div) || 1);
       var lv = 0;
       for (j = 0; j < ch.need.length; j++) if (v >= ch.need[j] - 1e-9) lv = j + 1;
-      if (lv > (Number(st.unlocked[ch.key]) || 0)) { st.unlocked[ch.key] = lv; changed = true; }
+      var oldLv = Math.max(0, Math.round(Number(st.unlocked[ch.key]) || 0));
+      if (lv > oldLv) {
+        st.unlocked[ch.key] = lv;
+        changed = true;
+        ups.push({ id: ch.key, name: ch.name, icon: ch.icon, cat: ch.cat, from: oldLv, to: lv });
+      }
+    }
+    if (ups.length && !silent && ttCelebReady && !ttCelebMute) {
+      try {
+        if (!(typeof gist !== 'undefined' && gist && gist.applying)) ttCelebQueueBatch(ups);
+      } catch (eTc) { /* 무시 */ }
     }
     return changed;
+  }
+
+  /* ---------------------------------------------------------
+     2026-12-20 — 칭호 획득·승진 축하 알림
+     · 실제 사용 중 새로 달성(Lv.0 → Lv.1 이상)하거나 승진(Lv.N → Lv.M)했을 때만
+     · 상단 배너 + 반짝임·꽃가루 + Web Audio '띵~' 차임벨
+  --------------------------------------------------------- */
+  var ttCelebReady = false;   /* 앱을 다 연 뒤에만 울려요 — 초기 로드·기준점 초기화 때는 조용히 */
+  var ttCelebMute = 0;        /* 백업 복원·Gist 내려받기처럼 한꺼번에 바뀌는 순간은 조용히 */
+  var ttCelebBusy = false;
+  var ttCelebTimer = 0;
+  var ttCelebHideT = 0;
+  var ttCelebPending = [];
+  var TTC_SHOW_MS = 3800;
+  var ttAudioCtx = null;
+
+  /* 맑고 경쾌한 3음 차임벨 — 전자시계 알람(784Hz 반복)과 다른 미-솔-도 도약 소리 */
+  function ttChime() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!ttAudioCtx) ttAudioCtx = new AC();
+      if (ttAudioCtx.state === 'suspended' && ttAudioCtx.resume) ttAudioCtx.resume();
+      var t0 = ttAudioCtx.currentTime + 0.02;
+      var notes = [[1318.51, 0], [1567.98, 0.13], [2093.0, 0.27]];
+      notes.forEach(function (n) {
+        [[n[0], 0.15, 0.55], [n[0] * 2, 0.04, 0.3]].forEach(function (p) {
+          var osc = ttAudioCtx.createOscillator();
+          var gain = ttAudioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = p[0];
+          var st = t0 + n[1];
+          gain.gain.setValueAtTime(0.0001, st);
+          gain.gain.exponentialRampToValueAtTime(p[1], st + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, st + p[2]);
+          osc.connect(gain);
+          gain.connect(ttAudioCtx.destination);
+          osc.start(st);
+          osc.stop(st + p[2] + 0.03);
+        });
+      });
+    } catch (e) { /* 소리가 안 나도 축하 배너는 그대로 */ }
+  }
+
+  function ttCelebEl() {
+    var el = document.getElementById('ttCeleb');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'ttCeleb';
+      el.className = 'ttc-layer';
+      el.hidden = true;
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+
+  function ttCelebQueueBatch(list) {
+    if (!list || !list.length) return;
+    ttCelebPending.push(list);
+    if (!ttCelebBusy) ttCelebNext();
+  }
+
+  function ttCelebNext() {
+    if (ttCelebTimer) { window.clearTimeout(ttCelebTimer); ttCelebTimer = 0; }
+    if (ttCelebHideT) { window.clearTimeout(ttCelebHideT); ttCelebHideT = 0; }
+    var el = ttCelebEl();
+    if (!ttCelebPending.length) {
+      ttCelebBusy = false;
+      el.classList.remove('show');
+      el.hidden = true;
+      el.innerHTML = '';
+      return;
+    }
+    ttCelebBusy = true;
+    var batch = ttCelebPending.shift();
+    /* 대표 1개 — 승진·높은 단계 우선, 나머지는 '외 N건' */
+    var rep = batch[0];
+    batch.forEach(function (u) {
+      var sc = u.to * 10 + (u.from >= 1 ? 1 : 0);
+      var bs = rep.to * 10 + (rep.from >= 1 ? 1 : 0);
+      if (sc > bs) rep = u;
+    });
+    var extra = batch.length - 1;
+    var isUp = rep.from >= 1;
+    var kicker = isUp ? ('✨ 칭호 승진! Lv.' + rep.to) : '🎉 칭호 획득!';
+    var line = isUp
+      ? ('축하해요! Lv.' + rep.from + ' → Lv.' + rep.to + ' 한 단계 승진했어요')
+      : '축하해요! 새 칭호를 손에 넣었어요';
+    var colors = ['#ffc2dd', '#ffe38f', '#b4eccd', '#b6d9ff', '#d4c2ff', '#ffc9a3'];
+    var conf = '';
+    for (var i = 0; i < 14; i++) {
+      var ang = (i / 14) * Math.PI * 2 + (i % 3) * 0.35;
+      var dist = 62 + (i % 4) * 17;
+      var dx = Math.round(Math.cos(ang) * dist);
+      var dy = Math.round(Math.sin(ang) * dist * 0.72 - 8);
+      var rot = ((i * 47) % 180) - 90;
+      conf += '<i class="ttc-cf" style="--dx:' + dx + 'px;--dy:' + dy + 'px;--rot:' + rot + 'deg;background:' + colors[i % colors.length] + ';animation-delay:' + ((i % 5) * 0.03) + 's"></i>';
+    }
+    el.innerHTML = '<div class="ttc-stage">'
+      + '<div class="ttc-fx" aria-hidden="true">'
+      + '<i class="ttc-sp s1">✦</i><i class="ttc-sp s2">✧</i><i class="ttc-sp s3">★</i>'
+      + '<i class="ttc-sp s4">✧</i><i class="ttc-sp s5">✦</i><i class="ttc-sp s6">★</i>'
+      + conf + '</div>'
+      + '<div class="ttc-banner" role="status">'
+      + '<button type="button" class="ttc-card" data-act="ttc-open" aria-label="' + esc(kicker + ' ' + rep.name + ' Lv.' + rep.to + ' · 칭호 진열장 열기') + '">'
+      + '<span class="ttc-ico"><span class="ttc-e">' + rep.icon + '</span></span>'
+      + '<span class="ttc-text">'
+      + '<span class="ttc-kicker">' + kicker + '</span>'
+      + '<span class="ttc-name"><b>' + esc(rep.name) + '</b><em>Lv.' + rep.to + '</em>'
+      + (extra > 0 ? '<span class="ttc-more">외 ' + extra + '건</span>' : '') + '</span>'
+      + '<span class="ttc-sub">' + esc(line) + '</span>'
+      + '</span>'
+      + '</button>'
+      + '<button type="button" class="ttc-x" data-act="ttc-close" aria-label="닫기">✕</button>'
+      + '</div></div>';
+    el.hidden = false;
+    el.classList.remove('show');
+    void el.offsetWidth;   /* 슬라이드 인 애니메이션을 처음부터 다시 */
+    window.requestAnimationFrame(function () {
+      window.requestAnimationFrame(function () { el.classList.add('show'); });
+    });
+    ttChime();
+    ttCelebTimer = window.setTimeout(function () { ttCelebTimer = 0; ttCelebHide(); }, TTC_SHOW_MS);
+  }
+
+  function ttCelebHide() {
+    if (ttCelebTimer) { window.clearTimeout(ttCelebTimer); ttCelebTimer = 0; }
+    var el = ttCelebEl();
+    el.classList.remove('show');
+    if (ttCelebHideT) window.clearTimeout(ttCelebHideT);
+    ttCelebHideT = window.setTimeout(function () {
+      ttCelebHideT = 0;
+      ttCelebNext();
+    }, 430);
   }
 
   function titlesEvaluate() {
@@ -17670,7 +17959,7 @@
 
   function titlesShowcaseHtml() {
     var st = titlesState();
-    titlesRefreshQuiet();
+    titlesRefreshQuiet(true);
     var list = titlesEvaluate();
     var total = list.length;
     var got = 0, lvSum = 0;
@@ -17724,7 +18013,7 @@
   /* 2026-12-20 — 칭호 카드 꾹 누르기(롱프레스) 상세 팝업
      · 정확한 달성 조건 설명 · 현재 진행 수치 · Lv.1~Lv.7 단계별 목표 기준표(달성 단계 표시) */
   function titleDetailHtml(id) {
-    titlesRefreshQuiet();
+    titlesRefreshQuiet(true);
     var list = titlesEvaluate();
     var x = null, ch = null;
     list.forEach(function (o) { if (o.id === id) x = o; });
@@ -20413,6 +20702,9 @@
       challengeMigratedNow = false;
       try { save(); } catch (e10) { /* 무시 */ }
     }
+    /* 2026-12-20 — 앱을 다 연 뒤 기준점을 조용히 맞춰 두고, 이 다음부터 새 칭호에 축하 배너를 띄워요 */
+    try { titlesRefreshQuiet(true); } catch (eTc0) { /* 무시 */ }
+    ttCelebReady = true;
   }
 
   if (document.readyState === 'loading') {
