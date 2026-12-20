@@ -1258,6 +1258,65 @@
     return out;
   }
 
+  /* 2026-12-20 — 루틴 탭: 오늘의 업로드 체크 · 나이트/샤워 루틴 항목
+     · 업로드 기록은 날짜별로 최근 30일치만 보관하고 30일이 지난 기록은 저장할 때 자동으로 지워요
+     · 먹스타는 이틀 주기라 마지막 업로드 날짜(lastMeoksta)를 따로 기억해 둬요 */
+  var RUPLOAD_KEYS = ['reels', 'shorts', 'clipVideo', 'clipFeed', 'meoksta'];
+  var RUPLOAD_KEEP_DAYS = 30;
+  function isDayKeyStr(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')); }
+  function defaultRoutineUpload() { return { days: {}, lastMeoksta: '' }; }
+  function normalizeRoutineUpload(src) {
+    var out = defaultRoutineUpload();
+    var s = (src && typeof src === 'object') ? src : {};
+    if (isDayKeyStr(s.lastMeoksta)) out.lastMeoksta = s.lastMeoksta;
+    var days = (s.days && typeof s.days === 'object') ? s.days : {};
+    Object.keys(days).forEach(function (k) {
+      if (!isDayKeyStr(k)) return;
+      var v = days[k];
+      if (!v || typeof v !== 'object') return;
+      var rec = {};
+      var blog = Math.round(Number(v.blog) || 0);
+      if (!isFinite(blog) || blog < 0) blog = 0;
+      if (blog > 5) blog = 5;
+      if (blog > 0) rec.blog = blog;
+      RUPLOAD_KEYS.forEach(function (kk) { if (v[kk]) rec[kk] = true; });
+      if (Object.keys(rec).length) out.days[k] = rec;
+      if (rec.meoksta && k > out.lastMeoksta) out.lastMeoksta = k;
+    });
+    return out;
+  }
+  function routineUploadState() {
+    if (!state.routineUpload || typeof state.routineUpload !== 'object') state.routineUpload = defaultRoutineUpload();
+    var ru = state.routineUpload;
+    if (!ru.days || typeof ru.days !== 'object') ru.days = {};
+    if (typeof ru.lastMeoksta !== 'string') ru.lastMeoksta = '';
+    return ru;
+  }
+  /* 30일이 지난 업로드 기록은 지워요 (먹스타 마지막 업로드 날짜는 따로 남아요) */
+  function pruneRoutineUpload(ru) {
+    var o = (ru && typeof ru === 'object') ? ru : routineUploadState();
+    if (!o.days || typeof o.days !== 'object') return;
+    var cutoff = dayKey(addDays(new Date(), -(RUPLOAD_KEEP_DAYS - 1)));
+    Object.keys(o.days).forEach(function (k) { if (k < cutoff) delete o.days[k]; });
+  }
+  function normalizeRoutineTasks(src) {
+    var out = { night: [], shower: [] };
+    ['night', 'shower'].forEach(function (g) {
+      var arr = (src && Array.isArray(src[g])) ? src[g] : [];
+      arr.forEach(function (it, i) {
+        if (!it || typeof it !== 'object') return;
+        var text = String(it.text == null ? '' : it.text).replace(/\s+/g, ' ').trim();
+        if (!text) return;
+        out[g].push({
+          id: (typeof it.id === 'string' && it.id) ? it.id : ('rt-' + g + '-' + (i + 1)),
+          text: text.slice(0, 120),
+          note: typeof it.note === 'string' ? it.note : ''
+        });
+      });
+    });
+    return out;
+  }
+
   /* 1번 방 데일리 '체크' 칸 — 내가 적어 둔 항목은 글자·체크 상태 그대로 살려요 */
   function normalizeDailyChecks(src) {
     var out = { items: [] };
@@ -1330,7 +1389,7 @@
     '1': [
       { key: 'calendar', title: '달력' },
       { key: 'checks', title: '체크' },
-      { key: 'tasks', title: '매일 할 일' },
+      { key: 'tasks', title: '모닝' },
       { key: 'routines', title: '이번 주 루틴' },
       { key: 'specials', title: '특별한 일정' }
     ],
@@ -1373,6 +1432,9 @@
       version: 2,
       tasks: DEFAULT_TASKS.map(function (t, i) { return { id: 't' + (i + 1), text: t[0], note: t[1] }; }),
       dailyChecks: { items: [] },
+      /* 2026-12-20 — 루틴 탭: 오늘의 업로드 체크(최근 30일 보관) · 나이트/샤워 루틴 항목(모닝은 state.tasks 그대로) */
+      routineUpload: defaultRoutineUpload(),
+      routineTasks: { night: [], shower: [] },
       routines: DEFAULT_ROUTINES.map(function (r, i) {
         return { id: 'r' + (i + 1), weekday: r.weekday, title: r.title, note: r.note, everyOtherWeek: r.everyOtherWeek };
       }),
@@ -1622,6 +1684,10 @@
 
     /* 1번 방 데일리 '체크' — 내가 적어 둔 체크 항목은 그대로 살려요 */
     base.dailyChecks = normalizeDailyChecks(saved.dailyChecks || base.dailyChecks);
+    /* 2026-12-20 — 루틴 탭 업로드 체크 · 나이트/샤워 루틴 항목 */
+    base.routineUpload = normalizeRoutineUpload(saved.routineUpload || base.routineUpload);
+    base.routineTasks = normalizeRoutineTasks(saved.routineTasks || base.routineTasks);
+    pruneRoutineUpload(base.routineUpload);
 
     /* 1번 방 케로베로 수첩 · 2번 방 다이어트 존 — 저장본을 안전하게 다듬어요 */
     base.petPassport = normalizePassport(saved.petPassport || base.petPassport);
@@ -1862,6 +1928,8 @@
   function save() {
     /* 가계부 보관 기간 — 1년 지난 일간은 연·월 요약으로 남기고 지워요 */
     try { pruneLedgerRetention(); } catch (eLg) { /* 무시 */ }
+    /* 루틴 탭 업로드 기록은 최근 30일치만 — 30일이 지난 기록은 자동으로 지워요 */
+    try { pruneRoutineUpload(); } catch (eRu) { /* 무시 */ }
     /* 달성한 칭호는 저장할 때마다 조용히 해금 기록에 남겨요 */
     try { titlesRefreshQuiet(); } catch (eTt) { /* 무시 */ }
     var cutoff = dayKey(addDays(new Date(), -60));
@@ -1908,6 +1976,7 @@
     var d = state.days[key];
     if (!d.tasks) d.tasks = {};
     if (!d.routines) d.routines = {};
+    if (!d.routineDone || typeof d.routineDone !== 'object') d.routineDone = {};
     if (!d.quads || typeof d.quads !== 'object') d.quads = {};
     if (!d.sns || typeof d.sns !== 'object') d.sns = {};
     if (typeof d.cream !== 'string') d.cream = '';
@@ -2735,6 +2804,40 @@
     });
     out.sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
     return out.slice(0, 30);
+  }
+
+  /* 2026-12-20 — 내장 공휴일·기념일을 D-DAY 칸에 바로 담기/빼기
+     · 같은 제목·날짜가 이미 D-DAY에 있으면 중복으로 만들지 않고 그 칸을 비워요
+     · 화면에 보이는 빈 칸부터 채우고, 세 칸이 다 차 있으면 덮어쓰지 않고 알려 줘요 */
+  function ddaySlotOf(title, date) {
+    var list = state.ddays || [];
+    for (var i = 0; i < list.length; i++) {
+      var dd = list[i];
+      if (dd && dd.title === title && dd.date === date) return i;
+    }
+    return -1;
+  }
+  function ddayToggleBuiltin(title, date) {
+    title = String(title || '').trim();
+    if (!title || !isDayKeyStr(date)) return '';
+    var at = ddaySlotOf(title, date);
+    if (at >= 0) {
+      state.ddays[at].title = '';
+      state.ddays[at].date = '';
+      save();
+      return 'off';
+    }
+    var vis = ddayVisible();
+    var slot = -1;
+    for (var i = 0; i < vis.length; i++) {
+      var dd = state.ddays[vis[i]];
+      if (dd && !dd.title && !dd.date) { slot = vis[i]; break; }
+    }
+    if (slot < 0) return 'full';
+    state.ddays[slot].title = title;
+    state.ddays[slot].date = date;
+    save();
+    return 'on';
   }
 
   /* D-DAY 칸 — 달력 일정을 톡 누르면 바로 담기고, 직접 적어도 돼요 */
@@ -4263,6 +4366,169 @@
     return html;
   }
 
+  /* ---------------------------------------------------------
+     2026-12-20 — 데일리 > 루틴 탭
+     · 오늘의 업로드(콘텐츠 체크): 블로그 1~5 · 인스타 릴스 · 유튜브 쇼츠 · 클립 영상 · 클립 피드 · 먹스타(이틀 주기)
+     · 루틴 체크리스트 3종: 모닝(기존 state.tasks · d.tasks 그대로) · 나이트 · 샤워
+  --------------------------------------------------------- */
+  var RUPLOAD_CHIPS = [
+    { k: 'reels', t: '인스타 릴스' },
+    { k: 'shorts', t: '유튜브 쇼츠' },
+    { k: 'clipVideo', t: '클립 영상' },
+    { k: 'clipFeed', t: '클립 피드' },
+    { k: 'meoksta', t: '먹스타' }
+  ];
+  function routineGroupOf(g) {
+    g = String(g || '');
+    return (g === 'night' || g === 'shower') ? g : 'morning';
+  }
+  function routineGroupLabel(g) {
+    g = routineGroupOf(g);
+    return g === 'night' ? '나이트' : (g === 'shower' ? '샤워' : '모닝');
+  }
+  function routineTasksState() {
+    if (!state.routineTasks || typeof state.routineTasks !== 'object') state.routineTasks = { night: [], shower: [] };
+    var rt = state.routineTasks;
+    if (!Array.isArray(rt.night)) rt.night = [];
+    if (!Array.isArray(rt.shower)) rt.shower = [];
+    return rt;
+  }
+  function routineItems(group) {
+    group = routineGroupOf(group);
+    if (group === 'morning') {
+      if (!Array.isArray(state.tasks)) state.tasks = [];
+      return state.tasks;
+    }
+    return routineTasksState()[group];
+  }
+  function routineDoneMap(group) {
+    group = routineGroupOf(group);
+    var dd = day();
+    if (group === 'morning') {
+      if (!dd.tasks) dd.tasks = {};
+      return dd.tasks;
+    }
+    if (!dd.routineDone || typeof dd.routineDone !== 'object') dd.routineDone = {};
+    if (!dd.routineDone[group] || typeof dd.routineDone[group] !== 'object') dd.routineDone[group] = {};
+    return dd.routineDone[group];
+  }
+  function routineCheckCardHtml(group) {
+    group = routineGroupOf(group);
+    var doneMap = routineDoneMap(group);
+    var items = routineItems(group);
+    var consDue = (group === 'morning') ? dailyConsDue() : [];
+    var html = '<div class="sec-title">' + routineGroupLabel(group)
+      + '<button class="sec-add" data-act="add-task" data-group="' + group + '">＋ 추가</button></div>';
+    html += '<ul class="list routine-list" id="routine-list-' + group + '">';
+    consDue.forEach(function (x) {
+      var note = x.cycle + '일 주기 · ' + (x.gap === 0 ? '오늘 교체' : 'D+' + (-x.gap) + ' 지남');
+      html += '<li class="row cons-row" data-cons="' + esc(String(x.c.id || '')) + '">';
+      html += '<span class="cons-ico" aria-hidden="true">🧴</span>';
+      html += '<div class="row-main"><span class="row-text">' + esc(x.c.text) + '</span>';
+      html += '<span class="row-note">' + esc(note) + '</span></div>';
+      html += '<button class="cons-done" data-act="cons-done" data-id="' + esc(String(x.c.id || '')) + '">교체완료</button>';
+      html += '</li>';
+    });
+    if (!items.length && !consDue.length) {
+      html += '<li class="row"><div class="row-main"><span class="row-note">아직 할 일이 없어요. 추가해 보세요.</span></div></li>';
+    }
+    items.forEach(function (t) {
+      var on = !!doneMap[t.id];
+      html += '<li class="row' + (on ? ' done' : '') + '" data-task="' + esc(t.id) + '" data-task-group="' + group + '">';
+      html += '<button class="tick" data-act="toggle-task" data-id="' + esc(t.id) + '" data-group="' + group + '" aria-pressed="' + on + '" aria-label="' + esc(t.text) + ' 완료">✓</button>';
+      html += '<div class="row-main"><span class="row-text">' + esc(t.text) + '</span>';
+      if (t.note) html += '<span class="row-note">' + esc(t.note) + '</span>';
+      html += '</div>';
+      html += '<button class="icon-btn" data-act="edit-task" data-id="' + esc(t.id) + '" data-group="' + group + '" aria-label="' + esc(t.text) + ' 수정">✎</button>';
+      html += mvBtns('task', t.id, group === 'morning' ? '' : group);
+      html += '</li>';
+    });
+    html += '</ul>';
+    return html;
+  }
+
+  /* 오늘의 업로드 기록 — 오늘 칸은 날짜가 바뀌면 새로 비어 있어요 */
+  function uploadRec(k, create) {
+    var ru = routineUploadState();
+    var key = k || todayKey();
+    if (!ru.days[key]) {
+      if (!create) return {};
+      ru.days[key] = {};
+    }
+    return ru.days[key];
+  }
+  /* 먹스타 이틀 주기 — 어제 올렸으면 오늘은 조용한 대기(wait), 이틀째(또는 처음)면 오늘 올릴 차례(due) */
+  function meokstaCue() {
+    var ru = routineUploadState();
+    var today = todayKey();
+    var rec = ru.days[today] || {};
+    if (rec.meoksta) return 'done';
+    var last = String(ru.lastMeoksta || '');
+    if (last === today) return 'done';
+    if (last === dayKey(addDays(new Date(), -1))) return 'wait';
+    return 'due';
+  }
+  function setMeoksta(date, on) {
+    var ru = routineUploadState();
+    var rec = uploadRec(date, on);
+    if (on) {
+      rec.meoksta = true;
+      if (date > ru.lastMeoksta) ru.lastMeoksta = date;
+    } else {
+      delete rec.meoksta;
+      if (ru.lastMeoksta === date) {
+        var mx = '';
+        Object.keys(ru.days).forEach(function (k) {
+          if (ru.days[k] && ru.days[k].meoksta && k <= date && k > mx) mx = k;
+        });
+        ru.lastMeoksta = mx;
+      }
+      if (!Object.keys(rec).length) delete ru.days[date];
+    }
+  }
+  function routineUploadCardHtml() {
+    var rec = uploadRec();
+    var blog = Math.max(0, Math.min(5, Math.round(Number(rec.blog) || 0)));
+    var html = '<div class="sec-title">오늘의 업로드</div>';
+    html += '<div class="rt-upload">';
+    html += '<div class="rt-up-row"><span class="rt-up-label">블로그</span>';
+    html += '<div class="rt-nums" role="group" aria-label="블로그 업로드 개수">';
+    for (var i = 1; i <= 5; i++) {
+      html += '<button type="button" class="rt-num' + (i <= blog ? ' on' : '') + '" data-act="upload-blog" data-n="' + i
+        + '" aria-pressed="' + (i <= blog ? 'true' : 'false') + '" aria-label="블로그 ' + i + '개">' + i + '</button>';
+    }
+    html += '</div></div>';
+    html += '<div class="rt-up-row"><span class="rt-up-label">1일 1업로드</span>';
+    html += '<div class="rt-chips" role="group" aria-label="1일 1업로드">';
+    RUPLOAD_CHIPS.forEach(function (c) {
+      var on = !!rec[c.k];
+      var cls = 'rt-chip' + (on ? ' on' : '');
+      if (c.k === 'meoksta' && !on) {
+        var cue = meokstaCue();
+        if (cue === 'due') cls += ' due';
+        else if (cue === 'wait') cls += ' wait';
+      }
+      html += '<button type="button" class="' + cls + '" data-act="upload-chip" data-k="' + c.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(c.t) + '</button>';
+    });
+    html += '</div></div>';
+    html += '</div>';
+    return html;
+  }
+
+  function routineTabHtml() {
+    var html = '<div class="rt-upload-block">' + routineUploadCardHtml() + '</div>';
+    html += '<div class="rt-cards">';
+    ['morning', 'night', 'shower'].forEach(function (g) {
+      html += '<section class="rt-card" data-routine-group="' + g + '">' + routineCheckCardHtml(g) + '</section>';
+    });
+    html += '</div>';
+    return html;
+  }
+  function paintRoutineTab() {
+    var el = document.querySelector('.kk-routine');
+    if (el) el.innerHTML = routineTabHtml();
+  }
+
   function renderRoom1() {
     var d = day();
     var now = new Date();
@@ -4288,38 +4554,10 @@
     cal += renderCalendar();
     parts.calendar = cal;
 
-    /* 체크 — 접이식 메모 체크 칸 ('매일 할 일' 바로 위) */
+    /* 체크 — 접이식 메모 체크 칸 */
     parts.checks = dailyCheckHtml();
 
-    /* 매일 할 일 */
-    var tasks = '<div class="sec-title">매일 할 일<button class="sec-add" data-act="add-task">＋ 추가</button></div>';
-    tasks += '<ul class="list" id="daily-task-list">';
-    var consDue = dailyConsDue();
-    consDue.forEach(function (x) {
-      var note = x.cycle + '일 주기 · ' + (x.gap === 0 ? '오늘 교체' : 'D+' + (-x.gap) + ' 지남');
-      tasks += '<li class="row cons-row" data-cons="' + esc(String(x.c.id || '')) + '">';
-      tasks += '<span class="cons-ico" aria-hidden="true">🧴</span>';
-      tasks += '<div class="row-main"><span class="row-text">' + esc(x.c.text) + '</span>';
-      tasks += '<span class="row-note">' + esc(note) + '</span></div>';
-      tasks += '<button class="cons-done" data-act="cons-done" data-id="' + esc(String(x.c.id || '')) + '">교체완료</button>';
-      tasks += '</li>';
-    });
-    if (!state.tasks.length && !consDue.length) {
-      tasks += '<li class="row"><div class="row-main"><span class="row-note">아직 할 일이 없어요. 추가해 보세요.</span></div></li>';
-    }
-    state.tasks.forEach(function (t) {
-      var on = !!d.tasks[t.id];
-      tasks += '<li class="row' + (on ? ' done' : '') + '" data-task="' + esc(t.id) + '">';
-      tasks += '<button class="tick" data-act="toggle-task" data-id="' + t.id + '" aria-pressed="' + on + '" aria-label="' + esc(t.text) + ' 완료">✓</button>';
-      tasks += '<div class="row-main"><span class="row-text">' + esc(t.text) + '</span>';
-      if (t.note) tasks += '<span class="row-note">' + esc(t.note) + '</span>';
-      tasks += '</div>';
-      tasks += '<button class="icon-btn" data-act="edit-task" data-id="' + t.id + '" aria-label="' + esc(t.text) + ' 수정">✎</button>';
-      tasks += mvBtns('task', t.id);
-      tasks += '</li>';
-    });
-    tasks += '</ul>';
-    parts.tasks = tasks;
+    /* 매일 할 일 카드는 2026-12-20 루틴 탭 > '모닝'으로 옮겼어요 (DAILY에서는 빠짐) */
 
     /* 이번 주 루틴 */
     var routines = '<div class="sec-title">이번 주 루틴<button class="sec-add" data-act="add-routine">＋ 추가</button></div>';
@@ -5351,10 +5589,14 @@
     });
 
     items.forEach(function (it) {
+      var inDday = ddaySlotOf(it.name, k) >= 0;
       rows += '<li class="day-row">';
       rows += '<span class="day-emoji" style="background:' + (it.kind === '공휴일' ? 'rgba(255,224,230,.85)' : 'rgba(239,231,255,.85)') + '">'
         + (it.kind === '공휴일' ? '📅' : '🌷') + '</span>';
       rows += '<span class="day-main"><b>' + esc(it.name) + '</b><span class="day-sub">' + esc(it.kind) + '</span></span>';
+      rows += '<button type="button" class="day-dday' + (inDday ? ' on' : '') + '" data-act="dday-builtin"'
+        + ' data-title="' + esc(it.name) + '" data-date="' + esc(k) + '" aria-pressed="' + (inDday ? 'true' : 'false') + '"'
+        + ' aria-label="' + esc(it.name) + (inDday ? ' D-DAY에서 빼기' : ' D-DAY에 담기') + '">D-DAY' + (inDday ? ' ✓' : '') + '</button>';
       rows += '</li>';
     });
 
@@ -5817,19 +6059,16 @@
     return changed;
   }
 
-  /* 1번 방 매일 할 일 순서 */
-  function saveTaskOrder(list) {
-    if (!Array.isArray(state.tasks) || !list) return;
-    var byId = {};
-    state.tasks.forEach(function (t) { byId[t.id] = t; });
-    var next = [];
-    Array.prototype.forEach.call(list.children, function (c) {
-      var id = c && c.getAttribute ? c.getAttribute('data-task') : '';
-      if (id && byId[id]) { next.push(byId[id]); delete byId[id]; }
-    });
-    state.tasks.forEach(function (t) { if (byId[t.id]) next.push(t); });
-    var changed = next.length !== state.tasks.length || next.some(function (t, i) { return state.tasks[i] !== t; });
-    if (changed) { state.tasks = next; save(); }
+  /* 1번 방 루틴 체크리스트 순서 (모닝 · 나이트 · 샤워) */
+  function saveTaskOrder(list, group) {
+    group = routineGroupOf(group);
+    var arr = routineItems(group);
+    if (!Array.isArray(arr) || !list) return;
+    var next = reorderById(arr, list, 'data-task');
+    if (!next) return;
+    if (group === 'morning') state.tasks = next;
+    else routineTasksState()[group] = next;
+    save();
   }
 
   /* 목록을 끌어 놓은 차례를 그대로 저장하는 공통 도움 — id 속성으로 원래 항목을 찾아요 */
@@ -5913,7 +6152,7 @@
     var step = target.closest('li.row[data-step-id]');
     if (step) return { kind: 'step', el: step, list: step.closest('ul.list'), section: step.getAttribute('data-section') || '' };
     var task = target.closest('li.row[data-task]');
-    if (task) return { kind: 'task', el: task, list: task.closest('ul.list') };
+    if (task) return { kind: 'task', el: task, list: task.closest('ul.list'), group: task.getAttribute('data-task-group') || 'morning' };
     /* 1번 방 특별한 일정·이번 주 루틴, 2번 방 보유 화장품도 꾹 눌러 순서를 바꿔요 */
     var spec = target.closest('li.row[data-special]');
     if (spec) return { kind: 'special', el: spec, list: spec.closest('ul.list') };
@@ -5967,7 +6206,7 @@
     el.parentNode.insertBefore(ph, el);
     dragMove = {
       kind: meta.kind, el: el, list: meta.list, ph: ph,
-      memoId: meta.memoId || '', section: meta.section || '',
+      memoId: meta.memoId || '', section: meta.section || '', group: meta.group || '',
       startX: x, startY: y, w: r.width, h: r.height,
       baseStyle: el.getAttribute('style') || '',
       grid: (meta.kind === 'chgoal' || meta.kind === 'chcard' || meta.kind === 'dday'),
@@ -6127,7 +6366,7 @@
       if (d.kind === 'memo') saveMemoOrder();
       else if (d.kind === 'item') saveItemOrder(d.memoId, d.list);
       else if (d.kind === 'step') { if (saveStepOrder(d.section, d.list)) renderBeauty(); }
-      else if (d.kind === 'task') saveTaskOrder(d.list);
+      else if (d.kind === 'task') saveTaskOrder(d.list, d.group);
       else if (d.kind === 'workcard') saveWorkCardOrder(d.list);
       else if (d.kind === 'worknote') saveWorkNoteOrder(d.list);
       else if (d.kind === 'chgoal') { saveChGoalOrder(d.list); paintChallenge(); }
@@ -10797,6 +11036,8 @@
     if (currentRoom && currentRoom.indexOf('rc-') === 0) renderCustomRoom(currentRoom);
     if (veroOpen()) renderVero();
     if (daySheetDate && daySheet && !daySheet.hidden) renderDayModal();
+    /* 2026-12-20 — ≡ 루틴 탭이 열려 있으면 내용도 바로 다시 그려요 */
+    if (kkPopKind === 'routine') { try { paintRoutineTab(); } catch (eRt) { /* 무시 */ } }
   }
 
   document.addEventListener('click', function (e) {
@@ -11500,6 +11741,13 @@
         toast('D-DAY에 담았어요');
         break;
       }
+      case 'dday-builtin': {
+        var dbRes = ddayToggleBuiltin(el.getAttribute('data-title') || '', el.getAttribute('data-date') || '');
+        if (dbRes === 'on') { toast('D-DAY에 담았어요'); rerender(); }
+        else if (dbRes === 'off') { toast('D-DAY에서 뺐어요'); rerender(); }
+        else if (dbRes === 'full') toast('D-DAY 세 칸이 가득 찼어요');
+        break;
+      }
 
       case 'toggle-sns': {
         if (d.sns[id]) delete d.sns[id];
@@ -11974,30 +12222,34 @@
       }
 
       case 'toggle-task': {
-        var task = findById(state.tasks, id);
+        var taskGroup = routineGroupOf(el.getAttribute('data-group'));
+        var task = findById(routineItems(taskGroup), id);
         if (!task) break;
-        if (d.tasks[id]) delete d.tasks[id];
-        else d.tasks[id] = true;
+        var taskDoneMap = routineDoneMap(taskGroup);
+        if (taskDoneMap[id]) delete taskDoneMap[id];
+        else taskDoneMap[id] = true;
         save(); rerender();
         break;
       }
       case 'add-task': {
+        var addGroup = routineGroupOf(el.getAttribute('data-group'));
         openSheet({
-          title: '할 일 추가',
+          title: addGroup === 'morning' ? '할 일 추가' : routineGroupLabel(addGroup) + ' 할 일 추가',
           fields: [
             { name: 'text', label: '할 일', type: 'text', value: '', placeholder: '예) 저녁 9시 이후 물만 마시기' },
             { name: 'note', label: '메모 (선택)', type: 'text', value: '', placeholder: '작게 적어 둘 내용' }
           ],
           onSubmit: function (v) {
             if (!v.text.trim()) return;
-            state.tasks.push({ id: uid('t-'), text: v.text.trim(), note: v.note.trim() });
+            routineItems(addGroup).push({ id: uid('t-'), text: v.text.trim(), note: v.note.trim() });
             save(); rerender();
           }
         });
         break;
       }
       case 'edit-task': {
-        var t = findById(state.tasks, id);
+        var editGroup = routineGroupOf(el.getAttribute('data-group'));
+        var t = findById(routineItems(editGroup), id);
         if (!t) break;
         openSheet({
           title: '할 일 수정',
@@ -12012,10 +12264,37 @@
             save(); rerender();
           },
           onDelete: function () {
-            state.tasks = state.tasks.filter(function (x) { return x.id !== t.id; });
+            var editArr = routineItems(editGroup);
+            var nextArr = editArr.filter(function (x) { return x.id !== t.id; });
+            if (editGroup === 'morning') state.tasks = nextArr;
+            else routineTasksState()[editGroup] = nextArr;
             save(); rerender();
           }
         });
+        break;
+      }
+      /* ---- 루틴 탭: 오늘의 업로드 ---- */
+      case 'upload-blog': {
+        var ubN = Math.round(Number(el.getAttribute('data-n')) || 0);
+        if (ubN < 1) ubN = 1;
+        if (ubN > 5) ubN = 5;
+        var ubRec = uploadRec('', true);
+        var ubCur = Math.max(0, Math.min(5, Math.round(Number(ubRec.blog) || 0)));
+        if (ubCur === ubN) delete ubRec.blog;
+        else ubRec.blog = ubN;
+        if (!Object.keys(uploadRec()).length) delete routineUploadState().days[todayKey()];
+        save(); paintRoutineTab();
+        break;
+      }
+      case 'upload-chip': {
+        var ucKey = el.getAttribute('data-k');
+        if (RUPLOAD_KEYS.indexOf(ucKey) < 0) break;
+        var ucRec = uploadRec('', true);
+        if (ucKey === 'meoksta') setMeoksta(todayKey(), !ucRec.meoksta);
+        else if (ucRec[ucKey]) delete ucRec[ucKey];
+        else ucRec[ucKey] = true;
+        if (!Object.keys(uploadRec()).length) delete routineUploadState().days[todayKey()];
+        save(); paintRoutineTab();
         break;
       }
       case 'toggle-routine': {
@@ -12877,7 +13156,7 @@
   var GIST_API = 'https://api.github.com';
   var GIST_TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=kerokingdom-sync';
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
-  var SYNC_KEYS = ['tasks', 'dailyChecks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
+  var SYNC_KEYS = ['tasks', 'dailyChecks', 'routineUpload', 'routineTasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
     'quads', 'ddays', 'ddayOrder', 'phrases', 'officeListMemo', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'timers', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
     'titles', 'migratedChallenge261220',
@@ -13785,7 +14064,7 @@
     var data = (parsed && typeof parsed === 'object')
       ? ((parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed)
       : null;
-    var KNOWN = ['tasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
+    var KNOWN = ['tasks', 'dailyChecks', 'routineUpload', 'routineTasks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
       'quads', 'ddays', 'phrases', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor',
       'quoteIndex', 'ideaBoard', 'workNotes', 'petPassport', 'diet', 'ledger', 'sleep', 'diy', 'ledgerBots',
       'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'timers', 'titles', 'challenge', 'holding'];
@@ -15506,8 +15785,9 @@
     if (tmDetail.open && tmDetail.tm === tid) { tmCloseDetail(); return; }
     tmCloseDetailInstant();
     tmDetail.tm = tid;
-    tmDetail.view = 'day';
-    tmDetail.anchor = todayKey();
+    /* 2026-12-20 — 보던 그래프 보기 모드(일 | 주 | 월 | 년)를 그대로 이어요 (다른 타이머를 열어도 '일'로 돌리지 않음) */
+    if (['day', 'week', 'month', 'year'].indexOf(tmDetail.view) < 0) tmDetail.view = 'day';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(tmDetail.anchor || ''))) tmDetail.anchor = todayKey();
     tmDetail.sel = -1;
     tmDetail.open = true;
     var card = document.querySelector('.tm-card[data-tm="' + tid + '"]');
@@ -17125,6 +17405,210 @@
     return a;
   })();
 
+  /* 칭호 상세 팝업 — 측정 항목(metric)마다 어떤 기록을 세는지 쉬운 말 설명 */
+  var TT_METRIC_DESC = {
+    'stDaily': '하우스 > 데일리에서 할 일·체크·달력·D-DAY 등 데일리 기록을 남긴 날이 며칠 연속 이어졌는지 (오늘 또는 어제까지 이어진 값)',
+    'activeDays': '진열장 시작일 이후 데일리·달력·알람·타이머·가계부·뷰티·메모·수첩·리스트 중 한 곳이라도 기록한 날의 수',
+    'tasksDone': '체크한 매일 할 일(모닝)의 총 개수',
+    'todayTasks': '오늘 체크한 매일 할 일(모닝)의 개수',
+    'taskDays': '매일 할 일(모닝)을 하나 이상 체크한 날의 수',
+    'taskBestDay': '하루에 체크한 매일 할 일(모닝)의 최고 개수',
+    'stTask': '매일 할 일(모닝)을 하나 이상 체크한 날이 며칠 연속 이어졌는지 (오늘 또는 어제까지 이어진 값)',
+    'tasksWeek': '이번 주(월~일)에 체크한 매일 할 일(모닝)의 개수',
+    'routineDone': '이번 주 루틴을 체크한 총 횟수',
+    'routineDays': '이번 주 루틴을 하나 이상 체크한 날의 수',
+    'stRoutine': '이번 주 루틴을 체크한 날이 며칠 연속 이어졌는지 (오늘 또는 어제까지 이어진 값)',
+    'bothDays': '매일 할 일(모닝)과 이번 주 루틴을 같은 날 둘 다 체크한 날의 수',
+    'stTaskOrRoutine': '매일 할 일(모닝)이나 이번 주 루틴 중 하나라도 체크한 날이 며칠 연속 이어졌는지 (오늘 또는 어제까지 이어진 값)',
+    'checkAdd': '데일리 > 체크에 새로 추가한 항목의 수',
+    'checkDone': '데일리 > 체크에서 완료(✓)한 항목의 수',
+    'checkTotal': '데일리 > 체크에 새로 추가한 항목 수 + 완료한 항목 수',
+    'calNotes': '달력에 새로 적은 기록의 수',
+    'calNoteDays': '달력 기록이 있는 날의 수',
+    'calSpecial': '특별한 일정에 새로 추가한 항목의 수',
+    'calWeek': '이번 주(월~일)에 날짜가 걸린 달력 기록과 특별한 일정의 수',
+    'taskCalCombo': '체크한 매일 할 일 수 + 달력에 새로 적은 기록 수',
+    'ddaysUpcoming': 'D-DAY 칸에 담은 날짜 중 가장 먼 미래까지 남은 일수',
+    'ddayPassed': '진열장 시작일 이후 D-DAY 날짜가 도래한 횟수',
+    'weekendActive': '진열장 시작일 이후 주말(토·일)에 기록을 남긴 날의 수',
+    'weekdayActive': '진열장 시작일 이후 평일(월~금)에 기록을 남긴 날의 수',
+    'allRoundDays': '진열장 시작일 이후 하루에 3가지 영역 이상 기록을 남긴 날의 수 (할 일·달력·체크·알람·타이머·가계부·뷰티·메모·수첩·리스트)',
+    'twoDomainsDays': '진열장 시작일 이후 하루에 2가지 영역 이상 기록을 남긴 날의 수',
+    'domainsUsed': '진열장 시작일 이후 기록을 남긴 영역(할 일·달력·체크·알람·타이머·가계부·뷰티·메모·수첩·리스트·D-DAY)의 종류 수',
+    'totalLogs': '매일 할 일·루틴·체크 완료·달력 기록·알람·타이머·가계부 내역·뷰티 기록·메모 항목·수첩 기록·리스트 항목의 총합',
+    'todayDomains': '오늘 기록을 남긴 영역의 종류 수',
+    'alarmStarts': '챌린지 탭 전자시계 알람을 시작한 횟수',
+    'alarmFinishes': '전자시계 알람을 끝까지 울린 횟수',
+    'alarmTotal': '알람 시작 횟수 + 완료 횟수',
+    'alarmDays': '전자시계 알람을 사용한 날의 수',
+    'alarmStreak': '알람을 사용한 날이 며칠 연속 이어졌는지',
+    'alarmWeek': '이번 주(월~일)에 알람을 사용한 날의 수',
+    'alarmMaxMs': '알람 시간을 가장 길게 맞춘 시간(분)',
+    'alarmMorning': '아침(5시~12시 전)에 시작한 알람 횟수',
+    'alarmEvening': '저녁(18시~22시 전)에 시작한 알람 횟수',
+    'alarmNight': '밤(22시~5시 전)에 시작한 알람 횟수',
+    'tm_sleep_ms': '수면 타이머로 잰 시간의 합',
+    'tm_sleep_count': '수면 타이머를 기록한 횟수',
+    'tm_sleep_streak': '수면 기록이 있는 날이 며칠 연속 이어졌는지',
+    'tm_sleep_days': '수면을 기록한 날의 수',
+    'tm_sleep_best': '하루에 잰 수면 시간 중 가장 긴 시간',
+    'tm_sleep_evening': '저녁(17시~22시 전)에 시작한 수면 타이머 횟수',
+    'tm_sleep_night': '밤(22시~5시 전)에 시작한 수면 타이머 횟수',
+    'tm_fast_ms': '단식 타이머로 잰 시간의 합',
+    'tm_fast_count': '단식 타이머를 기록한 횟수',
+    'tm_fast_streak': '단식 기록이 있는 날이 며칠 연속 이어졌는지',
+    'tm_fast_days': '단식을 기록한 날의 수',
+    'tm_fast_best': '한 번에 가장 길게 이어간 단식 시간',
+    'tm_fast_evening': '저녁(17시~22시 전)에 시작한 단식 타이머 횟수',
+    'tm_exercise_ms': '운동 타이머로 잰 시간의 합',
+    'tm_exercise_count': '운동 타이머를 기록한 횟수',
+    'tm_exercise_streak': '운동 기록이 있는 날이 며칠 연속 이어졌는지',
+    'tm_exercise_days': '운동을 기록한 날의 수',
+    'tm_exercise_best': '한 번에 가장 길게 잰 운동 시간',
+    'tm_exercise_morning': '아침(5시~12시 전)에 시작한 운동 타이머 횟수',
+    'tm_exercise_evening': '저녁(17시~22시 전)에 시작한 운동 타이머 횟수',
+    'tm_study_ms': '공부 타이머로 잰 시간의 합',
+    'tm_study_count': '공부 타이머를 기록한 횟수',
+    'tm_study_streak': '공부 기록이 있는 날이 며칠 연속 이어졌는지',
+    'tm_study_days': '공부를 기록한 날의 수',
+    'tm_study_best': '한 번에 가장 길게 잰 공부 시간',
+    'tm_study_morning': '아침(5시~12시 전)에 시작한 공부 타이머 횟수',
+    'tm_study_night': '밤(22시~5시 전)에 시작한 공부 타이머 횟수',
+    'tm_alcohol_ms': '금주 타이머로 잰 시간의 합',
+    'tm_alcohol_count': '금주 타이머를 기록한 횟수',
+    'tm_alcohol_streak': '금주 기록이 있는 날이 며칠 연속 이어졌는지',
+    'tm_alcohol_days': '금주를 기록한 날의 수',
+    'tm_alcohol_best': '한 번에 가장 길게 이어간 금주 시간',
+    'tm_all_count': '수면·단식·운동·공부·금주 타이머를 모두 합친 기록 횟수',
+    'tm_all_ms': '5종 타이머로 잰 시간의 총합',
+    'tm_all_days': '타이머를 하나라도 기록한 날의 수',
+    'tm_all_streak': '타이머를 하나라도 기록한 날이 며칠 연속 이어졌는지',
+    'tm_multi_days': '하루에 타이머를 2종 이상 기록한 날의 수',
+    'tm_weekend': '주말(토·일)에 기록한 타이머 횟수',
+    'tm_today_min': '오늘 5종 타이머로 잰 시간의 합(분)',
+    'lgExpenseSum': '가계부에 새로 적은 지출의 총액',
+    'lgIncomeSum': '가계부에 새로 적은 수입의 총액',
+    'lgSavingSum': '가계부에 새로 적은 저금의 총액',
+    'lgOutSum': '가계부에 새로 적은 출금의 총액',
+    'lgCount': '가계부에 새로 적은 내역(수입·지출·저금·출금)의 총 건수',
+    'lgExpenseCount': '지출 내역 건수',
+    'lgIncomeCount': '수입 내역 건수',
+    'lgSavingCount': '저금 내역 건수',
+    'lgOutCount': '출금 내역 건수',
+    'lgDays': '가계부에 내역을 적은 날의 수',
+    'lgStreak': '가계부에 내역을 적은 날이 며칠 연속 이어졌는지',
+    'lgMaxExpense': '한 건에 적은 가장 큰 지출 금액',
+    'lgMaxIncome': '한 건에 적은 가장 큰 수입 금액',
+    'lgBudget': '가계부에 설정한 예산 금액',
+    'lgFixedCount': '고정지출에 새로 등록한 항목의 수',
+    'lgFixedSum': '고정지출에 새로 등록한 항목의 합계 금액',
+    'lgWeekend': '주말(토·일) 날짜로 적은 가계부 내역 건수',
+    'lgNight': '밤(22시~5시 전)에 적은 가계부 내역 건수',
+    'lgMorning': '아침(5시~10시 전)에 적은 가계부 내역 건수',
+    'lgMultiDays': '하루에 2종류 이상 내역(수입·지출·저금·출금)을 적은 날의 수',
+    'lgSavingDays': '저금을 적은 날의 수',
+    'lgIncomeDays': '수입을 적은 날의 수',
+    'lgOutDays': '출금을 적은 날의 수',
+    'lgBalance': '수입 − 지출 − (저금 − 출금)으로 계산한 흑자 금액',
+    'lgMonthDays': '이번 달에 가계부를 적은 날의 수',
+    'lgWeekDays': '이번 주(월~일)에 가계부를 적은 날의 수',
+    'lgSmall': '5,000원 이하 소액 지출 건수',
+    'lgBig': '50,000원 이상 큰 지출 건수',
+    'lgText': '내용을 2자 이상 적은 가계부 내역 건수',
+    'lgToday': '오늘 적은 가계부 내역 건수',
+    'lgMonthSaving': '이번 달에 저금한 금액 합계',
+    'lgExpStreak': '지출을 적은 날이 며칠 연속 이어졌는지',
+    'lgSavStreak': '저금한 날이 며칠 연속 이어졌는지',
+    'waterSum': '뷰티에서 기록한 물 마신 잔 수의 합',
+    'waterDays': '물을 마신 날의 수',
+    'water8Days': '물을 8잔 이상 마신 날의 수',
+    'waterStreak': '물을 마신 날이 며칠 연속 이어졌는지',
+    'water8Streak': '물 8잔 이상 마신 날이 며칠 연속 이어졌는지',
+    'waterBestDay': '하루에 마신 물의 최고 잔 수',
+    'waterToday': '오늘 마신 물의 잔 수',
+    'waterMonthSum': '이번 달에 마신 물의 잔 수 합계',
+    'waterMonth8': '이번 달에 물 8잔을 마신 날의 수',
+    'waterWeek': '이번 주(월~일)에 물을 마신 날의 수',
+    'weighCount': '뷰티에서 체중을 기록한 횟수',
+    'weighStreak': '체중을 기록한 날이 며칠 연속 이어졌는지',
+    'weighMonth': '이번 달 체중 기록 횟수',
+    'weighWeek': '이번 주 체중 기록 횟수',
+    'inbodyCount': '인바디를 기록한 횟수',
+    'inbodyMonth': '이번 달 인바디 기록 횟수',
+    'skinCount': '오늘 피부 체크를 기록한 횟수',
+    'skinStreak': '피부 체크를 기록한 날이 며칠 연속 이어졌는지',
+    'skinMonth': '이번 달 피부 체크 횟수',
+    'skinWeek': '이번 주 피부 체크를 한 날의 수',
+    'productsDelta': '보유 화장품에 새로 등록한 제품의 수',
+    'beautyDays': '뷰티에서 물·체중·피부 체크·인바디 중 하나라도 기록한 날의 수',
+    'beautyStreak': '뷰티 기록이 있는 날이 며칠 연속 이어졌는지',
+    'waterSkinDays': '물 8잔과 피부 체크를 같은 날 한 날의 수',
+    'sleepWaterDays': '7시간 이상 수면과 물 8잔을 같은 날 한 날의 수',
+    'moveWaterDays': '운동 타이머와 물 8잔을 같은 날 한 날의 수',
+    'sleep7Streak': '7시간 이상 잔 날이 며칠 연속 이어졌는지',
+    'sleep7Days': '7시간 이상 잔 날의 수',
+    'skinSleepDays': '7시간 이상 수면과 피부 체크를 같은 날 한 날의 수',
+    'selfCareDays': '물 8잔·피부 체크·체중·인바디·7시간 수면 중 하나라도 기록한 날의 수',
+    'stSelfCare': '셀프케어 기록이 있는 날이 며칠 연속 이어졌는지',
+    'memoNew': '메모에 새로 만든 메모장·체크리스트의 수',
+    'memoNewNote': '새로 만든 글 메모장의 수',
+    'memoNewCheck': '새로 만든 체크리스트의 수',
+    'memoNewItems': '새로 만든 체크리스트에 든 항목의 수',
+    'memoNewMaxItems': '새 체크리스트 하나에 든 최다 항목 수',
+    'memoNewLong': '본문을 100자 이상 쓴 새 메모의 수',
+    'memoNewChars': '새로 만든 메모의 제목·본문·항목 글자 수 합계',
+    'memoNewMaxChars': '새 메모 하나의 최다 글자 수',
+    'memoDoneDelta': '메모 체크리스트에서 완료(✓)한 항목의 수',
+    'memoNewText': '본문을 한 글자라도 쓴 새 메모의 수',
+    'memoBigCheck': '항목이 5개 이상인 새 체크리스트의 수',
+    'memoCharsDelta': '메모 전체 글자 수의 시작일 대비 증가분',
+    'memoNewBoth': '새 글 메모장 수와 새 체크리스트 수 중 적은 쪽',
+    'memoHabit': '새로 만든 메모 수 + 새 체크리스트 항목 수',
+    'memoCalCombo': '새로 만든 메모 수 + 달력에 적은 기록 수',
+    'memoPack': '새 메모 수 + 새 체크 항목 수 + 완료한 체크 항목 수',
+    'petFieldsDelta': '케로·베로·땅콩 수첩에서 새로 채운 칸의 수 (품종·생일·등록번호·체중·크기·특징·메모)',
+    'petCharsDelta': '수첩 특징·메모 글자 수의 시작일 대비 증가분',
+    'dewormDelta': '수첩에 새로 기록한 구충제 기록의 수',
+    'heartDelta': '수첩에 새로 기록한 심장사상충 기록의 수',
+    'petCareDelta': '구충제 + 심장사상충 새 기록의 합계',
+    'petKeroDeworm': '케로 수첩에 새로 기록한 구충제 횟수',
+    'petVeroDeworm': '베로 수첩에 새로 기록한 구충제 횟수',
+    'petPeanutDeworm': '땅콩 수첩에 새로 기록한 구충제 횟수',
+    'petKeroHeart': '케로 수첩에 새로 기록한 심장사상충 예방 횟수',
+    'petVeroHeart': '베로 수첩에 새로 기록한 심장사상충 예방 횟수',
+    'petPeanutHeart': '땅콩 수첩에 새로 기록한 심장사상충 예방 횟수',
+    'petKeroFields': '케로 수첩에서 새로 채운 칸의 수',
+    'petVeroFields': '베로 수첩에서 새로 채운 칸의 수',
+    'petPeanutFields': '땅콩 수첩에서 새로 채운 칸의 수',
+    'petRecordDays': '구충제·심장사상충을 새로 기록한 날의 수',
+    'petKeroCare': '케로 구충제 + 심장사상충 새 기록의 합계',
+    'petVeroCare': '베로 구충제 + 심장사상충 새 기록의 합계',
+    'petPeanutCare': '땅콩 구충제 + 심장사상충 새 기록의 합계',
+    'petMaster': '수첩에 새로 채운 칸 + 구충제 + 심장사상충 기록의 합계',
+    'wlAdded': '오피스 > 리스트에 새로 추가한 항목의 수',
+    'wlDone': '리스트에서 완료(✓)한 항목의 수',
+    'wlFlow': '리스트에 추가한 수 + 완료한 수',
+    'wlDue': '리스트 항목에 기한을 적은 수',
+    'wlDoneDue': '기한이 있는 리스트 항목을 완료한 수',
+    'wlDueEarly': '기한 당일이나 그 전에 완료한 수',
+    'wlSameDay': '추가한 날 바로 완료한 수',
+    'wlInsta': '인스타 항목으로 추가한 리스트의 수',
+    'wlBlog': '블로그 항목으로 추가한 리스트의 수',
+    'wlChannels': '인스타 + 블로그 리스트 항목의 합계',
+    'wlAmt': '리스트 항목에 금액을 적은 수',
+    'wlAmtSum': '리스트에 적은 금액의 합계',
+    'wlAmtHigh': '30,000원 이상 고액 리스트 항목의 수',
+    'wlDoneAmtSum': '완료한 리스트 항목의 금액 합계',
+    'wlPlatforms': '리스트에 적은 플랫폼의 종류 수',
+    'wlTitleLong': '제목을 15자 이상 적은 리스트 항목의 수',
+    'wlDoneDays': '리스트를 완료한 날의 수',
+    'wlDoneStreak': '리스트를 완료한 날이 며칠 연속 이어졌는지',
+    'wlDoneBestDay': '하루에 완료한 리스트 항목의 최고 개수',
+    'wlToday': '오늘 완료한 리스트 항목의 수',
+    'wlThisWeek': '이번 주(월~일)에 완료한 리스트 항목의 수',
+    'wlCombo': '완료한 리스트 항목 수 + 가계부 내역 건수',
+  };
+
   function ttNeedText(need, unit) {
     var n = Number(need) || 0;
     if (unit === '원') {
@@ -17235,6 +17719,59 @@
     st.rep = id;
     save();
     toast('"' + found.name + '" 대표칭호로 지정했어요');
+  }
+
+  /* 2026-12-20 — 칭호 카드 꾹 누르기(롱프레스) 상세 팝업
+     · 정확한 달성 조건 설명 · 현재 진행 수치 · Lv.1~Lv.7 단계별 목표 기준표(달성 단계 표시) */
+  function titleDetailHtml(id) {
+    titlesRefreshQuiet();
+    var list = titlesEvaluate();
+    var x = null, ch = null;
+    list.forEach(function (o) { if (o.id === id) x = o; });
+    for (var i = 0; i < TT_CHAINS.length; i++) if (TT_CHAINS[i].key === id) ch = TT_CHAINS[i];
+    if (!x || !ch) return '';
+    var st = titlesState();
+    var ts = st.start || '';
+    var unit = ch.unit || '';
+    var raw = Math.max(0, Number(x.cur) || 0);
+    var desc = TT_METRIC_DESC[ch.metric] || '';
+    var isRep = (st.rep === id && x.lv >= 1);
+    var isMax = x.lv >= 7;
+    var nextNeed = isMax ? ch.need[ch.need.length - 1] : ch.need[x.lv];
+    var remain = Math.max(0, nextNeed - raw);
+    var html = '<div class="ttd">';
+    html += '<div class="ttd-head">';
+    html += '<span class="ttd-ico tt-lvc' + x.lv + '"><span class="tt-e">' + x.icon + '</span></span>';
+    html += '<div class="ttd-name"><em>' + esc(x.cat) + (isRep ? ' · 대표칭호' : '') + '</em><b>' + esc(x.name) + '</b>';
+    html += '<span class="ttd-badge">Lv.' + x.lv + ' <i>/ 7</i></span></div>';
+    html += '</div>';
+    if (desc) html += '<p class="ttd-desc">' + esc(desc) + '</p>';
+    html += '<div class="ttd-now">';
+    html += '<div class="ttd-now-cell"><span>현재 진행</span><b>' + esc(ttCurText(raw, unit)) + '</b></div>';
+    if (isMax) {
+      html += '<div class="ttd-now-cell"><span>최고 단계</span><b>Lv.7 달성</b></div>';
+    } else {
+      html += '<div class="ttd-now-cell"><span>다음 Lv.' + x.nextLv + ' 목표</span><b>' + esc(ttNeedText(nextNeed, unit)) + '</b></div>';
+      html += '<div class="ttd-now-cell"><span>남은 양</span><b>' + esc(ttNeedText(remain, unit)) + '</b></div>';
+    }
+    html += '</div>';
+    html += '<div class="ttd-steps" aria-label="Lv.1~Lv.7 목표 기준">';
+    for (var j = 0; j < ch.need.length; j++) {
+      var need = ch.need[j];
+      var done = j < x.lv;
+      var pct = Math.max(0, Math.min(100, Math.round((raw / need) * 100)));
+      var rowCls = 'ttd-step' + (done ? ' done' : ((!done && j === x.lv) ? ' now' : ''));
+      html += '<div class="' + rowCls + '">';
+      html += '<span class="ttd-steplv">Lv.' + (j + 1) + '</span>';
+      html += '<b class="ttd-stepneed">' + esc(ttNeedText(need, unit)) + '</b>';
+      html += '<span class="ttd-stepstate">' + (done ? '달성 ✓' : ((j === x.lv) ? pct + '%' : '')) + '</span>';
+      html += '</div>';
+    }
+    html += '</div>';
+    html += '<p class="ttd-note">' + (ts ? esc(ts) + ' 이후 기록으로 세요 · 연속 기록은 이어지고 있는 지금 값' : '연속 기록은 이어지고 있는 지금 값') + '</p>';
+    html += '<div class="kh-pop-btns"><button type="button" class="kh-pop-close" data-kh="sheet-close">닫기</button></div>';
+    html += '</div>';
+    return html;
   }
 
   function openChGoal(i) {
@@ -17559,7 +18096,7 @@
   }
   function moveItem(kind, id, sub, dir) {
     var arr = null, key = id;
-    if (kind === 'task') arr = state.tasks;
+    if (kind === 'task') arr = routineItems(routineGroupOf(sub));
     else if (kind === 'dcheck') arr = dailyChecksState().items;
     else if (kind === 'special') arr = state.specials;
     else if (kind === 'routine') arr = state.routines;
@@ -18485,6 +19022,7 @@
     specialNextKey: specialNextKey, specialByKeyword: specialByKeyword,
     challenge: function () { return challengeState(); },
     titlesHtml: titlesShowcaseHtml,
+    titleDetailHtml: titleDetailHtml,
     titleSetRep: titlesSetRep,
     titlesList: titlesEvaluate,
     renderRoom8: renderRoom8,
@@ -18536,7 +19074,7 @@
     'room:1': 'DAILY', 'room:4': '메모', 'room:5': 'NEW',
     'daily-cal': '달력', 'daily-list': '리스트',
     ledger: '가계부', 'shop-want': '살 것', 'shop-bought': '산 것', 'shop-cons': '소모품',
-    pt: 'PT', beauty: '뷰티', challenge: '챌린지', passport: '댕댕이수첩'
+    pt: 'PT', beauty: '뷰티', challenge: '챌린지', routine: '루틴', passport: '댕댕이수첩'
   };
 
   /* ≡ 메뉴 — 오피스와 하우스가 서로 다른 차례를 써요 */
@@ -18563,7 +19101,7 @@
       /* 달력 부제는 없앴어요 — DAILY 안에 D-DAY와 달력이 함께 있어요
          2026-12-20 — 일기장 부제를 없애고, 챌린지 탭을 데일리 > 서브탭 '챌린지'로 옮겼어요 */
       { id: 'daily', label: '데일리', subs: [
-        { k: 'room:1', t: 'DAILY' }, { k: 'challenge', t: '챌린지' }
+        { k: 'room:1', t: 'DAILY' }, { k: 'challenge', t: '챌린지' }, { k: 'routine', t: '루틴' }
       ] },
       { id: 'ledger', label: '가계부', kind: 'ledger', subs: [
         { k: 'shop-want', t: '살 것' }, { k: 'shop-bought', t: '산 것' }, { k: 'shop-cons', t: '소모품' }
@@ -19297,6 +19835,7 @@
       return '<div class="kh-root kk-kh">' + (KH.shopPopHtml ? KH.shopPopHtml(tab) : '') + '</div>';
     }
     if (kind === 'challenge') return '<div class="ch-root kk-challenge">' + challengeInnerHtml() + '</div>';
+    if (kind === 'routine') return '<div class="rt-root kk-routine">' + routineTabHtml() + '</div>';
     if (kind === 'passport') return '<div class="kk-passport">' + passportPopHtml() + '</div>';
     if (kind === 'pt') {
       return '<div class="kk-pt">' + (KH.weightStatusHtml ? KH.weightStatusHtml() : '')

@@ -9058,6 +9058,7 @@
         break;
       }
       case 'tt-rep': {
+        if (Date.now() - ttLongFired < 900) break;
         var ttId = el.getAttribute('data-id') || '';
         if (K.titleSetRep) K.titleSetRep(ttId);
         renderTalk();
@@ -9709,6 +9710,57 @@
   document.addEventListener('pointercancel', friendPressCancel);
   document.addEventListener('contextmenu', function (e) {
     if (e.target.closest && e.target.closest('.kh-frow[data-bot]')) e.preventDefault();
+  });
+
+  /* 케톡 > 칭호 진열장 — 카드를 470ms 꾹 누르면(또는 우클릭) 조건·단계 상세 팝업
+     · 짧게 누르면 기존처럼 대표칭호 지정/해제 (ttLongFired 로 바로 뒤따라오는 누르기를 삼켜요)
+     · 손가락이 10px 넘게 움직이면(스크롤) 롱프레스를 취소해요 */
+  var ttPress = null;
+  var ttLongFired = 0;
+  function ttPressCancel() {
+    if (!ttPress) return;
+    window.clearTimeout(ttPress.timer);
+    if (ttPress.el) ttPress.el.classList.remove('pressing');
+    ttPress = null;
+  }
+  function openTitleDetail(id) {
+    if (!id || !K.titleDetailHtml) return;
+    var html = K.titleDetailHtml(id);
+    if (!html) return;
+    sheetOpen(html, true);
+  }
+  document.addEventListener('pointerdown', function (e) {
+    var card = e.target.closest ? e.target.closest('.tt-card[data-id]') : null;
+    if (!card) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    ttPressCancel();
+    ttPress = {
+      el: card, x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(function () {
+        var p = ttPress;
+        ttPress = null;
+        if (!p) return;
+        p.el.classList.remove('pressing');
+        ttLongFired = Date.now();
+        try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
+        openTitleDetail(p.el.getAttribute('data-id'));
+      }, 470)
+    };
+    card.classList.add('pressing');
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!ttPress) return;
+    if (Math.abs(e.clientX - ttPress.x) > 10 || Math.abs(e.clientY - ttPress.y) > 10) ttPressCancel();
+  }, { passive: true });
+  document.addEventListener('pointerup', ttPressCancel);
+  document.addEventListener('pointercancel', ttPressCancel);
+  document.addEventListener('contextmenu', function (e) {
+    var card = e.target.closest ? e.target.closest('.tt-card[data-id]') : null;
+    if (!card) return;
+    e.preventDefault();
+    ttPressCancel();
+    ttLongFired = Date.now();
+    openTitleDetail(card.getAttribute('data-id'));
   });
 
   /* 외형 그리드 — 마음에 안 드는 외형을 500ms 꾹 누르면 숨기기 */

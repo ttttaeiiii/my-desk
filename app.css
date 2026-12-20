@@ -6722,3 +6722,139 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 @media (prefers-reduced-motion:reduce){
   .tt-sp,.tt-card.tt-lv7,.tt-card.tt-lv7 .tt-ico,.tt-card.tt-lv7 .tt-lvbadge,.tt-card.tt-lv7 .tt-bar i,.tmd-tip{animation:none!important}
 }
+
+/* =========================================================
+   2026-12-20 — 데일리 > 루틴 탭 · 달력 기념일 D-DAY 버튼
+   ========================================================= */
+.rt-root{
+  --room-a:#ffe3ee;--room-b:#fff2f7;--room-deep:#b3697f;--room-soft:#ffd2e2;--room-line:rgba(214,131,160,.22);
+  display:flex;flex-direction:column;gap:4px;max-width:960px;margin:0 auto;
+}
+.rt-upload-block{min-width:0}
+.rt-upload{
+  display:flex;flex-direction:column;gap:9px;
+  padding:12px 14px 14px;border-radius:20px;
+  background:linear-gradient(140deg,#fff 0%,#fffafc 60%,#ffe6ee 240%);
+  border:1px solid rgba(255,255,255,.92);
+  box-shadow:0 10px 24px rgba(186,148,165,.13),0 2px 6px rgba(186,148,165,.07);
+}
+.rt-up-row{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap}
+.rt-up-label{flex:0 0 auto;font-size:12px;font-weight:800;color:#a07688;letter-spacing:-.02em;min-width:62px}
+.rt-nums{display:flex;gap:6px;flex-wrap:wrap}
+.rt-num{
+  width:34px;height:34px;display:grid;place-items:center;border-radius:11px;
+  font-size:13.5px;font-weight:900;font-variant-numeric:tabular-nums;
+  color:#b396a3;background:#fffdfb;border:1.6px solid rgba(214,160,180,.42);
+  box-shadow:0 2px 0 rgba(190,150,168,.26);
+  transition:transform .1s ease;
+}
+.rt-num.on{background:linear-gradient(180deg,#ffd3e2,#ffb6cd);border-color:#e58caa;color:#8f3f5b;box-shadow:0 2px 0 #d986a3}
+.rt-num:active{transform:translateY(1px);box-shadow:none}
+.rt-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 auto;min-width:0}
+.rt-chip{
+  padding:7px 11px 8px;border-radius:999px;font-size:12px;font-weight:800;letter-spacing:-.02em;white-space:nowrap;
+  color:#9c8794;background:#fffdfb;border:1.6px solid rgba(196,164,178,.42);
+  box-shadow:0 2px 0 rgba(190,150,168,.2);
+  transition:transform .1s ease;
+}
+.rt-chip.on{background:linear-gradient(180deg,#ffd3e2,#ffb6cd);border-color:#e58caa;color:#8f3f5b;box-shadow:0 2px 0 #d986a3}
+.rt-chip:active{transform:translateY(1px);box-shadow:none}
+/* 먹스타 — 이틀째(오늘 올릴 차례)엔 연한 핑크/코랄 포인트, 어제 올렸으면 조용한 대기 */
+.rt-chip.due{
+  background:linear-gradient(180deg,#fff1ec,#ffe1d7);border-color:#ffb5a2;color:#b5563f;
+  box-shadow:0 0 0 2px rgba(255,181,162,.2),0 2px 0 rgba(240,152,130,.26);
+}
+.rt-chip.wait{opacity:.55;border-style:dashed;background:#fbf8fa;box-shadow:none}
+.rt-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:6px 12px;align-items:start}
+.rt-card{min-width:0}
+.rt-card .sec-title{margin-top:14px}
+.rt-root .sec-title:first-child{margin-top:4px}
+@media (min-width:1000px){
+  .rt-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+  .rt-card .sec-title{margin-top:6px}
+  .rt-card .list{height:calc(100% - 40px)}
+}
+@media (max-width:560px){
+  .rt-up-label{min-width:0;flex-basis:100%}
+  .rt-chips{gap:4px;flex-wrap:nowrap}
+  .rt-chip{flex:1 1 auto;text-align:center;padding:6px 4px 7px;font-size:10.4px;letter-spacing:-.04em}
+}
+@media (max-width:340px){
+  .rt-chips{flex-wrap:wrap}
+  .rt-chip{font-size:10px}
+}
+
+/* 달력 날짜 상세 — 공휴일·기념일 D-DAY 등록/해제 버튼 */
+.day-dday{
+  flex:none;padding:4px 9px 5px;border-radius:999px;white-space:nowrap;
+  font-size:10.5px;font-weight:900;letter-spacing:-.01em;
+  color:#9a8692;background:#fffdfb;border:1.5px solid rgba(190,160,175,.5);
+}
+.day-dday.on{background:linear-gradient(180deg,#ffe6ef,#ffd0e0);border-color:#e78dab;color:#a14d6c}
+.day-dday:active{transform:scale(.96)}
+
+/* =========================================================
+   2026-12-20 — 칭호 진열장 3열(모바일)·4열(PC) · 꾹 누르기 상세 팝업
+   ========================================================= */
+.tt-card.pressing{transform:scale(.955);box-shadow:0 0 0 2px rgba(178,140,230,.45)}
+.tt-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.tt-card{min-height:138px;padding:7px 4px 8px;gap:3px;border-radius:14px}
+.tt-lvbadge{top:5px;right:5px;font-size:8.4px;padding:1px 5px}
+.tt-ico{width:40px;height:40px;margin-top:9px;border-radius:12px;font-size:21px}
+.tt-card.tt-lv1 .tt-ico{font-size:21px}
+.tt-card.tt-lv2 .tt-ico{font-size:22px}
+.tt-card.tt-lv3 .tt-ico,.tt-card.tt-lv4 .tt-ico,.tt-card.tt-lv5 .tt-ico{width:42px;height:42px;font-size:22px}
+.tt-card.tt-lv6 .tt-ico{width:44px;height:44px;font-size:22px}
+.tt-card.tt-lv7 .tt-ico{width:46px;height:46px;font-size:23px}
+.tt-card.tt-lv7::before{top:4px;left:5px;font-size:11px}
+.tt-name{font-size:10.2px;line-height:1.2}
+.tt-next{font-size:8.2px}
+.tt-prog{font-size:8px}
+.tt-bar{width:84%;height:4px}
+.tt-rep-tag{font-size:7.4px;padding:2px 6px}
+.tt-card.rep{padding-bottom:15px}
+@media (min-width:720px){
+  .tt-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .tt-card{min-height:146px;padding:8px 5px 9px;gap:4px}
+  .tt-lvbadge{top:6px;right:6px;font-size:9px;padding:2px 6px}
+  .tt-ico{width:44px;height:44px;margin-top:8px;font-size:23px}
+  .tt-card.tt-lv1 .tt-ico{font-size:23px}
+  .tt-card.tt-lv2 .tt-ico{font-size:24px}
+  .tt-card.tt-lv3 .tt-ico,.tt-card.tt-lv4 .tt-ico,.tt-card.tt-lv5 .tt-ico{width:46px;height:46px;font-size:24px}
+  .tt-card.tt-lv6 .tt-ico{width:48px;height:48px;font-size:24px}
+  .tt-card.tt-lv7 .tt-ico{width:50px;height:50px;font-size:25px}
+  .tt-name{font-size:10.8px}
+  .tt-next{font-size:8.6px}
+  .tt-prog{font-size:8.4px}
+  .tt-rep-tag{font-size:7.8px;padding:2px 7px}
+  .tt-card.rep{padding-bottom:16px}
+}
+
+/* 칭호 상세 팝업 (꾹 누르기) */
+.ttd{display:flex;flex-direction:column;gap:10px}
+.ttd-head{display:flex;align-items:center;gap:11px;padding:2px 2px 0}
+.ttd-ico{flex:none;width:58px;height:58px;border-radius:18px;display:grid;place-items:center;background:#f6f3fb;font-size:30px;line-height:1;box-shadow:inset 0 0 0 1.5px #e5def0}
+.ttd-name{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.ttd-name em{font-style:normal;font-size:10px;font-weight:900;color:#a08d98;letter-spacing:-.01em}
+.ttd-name b{font-size:17px;font-weight:900;color:#4f3d46;letter-spacing:-.02em;line-height:1.2;word-break:keep-all}
+.ttd-badge{align-self:flex-start;margin-top:3px;font-size:10.5px;font-weight:900;color:#7b5aa8;background:#f1eaff;border-radius:999px;padding:2px 9px;font-variant-numeric:tabular-nums}
+.ttd-badge i{font-style:normal;color:#a893c4}
+.ttd-desc{margin:0;font-size:12.5px;font-weight:700;color:#5c4b56;line-height:1.55;background:#faf6fb;border-radius:14px;padding:10px 12px;box-shadow:inset 0 0 0 1px rgba(190,170,205,.25);word-break:keep-all}
+.ttd-now{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ttd-now-cell{display:flex;flex-direction:column;gap:2px;padding:9px 6px;border-radius:13px;background:#fff;box-shadow:inset 0 0 0 1.2px rgba(190,176,220,.35);text-align:center;min-width:0}
+.ttd-now-cell span{font-size:9.6px;font-weight:800;color:#9a8aa8;white-space:nowrap}
+.ttd-now-cell b{font-size:13px;font-weight:900;color:#4d3d60;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ttd-steps{display:flex;flex-direction:column;gap:4px}
+.ttd-step{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:#fbf9fc;box-shadow:inset 0 0 0 1px rgba(200,188,214,.28)}
+.ttd-steplv{flex:none;width:38px;font-size:10.5px;font-weight:900;color:#9a8ab0}
+.ttd-stepneed{flex:1;min-width:0;font-size:12.5px;font-weight:900;color:#5a4a6a;font-variant-numeric:tabular-nums}
+.ttd-stepstate{flex:none;font-size:10.5px;font-weight:900;color:#c0b3cc;font-variant-numeric:tabular-nums}
+.ttd-step.done{background:linear-gradient(90deg,#eefaf3,#f6fbf8);box-shadow:inset 0 0 0 1.2px rgba(140,200,170,.55)}
+.ttd-step.done .ttd-steplv{color:#3f8a66}
+.ttd-step.done .ttd-stepneed{color:#3f6f58}
+.ttd-step.done .ttd-stepstate{color:#3f9a70}
+.ttd-step.now{background:linear-gradient(90deg,#f5efff,#fdf6ff);box-shadow:inset 0 0 0 1.4px rgba(160,120,220,.55)}
+.ttd-step.now .ttd-steplv{color:#7b5aa8}
+.ttd-step.now .ttd-stepstate{color:#7b5aa8}
+.ttd-note{margin:0;font-size:10px;font-weight:700;color:#a99bb8;line-height:1.5;text-align:center}
+.routine-list .row{user-select:none;-webkit-user-select:none}
