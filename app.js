@@ -125,6 +125,23 @@
     return { startAt: 0, days: {} };
   }
 
+  /* 챌린지 탭 타이머 — 전자시계 알람(alarm) · 5종 타이머 실행(run) · 기록(recs) (2026-12-20)
+     · 기록 한 건 = { id, date:'YYYY-MM-DD', start:ms|0, end:ms|0, ms }
+     · sleepSnap 은 state.sleep.days 와 마지막으로 맞춘 값이에요 (케톡 서랍에서 고친 것도 따라가게) */
+  function defaultTimers() {
+    return {
+      v: 1,
+      alarm: { setMs: 0, remainMs: 0, endsAt: 0, sound: true },
+      run: {
+        sleep: { startAt: 0, baseMs: 0 }, fast: { startAt: 0, baseMs: 0 },
+        exercise: { startAt: 0, baseMs: 0 }, study: { startAt: 0, baseMs: 0 },
+        alcohol: { startAt: 0, baseMs: 0 }
+      },
+      recs: { sleep: [], fast: [], exercise: [], study: [], alcohol: [] },
+      sleepSnap: {}
+    };
+  }
+
   /* 1번 방 가계부 수첩 — 날짜 · 구분(지출/수입) · 내역 · 금액
      + 이번 달 예산 + 고정지출·구독 목록
      + 연·월 요약 아카이브(보관 기간이 지난 일간 내역을 지울 때 남기는 합계) */
@@ -1024,6 +1041,73 @@
     return out;
   }
 
+  /* 챌린지 탭 타이머 저장본 — 처음에는 예전 수면·단식 기록을 그대로 옮겨 담아요 */
+  function normalizeTimers(src, base) {
+    var out = defaultTimers();
+    var legacySleepDays = (base && base.sleep && base.sleep.days && typeof base.sleep.days === 'object') ? base.sleep.days : {};
+    var legacyFastHist = (base && base.diet && base.diet.fast && base.diet.fast.history && typeof base.diet.fast.history === 'object') ? base.diet.fast.history : {};
+    var legacySleepStart = (base && base.sleep && Number(base.sleep.startAt) > 0) ? Number(base.sleep.startAt) : 0;
+    var legacyFastStart = (base && base.diet && base.diet.fast && Number(base.diet.fast.startAt) > 0) ? Number(base.diet.fast.startAt) : 0;
+    var ids = ['sleep', 'fast', 'exercise', 'study', 'alcohol'];
+    if (!src || typeof src !== 'object') {
+      Object.keys(legacySleepDays).forEach(function (k) {
+        var min = Number(legacySleepDays[k]);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(k) && isFinite(min) && min > 0) {
+          out.recs.sleep.push({ id: 'lg-sleep-' + k, date: k, start: 0, end: 0, ms: Math.round(min * 60000) });
+          out.sleepSnap[k] = Math.round(min);
+        }
+      });
+      Object.keys(legacyFastHist).forEach(function (k) {
+        var min = Number(legacyFastHist[k]);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(k) && isFinite(min) && min > 0) {
+          out.recs.fast.push({ id: 'lg-fast-' + k, date: k, start: 0, end: 0, ms: Math.round(min * 60000) });
+        }
+      });
+      if (legacySleepStart > 0) out.run.sleep.startAt = legacySleepStart;
+      if (legacyFastStart > 0) out.run.fast.startAt = legacyFastStart;
+      return out;
+    }
+    var a = (src.alarm && typeof src.alarm === 'object') ? src.alarm : {};
+    var setMs = Math.round(Number(a.setMs));
+    out.alarm.setMs = (isFinite(setMs) && setMs > 0) ? Math.min(99 * 3600000 + 59 * 60000 + 59000, setMs) : 0;
+    var remain = Math.round(Number(a.remainMs));
+    out.alarm.remainMs = (isFinite(remain) && remain > 0) ? Math.min(out.alarm.setMs > 0 ? out.alarm.setMs : remain, remain) : 0;
+    var endsAt = Number(a.endsAt);
+    out.alarm.endsAt = (isFinite(endsAt) && endsAt > 0) ? endsAt : 0;
+    out.alarm.sound = a.sound !== false;
+    ids.forEach(function (tid) {
+      var rs = (src.run && src.run[tid] && typeof src.run[tid] === 'object') ? src.run[tid] : {};
+      var st = Number(rs.startAt), bm = Number(rs.baseMs);
+      out.run[tid].startAt = (isFinite(st) && st > 0) ? st : 0;
+      out.run[tid].baseMs = (isFinite(bm) && bm > 0) ? Math.min(60 * 86400000, Math.round(bm)) : 0;
+      var list = (src.recs && Array.isArray(src.recs[tid])) ? src.recs[tid] : [];
+      out.recs[tid] = list.map(function (r0, i) {
+        if (!r0 || typeof r0 !== 'object') return null;
+        var date = /^\d{4}-\d{2}-\d{2}$/.test(String(r0.date || '')) ? String(r0.date) : '';
+        var ms = Math.round(Number(r0.ms));
+        if (!date || !isFinite(ms) || ms <= 0) return null;
+        var s0 = Number(r0.start), e0 = Number(r0.end);
+        return {
+          id: (typeof r0.id === 'string' && r0.id) ? r0.id : ('tm-' + i + '-' + Date.now().toString(36)),
+          date: date,
+          start: (isFinite(s0) && s0 > 0) ? Math.round(s0) : 0,
+          end: (isFinite(e0) && e0 > 0) ? Math.round(e0) : 0,
+          ms: Math.min(60 * 86400000, ms)
+        };
+      }).filter(Boolean).slice(-4000);
+    });
+    if (src.sleepSnap && typeof src.sleepSnap === 'object') {
+      Object.keys(src.sleepSnap).forEach(function (k) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(k)) out.sleepSnap[k] = Math.max(0, Math.round(Number(src.sleepSnap[k]) || 0));
+      });
+    } else {
+      Object.keys(legacySleepDays).forEach(function (k) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(k)) out.sleepSnap[k] = Math.round(Number(legacySleepDays[k]) || 0);
+      });
+    }
+    return out;
+  }
+
   /* 가계부 저장본 — 날짜·구분·내역·금액만 남기고 조용히 고쳐요 */
   function normalizeLedger(src) {
     var out = defaultLedger();
@@ -1227,6 +1311,7 @@
       petPassport: defaultPassport(),
       diet: defaultDiet(),
       sleep: defaultSleep(),
+      timers: defaultTimers(),
       ledger: defaultLedger(),
       diy: defaultDiy(),
       challenge: null,
@@ -1450,6 +1535,7 @@
     base.petPassport = normalizePassport(saved.petPassport || base.petPassport);
     base.diet = normalizeDiet(saved.diet || base.diet);
     base.sleep = normalizeSleep(saved.sleep || base.sleep);
+    base.timers = normalizeTimers(saved.timers, base);
     base.ledger = normalizeLedger(saved.ledger || base.ledger);
     /* 가계부 보관 기간 — 앱을 열 때도 한 번 정리해요 (1년 지난 일간은 연·월 요약만 남김) */
     try { pruneLedgerRetention(base.ledger); } catch (ePr0) { /* 무시 */ }
@@ -7789,44 +7875,11 @@
   }
 
   function dietZoneHtml() {
-    var d = dietOf();
-    var running = d.fast.startAt > 0;
-    var preset = fastPreset();
-    var ms = running ? fastElapsedMs() : 0;
+    /* 2026-12-20 — 단식 타이머는 챌린지 탭 5종 타이머로 옮겼어요 (뷰티에는 물 8칸만 남아요) */
     var html = '<section class="diet-zone" aria-label="다이어트 존">';
-    html += '<div class="dz-grid">';
+    html += '<div class="dz-grid dz-only">';
 
-    /* ① 단식 타이머 */
-    html += '<div class="dz-card dz-fast">';
-    html += '<div class="dzc-head"><b>단식 타이머</b>'
-      + (running ? '<span class="dzc-tag on">진행 중 · ' + esc(preset.label) + '</span>' : '<span class="dzc-tag">시작 전</span>') + '</div>';
-    if (running) {
-      var goalMs = preset.hours ? preset.hours * 3600000 : 0;
-      var pct = goalMs ? Math.min(100, (ms / goalMs) * 100) : Math.min(100, (ms / 86400000) * 100);
-      html += '<div class="dz-time" id="diet-fast-time">' + fmtFastClock(ms) + '</div>';
-      html += '<div class="dz-days" id="diet-fast-days">' + fastDaysTextNow(ms, goalMs, preset) + '</div>';
-      html += '<div class="dz-bar"><span id="diet-fast-fill" style="width:' + pct.toFixed(2) + '%"></span></div>';
-      html += '<div class="dz-start-line">' + stampClock(d.fast.startAt) + ' 시작</div>';
-      html += '<button class="dz-end" id="diet-fast-end" data-press="fast-end" aria-label="꾹 누르면 단식을 종료할 수 있어요">'
-        + '<span class="dz-end-fill" aria-hidden="true"></span><span class="dz-end-label">종료</span></button>';
-    } else {
-      html += '<div class="dz-presets">';
-      FAST_PRESETS.forEach(function (p) {
-        html += '<button class="dz-preset" data-act="fast-start" data-preset="' + p.key + '">'
-          + '<b>' + esc(p.label) + '</b><small>' + esc(p.sub) + '</small></button>';
-      });
-      html += '</div>';
-      if (d.last && d.last.ms > 0) {
-        html += '<div class="dz-last">지난 단식 <b>' + fmtDaysHours(d.last.ms) + '</b>'
-          + (d.last.startAt ? ' · ' + stampClock(d.last.startAt) + '~' + stampClock(d.last.endAt) : '') + '</div>';
-      }
-    }
-    /* 최근 7일 단식 그래프 — 수면 타이머와 같은 모양 */
-    html += '<div class="dz-h" aria-hidden="true">최근 7일</div>';
-    html += fastGraphHtml();
-    html += '</div>';
-
-    /* ② 하루 물 2L */
+    /* 하루 물 2L */
     var cups = waterToday();
     var ml = cups * 250;
     html += '<div class="dz-card dz-water">';
@@ -7841,7 +7894,7 @@
       + '<span class="dz-pct">' + Math.round((cups / 8) * 100) + '%</span></div>';
     html += '</div>';
 
-    /* ③ 체중 카드는 뷰티 맨 위 '체중 상태'로 옮겼어요 (2026-12-15) */
+    /* 체중 카드는 뷰티 맨 위 '체중 상태'로 옮겼어요 (2026-12-15) */
     html += '</div>';
 
     html += '</section>';
@@ -8010,8 +8063,7 @@
   function renderBeauty() {
     var parts = {};
 
-    /* 맨 위 수면 타이머 — 예전 구름방에서 2번 방으로 옮겨 왔어요 */
-    parts.sleep = '<div class="beauty-sleep">' + sleepCardHtml() + '</div>';
+    /* 수면·단식 타이머는 챌린지 탭으로 옮겼어요 (2026-12-20) — 뷰티에는 화장품·피부 체크·물만 */
 
     /* 그 아래 다이어트 존 — 따로 다시 그려서 다른 칸을 건드리지 않아요 */
     parts.diet = '<div id="diet-zone">' + dietZoneHtml() + '</div>';
@@ -10054,6 +10106,9 @@
     else if (kind === 'briefing') hideBriefing();
     else if (kind === 'diyedit') applyEditMode(false);
     else if (kind === 'chpop') hideChPop();
+    else if (kind === 'tmdetail') hideTmDetail();
+    else if (kind === 'tmedit') hideTmEdit();
+    else if (kind === 'clkalarm') hideClkAlarm();
     else if (kind === 'trends') hideTrends();
     else if (kind === 'gsearch') hideGsearch();
     else if (kind === 'talk') { try { if (window.KH && KH.talkBackChat) KH.talkBackChat(); } catch (e) { /* 무시 */ } }
@@ -10694,6 +10749,103 @@
         break;
       case 'ch-pop-close':
         closeChPop();
+        break;
+      /* ---- 챌린지 탭: 전자시계 알람 · 5종 타이머 (2026-12-20) ---- */
+      case 'clk-preset': {
+        var clkSec = Number(el.getAttribute('data-sec')) || 0;
+        var clkA = clkOf();
+        clkA.endsAt = 0;
+        clkA.setMs = clkSec * 1000;
+        clkA.remainMs = clkSec * 1000;
+        save();
+        tmPaintClock();
+        tmTickEnsure();
+        break;
+      }
+      case 'clk-start': {
+        var clkA2 = clkOf();
+        if (clkA2.endsAt > 0) break;
+        clkInputsToState();
+        var clkMs = clkA2.remainMs > 0 ? clkA2.remainMs : clkA2.setMs;
+        if (!(clkMs > 0)) { toast('시간을 먼저 맞춰 주세요'); break; }
+        alarmEnsureAudio();
+        clkA2.setMs = clkMs;
+        clkA2.remainMs = clkMs;
+        clkA2.endsAt = Date.now() + clkMs;
+        save();
+        tmPaintClock();
+        tmTickEnsure();
+        break;
+      }
+      case 'clk-pause': {
+        var clkA3 = clkOf();
+        if (!(clkA3.endsAt > 0)) break;
+        clkA3.remainMs = Math.max(0, clkA3.endsAt - Date.now());
+        clkA3.endsAt = 0;
+        save();
+        tmPaintClock();
+        tmTickEnsure();
+        break;
+      }
+      case 'clk-reset': {
+        var clkA4 = clkOf();
+        clkA4.endsAt = 0;
+        clkA4.remainMs = clkA4.setMs;
+        save();
+        tmPaintClock();
+        tmTickEnsure();
+        break;
+      }
+      case 'clk-sound': {
+        var clkA5 = clkOf();
+        clkA5.sound = !clkA5.sound;
+        if (clkA5.sound) alarmEnsureAudio();
+        save();
+        tmPaintClock();
+        break;
+      }
+      case 'clk-alarm-close':
+        closeClkAlarm();
+        break;
+      case 'tm-open': {
+        if (Date.now() < tmSuppressUntil) { tmSuppressUntil = 0; break; }
+        openTmDetail(el.getAttribute('data-tm'));
+        break;
+      }
+      case 'tm-start':
+        tmStart(el.getAttribute('data-tm'));
+        break;
+      case 'tm-pause':
+        tmPause(el.getAttribute('data-tm'));
+        break;
+      case 'tm-stop':
+        tmStop(el.getAttribute('data-tm'));
+        break;
+      case 'tm-detail-close':
+        closeTmDetail();
+        break;
+      case 'tmd-view':
+        tmDetail.view = el.getAttribute('data-view') || 'day';
+        renderTmDetail();
+        break;
+      case 'tmd-nav':
+        tmDetailShift(Number(el.getAttribute('data-d')) || 0);
+        renderTmDetail();
+        break;
+      case 'tm-edit-close':
+        closeTmEdit();
+        break;
+      case 'tme-save-cur':
+        tmEditSaveCur(el.closest ? el.closest('.tme-row') : null);
+        break;
+      case 'tme-del-cur':
+        tmEditDelCur();
+        break;
+      case 'tme-save-rec':
+        tmEditSaveRec(el.closest ? el.closest('.tme-row') : null);
+        break;
+      case 'tme-del-rec':
+        tmEditDelRec(el.closest ? el.closest('.tme-row') : null);
         break;
       case 'ch-swatch': {
         var swRow = el.parentNode;
@@ -12605,7 +12757,7 @@
   /* 기기 사이에 옮기는 값 — 단톡방 대화(mbtiChat)는 이 기기에만 남겨요 */
   var SYNC_KEYS = ['tasks', 'dailyChecks', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
     'quads', 'ddays', 'ddayOrder', 'phrases', 'officeListMemo', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
-    'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
+    'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'timers', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
     'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo', 'migratedMist261217',
     'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder', 'officeV2'];
   /* 사용량(USAGE_KEY)은 이 기기가 오늘 부른 횟수라 기기마다 따로 세요 — 동기화하지 않아요 */
@@ -14359,7 +14511,6 @@
       var h1 = section.querySelector('.rh-text h1');
       if (h1) h1.textContent = rm.title;
     }
-    if (roomId === '2') { fastLoopEnsure(); sleepLoopEnsure(); }
     cbTimerEnsure();
     paintRoomTools();
     /* 방 맨 위 부서 서랍(접기·펴기)도 같이 최신으로 */
@@ -14432,7 +14583,7 @@
        들어갈 때 자동으로 함께 그려져요 (대소문자·공백 무관).
   --------------------------------------------------------- */
   var CH_DEFAULT_ITEMS = [
-    { id: 'ch-manbo', name: '만보걷기', color: '#7fc9b0' },
+    { id: 'ch-manbo', name: '운동', color: '#7fc9b0' },
     { id: 'ch-geumju', name: '금주', color: '#f0a3b7' },
     { id: 'ch-blog', name: '블로그', color: '#f3cd8b' },
     { id: 'ch-study', name: '공부', color: '#b7a8ea' }
@@ -14465,9 +14616,12 @@
     /* 처음 열 때만 기본 네 개를 담아요 — 다 지우면 빈 채로 남겨 둡니다 */
     if (!Array.isArray(c.items)) c.items = chItemDefaults();
     c.items = c.items.filter(function (it) { return it && typeof it === 'object'; }).map(function (it, i) {
+      var nm = (typeof it.name === 'string' && it.name.trim()) ? it.name.trim().slice(0, 16) : '챌린지';
+      /* 2026-12-20 — '만보걷기' 챌린지는 '운동'으로 (기록·색·시작일은 그대로) */
+      if (it.id === 'ch-manbo' || /^만\s*보(\s*걷기|\s*걸음|\s*걸이)?$/.test(nm)) nm = '운동';
       var o = {
         id: (typeof it.id === 'string' && it.id) ? it.id : ('ch-' + i + '-' + nowMs().toString(36)),
-        name: (typeof it.name === 'string' && it.name.trim()) ? it.name.trim().slice(0, 16) : '챌린지',
+        name: nm,
         color: /^#[0-9a-fA-F]{6}$/.test(String(it.color || '')) ? it.color : CH_COLORS[i % CH_COLORS.length],
         /* 챌린지마다 자기 시작 날짜가 있어요 — 없던 저장본은 방 시작 날짜로 채워요 */
         start: /^\d{4}-\d{2}-\d{2}$/.test(String(it.start || '')) ? it.start : c.start,
@@ -14558,7 +14712,13 @@
 
   function challengeInnerHtml() {
     var c = challengeState();
+    tmReconcileSleep();
     var html = '<div class="ch-wrap">';
+
+    /* 기존 챌린지(목표 여섯 칸 + 100일 챌린지) — 접이식, 기본은 접힘 고정 */
+    html += '<details class="ch-old">';
+    html += '<summary class="ch-old-sum"><span class="ch-old-t"><b>100일 챌린지</b><em class="ch-old-n">' + c.items.length + '</em></span><i class="ch-old-chev" aria-hidden="true">▾</i></summary>';
+    html += '<div class="ch-old-body">';
 
     /* 목표 여섯 칸 — 제목 없이 칸만, 칸 안은 제목만 가운데로 */
     html += '<section class="ch-goals" aria-label="목표 여섯 칸">'
@@ -14576,9 +14736,15 @@
     html += '</div></section>';
 
     html += '<section class="ch-list" aria-label="100일 챌린지">';
-    html += '<div class="ch-list-head"><b>100일 챌린지</b></div>';
     c.items.forEach(function (it) { html += chCardHtml(it); });
     html += '<div class="ch-addrow"><button type="button" class="ch-add" data-act="ch-add">＋ 챌린지 추가</button></div>';
+    html += '</section>';
+    html += '</div></details>';
+
+    /* 전자시계 카운트다운 알람 타이머 */
+    html += challengeClockHtml();
+    /* 5종 타이머 카드 — 수면 · 단식 · 운동 · 공부 · 금주 */
+    html += challengeTimersHtml();
 
     html += '</div>';
     return html;
@@ -14586,9 +14752,952 @@
 
   function paintChallenge() {
     var root = document.getElementById('challenge-root');
-    if (!root) return;
-    root.innerHTML = challengeInnerHtml();
+    var pop = document.querySelector('.kk-challenge');
+    [root, pop].forEach(function (el) {
+      if (!el) return;
+      var old = el.querySelector('details.ch-old');
+      var wasOpen = !!(old && old.open);
+      el.innerHTML = challengeInnerHtml();
+      if (wasOpen) {
+        var nd = el.querySelector('details.ch-old');
+        if (nd) nd.open = true;
+      }
+    });
+    tmPaintAll();
+    tmTickEnsure();
   }
+
+  /* ---------------------------------------------------------
+     13-3. 챌린지 탭 — 전자시계 알람 · 5종 타이머 (2026-12-20)
+     · 기존 수면(state.sleep)·단식(state.diet.fast) 기록을 그대로 이어 받아요
+     · 새 저장값 state.timers (SYNC_KEYS · 백업에 함께 실려요)
+  --------------------------------------------------------- */
+  var TM_DEFS = [
+    { id: 'sleep', name: '수면' },
+    { id: 'fast', name: '단식' },
+    { id: 'exercise', name: '운동' },
+    { id: 'study', name: '공부' },
+    { id: 'alcohol', name: '금주' }
+  ];
+  var TM_IDS = ['sleep', 'fast', 'exercise', 'study', 'alcohol'];
+  var TM_MIN_MS = 1000;
+  var TM_MAX_RECS = 4000;
+  var TM_KEEP_DAYS = 120;
+  var TM_ICON = {
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>',
+    stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.4"/></svg>',
+    reset: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M4.8 5.2v4h4"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M5.1 9.2a7 7 0 1 1-.2 5.6"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2a5.2 5.2 0 0 0-5.2 5.2v3.4c0 1.4-.5 2.5-1.4 3.5-.5.5-.1 1.4.6 1.4h12c.7 0 1.1-.9.6-1.4-.9-1-1.4-2.1-1.4-3.5V8.4A5.2 5.2 0 0 0 12 3.2zm0 17.1a2.2 2.2 0 0 0 2.1-1.6H9.9a2.2 2.2 0 0 0 2.1 1.6z"/></svg>',
+    slash: '<svg class="clk-slash" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M4.5 4.5l15 15"/></svg>',
+    chevL: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    chevR: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+
+  function tmValidId(id) { return TM_IDS.indexOf(String(id)) >= 0; }
+  function tmDef(id) {
+    for (var i = 0; i < TM_DEFS.length; i++) if (TM_DEFS[i].id === id) return TM_DEFS[i];
+    return TM_DEFS[0];
+  }
+
+  function timersOf() {
+    if (!state.timers || typeof state.timers !== 'object') state.timers = defaultTimers();
+    var t = state.timers;
+    if (!t.alarm || typeof t.alarm !== 'object') t.alarm = { setMs: 0, remainMs: 0, endsAt: 0, sound: true };
+    if (!t.run || typeof t.run !== 'object') t.run = {};
+    if (!t.recs || typeof t.recs !== 'object') t.recs = {};
+    TM_IDS.forEach(function (tid) {
+      var r = t.run[tid];
+      if (!r || typeof r !== 'object') r = t.run[tid] = { startAt: 0, baseMs: 0 };
+      if (typeof r.startAt !== 'number' || !isFinite(r.startAt) || r.startAt < 0) r.startAt = 0;
+      if (typeof r.baseMs !== 'number' || !isFinite(r.baseMs) || r.baseMs < 0) r.baseMs = 0;
+      if (!Array.isArray(t.recs[tid])) t.recs[tid] = [];
+    });
+    if (!t.sleepSnap || typeof t.sleepSnap !== 'object') t.sleepSnap = {};
+    return t;
+  }
+
+  function tmElapsed(tid) {
+    var r = timersOf().run[tid];
+    var ms = r.baseMs;
+    if (r.startAt > 0) ms += Math.max(0, Date.now() - r.startAt);
+    return Math.max(0, ms);
+  }
+  /* 24시간 미만은 00:00:00 · 24시간(1일) 이상부터만 앞에 N일이 붙어요 */
+  function fmtTmDuration(ms) {
+    var s = Math.floor(Math.max(0, ms) / 1000);
+    var d = Math.floor(s / 86400);
+    var h = Math.floor((s % 86400) / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    var sec = s % 60;
+    var clock = pad2(h) + ':' + pad2(m) + ':' + pad2(sec);
+    return d > 0 ? (d + '일 ' + clock) : clock;
+  }
+  function tmHuman(ms) {
+    var sec = Math.floor(Math.max(0, ms) / 1000);
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    if (h > 0) return h + '시간' + (m > 0 ? ' ' + m + '분' : '');
+    if (m > 0) return m + '분';
+    return sec > 0 ? sec + '초' : '0분';
+  }
+  function tmClockHM(ts) {
+    var d = new Date(Number(ts) || 0);
+    if (!ts || isNaN(d.getTime())) return '';
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  /* ---- 예전 수면(state.sleep.days) · 단식(state.diet.fast) 기록과 맞추기 ---- */
+  function tmDayTotalMs(tid, key, withRunning) {
+    var sum = 0;
+    (timersOf().recs[tid] || []).forEach(function (r) { if (r.date === key) sum += Number(r.ms) || 0; });
+    if (withRunning && key === todayKey()) sum += tmElapsed(tid);
+    return sum;
+  }
+  function tmSleepRefreshDay(key) {
+    var total = tmDayTotalMs('sleep', key, false);
+    var min = total > 0 ? Math.max(1, Math.min(1440, Math.round(total / 60000))) : 0;
+    var s = state.sleep;
+    if (!s || typeof s !== 'object') s = state.sleep = defaultSleep();
+    if (!s.days || typeof s.days !== 'object') s.days = {};
+    if (min > 0) s.days[key] = min; else delete s.days[key];
+    timersOf().sleepSnap[key] = min;
+  }
+  function tmFastRefreshDay(key) {
+    var total = tmDayTotalMs('fast', key, false);
+    var min = total > 0 ? Math.max(1, Math.min(7 * 1440, Math.round(total / 60000))) : 0;
+    var f = dietOf().fast;
+    if (!f.history || typeof f.history !== 'object') f.history = {};
+    if (min > 0) f.history[key] = min; else delete f.history[key];
+  }
+  function tmRefreshDay(tid, key) {
+    if (!key) return;
+    if (tid === 'sleep') tmSleepRefreshDay(key);
+    else if (tid === 'fast') tmFastRefreshDay(key);
+  }
+  /* 케톡 뷰티부장 서랍이 state.sleep.days 를 직접 고치면 그 날 기록을 따라 옮겨요 */
+  function tmReconcileSleep() {
+    var t = timersOf();
+    var cut = dayKey(addDays(new Date(), -TM_KEEP_DAYS));
+    var days = (state.sleep && state.sleep.days && typeof state.sleep.days === 'object') ? state.sleep.days : {};
+    var snap = t.sleepSnap;
+    var keys = {};
+    Object.keys(days).forEach(function (k) { if (/^\d{4}-\d{2}-\d{2}$/.test(k)) keys[k] = 1; });
+    Object.keys(snap).forEach(function (k) { keys[k] = 1; });
+    var changed = false;
+    Object.keys(keys).forEach(function (k) {
+      if (k < cut) { if (snap[k] !== undefined) { delete snap[k]; changed = true; } return; }
+      var cur = Math.round(Number(days[k]) || 0);
+      var old = snap[k] === undefined ? 0 : Math.round(Number(snap[k]) || 0);
+      if (cur === old) return;
+      changed = true;
+      var rest = t.recs.sleep.filter(function (r) { return r.date !== k; });
+      if (cur > 0) rest.push({ id: 'ex-sleep-' + k + '-' + nowMs().toString(36), date: k, start: 0, end: 0, ms: Math.round(cur * 60000) });
+      rest.sort(function (a, b) { return (a.end || 0) - (b.end || 0); });
+      t.recs.sleep = rest;
+      snap[k] = cur;
+    });
+    return changed;
+  }
+  /* 실행 시각을 예전 저장값(state.sleep.startAt · state.diet.fast.startAt)에도 비춰요 */
+  function tmSyncRunLegacy(tid) {
+    var t = timersOf();
+    if (!tid || tid === 'sleep') {
+      var s = state.sleep;
+      if (!s || typeof s !== 'object') s = state.sleep = defaultSleep();
+      s.startAt = t.run.sleep.startAt > 0 ? (Date.now() - tmElapsed('sleep')) : 0;
+    }
+    if (!tid || tid === 'fast') {
+      var f = dietOf().fast;
+      f.startAt = t.run.fast.startAt > 0 ? (Date.now() - tmElapsed('fast')) : 0;
+    }
+  }
+
+  /* ---- 5종 타이머 카드 ---- */
+  function challengeTimersHtml() {
+    var html = '<section class="tm-list" aria-label="타이머">';
+    TM_DEFS.forEach(function (def) {
+      var r = timersOf().run[def.id];
+      var running = r.startAt > 0;
+      var paused = !running && r.baseMs > 0;
+      var ms = tmElapsed(def.id);
+      html += '<article class="tm-card tm-' + def.id + (running ? ' running' : (paused ? ' paused' : '')) + '" data-tm-card="' + def.id + '" data-tm="' + def.id + '" data-act="tm-open" tabindex="0">';
+      html += '<span class="tm-name"><i class="tm-dot" aria-hidden="true"></i>' + esc(def.name) + '</span>';
+      html += '<span class="tm-time" data-tm-clock="' + def.id + '">' + fmtTmDuration(ms) + '</span>';
+      html += '<span class="tm-btns">'
+        + '<button type="button" class="tm-btn tm-b-play' + (running ? ' on' : '') + '" data-act="tm-start" data-tm="' + def.id + '" aria-label="' + esc(def.name) + ' 시작">' + TM_ICON.play + '</button>'
+        + '<button type="button" class="tm-btn tm-b-pause' + (paused ? ' on' : '') + '" data-act="tm-pause" data-tm="' + def.id + '" aria-label="' + esc(def.name) + ' 일시정지">' + TM_ICON.pause + '</button>'
+        + '<button type="button" class="tm-btn tm-b-stop" data-act="tm-stop" data-tm="' + def.id + '" aria-label="' + esc(def.name) + ' 정지">' + TM_ICON.stop + '</button>'
+        + '</span>';
+      html += '</article>';
+    });
+    html += '</section>';
+    return html;
+  }
+  function tmPaintCards() {
+    TM_DEFS.forEach(function (def) {
+      var r = timersOf().run[def.id];
+      var running = r.startAt > 0;
+      var paused = !running && r.baseMs > 0;
+      var text = fmtTmDuration(tmElapsed(def.id));
+      $all('[data-tm-clock="' + def.id + '"]').forEach(function (n) { if (n.textContent !== text) n.textContent = text; });
+      $all('[data-tm-card="' + def.id + '"]').forEach(function (c) {
+        c.classList.toggle('running', running);
+        c.classList.toggle('paused', paused);
+        var bp = c.querySelector('.tm-b-play'); if (bp) bp.classList.toggle('on', running);
+        var bq = c.querySelector('.tm-b-pause'); if (bq) bq.classList.toggle('on', paused);
+      });
+    });
+  }
+  function tmStart(tid) {
+    if (!tmValidId(tid)) return;
+    tmReconcileSleep();
+    var r = timersOf().run[tid];
+    if (r.startAt > 0) return;
+    r.startAt = Date.now();
+    tmSyncRunLegacy(tid);
+    save();
+    tmPaintAll();
+    tmTickEnsure();
+  }
+  function tmPause(tid) {
+    if (!tmValidId(tid)) return;
+    var r = timersOf().run[tid];
+    if (!(r.startAt > 0)) return;
+    r.baseMs += Math.max(0, Date.now() - r.startAt);
+    r.startAt = 0;
+    tmSyncRunLegacy(tid);
+    save();
+    tmPaintAll();
+    tmTickEnsure();
+  }
+  function tmStop(tid) {
+    if (!tmValidId(tid)) return;
+    var t = timersOf();
+    var r = t.run[tid];
+    var ms = tmElapsed(tid);
+    r.startAt = 0; r.baseMs = 0;
+    var rec = null;
+    if (ms >= TM_MIN_MS) {
+      ms = Math.round(ms);
+      var now = Date.now();
+      rec = {
+        id: 'tm-' + nowMs().toString(36) + Math.floor(Math.random() * 1296).toString(36),
+        date: todayKey(), start: now - ms, end: now, ms: ms
+      };
+      t.recs[tid].push(rec);
+      if (t.recs[tid].length > TM_MAX_RECS) t.recs[tid] = t.recs[tid].slice(-TM_MAX_RECS);
+      tmRefreshDay(tid, rec.date);
+    }
+    tmSyncRunLegacy(tid);
+    save();
+    tmPaintAll();
+    tmTickEnsure();
+    if (rec) toast(tmDef(tid).name + ' · ' + tmHuman(rec.ms) + ' 기록했어요');
+  }
+
+  /* ---- 전자시계 카운트다운 알람 ---- */
+  function clkOf() {
+    var t = timersOf();
+    var a = t.alarm;
+    if (!a || typeof a !== 'object') a = t.alarm = { setMs: 0, remainMs: 0, endsAt: 0, sound: true };
+    if (typeof a.setMs !== 'number' || !isFinite(a.setMs) || a.setMs < 0) a.setMs = 0;
+    if (typeof a.remainMs !== 'number' || !isFinite(a.remainMs) || a.remainMs < 0) a.remainMs = 0;
+    if (typeof a.endsAt !== 'number' || !isFinite(a.endsAt) || a.endsAt < 0) a.endsAt = 0;
+    if (typeof a.sound !== 'boolean') a.sound = true;
+    return a;
+  }
+  function clkRemainMs() {
+    var a = clkOf();
+    if (a.endsAt > 0) return Math.max(0, a.endsAt - Date.now());
+    return Math.max(0, a.remainMs);
+  }
+  function clkParts(ms) {
+    var s = Math.max(0, Math.ceil(ms / 1000));
+    return { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60), s: s % 60 };
+  }
+  function challengeClockHtml() {
+    var a = clkOf();
+    var p = clkParts(clkRemainMs());
+    var presets = [[60, '1분'], [180, '3분'], [300, '5분'], [600, '10분'], [900, '15분'], [1200, '20분'], [1800, '30분'], [3600, '1시간']];
+    var ro = a.endsAt > 0 ? ' readonly' : '';
+    var html = '<section class="clk-card' + (a.endsAt > 0 ? ' running' : '') + '" aria-label="알람 타이머">';
+    html += '<div class="clk-face">'
+      + '<input class="clk-part" data-clk="h" type="text" inputmode="numeric" autocomplete="off" maxlength="2" value="' + pad2(Math.min(99, p.h)) + '" aria-label="시"' + ro + '>'
+      + '<span class="clk-sep" aria-hidden="true">:</span>'
+      + '<input class="clk-part" data-clk="m" type="text" inputmode="numeric" autocomplete="off" maxlength="2" value="' + pad2(p.m) + '" aria-label="분"' + ro + '>'
+      + '<span class="clk-sep" aria-hidden="true">:</span>'
+      + '<input class="clk-part" data-clk="s" type="text" inputmode="numeric" autocomplete="off" maxlength="2" value="' + pad2(p.s) + '" aria-label="초"' + ro + '>'
+      + '</div>';
+    html += '<div class="clk-presets">';
+    presets.forEach(function (pr) {
+      var on = a.endsAt === 0 && a.remainMs === pr[0] * 1000;
+      html += '<button type="button" class="clk-preset' + (on ? ' on' : '') + '" data-act="clk-preset" data-sec="' + pr[0] + '">' + pr[1] + '</button>';
+    });
+    html += '</div>';
+    html += '<div class="clk-ctrls">'
+      + '<button type="button" class="clk-ctrl clk-play" data-act="clk-start" aria-label="시작">' + TM_ICON.play + '</button>'
+      + '<button type="button" class="clk-ctrl" data-act="clk-pause" aria-label="일시정지">' + TM_ICON.pause + '</button>'
+      + '<button type="button" class="clk-ctrl" data-act="clk-reset" aria-label="초기화">' + TM_ICON.reset + '</button>'
+      + '<button type="button" class="clk-ctrl clk-bell' + (a.sound ? ' on' : '') + '" data-act="clk-sound" aria-pressed="' + (a.sound ? 'true' : 'false') + '" aria-label="알람 소리">' + TM_ICON.bell + TM_ICON.slash + '</button>'
+      + '</div>';
+    html += '</section>';
+    return html;
+  }
+  function tmPaintClock() {
+    var a = clkOf();
+    var running = a.endsAt > 0;
+    var p = clkParts(clkRemainMs());
+    var vals = { h: pad2(Math.min(99, p.h)), m: pad2(p.m), s: pad2(p.s) };
+    $all('[data-clk]').forEach(function (inp) {
+      var part = inp.getAttribute('data-clk');
+      inp.readOnly = running;
+      if (document.activeElement === inp) return;
+      if (inp.value !== vals[part]) inp.value = vals[part];
+    });
+    $all('.clk-card').forEach(function (el) { el.classList.toggle('running', running); });
+    $all('[data-act="clk-sound"]').forEach(function (b) {
+      b.classList.toggle('on', !!a.sound);
+      b.setAttribute('aria-pressed', a.sound ? 'true' : 'false');
+    });
+    $all('[data-act="clk-preset"]').forEach(function (b) {
+      var sec = Number(b.getAttribute('data-sec')) || 0;
+      b.classList.toggle('on', !running && a.remainMs === sec * 1000);
+    });
+  }
+  function clkInputsToState() {
+    var a = clkOf();
+    if (a.endsAt > 0) return;
+    var p = { h: 0, m: 0, s: 0 };
+    $all('[data-clk]').forEach(function (inp) {
+      var part = inp.getAttribute('data-clk');
+      var n = Number(String(inp.value || '').replace(/[^0-9]/g, '')) || 0;
+      if (part === 'h') p.h = Math.min(99, n);
+      else if (part === 'm') p.m = Math.min(59, n);
+      else if (part === 's') p.s = Math.min(59, n);
+    });
+    var ms = (p.h * 3600 + p.m * 60 + p.s) * 1000;
+    a.setMs = ms;
+    a.remainMs = ms;
+  }
+  var clkSaveT = 0;
+  function clkSaveSoon() {
+    if (clkSaveT) window.clearTimeout(clkSaveT);
+    clkSaveT = window.setTimeout(function () { clkSaveT = 0; save(); }, 400);
+  }
+  function clkFinish() {
+    var a = clkOf();
+    a.endsAt = 0;
+    a.remainMs = 0;
+    save();
+    tmPaintAll();
+    tmTickEnsure();
+    if (a.sound) playMusicBoxAlarm();
+    showClkAlarm();
+  }
+  function showClkAlarm() {
+    var el = $('#clk-alarm');
+    if (!el) return;
+    var d = new Date();
+    var t = $('#clk-alarm-time');
+    if (t) t.textContent = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    var wasHidden = el.hidden;
+    el.hidden = false;
+    document.body.style.overflow = 'hidden';
+    if (wasHidden) ovPush('clkalarm');
+    try { if (navigator.vibrate) navigator.vibrate([260, 120, 260, 120, 260]); } catch (e) { /* 무시 */ }
+  }
+  function hideClkAlarm() {
+    stopMusicBoxAlarm();
+    var el = $('#clk-alarm');
+    if (el) el.hidden = true;
+    tmOverflowReset();
+  }
+  function closeClkAlarm() {
+    var top = ovStack[ovStack.length - 1];
+    if (top && top.kind === 'clkalarm') { ovPopTop(); return; }
+    hideClkAlarm();
+  }
+  /* 열려 있는 창(시트·팝업·알림)이 있으면 바탕 스크롤을 잠가요 */
+  function tmOverflowReset() {
+    var any = false;
+    try {
+      if (sheet && !sheet.hidden) any = true;
+      if (daySheet && !daySheet.hidden) any = true;
+      if (passportEl && !passportEl.hidden) any = true;
+      if (ledgerEl && !ledgerEl.hidden) any = true;
+      if (briefingEl && !briefingEl.hidden) any = true;
+      var ids = ['tm-detail', 'tm-edit', 'clk-alarm', 'ch-pop', 'gsearch', 'kk-confirm'];
+      for (var i = 0; i < ids.length; i++) {
+        var el = document.getElementById(ids[i]);
+        if (el && !el.hidden) any = true;
+      }
+    } catch (e) { any = false; }
+    document.body.style.overflow = any ? 'hidden' : '';
+  }
+
+  /* ---- 오르골 알람 소리 (Web Audio API · 외부 파일 없음) ---- */
+  var mbCtx = null;
+  var mbAlarmOn = false;
+  var mbLoopT = 0;
+  var mbGuardT = 0;
+  var mbRunId = 0;
+  var mbVoices = [];
+  var MB_MELODY = [
+    1046.50, 1318.51, 1567.98, 1318.51, 1174.66, 987.77, 783.99, 987.77,
+    1046.50, 1318.51, 1567.98, 1318.51, 1174.66, 987.77, 1318.51, 1046.50
+  ];
+  function alarmEnsureAudio() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!mbCtx) mbCtx = new AC();
+      if (mbCtx.state === 'suspended' && mbCtx.resume) { try { mbCtx.resume(); } catch (e) { /* 무시 */ } }
+      return mbCtx;
+    } catch (e2) { return null; }
+  }
+  function mbNote(ctx, freq, t, dur, vol) {
+    try {
+      var out = ctx.createGain();
+      out.gain.setValueAtTime(0.0001, t);
+      out.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+      out.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+      out.gain.setValueAtTime(0, t + dur + 0.02);
+      out.connect(ctx.destination);
+      var partials = [[1, 1], [2, 0.3], [3, 0.12], [4.2, 0.06]];
+      for (var i = 0; i < partials.length; i++) {
+        var o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(freq * partials[i][0], t);
+        var pg = ctx.createGain();
+        pg.gain.setValueAtTime(partials[i][1], t);
+        o.connect(pg);
+        pg.connect(out);
+        o.start(t);
+        o.stop(t + dur + 0.06);
+        mbVoices.push(o);
+      }
+    } catch (e3) { /* 무시 */ }
+  }
+  function mbScheduleBar(ctx, runId) {
+    var t0 = ctx.currentTime + 0.05;
+    var step = 0.25;
+    for (var i = 0; i < MB_MELODY.length; i++) mbNote(ctx, MB_MELODY[i], t0 + i * step, 1.15, 0.13);
+    mbNote(ctx, 523.25, t0, 1.8, 0.085);
+    mbNote(ctx, 783.99, t0 + 8 * step, 1.8, 0.075);
+    mbNote(ctx, 1567.98, t0 + 15 * step, 1.6, 0.09);
+    mbNote(ctx, 1046.50, t0 + 15 * step, 1.6, 0.07);
+    var len = MB_MELODY.length * step + 0.35;
+    mbLoopT = window.setTimeout(function () {
+      if (!mbAlarmOn || runId !== mbRunId) return;
+      var c2 = alarmEnsureAudio();
+      if (c2) mbScheduleBar(c2, runId);
+    }, Math.max(1200, len * 1000));
+  }
+  function playMusicBoxAlarm() {
+    stopMusicBoxAlarm();
+    var ctx = alarmEnsureAudio();
+    if (!ctx) return;
+    mbRunId++;
+    var runId = mbRunId;
+    mbAlarmOn = true;
+    mbScheduleBar(ctx, runId);
+    if (mbGuardT) window.clearTimeout(mbGuardT);
+    mbGuardT = window.setTimeout(function () {
+      if (runId === mbRunId) stopMusicBoxAlarm();
+    }, 60000);
+  }
+  function stopMusicBoxAlarm() {
+    mbAlarmOn = false;
+    if (mbLoopT) { window.clearTimeout(mbLoopT); mbLoopT = 0; }
+    if (mbGuardT) { window.clearTimeout(mbGuardT); mbGuardT = 0; }
+    var list = mbVoices.splice(0, mbVoices.length);
+    list.forEach(function (o) { try { o.stop(); } catch (e) { /* 무시 */ } });
+  }
+
+  /* ---- 틱 — 실행 중인 타이머·카운트다운만 갱신해요 ---- */
+  var tmTickTimer = 0;
+  function tmAnyActive() {
+    var t = timersOf();
+    if (t.alarm.endsAt > 0) return true;
+    for (var i = 0; i < TM_IDS.length; i++) if (t.run[TM_IDS[i]].startAt > 0) return true;
+    return false;
+  }
+  function tmTickEnsure() {
+    if (tmAnyActive()) {
+      if (!tmTickTimer) tmTickTimer = window.setInterval(tmTick, 250);
+    } else if (tmTickTimer) {
+      window.clearInterval(tmTickTimer);
+      tmTickTimer = 0;
+    }
+  }
+  function tmTick() {
+    var t = timersOf();
+    if (t.alarm.endsAt > 0) {
+      if (Date.now() >= t.alarm.endsAt) clkFinish();
+      else tmPaintClock();
+    }
+    tmPaintCards();
+    if (!tmAnyActive()) tmTickEnsure();
+  }
+  function tmPaintAll() {
+    tmPaintCards();
+    tmPaintClock();
+  }
+
+  /* ---- 카드 탭 → 일 | 주 | 월 | 년 상세 그래프 ---- */
+  var tmDetail = { tm: '', view: 'day', anchor: '' };
+  function openTmDetail(tid) {
+    if (!tmValidId(tid)) return;
+    tmReconcileSleep();
+    tmDetail.tm = tid;
+    tmDetail.view = 'day';
+    tmDetail.anchor = todayKey();
+    var el = $('#tm-detail');
+    if (!el) return;
+    renderTmDetail();
+    var wasHidden = el.hidden;
+    el.hidden = false;
+    document.body.style.overflow = 'hidden';
+    if (wasHidden) ovPush('tmdetail');
+  }
+  function hideTmDetail() {
+    var el = $('#tm-detail');
+    if (el) el.hidden = true;
+    tmDetail.tm = '';
+    tmOverflowReset();
+  }
+  function closeTmDetail() {
+    var top = ovStack[ovStack.length - 1];
+    if (top && top.kind === 'tmdetail') { ovPopTop(); return; }
+    hideTmDetail();
+  }
+  function tmDetailShift(dir) {
+    if (!dir) return;
+    var d = parseKey(tmDetail.anchor || todayKey());
+    if (tmDetail.view === 'day') d = addDays(d, dir);
+    else if (tmDetail.view === 'week') d = addDays(d, dir * 7);
+    else if (tmDetail.view === 'month') d = new Date(d.getFullYear(), d.getMonth() + dir, 1);
+    else d = new Date(d.getFullYear() + dir, 0, 1);
+    tmDetail.anchor = dayKey(d);
+  }
+  function tmTotalsByDay(tid) {
+    var out = {};
+    (timersOf().recs[tid] || []).forEach(function (r) {
+      if (r && r.date) out[r.date] = (out[r.date] || 0) + (Number(r.ms) || 0);
+    });
+    var el = tmElapsed(tid);
+    if (el > 0) { var k = todayKey(); out[k] = (out[k] || 0) + el; }
+    return out;
+  }
+  function tmSessionsOn(tid, key) {
+    var out = [];
+    (timersOf().recs[tid] || []).forEach(function (r) {
+      if (r.date === key) out.push({ id: r.id, start: r.start, end: r.end, ms: r.ms });
+    });
+    if (key === todayKey()) {
+      var el = tmElapsed(tid);
+      if (el > 0) {
+        var now = Date.now();
+        out.push({ id: '', start: now - el, end: now, ms: el, running: true });
+      }
+    }
+    out.sort(function (a, b) { return (a.start || 0) - (b.start || 0); });
+    return out;
+  }
+  function tmSessionWhen(s) {
+    if (s.running && s.start > 0) return tmClockHM(s.start) + ' ~ 지금';
+    if (s.start > 0 && s.end > 0) return tmClockHM(s.start) + ' ~ ' + tmClockHM(s.end);
+    return '기록';
+  }
+  function tmDetailModel() {
+    var tid = tmDetail.tm;
+    var view = tmDetail.view;
+    var anchor = tmDetail.anchor || todayKey();
+    var d = parseKey(anchor);
+    var map = tmTotalsByDay(tid);
+    var keys = [], labels = [], vals = [], titles = [], range = '', sessions = null, total = 0, i;
+    if (view === 'day') {
+      var k = dayKey(d);
+      range = (d.getMonth() + 1) + '월 ' + d.getDate() + '일';
+      sessions = tmSessionsOn(tid, k);
+      for (i = 0; i < sessions.length; i++) {
+        var s = sessions[i];
+        vals.push(s.ms);
+        labels.push(s.start > 0 ? tmClockHM(s.start) : '기록');
+        titles.push((labels[i]) + ' · ' + tmHuman(s.ms));
+        total += s.ms;
+      }
+    } else if (view === 'week') {
+      var wd = d.getDay();
+      var mon = addDays(d, -((wd + 6) % 7));
+      var wdl = ['월', '화', '수', '목', '금', '토', '일'];
+      for (i = 0; i < 7; i++) {
+        var dd = addDays(mon, i);
+        var kk = dayKey(dd);
+        var v1 = Number(map[kk]) || 0;
+        keys.push(kk); labels.push(wdl[i]); vals.push(v1); total += v1;
+        titles.push((dd.getMonth() + 1) + '/' + dd.getDate() + ' · ' + tmHuman(v1));
+      }
+      range = md(dayKey(mon)) + ' - ' + md(dayKey(addDays(mon, 6)));
+    } else if (view === 'month') {
+      var y = d.getFullYear(), mo = d.getMonth();
+      var last = new Date(y, mo + 1, 0).getDate();
+      range = y + '년 ' + (mo + 1) + '월';
+      for (i = 1; i <= last; i++) {
+        var k2 = y + '-' + pad2(mo + 1) + '-' + pad2(i);
+        var v2 = Number(map[k2]) || 0;
+        keys.push(k2); vals.push(v2); total += v2;
+        labels.push((i === 1 || i % 5 === 0 || i === last) ? (i + '일') : '');
+        titles.push(i + '일 · ' + tmHuman(v2));
+      }
+    } else {
+      var yy = d.getFullYear();
+      range = yy + '년';
+      var months = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      Object.keys(map).forEach(function (k3) {
+        if (String(k3).slice(0, 4) !== String(yy)) return;
+        var mm = Number(String(k3).slice(5, 7));
+        if (mm >= 1 && mm <= 12) months[mm - 1] += Number(map[k3]) || 0;
+      });
+      for (i = 0; i < 12; i++) {
+        vals.push(months[i]); total += months[i]; labels.push((i + 1) + '월');
+        titles.push((i + 1) + '월 · ' + tmHuman(months[i]));
+      }
+    }
+    return { keys: keys, labels: labels, vals: vals, titles: titles, range: range, total: total, sessions: sessions };
+  }
+  function tmNiceScale(maxV) {
+    var steps = [60000, 120000, 300000, 600000, 900000, 1800000, 3600000, 7200000, 10800000, 14400000,
+      21600000, 28800000, 43200000, 86400000, 172800000, 259200000, 432000000, 604800000, 1209600000,
+      2592000000, 5184000000, 7776000000, 15768000000, 31536000000];
+    var m = Math.max(Number(maxV) || 0, 1);
+    var step = steps[steps.length - 1];
+    for (var i = 0; i < steps.length; i++) {
+      if (steps[i] * 4 >= m) { step = steps[i]; break; }
+    }
+    return { step: step, top: step * 4 };
+  }
+  function tmTickLabel(ms) {
+    if (!ms) return '0';
+    if (ms < 3600000) return Math.round(ms / 60000) + '분';
+    if (ms < 86400000) {
+      var hh = ms / 3600000;
+      return (Math.abs(hh - Math.round(hh)) < 0.05 ? Math.round(hh) : Math.round(hh * 10) / 10) + '시간';
+    }
+    var dd = ms / 86400000;
+    return (Math.abs(dd - Math.round(dd)) < 0.05 ? Math.round(dd) : Math.round(dd * 10) / 10) + '일';
+  }
+  function tmChartSvg(vals, labels, opt) {
+    opt = opt || {};
+    var n = vals.length;
+    var W = 340, H = 188, L = 36, R = 8, T = 12, B = 24;
+    var plotW = W - L - R, plotH = H - T - B;
+    var maxV = 0;
+    vals.forEach(function (v) { if (v > maxV) maxV = v; });
+    var sc = tmNiceScale(maxV);
+    var step = sc.step, top = sc.top;
+    var svg = '<svg class="tmd-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(opt.label || '') + '">';
+    var i;
+    for (i = 0; i <= 4; i++) {
+      var gv = step * i;
+      var gy = T + plotH - (gv / top) * plotH;
+      svg += '<line class="tmd-grid' + (i === 0 ? ' base' : '') + '" x1="' + L + '" y1="' + f1(gy) + '" x2="' + (W - R) + '" y2="' + f1(gy) + '"/>';
+      svg += '<text class="tmd-ylab" x="' + (L - 5) + '" y="' + f1(gy + 3) + '" text-anchor="end">' + tmTickLabel(gv) + '</text>';
+    }
+    if (n > 0) {
+      var slot = plotW / n;
+      var bw = Math.max(2.4, Math.min(slot * 0.62, 18));
+      for (i = 0; i < n; i++) {
+        var v = Number(vals[i]) || 0;
+        var cx = L + slot * (i + 0.5);
+        if (v > 0) {
+          var bh = Math.max(2, (v / top) * plotH);
+          var by = T + plotH - bh;
+          svg += '<g><title>' + esc(opt.titles && opt.titles[i] ? opt.titles[i] : '') + '</title>'
+            + '<rect class="tmd-bar" x="' + f1(cx - bw / 2) + '" y="' + f1(by) + '" width="' + f1(bw) + '" height="' + f1(bh) + '" rx="' + f1(Math.min(3, bw / 2)) + '"/></g>';
+        }
+        if (labels[i]) {
+          svg += '<text class="tmd-xlab" x="' + f1(cx) + '" y="' + (H - 7) + '" text-anchor="middle">' + esc(labels[i]) + '</text>';
+        }
+      }
+    }
+    svg += '</svg>';
+    return svg;
+  }
+  function renderTmDetail() {
+    var body = $('#tm-detail-body');
+    if (!body) return;
+    var tid = tmDetail.tm;
+    if (!tmValidId(tid)) return;
+    var def = tmDef(tid);
+    var m = tmDetailModel();
+    var titleEl = $('#tmd-title');
+    if (titleEl) titleEl.textContent = def.name;
+    var card = document.querySelector('#tm-detail .tmd-card');
+    if (card) card.setAttribute('data-tm', tid);
+    var html = '<div class="tmd-segs" role="tablist">';
+    [['day', '일'], ['week', '주'], ['month', '월'], ['year', '년']].forEach(function (v) {
+      html += '<button type="button" class="tmd-seg' + (tmDetail.view === v[0] ? ' on' : '') + '" data-act="tmd-view" data-view="' + v[0] + '" role="tab" aria-selected="' + (tmDetail.view === v[0] ? 'true' : 'false') + '">' + v[1] + '</button>';
+    });
+    html += '</div>';
+    html += '<div class="tmd-nav">'
+      + '<button type="button" class="tmd-arrow" data-act="tmd-nav" data-d="-1" aria-label="이전">' + TM_ICON.chevL + '</button>'
+      + '<div class="tmd-center"><span class="tmd-range">' + esc(m.range) + '</span><b class="tmd-total">' + esc(tmHuman(m.total)) + '</b></div>'
+      + '<button type="button" class="tmd-arrow" data-act="tmd-nav" data-d="1" aria-label="다음">' + TM_ICON.chevR + '</button>'
+      + '</div>';
+    html += '<div class="tmd-chart">' + tmChartSvg(m.vals, m.labels, { label: def.name + ' 그래프', titles: m.titles }) + '</div>';
+    if (tmDetail.view === 'day') {
+      if (m.sessions && m.sessions.length) {
+        html += '<div class="tmd-list">';
+        m.sessions.forEach(function (s) {
+          html += '<div class="tmd-row' + (s.running ? ' on' : '') + '"><span class="tmd-when">' + esc(tmSessionWhen(s)) + '</span><b class="tmd-dur">' + esc(tmHuman(s.ms)) + '</b></div>';
+        });
+        html += '</div>';
+      } else {
+        html += '<div class="tmd-empty">기록 없음</div>';
+      }
+    }
+    body.innerHTML = html;
+  }
+
+  /* ---- 카드 꾹 누르기(롱프레스·우클릭) → 기록 수정/삭제 ---- */
+  var tmEdit = { tm: '' };
+  var TM_EDIT_ROWS = 5;
+  function tmEditParts(ms) {
+    var s = Math.floor(Math.max(0, ms) / 1000);
+    return { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60), s: s % 60 };
+  }
+  function tmEditInputsHtml(p) {
+    return '<input class="tme-in" data-tme-part="h" type="text" inputmode="numeric" autocomplete="off" maxlength="3" value="' + esc(String(p.h)) + '" aria-label="시">'
+      + '<span class="tme-sep">:</span>'
+      + '<input class="tme-in" data-tme-part="m" type="text" inputmode="numeric" autocomplete="off" maxlength="2" value="' + pad2(p.m) + '" aria-label="분">'
+      + '<span class="tme-sep">:</span>'
+      + '<input class="tme-in" data-tme-part="s" type="text" inputmode="numeric" autocomplete="off" maxlength="2" value="' + pad2(p.s) + '" aria-label="초">';
+  }
+  function tmEditRowMs(row) {
+    if (!row) return 0;
+    var h = 0, m = 0, s = 0;
+    $all('[data-tme-part]', row).forEach(function (inp) {
+      var part = inp.getAttribute('data-tme-part');
+      var n = Number(String(inp.value || '').replace(/[^0-9]/g, '')) || 0;
+      if (part === 'h') h = Math.min(999, n);
+      else if (part === 'm') m = Math.min(59, n);
+      else if (part === 's') s = Math.min(59, n);
+    });
+    return (h * 3600 + m * 60 + s) * 1000;
+  }
+  function renderTmEdit() {
+    var body = $('#tm-edit-body');
+    if (!body) return;
+    var tid = tmEdit.tm;
+    if (!tmValidId(tid)) return;
+    var def = tmDef(tid);
+    var title = $('#tme-title');
+    if (title) title.textContent = def.name + ' 고치기';
+    var card = document.querySelector('#tm-edit .tme-card');
+    if (card) card.setAttribute('data-tm', tid);
+    var tm = timersOf();
+    var r = tm.run[tid];
+    var el = tmElapsed(tid);
+    var html = '';
+    if (el > 0 || r.startAt > 0 || r.baseMs > 0) {
+      html += '<div class="tme-row" data-tme-cur="1">'
+        + '<div class="tme-row-h"><b>' + (r.startAt > 0 ? '<i class="tm-dot on"></i>' : '') + '지금</b><span>' + esc(fmtTmDuration(el)) + '</span></div>'
+        + '<div class="tme-fields">' + tmEditInputsHtml(tmEditParts(el)) + '</div>'
+        + '<div class="tme-btns"><button type="button" class="tme-save" data-act="tme-save-cur">저장</button>'
+        + '<button type="button" class="tme-del" data-act="tme-del-cur">삭제</button></div>'
+        + '</div>';
+    }
+    var recs = tm.recs[tid].slice().sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return (b.end || 0) - (a.end || 0);
+    });
+    recs.slice(0, TM_EDIT_ROWS).forEach(function (rec) {
+      html += '<div class="tme-row" data-tme-rec="' + esc(rec.id) + '">'
+        + '<div class="tme-row-h"><input type="date" class="tme-date" data-tme-date value="' + esc(rec.date) + '" aria-label="날짜"><span>' + esc(tmHuman(rec.ms)) + '</span></div>'
+        + '<div class="tme-fields">' + tmEditInputsHtml(tmEditParts(rec.ms)) + '</div>'
+        + '<div class="tme-btns"><button type="button" class="tme-save" data-act="tme-save-rec">저장</button>'
+        + '<button type="button" class="tme-del" data-act="tme-del-rec">삭제</button></div>'
+        + '</div>';
+    });
+    if (!html) html = '<div class="tme-none">기록 없음</div>';
+    body.innerHTML = html;
+  }
+  function openTmEdit(tid) {
+    if (!tmValidId(tid)) return;
+    tmReconcileSleep();
+    tmEdit.tm = tid;
+    renderTmEdit();
+    var el = $('#tm-edit');
+    if (!el) return;
+    var wasHidden = el.hidden;
+    el.hidden = false;
+    document.body.style.overflow = 'hidden';
+    if (wasHidden) ovPush('tmedit');
+  }
+  function hideTmEdit() {
+    var el = $('#tm-edit');
+    if (el) el.hidden = true;
+    tmEdit.tm = '';
+    tmOverflowReset();
+  }
+  function closeTmEdit() {
+    var top = ovStack[ovStack.length - 1];
+    if (top && top.kind === 'tmedit') { ovPopTop(); return; }
+    hideTmEdit();
+  }
+  function tmEditSaveCur(row) {
+    if (!tmValidId(tmEdit.tm)) return;
+    var ms = tmEditRowMs(row);
+    var r = timersOf().run[tmEdit.tm];
+    if (ms <= 0) { r.startAt = 0; r.baseMs = 0; }
+    else { r.baseMs = ms; if (r.startAt > 0) r.startAt = Date.now(); }
+    tmSyncRunLegacy(tmEdit.tm);
+    save();
+    tmPaintAll();
+    tmTickEnsure();
+    renderTmEdit();
+  }
+  function tmEditDelCur() {
+    if (!tmValidId(tmEdit.tm)) return;
+    var r = timersOf().run[tmEdit.tm];
+    r.startAt = 0; r.baseMs = 0;
+    tmSyncRunLegacy(tmEdit.tm);
+    save();
+    tmPaintAll();
+    tmTickEnsure();
+    renderTmEdit();
+  }
+  function tmEditSaveRec(row) {
+    if (!tmValidId(tmEdit.tm) || !row) return;
+    var rid = row.getAttribute('data-tme-rec') || '';
+    var ms = tmEditRowMs(row);
+    var dateInp = row.querySelector('[data-tme-date]');
+    var nd = dateInp && /^\d{4}-\d{2}-\d{2}$/.test(String(dateInp.value || '')) ? String(dateInp.value) : '';
+    var recs = timersOf().recs[tmEdit.tm];
+    var target = null;
+    recs.forEach(function (r) { if (r.id === rid) target = r; });
+    if (!target) return;
+    var oldDate = target.date;
+    if (ms <= 0) {
+      timersOf().recs[tmEdit.tm] = recs.filter(function (r) { return r.id !== rid; });
+      tmRefreshDay(tmEdit.tm, oldDate);
+    } else {
+      target.ms = ms;
+      if (nd) target.date = nd;
+      tmRefreshDay(tmEdit.tm, oldDate);
+      if (target.date !== oldDate) tmRefreshDay(tmEdit.tm, target.date);
+    }
+    save();
+    tmPaintAll();
+    renderTmEdit();
+    if (tmDetail.tm) renderTmDetail();
+  }
+  function tmEditDelRec(row) {
+    if (!tmValidId(tmEdit.tm) || !row) return;
+    var rid = row.getAttribute('data-tme-rec') || '';
+    var recs = timersOf().recs[tmEdit.tm];
+    var target = null;
+    recs.forEach(function (r) { if (r.id === rid) target = r; });
+    if (!target) return;
+    timersOf().recs[tmEdit.tm] = recs.filter(function (r) { return r.id !== rid; });
+    tmRefreshDay(tmEdit.tm, target.date);
+    save();
+    tmPaintAll();
+    renderTmEdit();
+    if (tmDetail.tm) renderTmDetail();
+  }
+  /* 꾹 누르기(550ms) · 우클릭 — 그 뒤에 따라오는 일반 탭(상세 모달)은 삼켜요 */
+  var tmPress = { timer: 0, card: null, x: 0, y: 0, fired: false };
+  var tmSuppressUntil = 0;
+  function tmPressCancel() {
+    if (tmPress.timer) { window.clearTimeout(tmPress.timer); tmPress.timer = 0; }
+    tmPress.card = null;
+    tmPress.fired = false;
+  }
+  document.addEventListener('pointerdown', function (e) {
+    if (e.button !== undefined && e.button > 0) return;
+    var tg = e.target;
+    if (!tg || !tg.closest) return;
+    if (tg.closest('.tm-btns') || tg.closest('button')) return;
+    var card = tg.closest('.tm-card');
+    if (!card) return;
+    tmPressCancel();
+    tmPress.card = card;
+    tmPress.x = e.clientX; tmPress.y = e.clientY; tmPress.fired = false;
+    var tid = card.getAttribute('data-tm');
+    tmPress.timer = window.setTimeout(function () {
+      if (!tmPress.card) return;
+      tmPress.timer = 0;
+      tmPress.fired = true;
+      tmSuppressUntil = Date.now() + 900;
+      try { if (navigator.vibrate) navigator.vibrate(26); } catch (err) { /* 무시 */ }
+      openTmEdit(tid);
+    }, 550);
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!tmPress.card) return;
+    if (Math.abs(e.clientX - tmPress.x) > 10 || Math.abs(e.clientY - tmPress.y) > 10) {
+      if (!tmPress.fired) tmPressCancel();
+    }
+  });
+  ['pointerup', 'pointercancel'].forEach(function (evName) {
+    document.addEventListener(evName, function () {
+      if (!tmPress.card) return;
+      var fired = tmPress.fired;
+      tmPressCancel();
+      if (fired) tmSuppressUntil = Date.now() + 700;
+    });
+  });
+  document.addEventListener('contextmenu', function (e) {
+    var card = e.target && e.target.closest ? e.target.closest('.tm-card') : null;
+    if (!card) return;
+    e.preventDefault();
+    tmSuppressUntil = Date.now() + 700;
+    openTmEdit(card.getAttribute('data-tm'));
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var tg = e.target;
+    if (!tg || !tg.classList || !tg.classList.contains('tm-card')) return;
+    e.preventDefault();
+    openTmDetail(tg.getAttribute('data-tm'));
+  });
+  /* 전자시계 숫자 직접 입력 — 숫자만, 시 99 · 분/초 59까지 */
+  document.addEventListener('focusin', function (e) {
+    var inp = e.target;
+    if (inp && inp.getAttribute && inp.getAttribute('data-clk')) {
+      try { inp.select(); } catch (err) { /* 무시 */ }
+    }
+  });
+  document.addEventListener('input', function (e) {
+    var inp = e.target;
+    if (!inp || !inp.getAttribute || !inp.getAttribute('data-clk')) return;
+    var part = inp.getAttribute('data-clk');
+    var max = part === 'h' ? 99 : 59;
+    var digits = String(inp.value || '').replace(/[^0-9]/g, '').slice(0, 2);
+    if (digits !== '' && Number(digits) > max) digits = String(max);
+    if (inp.value !== digits) inp.value = digits;
+    clkInputsToState();
+    clkSaveSoon();
+    tmPaintClock();
+  });
+  document.addEventListener('focusout', function (e) {
+    var inp = e.target;
+    if (!inp || !inp.getAttribute || !inp.getAttribute('data-clk')) return;
+    clkInputsToState();
+    save();
+    tmPaintClock();
+  });
+  document.addEventListener('input', function (e) {
+    var inp = e.target;
+    if (!inp || !inp.getAttribute || !inp.getAttribute('data-tme-part')) return;
+    var max = inp.getAttribute('data-tme-part') === 'h' ? 999 : 59;
+    var digits = String(inp.value || '').replace(/[^0-9]/g, '').slice(0, inp.getAttribute('data-tme-part') === 'h' ? 3 : 2);
+    if (digits !== '' && Number(digits) > max) digits = String(max);
+    if (inp.value !== digits) inp.value = digits;
+  });
 
   function openChGoal(i) {
     var c = challengeState();
@@ -16927,10 +18036,13 @@
         || d.classList.contains('wk-more') || d.classList.contains('wk-plan-more') || d.classList.contains('wk-plan') || d.classList.contains('wk-addbox') || d.classList.contains('gi-card')
         || d.classList.contains('rv-card') || d.classList.contains('wk-ex-card') || d.classList.contains('prm-item')
         /* 2026-12-15 — 보유 화장품은 접은 채로, 뷰티 맨 위 체중 상태도 접은 채로 열려요 */
-        || d.classList.contains('products') || d.classList.contains('pt-weight')))) return;
+        || d.classList.contains('products') || d.classList.contains('pt-weight')
+        /* 2026-12-20 — 챌린지 탭의 기존 100일 챌린지는 접은 채로 열려요 */
+        || d.classList.contains('ch-old')))) return;
       try { d.open = true; } catch (e) { /* 무시 */ }
     });
     host.body.scrollTop = keep;
+    try { tmTickEnsure(); } catch (eTm) { /* 무시 */ }
     if (host.inline) {
       host.root.hidden = false;
       host.root.classList.remove('empty');
@@ -17203,7 +18315,7 @@
     loadFortune(false);
     ensureNewLiveToday();
     scheduleMidnight();
-    fastLoopEnsure();
+    tmTickEnsure();
     routeFromHash();
     /* 뒤로가기 가드 — 앱을 열 때 칸 하나를 쌓아 두어 첫 뒤로가기가 앱을 끄지 않게 */
     try { window.history.replaceState({ kkBase: 1 }, ''); } catch (e) { /* 무시 */ }

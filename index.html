@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=202">
+<link rel="stylesheet" href="app.css?v=203">
 </head>
 <body data-view="home">
 
@@ -657,6 +657,41 @@
   </div>
 </div>
 
+<!-- ============ 타이머 상세 그래프 (일·주·월·년) ============ -->
+<div id="tm-detail" class="sheet-wrap tm-detail-wrap" hidden>
+  <div class="sheet-backdrop" data-act="tm-detail-close"></div>
+  <div class="sheet tmd-card" role="dialog" aria-modal="true" aria-labelledby="tmd-title">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="tmd-head">
+      <b class="tmd-title" id="tmd-title">타이머</b>
+      <button type="button" class="day-close" data-act="tm-detail-close" aria-label="닫기">✕</button>
+    </div>
+    <div id="tm-detail-body" class="tmd-body"></div>
+  </div>
+</div>
+
+<!-- ============ 타이머 기록 고치기 (카드 꾹 누르기) ============ -->
+<div id="tm-edit" class="tme-pop" hidden>
+  <div class="tme-back" data-act="tm-edit-close"></div>
+  <div class="tme-card" role="dialog" aria-modal="true" aria-labelledby="tme-title">
+    <div class="tme-head">
+      <b class="tme-title" id="tme-title">기록 고치기</b>
+      <button type="button" class="ch-pop-x" data-act="tm-edit-close" aria-label="닫기">✕</button>
+    </div>
+    <div class="tme-body" id="tm-edit-body"></div>
+  </div>
+</div>
+
+<!-- ============ 알람 타이머 종료 ============ -->
+<div id="clk-alarm" class="clk-alarm" hidden>
+  <div class="cal-back" data-act="clk-alarm-close"></div>
+  <div class="cal-card" role="alertdialog" aria-modal="true" aria-label="알람">
+    <div class="cal-bell" aria-hidden="true">🔔</div>
+    <div class="cal-time" id="clk-alarm-time">00:00</div>
+    <button type="button" class="cal-ok" data-act="clk-alarm-close">확인</button>
+  </div>
+</div>
+
 <!-- ============ 편집 시트 ============ -->
 <div id="sheet" class="sheet-wrap" hidden>
   <div class="sheet-backdrop" data-act="close-sheet"></div>
@@ -714,7 +749,7 @@
 </div>
 
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=246"></script>
+<script src="app.js?v=247"></script>
 <script src="holding.js?v=150"></script>
 </body>
 </html>
