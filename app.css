@@ -7019,16 +7019,24 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   border:1.8px solid rgba(138,111,184,.30);
   box-shadow:0 3px 10px rgba(138,111,184,.08);
 }
-.uc-card[data-ch="blog"]{--uc-on:#ffe0ec;--uc-ink:#9a4266;--uc-ring:#d47a9d;background:linear-gradient(180deg,#fffdfb,#fff5f9);border-color:rgba(212,122,157,.30)}
-.uc-card[data-ch="clip"]{--uc-on:#e6dcfb;--uc-ink:#553b86;--uc-ring:#8a6fb8}
-.uc-card[data-ch="youtube"]{--uc-on:#ffdcd6;--uc-ink:#a14438;--uc-ring:#d3796c;background:linear-gradient(180deg,#fffdfb,#fff7f5);border-color:rgba(211,121,108,.28)}
-.uc-card[data-ch="insta1"]{--uc-on:#ffe8cc;--uc-ink:#8a5a22;--uc-ring:#c98d3f;background:linear-gradient(180deg,#fffdfb,#fffaf2);border-color:rgba(201,141,63,.28)}
-.uc-card[data-ch="insta2"]{--uc-on:#d8ebfd;--uc-ink:#3f6290;--uc-ring:#6c9bcb;background:linear-gradient(180deg,#fffdfb,#f5faff);border-color:rgba(108,155,203,.28)}
+/* 2026-12-22 — 블로그 날짜 칸은 연보라 1~6단계 그라데이션, 나머지 4개 채널은 파스텔 색 (클립 연핑크 · 유튜브 연노랑 · 인스타1 연그린 · 인스타2 연블루) */
+.uc-card[data-ch="blog"]{--uc-on:#f3ecff;--uc-ink:#55418c;--uc-ring:#b79be6;background:linear-gradient(180deg,#fffdfb,#faf6ff);border-color:rgba(150,120,214,.32)}
+.uc-card[data-ch="clip"]{--uc-on:#ffd9e7;--uc-ink:#9a3a62;--uc-ring:#e38fb0;background:linear-gradient(180deg,#fffdfb,#fff5f9);border-color:rgba(227,143,176,.36)}
+.uc-card[data-ch="youtube"]{--uc-on:#fff0b3;--uc-ink:#856514;--uc-ring:#e0bd45;background:linear-gradient(180deg,#fffdfb,#fffbeb);border-color:rgba(224,189,69,.42)}
+.uc-card[data-ch="insta1"]{--uc-on:#d5f2d9;--uc-ink:#2e6a40;--uc-ring:#7cc78f;background:linear-gradient(180deg,#fffdfb,#f3fcf5);border-color:rgba(124,199,143,.40)}
+.uc-card[data-ch="insta2"]{--uc-on:#d5e8ff;--uc-ink:#2f5c93;--uc-ring:#7fb0e8;background:linear-gradient(180deg,#fffdfb,#f3f9ff);border-color:rgba(127,176,232,.40)}
+.uc-card[data-ch="blog"] .uc-day.on[data-lv="1"]{--uc-on:#f6f1ff;--uc-ring:#dbcbf6;--uc-ink:#65529a}
+.uc-card[data-ch="blog"] .uc-day.on[data-lv="2"]{--uc-on:#ece2ff;--uc-ring:#cbb7f0;--uc-ink:#5a4691}
+.uc-card[data-ch="blog"] .uc-day.on[data-lv="3"]{--uc-on:#dfd0fc;--uc-ring:#b69ae8;--uc-ink:#4d3985}
+.uc-card[data-ch="blog"] .uc-day.on[data-lv="4"]{--uc-on:#ceb9f8;--uc-ring:#9f80dd;--uc-ink:#3f2c76}
+.uc-card[data-ch="blog"] .uc-day.on[data-lv="5"]{--uc-on:#b593f1;--uc-ring:#825ecc;--uc-ink:#2c1a60}
+.uc-card[data-ch="blog"] .uc-day.on[data-lv="6"]{--uc-on:#875ad9;--uc-ring:#643fb4;--uc-ink:#ffffff}
 .uc-card-h{display:flex;align-items:center;gap:6px;margin:0 2px 6px}
-.uc-name{flex:1;min-width:0;font-size:12.5px;font-weight:900;color:#4c4356;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.uc-name{flex:1;min-width:0;font-size:12.5px;font-weight:900;color:var(--uc-ink);letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .uc-total{
   flex:none;min-width:20px;padding:2px 7px;border-radius:999px;text-align:center;
   font-size:10.5px;font-weight:900;color:var(--uc-ink);background:var(--uc-on);
+  box-shadow:inset 0 0 0 1.2px var(--uc-ring);
 }
 .uc-dow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-bottom:3px}
 .uc-dow span{text-align:center;font-size:9.5px;font-weight:900;color:#a293a8;padding:1px 0}
@@ -7050,10 +7058,16 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .uc-day.sat .uc-d{color:#6f93c4}
 .uc-day.on{background:var(--uc-on);border-color:var(--uc-ring)}
 .uc-day.on .uc-d{color:var(--uc-ink);font-weight:900}
-.uc-day.today{box-shadow:0 0 0 2px rgba(138,111,184,.55) inset}
+.uc-day.today{box-shadow:inset 0 0 0 2px var(--uc-ring)}
 .uc-cnt{font-size:13px;font-weight:900;color:var(--uc-ink);letter-spacing:-.04em}
 .uc-tick{font-size:9.5px;font-weight:900;color:var(--uc-ink);line-height:1}
 .uc-day:active{transform:translateY(1px)}
+
+/* 2026-12-22 — DAILY의 '이번 주 루틴' 아래로 옮긴 모닝·나이트·샤워 접이식 카드 (한 줄로 세로 정렬) */
+.daily-routines-cards{grid-template-columns:minmax(0,1fr);gap:0}
+.daily-routines-cards .rt-card .sec-title{margin-top:12px}
+.daily-routines-cards .rt-card .list{height:auto}
+.daily-routines-cards .dc-head{margin-bottom:9px}
 
 /* 오피스 리스트 > 문구 카드 — 항목별 삭제 버튼 */
 .kk-phrase-top .kk-memo-del{

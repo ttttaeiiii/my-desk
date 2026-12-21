@@ -1283,7 +1283,7 @@
       var rec = {};
       var blog = Math.round(Number(v.blog) || 0);
       if (!isFinite(blog) || blog < 0) blog = 0;
-      if (blog > 5) blog = 5;
+      if (blog > 6) blog = 6;
       if (blog > 0) rec.blog = blog;
       RUPLOAD_KEYS.forEach(function (kk) { if (v[kk]) rec[kk] = true; });
       if (Object.keys(rec).length) out.days[k] = rec;
@@ -1296,7 +1296,7 @@
      · 예전 루틴 탭의 30일 업로드 체크(state.routineUpload)는 한 번만 옮겨 와요 (원래 기록은 그대로 남겨요) */
   var UC_KEYS = ['blog', 'clip', 'youtube', 'insta1', 'insta2'];
   var UC_DEFAULT_LABELS = { blog: '블로그', clip: '클립', youtube: '유튜브', insta1: '인스타1', insta2: '인스타2' };
-  var UC_TAP_MAX = 5;
+  var UC_TAP_MAX = 6;
   var ucYear = -1, ucMonth = -1;
   var uploadCalSeededNow = false;
   function defaultUploadCal() {
@@ -4544,9 +4544,11 @@
     } catch (e) { foldOpenCache = {}; }
     return foldOpenCache;
   }
+  /* 2026-12-22 — 이번 주 루틴 · 모닝 · 나이트 · 샤워는 처음부터 접힌 상태가 기본이에요 (사용자가 펼친 것만 펼쳐 둬요) */
+  var FOLD_DEFAULT_CLOSED = { 'daily-routines': true, 'routine-morning': true, 'routine-night': true, 'routine-shower': true };
   function foldOpen(key) {
     var m = foldOpenMap();
-    if (m[key] === undefined) return true;   /* 처음 한 번은 펼쳐서 보여 줘요 */
+    if (m[key] === undefined) return !FOLD_DEFAULT_CLOSED[key];   /* 나머지 접이식 칸은 처음 한 번 펼쳐서 보여 줘요 */
     return !!m[key];
   }
   function setFoldOpen(key, on) {
@@ -4652,8 +4654,8 @@
   /* ---------------------------------------------------------
      2026-12-22 — 오피스 > 일정: 오늘의 업로드를 5개 월간 달력으로
      · 순서: 블로그 → 클립 → 유튜브 → 인스타1 → 인스타2
-     · 블로그는 하루에 여러 개 — 칸에 개수(숫자), 탭하면 1→2→3→4→5→0
-     · 나머지는 탭하면 색이 칠해지고 다시 탭하면 꺼져요
+     · 블로그는 하루에 여러 개 — 칸에 개수(숫자), 탭하면 1→2→3→4→5→6→0 (연보라 6단계 그라데이션)
+     · 나머지는 탭하면 파스텔 색이 칠해지고 다시 탭하면 꺼져요 (클립 연핑크 · 유튜브 연노랑 · 인스타1 연그린 · 인스타2 연블루)
      · 상단 ✎ — 채널 이름 수정 · 날짜별 개수/기록 수정
   --------------------------------------------------------- */
   function ucEnsureMonth() {
@@ -4706,7 +4708,8 @@
       var cnt = ucCount(u.days[k], ch);
       var cls = 'uc-day' + (cnt > 0 ? ' on' : '') + (k === tk ? ' today' : '') + (dow === 0 ? ' sun' : (dow === 6 ? ' sat' : ''));
       var aria = (m + 1) + '월 ' + d + '일 ' + label + (cnt > 0 ? ' · ' + cnt + '개' : '');
-      html += '<button type="button" class="' + cls + '" data-act="uc-day" data-ch="' + ch + '" data-date="' + k + '"'
+      var lvAttr = (ch === 'blog' && cnt > 0) ? ' data-lv="' + Math.min(UC_TAP_MAX, cnt) + '"' : '';
+      html += '<button type="button" class="' + cls + '" data-act="uc-day" data-ch="' + ch + '" data-date="' + k + '"' + lvAttr
         + ' aria-pressed="' + (cnt > 0 ? 'true' : 'false') + '" aria-label="' + esc(aria) + '">'
         + '<span class="uc-d">' + d + '</span>'
         + (ch === 'blog' ? (cnt > 0 ? '<span class="uc-cnt">' + cnt + '</span>' : '') : (cnt > 0 ? '<span class="uc-tick" aria-hidden="true">✓</span>' : ''))
@@ -4897,6 +4900,12 @@
       routines += '</li>';
     });
     routines += '</ul>';
+    routines += '</div>';
+    /* 2026-12-22 — 루틴 서브탭의 '모닝 · 나이트 · 샤워' 카드를 '이번 주 루틴' 바로 아래로 옮겼어요 (기본 접힘) */
+    routines += '<div class="rt-cards daily-routines-cards">';
+    ['morning', 'night', 'shower'].forEach(function (g) {
+      routines += '<section class="rt-card" data-routine-group="' + g + '">' + routineCheckCardHtml(g) + '</section>';
+    });
     routines += '</div>';
     parts.routines = routines;
 
@@ -19609,7 +19618,8 @@
       /* 달력 부제는 없앴어요 — DAILY 안에 D-DAY와 달력이 함께 있어요
          2026-12-20 — 일기장 부제를 없애고, 챌린지 탭을 데일리 > 서브탭 '챌린지'로 옮겼어요 */
       { id: 'daily', label: '데일리', subs: [
-        { k: 'room:1', t: 'DAILY' }, { k: 'challenge', t: '챌린지' }, { k: 'routine', t: '루틴' }
+        /* 2026-12-22 — 루틴 서브탭을 없애고 모닝·나이트·샤워 카드를 DAILY의 '이번 주 루틴' 바로 아래로 옮겼어요 */
+        { k: 'room:1', t: 'DAILY' }, { k: 'challenge', t: '챌린지' }
       ] },
       { id: 'ledger', label: '가계부', kind: 'ledger', subs: [
         { k: 'shop-want', t: '살 것' }, { k: 'shop-bought', t: '산 것' }, { k: 'shop-cons', t: '소모품' }
