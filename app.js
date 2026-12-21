@@ -1285,6 +1285,70 @@
     });
     return out;
   }
+  /* 2026-12-22 — 오피스 > 일정: 오늘의 업로드를 5개 월간 달력으로
+     · state.uploadCal = { labels:{ blog, clip, youtube, insta1, insta2 }, days:{ 'YYYY-MM-DD': { blog:n, clip:1, youtube:1, insta1:1, insta2:1 } } }
+     · 예전 루틴 탭의 30일 업로드 체크(state.routineUpload)는 한 번만 옮겨 와요 (원래 기록은 그대로 남겨요) */
+  var UC_KEYS = ['blog', 'clip', 'youtube', 'insta1', 'insta2'];
+  var UC_DEFAULT_LABELS = { blog: '블로그', clip: '클립', youtube: '유튜브', insta1: '인스타1', insta2: '인스타2' };
+  var UC_TAP_MAX = 5;
+  var ucYear = -1, ucMonth = -1;
+  var uploadCalSeededNow = false;
+  function defaultUploadCal() {
+    return { labels: { blog: '블로그', clip: '클립', youtube: '유튜브', insta1: '인스타1', insta2: '인스타2' }, days: {} };
+  }
+  function normalizeUploadCal(src) {
+    var out = defaultUploadCal();
+    var s = (src && typeof src === 'object') ? src : {};
+    var lb = (s.labels && typeof s.labels === 'object') ? s.labels : {};
+    UC_KEYS.forEach(function (k) {
+      if (typeof lb[k] === 'string' && lb[k].trim()) out.labels[k] = lb[k].trim().slice(0, 14);
+    });
+    var days = (s.days && typeof s.days === 'object') ? s.days : {};
+    Object.keys(days).forEach(function (k) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+      var v = days[k];
+      if (!v || typeof v !== 'object') return;
+      var rec = {};
+      var b = Math.round(Number(v.blog) || 0);
+      if (b > 0) rec.blog = Math.min(99, b);
+      ['clip', 'youtube', 'insta1', 'insta2'].forEach(function (kk) { if (Number(v[kk])) rec[kk] = 1; });
+      if (Object.keys(rec).length) out.days[k] = rec;
+    });
+    return out;
+  }
+  function uploadCalState() {
+    if (!state.uploadCal || typeof state.uploadCal !== 'object') state.uploadCal = defaultUploadCal();
+    var u = state.uploadCal;
+    if (!u.labels || typeof u.labels !== 'object') u.labels = {};
+    UC_KEYS.forEach(function (k) {
+      if (typeof u.labels[k] !== 'string' || !u.labels[k].trim()) u.labels[k] = UC_DEFAULT_LABELS[k];
+    });
+    if (!u.days || typeof u.days !== 'object') u.days = {};
+    return u;
+  }
+
+  /* 오피스 '리스트' > 문구 카드 — 예전 단일 문자열(officeListMemo)도 첫 항목으로 자연스럽게 옮겨요 */
+  function normalizeOfficeListMemo(src) {
+    var out = [];
+    function push(text, id) {
+      var t = String(text === null || text === undefined ? '' : text).replace(/\r/g, '');
+      if (!t.trim()) return;
+      out.push({ id: (typeof id === 'string' && id) ? id : uid('om-'), text: t });
+    }
+    if (Array.isArray(src)) {
+      src.forEach(function (it) {
+        if (it && typeof it === 'object') push(it.text, it.id);
+        else if (typeof it === 'string') push(it, '');
+      });
+    } else if (typeof src === 'string') {
+      /* 2026-12-15~22 저장본: 단일 문자열 → 첫 항목 */
+      push(src, 'om-1');
+    }
+    var seen = {};
+    out.forEach(function (it) { if (seen[it.id]) it.id = uid('om-'); seen[it.id] = true; });
+    return out;
+  }
+
   function routineUploadState() {
     if (!state.routineUpload || typeof state.routineUpload !== 'object') state.routineUpload = defaultRoutineUpload();
     var ru = state.routineUpload;
@@ -1498,8 +1562,11 @@
       ddays: makeDdays(),
       calendarNotes: [],
       phrases: DEFAULT_PHRASES.map(function (t, i) { return { id: 'ph' + (i + 1), text: t }; }),
-      /* 오피스 '리스트' 맨 위 '문구' 카드 — state.phrases와 무관한 독립 메모 */
-      officeListMemo: '',
+      /* 오피스 '리스트' 맨 위 '문구' 카드 — state.phrases와 무관한 독립 문구 목록 (예전 단일 문자열도 첫 항목으로 옮겨요) */
+      officeListMemo: [],
+      /* 2026-12-22 — 오피스 일정: 오늘의 업로드 5개 달력 (블로그·클립·유튜브·인스타1·인스타2) */
+      uploadCal: defaultUploadCal(),
+      uploadCalSeeded261222: false,
       alarms: [],
       wnOrder: [],
       memos: DEFAULT_MEMOS.map(cloneMemo),
@@ -1626,7 +1693,7 @@
     ['tasks', 'routines', 'specials', 'products', 'days', 'weeks', 'quads', 'ddays', 'ddayOrder', 'phrases', 'alarms', 'wnOrder', 'memos', 'calendarNotes', 'workList'].forEach(function (k) {
       if (saved[k] !== undefined && saved[k] !== null) base[k] = saved[k];
     });
-    if (typeof saved.officeListMemo === 'string') base.officeListMemo = saved.officeListMemo;
+    base.officeListMemo = normalizeOfficeListMemo(saved.officeListMemo);
     if (typeof saved.anchor === 'string' && saved.anchor) base.anchor = saved.anchor;
     if (typeof saved.quoteIndex === 'number') base.quoteIndex = saved.quoteIndex;
     if (saved.ideaBoard && typeof saved.ideaBoard === 'object' && Array.isArray(saved.ideaBoard.items)) {
@@ -1735,6 +1802,29 @@
     base.routineTasks = normalizeRoutineTasks(saved.routineTasks || base.routineTasks);
     routineSeedIfNeeded(base, saved);
     pruneRoutineUpload(base.routineUpload);
+    /* 2026-12-22 — 오피스 일정 5개 달력 · 예전 루틴 탭 업로드 체크를 한 번만 옮겨 와요 */
+    base.uploadCal = normalizeUploadCal(saved.uploadCal);
+    if (saved.uploadCalSeeded261222) {
+      base.uploadCalSeeded261222 = true;
+    } else {
+      var ruOld = base.routineUpload;
+      if (ruOld && ruOld.days && typeof ruOld.days === 'object') {
+        Object.keys(ruOld.days).forEach(function (dk) {
+          var dv = ruOld.days[dk];
+          if (!dv || typeof dv !== 'object' || base.uploadCal.days[dk]) return;
+          var rec = {};
+          var bOld = Math.round(Number(dv.blog) || 0);
+          if (bOld > 0) rec.blog = Math.min(99, bOld);
+          if (dv.clipVideo || dv.clipFeed) rec.clip = 1;
+          if (dv.shorts) rec.youtube = 1;
+          if (dv.reels) rec.insta1 = 1;
+          if (dv.meoksta) rec.insta2 = 1;
+          if (Object.keys(rec).length) base.uploadCal.days[dk] = rec;
+        });
+      }
+      base.uploadCalSeeded261222 = true;
+      uploadCalSeededNow = true;
+    }
 
     /* 1번 방 케로베로 수첩 · 2번 방 다이어트 존 — 저장본을 안전하게 다듬어요 */
     base.petPassport = normalizePassport(saved.petPassport || base.petPassport);
@@ -4456,16 +4546,9 @@
 
   /* ---------------------------------------------------------
      2026-12-20 — 데일리 > 루틴 탭
-     · 오늘의 업로드(콘텐츠 체크): 블로그 1~5 · 인스타 릴스 · 유튜브 쇼츠 · 클립 영상 · 클립 피드 · 먹스타(이틀 주기)
      · 루틴 체크리스트 3종: 모닝(기존 state.tasks · d.tasks 그대로) · 나이트 · 샤워
+     · 2026-12-22 — 오늘의 업로드는 오피스 > 일정 탭의 5개 달력으로 옮겼어요
   --------------------------------------------------------- */
-  var RUPLOAD_CHIPS = [
-    { k: 'reels', t: '인스타 릴스' },
-    { k: 'shorts', t: '유튜브 쇼츠' },
-    { k: 'clipVideo', t: '클립 영상' },
-    { k: 'clipFeed', t: '클립 피드' },
-    { k: 'meoksta', t: '먹스타' }
-  ];
   function routineGroupOf(g) {
     g = String(g || '');
     return (g === 'night' || g === 'shower') ? g : 'morning';
@@ -4541,77 +4624,179 @@
     return html;
   }
 
-  /* 오늘의 업로드 기록 — 오늘 칸은 날짜가 바뀌면 새로 비어 있어요 */
-  function uploadRec(k, create) {
-    var ru = routineUploadState();
-    var key = k || todayKey();
-    if (!ru.days[key]) {
-      if (!create) return {};
-      ru.days[key] = {};
-    }
-    return ru.days[key];
-  }
-  /* 먹스타 이틀 주기 — 어제 올렸으면 오늘은 조용한 대기(wait), 이틀째(또는 처음)면 오늘 올릴 차례(due) */
-  function meokstaCue() {
-    var ru = routineUploadState();
-    var today = todayKey();
-    var rec = ru.days[today] || {};
-    if (rec.meoksta) return 'done';
-    var last = String(ru.lastMeoksta || '');
-    if (last === today) return 'done';
-    if (last === dayKey(addDays(new Date(), -1))) return 'wait';
-    return 'due';
-  }
-  function setMeoksta(date, on) {
-    var ru = routineUploadState();
-    var rec = uploadRec(date, on);
-    if (on) {
-      rec.meoksta = true;
-      if (date > ru.lastMeoksta) ru.lastMeoksta = date;
-    } else {
-      delete rec.meoksta;
-      if (ru.lastMeoksta === date) {
-        var mx = '';
-        Object.keys(ru.days).forEach(function (k) {
-          if (ru.days[k] && ru.days[k].meoksta && k <= date && k > mx) mx = k;
-        });
-        ru.lastMeoksta = mx;
-      }
-      if (!Object.keys(rec).length) delete ru.days[date];
+  /* ---------------------------------------------------------
+     2026-12-22 — 오피스 > 일정: 오늘의 업로드를 5개 월간 달력으로
+     · 순서: 블로그 → 클립 → 유튜브 → 인스타1 → 인스타2
+     · 블로그는 하루에 여러 개 — 칸에 개수(숫자), 탭하면 1→2→3→4→5→0
+     · 나머지는 탭하면 색이 칠해지고 다시 탭하면 꺼져요
+     · 상단 ✎ — 채널 이름 수정 · 날짜별 개수/기록 수정
+  --------------------------------------------------------- */
+  function ucEnsureMonth() {
+    if (ucMonth < 0) {
+      var n = new Date();
+      ucYear = n.getFullYear();
+      ucMonth = n.getMonth();
     }
   }
-  function routineUploadCardHtml() {
-    var rec = uploadRec();
-    var blog = Math.max(0, Math.min(5, Math.round(Number(rec.blog) || 0)));
-    var html = '<div class="sec-title">오늘의 업로드</div>';
-    html += '<div class="rt-upload">';
-    html += '<div class="rt-up-row"><span class="rt-up-label">블로그</span>';
-    html += '<div class="rt-nums" role="group" aria-label="블로그 업로드 개수">';
-    for (var i = 1; i <= 5; i++) {
-      html += '<button type="button" class="rt-num' + (i <= blog ? ' on' : '') + '" data-act="upload-blog" data-n="' + i
-        + '" aria-pressed="' + (i <= blog ? 'true' : 'false') + '" aria-label="블로그 ' + i + '개">' + i + '</button>';
+  function ucShiftMonth(delta) {
+    ucEnsureMonth();
+    var d = new Date(ucYear, ucMonth + delta, 1);
+    ucYear = d.getFullYear();
+    ucMonth = d.getMonth();
+  }
+  function ucCount(rec, ch) {
+    if (!rec || typeof rec !== 'object') return 0;
+    if (ch === 'blog') {
+      var b = Math.round(Number(rec.blog) || 0);
+      return b > 0 ? b : 0;
     }
-    html += '</div></div>';
-    html += '<div class="rt-up-row"><span class="rt-up-label">1일 1업로드</span>';
-    html += '<div class="rt-chips" role="group" aria-label="1일 1업로드">';
-    RUPLOAD_CHIPS.forEach(function (c) {
-      var on = !!rec[c.k];
-      var cls = 'rt-chip' + (on ? ' on' : '');
-      if (c.k === 'meoksta' && !on) {
-        var cue = meokstaCue();
-        if (cue === 'due') cls += ' due';
-        else if (cue === 'wait') cls += ' wait';
-      }
-      html += '<button type="button" class="' + cls + '" data-act="upload-chip" data-k="' + c.k + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(c.t) + '</button>';
-    });
-    html += '</div></div>';
-    html += '</div>';
+    return rec[ch] ? 1 : 0;
+  }
+  function ucMonthTotals(y, m) {
+    var u = uploadCalState();
+    var out = { blog: 0, clip: 0, youtube: 0, insta1: 0, insta2: 0 };
+    var lastDay = new Date(y, m + 1, 0).getDate();
+    for (var d = 1; d <= lastDay; d++) {
+      var rec = u.days[dayKey(new Date(y, m, d))];
+      if (!rec) continue;
+      UC_KEYS.forEach(function (k) { out[k] += ucCount(rec, k); });
+    }
+    return out;
+  }
+  function ucCardHtml(ch, y, m, totals) {
+    var u = uploadCalState();
+    var label = u.labels[ch] || UC_DEFAULT_LABELS[ch];
+    var startDow = new Date(y, m, 1).getDay();
+    var lastDay = new Date(y, m + 1, 0).getDate();
+    var tk = todayKey();
+    var html = '<section class="uc-card" data-ch="' + ch + '">';
+    html += '<div class="uc-card-h"><b class="uc-name">' + esc(label) + '</b><span class="uc-total">' + (totals[ch] || 0) + '</span></div>';
+    html += '<div class="uc-dow">';
+    DAY_WORDS.forEach(function (w) { html += '<span>' + w + '</span>'; });
+    html += '</div><div class="uc-days">';
+    for (var b = 0; b < startDow; b++) html += '<span class="uc-blank" aria-hidden="true"></span>';
+    for (var d = 1; d <= lastDay; d++) {
+      var k = dayKey(new Date(y, m, d));
+      var dow = (startDow + d - 1) % 7;
+      var cnt = ucCount(u.days[k], ch);
+      var cls = 'uc-day' + (cnt > 0 ? ' on' : '') + (k === tk ? ' today' : '') + (dow === 0 ? ' sun' : (dow === 6 ? ' sat' : ''));
+      var aria = (m + 1) + '월 ' + d + '일 ' + label + (cnt > 0 ? ' · ' + cnt + '개' : '');
+      html += '<button type="button" class="' + cls + '" data-act="uc-day" data-ch="' + ch + '" data-date="' + k + '"'
+        + ' aria-pressed="' + (cnt > 0 ? 'true' : 'false') + '" aria-label="' + esc(aria) + '">'
+        + '<span class="uc-d">' + d + '</span>'
+        + (ch === 'blog' ? (cnt > 0 ? '<span class="uc-cnt">' + cnt + '</span>' : '') : (cnt > 0 ? '<span class="uc-tick" aria-hidden="true">✓</span>' : ''))
+        + '</button>';
+    }
+    html += '</div></section>';
     return html;
   }
+  function uploadCalPageHtml() {
+    ucEnsureMonth();
+    var y = ucYear, m = ucMonth;
+    var totals = ucMonthTotals(y, m);
+    var now = new Date();
+    var isThis = (y === now.getFullYear() && m === now.getMonth());
+    var html = '<div class="uc-root">';
+    html += '<div class="uc-head">';
+    html += '<button type="button" class="uc-nav" data-act="uc-prev" aria-label="이전 달">&#8249;</button>';
+    html += '<div class="uc-month"><b>' + y + '</b>년 ' + (m + 1) + '월</div>';
+    html += '<button type="button" class="uc-nav" data-act="uc-next" aria-label="다음 달">&#8250;</button>';
+    html += '<button type="button" class="uc-today' + (isThis ? ' on' : '') + '" data-act="uc-today">오늘</button>';
+    html += '<button type="button" class="uc-edit" data-act="uc-edit" aria-label="일정 수정">✎</button>';
+    html += '</div>';
+    html += '<div class="uc-cals">';
+    UC_KEYS.forEach(function (ch) { html += ucCardHtml(ch, y, m, totals); });
+    html += '</div></div>';
+    return html;
+  }
+  function paintUploadCal() {
+    if (kkPopKind !== 'work-sched') return;
+    try { kkPopRender(); } catch (e) { /* 무시 */ }
+  }
+  function ucSetCount(date, ch, n) {
+    var u = uploadCalState();
+    var rec = u.days[date] || {};
+    if (ch === 'blog') {
+      if (n > 0) rec.blog = Math.min(99, Math.round(n));
+      else delete rec.blog;
+    } else {
+      if (n > 0) rec[ch] = 1;
+      else delete rec[ch];
+    }
+    if (Object.keys(rec).length) u.days[date] = rec;
+    else delete u.days[date];
+  }
+  function openUploadCalSheet() {
+    var u = uploadCalState();
+    var date = todayKey();
+    var rec = u.days[date] || {};
+    openSheet({
+      title: '일정 수정',
+      ucEdit: true,
+      fields: [
+        { name: 'l_blog', label: '블로그 이름', type: 'text', value: u.labels.blog },
+        { name: 'l_clip', label: '클립 이름', type: 'text', value: u.labels.clip },
+        { name: 'l_youtube', label: '유튜브 이름', type: 'text', value: u.labels.youtube },
+        { name: 'l_insta1', label: '인스타1 이름', type: 'text', value: u.labels.insta1 },
+        { name: 'l_insta2', label: '인스타2 이름', type: 'text', value: u.labels.insta2 },
+        { name: 'date', label: '날짜', type: 'date', value: date },
+        { name: 'n_blog', label: '블로그 개수', type: 'text', value: String(rec.blog || 0) },
+        { name: 'n_clip', label: u.labels.clip, type: 'check', value: !!rec.clip },
+        { name: 'n_youtube', label: u.labels.youtube, type: 'check', value: !!rec.youtube },
+        { name: 'n_insta1', label: u.labels.insta1, type: 'check', value: !!rec.insta1 },
+        { name: 'n_insta2', label: u.labels.insta2, type: 'check', value: !!rec.insta2 }
+      ],
+      onSubmit: function (v) {
+        var uu = uploadCalState();
+        UC_KEYS.forEach(function (k) {
+          var nm = String(v['l_' + k] || '').trim();
+          uu.labels[k] = nm ? nm.slice(0, 14) : UC_DEFAULT_LABELS[k];
+        });
+        var dt = /^\d{4}-\d{2}-\d{2}$/.test(String(v.date || '')) ? String(v.date) : date;
+        var nBlog = Math.round(Number(String(v.n_blog || '').replace(/[^0-9]/g, '')) || 0);
+        if (nBlog < 0) nBlog = 0;
+        if (nBlog > 99) nBlog = 99;
+        var next = {};
+        if (nBlog > 0) next.blog = nBlog;
+        if (v.n_clip) next.clip = 1;
+        if (v.n_youtube) next.youtube = 1;
+        if (v.n_insta1) next.insta1 = 1;
+        if (v.n_insta2) next.insta2 = 1;
+        if (Object.keys(next).length) uu.days[dt] = next;
+        else delete uu.days[dt];
+        save();
+        paintUploadCal();
+      },
+      onDelete: function () {
+        /* 글자에서 고른 날짜의 기록을 지워요 — 시트가 닫기 직전이라 날짜 칸을 읽을 수 있어요 */
+        var inp = sheetForm ? sheetForm.querySelector('[name="date"]') : null;
+        var dt = (inp && /^\d{4}-\d{2}-\d{2}$/.test(String(inp.value || ''))) ? String(inp.value) : date;
+        delete uploadCalState().days[dt];
+        save();
+        paintUploadCal();
+      },
+      deleteText: '이 날짜 기록을 지울까요?'
+    });
+  }
+  /* 일정 수정 시트에서 날짜를 바꾸면 그 날짜의 기록을 칸에 바로 채워요 */
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el || el.name !== 'date' || !activeSheet || !activeSheet.ucEdit) return;
+    if (!el.form || el.form.id !== 'sheet-form') return;
+    var d = String(el.value || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+    var rec = uploadCalState().days[d] || {};
+    var bInp = sheetForm.querySelector('[name="n_blog"]');
+    if (bInp) bInp.value = String(rec.blog || 0);
+    ['clip', 'youtube', 'insta1', 'insta2'].forEach(function (k2) {
+      var c = sheetForm.querySelector('[name="n_' + k2 + '"]');
+      if (c) c.checked = !!rec[k2];
+    });
+  });
 
   function routineTabHtml() {
-    var html = '<div class="rt-upload-block">' + routineUploadCardHtml() + '</div>';
-    html += '<div class="rt-cards">';
+    /* 2026-12-22 — '오늘의 업로드'는 오피스 > 일정 탭의 5개 달력으로 옮겼어요 (루틴은 모닝·나이트·샤워만) */
+    var html = '<div class="rt-cards">';
     ['morning', 'night', 'shower'].forEach(function (g) {
       html += '<section class="rt-card" data-routine-group="' + g + '">' + routineCheckCardHtml(g) + '</section>';
     });
@@ -6023,6 +6208,9 @@
 
   function renderMemoRoom() {
     var html = '';
+
+    /* 2026-12-22 — '자주 쓰는 문구'(state.phrases)는 하우스 > 메모 맨 위로 (오피스 메모 탭에서 이동) */
+    html += '<div class="memo-phrases">' + phraseCardHtml(false) + '</div>';
 
     html += '<div class="memo-head"><button class="sec-add" data-act="add-memo">＋ 추가</button></div>';
     html += '<div class="memo-list">';
@@ -7887,29 +8075,40 @@
     });
   }
 
-  function alarmCardHtml(forceOpen) {
-    return textCardHtml({
-      key: 'alerts', title: '알림', list: state.alarms, open: function () { return wnOpen('alerts'); }, forceOpen: !!forceOpen,
-      addAct: 'add-alarm', copyAct: 'copy-alarm', editAct: 'edit-alarm', editLabel: '알림 수정', moveKind: 'alarm',
-      empty: '저장된 알림이 없어요. ＋ 추가로 만들어 보세요.'
-    });
+  /* 2026-12-22 — '자주 쓰는 문구'가 하우스 > 메모 맨 위로 옮겨져서 두 곳을 같이 다시 그려요 */
+  function repaintPhraseViews() {
+    try { renderWork(); } catch (e1) { /* 무시 */ }
+    try { renderMemoRoom(); } catch (e2) { /* 무시 */ }
   }
 
-  /* 3번 방 문구 칸 차례 — '알림' · '자주 쓰는 문구' · 메모 칸을 한 줄로 기억해요
-     · 저장본에 차례가 없으면 지금까지 보이던 차례('알림'→'자주 쓰는 문구'→메모 칸)를 그대로 써요 */
+  /* 3번 방 메모 칸 차례 — 메모 칸을 한 줄로 기억해요 (2026-12-22 알림카드·자주 쓰는 문구는 빠지고 메모 카드만 남아요) */
   function workCardOrder() {
     var ids = (state.workNotes || []).map(function (n) { return n.id; });
     var cur = Array.isArray(state.wnOrder) ? state.wnOrder : [];
     var out = [];
     cur.forEach(function (k) {
       if (typeof k !== 'string' || out.indexOf(k) >= 0) return;
-      if (k === 'alerts' || k === 'phrases' || ids.indexOf(k) >= 0) out.push(k);
+      if (ids.indexOf(k) >= 0) out.push(k);
     });
-    if (out.indexOf('alerts') < 0) out.unshift('alerts');
-    if (out.indexOf('phrases') < 0) out.splice(out.indexOf('alerts') + 1, 0, 'phrases');
     ids.forEach(function (id) { if (out.indexOf(id) < 0) out.push(id); });
     state.wnOrder = out;
     return out;
+  }
+
+  /* 소재 칸에서 보여 주는 글 메모(예전 오피스 메모 탭의 글 카드) — 글이 있을 때만 위에 접어 둔 채로 */
+  function workNoteTextCardHtml(note) {
+    var open = wnOpen('txt:' + note.id);
+    var chars = String(note.text || '').trim().length;
+    var html = '';
+    html += '<details class="phrase-acc wn-card kk-wn-txt"' + (open ? ' open' : '') + ' data-wn-txt="' + esc(note.id) + '">';
+    html += '<summary><span class="pa-title">' + esc(note.title) + '</span>'
+      + '<span class="pa-count">' + chars + '자</span></summary>';
+    html += '<div class="pa-body">';
+    html += '<div class="pa-tools wn-tools">'
+      + '<button class="wn-tool" data-act="wn-edit" data-id="' + esc(note.id) + '">✎ 수정</button></div>';
+    html += '<div class="wn-text">' + memoTextHtml(note.text) + '</div>';
+    html += '</div></details>';
+    return html;
   }
 
   function workNoteCardHtml(note, forceOpen) {
@@ -7977,9 +8176,9 @@
     parts.sns = sns;
 
     /* 문구 복사 — 접었다 펼 수 있어요 (접힘 상태도 기억)
-       · 그 아래로 '알림'과 '글감 소재'·내가 만든 메모 칸이 같은 모양으로 이어져요
+       · 2026-12-22 '자주 쓰는 문구'는 하우스 > 메모 맨 위로, '알림'은 없앴어요 — 여기에는 메모 칸만
        · 꾹 눌러 끌면 이 칸들끼리 차례를 바꿔요 */
-    var cards = { alerts: alarmCardHtml(), phrases: phraseCardHtml() };
+    var cards = {};
     state.workNotes.forEach(function (note) { cards[note.id] = workNoteCardHtml(note); });
     var phrases = '';
     workCardOrder().forEach(function (k) { if (cards[k]) phrases += cards[k]; });
@@ -10737,7 +10936,6 @@
     (state.prompts || []).forEach(function (p) {
       add('3', '프롬포트', prmTitle(p), String(p.text || '').replace(/\s+/g, ' '));
     });
-    (state.alarms || []).forEach(function (a) { add('3', '알림', a.text); });
     (state.workList || []).forEach(function (it) { add('3', '리스트', it.text, [it.due ? md(it.due) : '', it.done ? '완료' : ''].filter(Boolean).join(' · ')); });
     (state.workNotes || []).forEach(function (n) {
       add('3', n.title || '메모', n.text);
@@ -10895,6 +11093,14 @@
       if (open === 'passport') { openPassport(); return; }
       if (!rid) return;
       go(rid);
+    }
+    /* 2026-12-22 — 자주 쓰는 문구는 하우스 > 메모 맨 위로 옮겼어요 */
+    if (kind === '자주 쓰는 문구' || kind === '알림') {
+      try { window.history.replaceState(null, '', '#/'); } catch (eH) { /* file:// 등 */ }
+      go('home', false);
+      if (wingNow() !== 'house') setWing('house');
+      kkPopOpen('room:4');
+      return;
     }
     /* 케로홀딩스 기록은 그 부서 서랍을 바로 펼쳐 줘요 */
     var tabMap = { '살 것': 'want', '산 것': 'bought', '소모품': 'cons' };
@@ -11881,7 +12087,7 @@
           onSubmit: function (v) {
             if (!v.text.trim()) return;
             state.phrases.push({ id: uid('ph-'), text: v.text.trim() });
-            save(); renderWork();
+            save(); repaintPhraseViews();
           }
         });
         break;
@@ -11898,11 +12104,11 @@
           onSubmit: function (v) {
             if (!v.text.trim()) return;
             phrase.text = v.text.trim();
-            save(); renderWork();
+            save(); repaintPhraseViews();
           },
           onDelete: function () {
             state.phrases = state.phrases.filter(function (x) { return x.id !== phrase.id; });
-            save(); renderWork();
+            save(); repaintPhraseViews();
           }
         });
         break;
@@ -11912,14 +12118,26 @@
         if (ph) copyText(ph.text, '문구를 복사했어요 · 붙여 넣기만 하면 돼요');
         break;
       }
-      /* 오피스 리스트 맨 위 '문구' — state.phrases와 무관한 독립 메모 */
-      case 'edit-office-memo':
-        openOfficeMemoSheet();
+      /* 오피스 리스트 맨 위 '문구' — state.phrases와 무관한 독립 문구 목록 */
+      case 'office-memo-add':
+        openOfficeMemoSheet('');
         break;
+      case 'edit-office-memo':
+        openOfficeMemoSheet(id || '');
+        break;
+      case 'del-office-memo': {
+        var omDel = officeMemoItem(id);
+        if (!omDel) break;
+        state.officeListMemo = officeMemoList().filter(function (x) { return x.id !== omDel.id; });
+        save();
+        phraseTopRepaint();
+        break;
+      }
       case 'copy-office-memo': {
-        var officeMemo = officeMemoText();
-        if (!officeMemo.trim()) { toast('메모가 비어 있어요'); break; }
-        copyText(officeMemo, '메모를 복사했어요 · 붙여 넣기만 하면 돼요');
+        var omItem = id ? officeMemoItem(id) : null;
+        var officeMemo = omItem ? omItem.text : officeMemoList().map(function (x) { return x.text; }).join('\n\n');
+        if (!String(officeMemo || '').trim()) { toast('문구가 비어 있어요'); break; }
+        copyText(officeMemo, '문구를 복사했어요 · 붙여 넣기만 하면 돼요');
         break;
       }
       /* ---- 오피스 상단바 '프롬포트' ---- */
@@ -11958,47 +12176,6 @@
         if (prmHidden) prmHidden.value = el.getAttribute('data-v') || '기타';
         break;
       }
-      case 'add-alarm': {
-        openSheet({
-          title: '알림 추가',
-          fields: [
-            { name: 'text', label: '알림', type: 'textarea', value: '', placeholder: '알림 내용을 적어 두세요' }
-          ],
-          onSubmit: function (v) {
-            if (!v.text.trim()) return;
-            state.alarms.push({ id: uid('al-'), text: v.text.trim() });
-            setWnOpen('alerts', true);
-            save(); renderWork();
-          }
-        });
-        break;
-      }
-      case 'edit-alarm': {
-        var alarm = findById(state.alarms, id);
-        if (!alarm) break;
-        openSheet({
-          title: '알림 수정',
-          fields: [
-            { name: 'text', label: '알림', type: 'textarea', value: alarm.text }
-          ],
-          onSubmit: function (v) {
-            if (!v.text.trim()) return;
-            alarm.text = v.text.trim();
-            save(); renderWork();
-          },
-          onDelete: function () {
-            state.alarms = state.alarms.filter(function (x) { return x.id !== alarm.id; });
-            save(); renderWork();
-          }
-        });
-        break;
-      }
-      case 'copy-alarm': {
-        var al = findById(state.alarms, id);
-        if (al) copyText(al.text, '알림을 복사했어요 · 붙여 넣기만 하면 돼요');
-        break;
-      }
-
       /* ---- WORK: 리스트 (할 일 · 기한) ---- */
       case 'wl-search-clear': {
         workSearch = '';
@@ -12410,30 +12587,36 @@
         });
         break;
       }
-      /* ---- 루틴 탭: 오늘의 업로드 ---- */
-      case 'upload-blog': {
-        var ubN = Math.round(Number(el.getAttribute('data-n')) || 0);
-        if (ubN < 1) ubN = 1;
-        if (ubN > 5) ubN = 5;
-        var ubRec = uploadRec('', true);
-        var ubCur = Math.max(0, Math.min(5, Math.round(Number(ubRec.blog) || 0)));
-        if (ubCur === ubN) delete ubRec.blog;
-        else ubRec.blog = ubN;
-        if (!Object.keys(uploadRec()).length) delete routineUploadState().days[todayKey()];
-        save(); paintRoutineTab();
+      /* ---- 오피스 > 일정: 오늘의 업로드 5개 달력 ---- */
+      case 'uc-prev':
+        ucShiftMonth(-1);
+        paintUploadCal();
+        break;
+      case 'uc-next':
+        ucShiftMonth(1);
+        paintUploadCal();
+        break;
+      case 'uc-today': {
+        var ucNow = new Date();
+        ucYear = ucNow.getFullYear();
+        ucMonth = ucNow.getMonth();
+        paintUploadCal();
         break;
       }
-      case 'upload-chip': {
-        var ucKey = el.getAttribute('data-k');
-        if (RUPLOAD_KEYS.indexOf(ucKey) < 0) break;
-        var ucRec = uploadRec('', true);
-        if (ucKey === 'meoksta') setMeoksta(todayKey(), !ucRec.meoksta);
-        else if (ucRec[ucKey]) delete ucRec[ucKey];
-        else ucRec[ucKey] = true;
-        if (!Object.keys(uploadRec()).length) delete routineUploadState().days[todayKey()];
-        save(); paintRoutineTab();
+      case 'uc-day': {
+        var uCh = el.getAttribute('data-ch');
+        var uDate = el.getAttribute('data-date');
+        if (UC_KEYS.indexOf(uCh) < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(String(uDate || ''))) break;
+        var uCur = ucCount(uploadCalState().days[uDate], uCh);
+        if (uCh === 'blog') ucSetCount(uDate, 'blog', uCur >= UC_TAP_MAX ? 0 : uCur + 1);
+        else ucSetCount(uDate, uCh, uCur ? 0 : 1);
+        save();
+        paintUploadCal();
         break;
       }
+      case 'uc-edit':
+        openUploadCalSheet();
+        break;
       case 'toggle-routine': {
         var w = weekStore(true);
         if (w[id]) delete w[id];
@@ -12910,10 +13093,12 @@
     if (wnId) wnDraft[wnId] = el.value;
   });
 
-  /* 3번 방 메모 칸을 펼친 상태도 기억해요 */
+  /* 3번 방 메모 칸을 펼친 상태도 기억해요 (소재 칸의 글 메모 카드 포함) */
   document.addEventListener('toggle', function (e) {
     var d = e.target;
     if (d && d.tagName === 'DETAILS' && d.classList.contains('wn-card')) {
+      var wnTxtId = d.getAttribute('data-wn-txt');
+      if (wnTxtId) { setWnOpen('txt:' + wnTxtId, d.open); return; }
       var wnId = d.getAttribute('data-wn');
       if (wnId) setWnOpen(wnId, d.open);
     }
@@ -13053,8 +13238,7 @@
       if (memoId) memoOpen[memoId] = d.open;
     } else if (d.classList.contains('phrase-acc')) {
       if (d.classList.contains('wn-card')) return;
-      if (d.getAttribute('data-card') === 'alerts') setWnOpen('alerts', d.open);
-      else setPhrasesOpen(d.open);
+      if (d.getAttribute('data-card') === 'phrases') setPhrasesOpen(d.open);
     }
   }, true);
 
@@ -13296,7 +13480,7 @@
   var SYNC_KEYS = ['tasks', 'dailyChecks', 'routineUpload', 'routineTasks', 'routineSeeded261220', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
     'quads', 'ddays', 'ddayOrder', 'phrases', 'officeListMemo', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'timers', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
-    'titles', 'migratedChallenge261220',
+    'titles', 'migratedChallenge261220', 'uploadCal', 'uploadCalSeeded261222',
     'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo', 'migratedMist261217',
     'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder', 'officeV2'];
   /* 사용량(USAGE_KEY)은 이 기기가 오늘 부른 횟수라 기기마다 따로 세요 — 동기화하지 않아요 */
@@ -14204,7 +14388,7 @@
       ? ((parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed)
       : null;
     var KNOWN = ['tasks', 'dailyChecks', 'routineUpload', 'routineTasks', 'routineSeeded261220', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
-      'quads', 'ddays', 'phrases', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor',
+      'quads', 'ddays', 'phrases', 'officeListMemo', 'uploadCal', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor',
       'quoteIndex', 'ideaBoard', 'workNotes', 'petPassport', 'diet', 'ledger', 'sleep', 'diy', 'ledgerBots',
       'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'timers', 'titles', 'challenge', 'holding'];
     var looksRight = !!data && KNOWN.some(function (k) { return data[k] !== undefined; });
@@ -19355,7 +19539,7 @@
   var kkPopKind = '';
 
   var KK_POP_TITLES = {
-    'work-tally': '워크집계', 'work-alerts': '메모',
+    'work-tally': '워크집계', 'work-alerts': '메모', 'work-sched': '일정',
     'work-dog': '반려견', 'work-list': '리스트',
     'work-boss': '리스트', 'work-prompts': '프롬포트', 'work-set': 'WORK 설정', 'wk-examples': '예시글',
     /* 2026-12-09 — 제품리뷰(제품분석 + SEO분석) 탭은 없앴어요 */
@@ -19373,20 +19557,19 @@
     office: [
       /* 오피스 상단바 맨 앞 — 프롬포트 (2026-12-15) */
       { id: 'work-prompts', label: '프롬포트', kind: 'work-prompts' },
-      /* 오피스 메뉴 첫 줄 — 메모 · 워크집계 · 소재 · 리스트 */
-      { id: 'work-alerts', label: '메모', kind: 'work-alerts' },
+      /* 2026-12-22 — 오피스 일정: 오늘의 업로드 5개 달력 (블로그·클립·유튜브·인스타1·인스타2) */
+      { id: 'work-sched', label: '일정', kind: 'work-sched' },
+      /* 오피스 메뉴 — 워크집계 · 소재 · 리스트 (메모·글감분석 탭은 2026-12-22에 없앴어요) */
       { id: 'work-tally', label: '워크집계', kind: 'work-tally' },
+      /* 소재 — 기존 소재 목록(반려견 등) 아래에 글감분석 · 승인건 · 설정을 소제목으로 */
       { id: 'work-dog', label: '소재', subs: [
-        { k: 'work-dog', t: '반려견' }
-      ] },
-      /* 리스트 — 적어 둔 일·금액·기한을 보는 칸 */
-      { id: 'work-boss', label: '리스트', kind: 'work-boss' },
-      /* 글감분석 — 소재 > 반려견 업무지시가 여기로 올려요 */
-      { id: 'work-idea', label: '글감분석', subs: [
+        { k: 'work-dog', t: '반려견' },
         { k: 'wk-analysis:idea', t: '글감분석' },
         { k: 'wk-approved:idea', t: '승인건' },
         { k: 'wk-set:idea', t: '설정' }
-      ] }
+      ] },
+      /* 리스트 — 적어 둔 일·금액·기한을 보는 칸 */
+      { id: 'work-boss', label: '리스트', kind: 'work-boss' }
     ],
     house: [
       /* 달력 부제는 없앴어요 — DAILY 안에 D-DAY와 달력이 함께 있어요
@@ -19412,13 +19595,14 @@
       if (c.subs) copy.subs = c.subs.slice();
       return copy;
     });
-    /* 소재에는 사용자가 만든 다른 소재 칸도 함께 */
+    /* 소재에는 사용자가 만든 다른 소재 칸도 함께 — 글감분석·승인건·설정 소제목 앞에 */
     if (wing !== 'office') return list;
     list.forEach(function (c) {
       if (c.id !== 'work-dog') return;
-      kkExtraNotes().forEach(function (n) {
-        c.subs.push({ k: 'wn:' + n.id, t: n.title || '메모' });
-      });
+      var atSub = c.subs.length;
+      c.subs.forEach(function (s, i) { if (s && s.k === 'wk-analysis:idea') atSub = i; });
+      var extras = kkExtraNotes().map(function (n) { return { k: 'wn:' + n.id, t: n.title || '메모' }; });
+      if (extras.length) Array.prototype.splice.apply(c.subs, [atSub, 0].concat(extras));
     });
     return list;
   }
@@ -19429,7 +19613,7 @@
     var ids = cats.map(function (c) { return c.id; });
     var cur = Array.isArray(d.menuOrder[key]) ? d.menuOrder[key].filter(function (id) { return ids.indexOf(id) >= 0; }) : [];
     /* 오피스 첫 줄에 들어가는 칸 — 저장된 차례에 없으면 '프롬포트' 바로 뒤에 끼워 넣어요 */
-    var firstRow = (wing === 'office' ? ['work-alerts', 'work-tally', 'work-dog', 'work-boss', 'work-idea'] : []);
+    var firstRow = (wing === 'office' ? ['work-sched', 'work-tally', 'work-dog', 'work-boss'] : []);
     /* 2026-12-15 — '프롬포트'는 상단바 맨 앞에 */
     if (ids.indexOf('work-prompts') >= 0 && cur.indexOf('work-prompts') < 0) cur.unshift('work-prompts');
     var at = cur.indexOf('work-prompts');
@@ -19993,24 +20177,38 @@
 
   /* ---------------------------------------------------------
      2026-12-15 — 오피스 '리스트' 맨 위 접이식 '문구' 카드
-     (state.phrases와 연결하지 않은 독립 메모 — state.officeListMemo만 읽고 써요)
+     (state.phrases와 연결하지 않은 독립 문구 목록 — state.officeListMemo만 읽고 써요)
+     2026-12-22 — 여러 문구를 추가·수정·복사·삭제할 수 있게 ＋ 추가 버튼 (예전 단일 문자열도 첫 항목으로 보존)
   --------------------------------------------------------- */
   var phraseTopOpenMemo = false;
-  function officeMemoText() {
-    return typeof state.officeListMemo === 'string' ? state.officeListMemo : '';
+  function officeMemoList() {
+    if (!Array.isArray(state.officeListMemo)) state.officeListMemo = normalizeOfficeListMemo(state.officeListMemo);
+    return state.officeListMemo;
+  }
+  function officeMemoItem(id) {
+    if (!id) return null;
+    var list = officeMemoList();
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+    return null;
   }
   function phraseTopHtml() {
-    var text = officeMemoText();
-    var has = !!text.trim();
-    return '<details class="phrase-acc kk-phrase-top" data-card="ph-top"' + (phraseTopOpenMemo ? ' open' : '') + '>'
-      + '<summary><span class="pa-title">문구</span></summary>'
-      + '<div class="pa-body">'
-      + '<div class="phrase kk-memo">'
-      + '<p class="phrase-text' + (has ? '' : ' kk-memo-blank') + '">' + esc(text) + '</p>'
-      + '<div class="phrase-actions">'
-      + '<button type="button" class="phrase-copy" data-act="copy-office-memo">복사</button>'
-      + '<button type="button" class="icon-btn kk-memo-edit" data-act="edit-office-memo" aria-label="메모 수정">✎</button>'
-      + '</div></div></div></details>';
+    var list = officeMemoList();
+    var html = '<details class="phrase-acc kk-phrase-top" data-card="ph-top"' + (phraseTopOpenMemo ? ' open' : '') + '>';
+    html += '<summary><span class="pa-title">문구</span>' + (list.length ? '<span class="pa-count">' + list.length + '</span>' : '') + '</summary>';
+    html += '<div class="pa-body">';
+    html += '<div class="pa-tools"><button type="button" class="sec-add" data-act="office-memo-add">＋ 추가</button></div>';
+    html += '<div class="phrase-list">';
+    list.forEach(function (p) {
+      html += '<div class="phrase" data-omo="' + esc(p.id) + '">';
+      html += '<p class="phrase-text">' + esc(p.text) + '</p>';
+      html += '<div class="phrase-actions">';
+      html += '<button type="button" class="phrase-copy" data-act="copy-office-memo" data-id="' + esc(p.id) + '">복사</button>';
+      html += '<button type="button" class="icon-btn kk-memo-edit" data-act="edit-office-memo" data-id="' + esc(p.id) + '" aria-label="문구 수정">✎</button>';
+      html += '<button type="button" class="icon-btn kk-memo-del" data-act="del-office-memo" data-id="' + esc(p.id) + '" aria-label="문구 삭제">✕</button>';
+      html += '</div></div>';
+    });
+    html += '</div></div></details>';
+    return html;
   }
   /* 이 카드만 다시 그려요 — 리스트 칸 전체를 다시 그리지 않아 열어 둔 상태가 그대로 남아요 */
   function phraseTopRepaint() {
@@ -20028,18 +20226,28 @@
     if (wasOpen) next.setAttribute('open', '');
     el.parentNode.replaceChild(next, el);
   }
-  function openOfficeMemoSheet() {
+  function openOfficeMemoSheet(id) {
+    var editing = officeMemoItem(id);
+    if (id && !editing) return;
     openSheet({
-      title: '메모 수정',
+      title: editing ? '문구 수정' : '문구 추가',
       tall: true,
       fields: [
-        { name: 'text', label: '메모', type: 'textarea', value: officeMemoText(), tall: true }
+        { name: 'text', label: '문구', type: 'textarea', value: editing ? editing.text : '', tall: true }
       ],
       onSubmit: function (v) {
-        state.officeListMemo = (v.text === undefined || v.text === null) ? '' : String(v.text);
+        var t = (v.text === undefined || v.text === null) ? '' : String(v.text).replace(/\r/g, '');
+        if (!t.trim()) return;
+        if (editing) editing.text = t;
+        else officeMemoList().push({ id: uid('om-'), text: t });
         save();
         phraseTopRepaint();
-      }
+      },
+      onDelete: editing ? function () {
+        state.officeListMemo = officeMemoList().filter(function (x) { return x.id !== editing.id; });
+        save();
+        phraseTopRepaint();
+      } : undefined
     });
   }
   document.addEventListener('toggle', function (e) {
@@ -20153,6 +20361,7 @@
       return KH.briefHtml ? KH.briefHtml(depts) : '';
     }
     if (kind === 'work-tally') return '<div class="kh-work-drawer">' + (KH.workTallyHtml ? KH.workTallyHtml() : '') + '</div>';
+    if (kind === 'work-sched') return uploadCalPageHtml();
     if (kind === 'work-boss') return phraseTopHtml() + (KH.workBossHtml ? KH.workBossHtml() : '');
     if (kind === 'work-prompts') return promptsPageHtml();
     if (kind === 'wk-approval') return (KH.workApprovalHtml ? KH.workApprovalHtml() : '');
@@ -20164,13 +20373,12 @@
     if (kind === 'work-set') return (KH.workSetHtml ? KH.workSetHtml('team') : '');
     if (kind === 'wk-examples') return (KH.workExamplesHtml ? KH.workExamplesHtml() : '');
     if (kind === 'work-alerts') {
-      /* 알림 — 예전 '자주 쓰는 문구'와 '소스' 메모까지 한 탭에 모아요 (저장값은 그대로)
-         · 저장된 차례(state.wnOrder)대로 그려서 꾹 눌러 바꾼 순서가 다시 열어도 그대로 남아요 */
-      var kkCards = { alerts: alarmCardHtml(false), phrases: phraseCardHtml(false) };
+      /* 2026-12-22 — 오피스 '메모' 탭은 없앴어요 · 남은 메모 칸만 소재 칸으로 보여 줘요 (알람 UI는 삭제) */
+      var kkCards = {};
       var dogNote = kkWorkNoteByWords(['반려견']);
       (state.workNotes || []).forEach(function (n) {
-        if (!n || n.hr) return;                       /* 구분선은 메모 탭에 두지 않아요 */
-        if (dogNote && n.id === dogNote.id) return;   /* 반려견은 소재 > 반려견에서 봐요 */
+        if (!n || n.hr) return;
+        if (dogNote && n.id === dogNote.id) return;
         kkCards[n.id] = workNoteCardHtml(n, false);
       });
       var wnCard = '<div class="kk-alert-wrap">';
@@ -20179,7 +20387,7 @@
       return wnCard;
     }
     if (kind === 'work-dog') return (KH.workSourceHtml ? KH.workSourceHtml(kkEnsureNote('work-dog').id) : workNoteCardHtml(kkEnsureNote('work-dog'), true));
-    if (kind === 'work-src') return '<div class="kk-alert-wrap">' + alarmCardHtml(false) + phraseCardHtml(false) + '<div class="kk-alert-notes">' + workNoteCardHtml(kkEnsureNote('work-src'), false) + '</div></div>';
+    if (kind === 'work-src') return '<div class="kk-alert-wrap"><div class="kk-alert-notes">' + workNoteCardHtml(kkEnsureNote('work-src'), false) + '</div></div>';
     if (kind === 'work-list') {
       /* 팝업 제목이 이미 '리스트'라 안의 제목 줄은 빼요 */
       return String(renderWorkList()).replace(/^<h2 class="sec-title">리스트<\/h2>/, '');
@@ -20187,7 +20395,9 @@
     if (String(kind).indexOf('wn:') === 0) {
       var n = findById(state.workNotes || [], String(kind).slice(3));
       if (!n) return '';
-      return KH.workSourceHtml ? KH.workSourceHtml(n.id) : workNoteCardHtml(n, true);
+      /* 예전 오피스 메모 탭에 있던 글 메모도 소재 칸에서 그대로 보이게 — 글이 있을 때만 위에 접어 둔 채로 */
+      var wnTxt = String(n.text || '').trim() ? workNoteTextCardHtml(n) : '';
+      return wnTxt + (KH.workSourceHtml ? KH.workSourceHtml(n.id) : workNoteCardHtml(n, true));
     }
     return '';
   }
@@ -20495,8 +20705,20 @@
     if (!rid) return;
     /* 워크 기록은 방이 없어졌으니 ≡ 팝업에서 그 칸을 바로 열어요 */
     if (String(rid) === '3') {
-      var map = { '알림': 'work-alerts', '리스트': 'work-boss', '프롬포트': 'work-prompts' };
-      kkPopOpen(map[kind] || 'work-alerts');
+      if (kind === '자주 쓰는 문구' || kind === '알림') {
+        /* 2026-12-22 — 자주 쓰는 문구는 하우스 > 메모 맨 위로 옮겼어요 */
+        go('home', false);
+        if (wingNow() !== 'house') setWing('house');
+        kkPopOpen('room:4');
+        return;
+      }
+      var wMap = { '리스트': 'work-boss', '프롬포트': 'work-prompts', '워크집계': 'work-tally' };
+      if (wMap[kind]) { kkPopOpen(wMap[kind]); return; }
+      /* 메모 칸(workNotes) 기록 — 소재 칸의 해당 메모로 */
+      var wnHit = kind ? kkWorkNoteByWords([String(kind)]) : null;
+      if (wingNow() !== 'office') setWing('office');
+      if (wnHit) kkPopOpen(String(wnHit.title || '').indexOf('반려견') >= 0 ? 'work-dog' : ('wn:' + wnHit.id));
+      else kkPopOpen('work-boss');
       return;
     }
     go(rid);
@@ -20833,6 +21055,11 @@
     if (challengeMigratedNow) {
       challengeMigratedNow = false;
       try { save(); } catch (e10) { /* 무시 */ }
+    }
+    /* 2026-12-22 — 루틴 탭 업로드 체크를 오피스 일정 달력으로 한 번 옮겨 저장해 둬요 */
+    if (uploadCalSeededNow) {
+      uploadCalSeededNow = false;
+      try { save(); } catch (e10b) { /* 무시 */ }
     }
     /* 2026-12-20 — 앱을 다 연 뒤 기준점을 조용히 맞춰 두고, 이 다음부터 새 칭호에 축하 배너를 띄워요 */
     try { titlesRefreshQuiet(true); } catch (eTc0) { /* 무시 */ }
