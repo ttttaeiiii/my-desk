@@ -3127,7 +3127,9 @@
     acc.savingIn += Math.round(Number(rec.saving) || 0);
     acc.savingOut += Math.round(Number(rec.saving_out) || 0);
   }
-  /* 기간별 합계 — income·expense·saving·saving_out(저금에서 빼고 잔액에 가산) 규칙은 그대로 */
+  /* 기간별 합계 — 저금·출금(saving_out) 규칙 (2026-12-22 개편)
+     · saving = savingIn - savingOut (저축 누적 합계)
+     · balance = income - expense + savingOut — 현금으로 들고 있던 돈을 저금으로 옮겨도 잔액은 줄지 않고, 출금하면 그만큼 잔액으로 돌아와요 */
   function ledgerSumOf(inRange, archived) {
     var acc = ledgerEmptySum();
     ledgerOf().items.forEach(function (it) {
@@ -3135,13 +3137,13 @@
       var amt = Number(it.amount) || 0;
       if (it.type === 'income') acc.income += amt;
       else if (it.type === 'saving') acc.savingIn += amt;
-      /* 저금 출금 — 저금 합계에서 빼고 그만큼 잔액으로 돌아와요 */
+      /* 저금 출금 — 저금 합계에서 빼고 그만큼 잔액에 더해요 */
       else if (it.type === 'saving_out') acc.savingOut += amt;
       else acc.expense += amt;
     });
     ledgerAddArchived(acc, archived);
     acc.saving = acc.savingIn - acc.savingOut;
-    acc.balance = acc.income - acc.expense - acc.saving;
+    acc.balance = acc.income - acc.expense + acc.savingOut;
     return acc;
   }
   function ledgerSum(ym) {
@@ -3441,7 +3443,7 @@
     if (n.top.length) {
       summary += ' 가장 큰 지출은 ' + n.top[0].text + ' ' + wonText(n.top[0].amount) + '이에요.';
     }
-    if (s.balance < 0) summary += ' 잔액이 마이너스라 지출·저금이 수입보다 커요.';
+    if (s.balance < 0) summary += ' 잔액이 마이너스라 지출이 수입보다 커요.';
     else if (s.income === 0) summary += ' 수입 기록이 없어 지출만 보이는 달이에요.';
     if (n.fixedTotal) summary += ' 고정지출·구독은 ' + n.fixed.length + '개, 한 달 ' + wonText(n.fixedTotal) + '이에요.';
 
@@ -16779,7 +16781,8 @@
       memoChars: memoChars, memoDone: memoDone,
       prodCount: Array.isArray(st.products) ? st.products.length : 0,
       lgSum: sums, lgCount: acct,
-      bal: Math.max(0, sums.income - sums.expense - (sums.saving - sums.saving_out)),
+      /* 2026-12-22 — 잔액 = 수입 - 지출 + 출금 (저금은 잔액을 깎지 않아요) */
+      bal: Math.max(0, sums.income - sums.expense + sums.saving_out),
       budget: Math.max(0, Math.round(Number(lg.budget) || 0)),
       fixedCount: fixedBase.length, fixedSum: fixedBaseSum,
       ddays: ddaySig,
@@ -17214,7 +17217,7 @@
     fixed.forEach(function (f) { if (f) fixedSum += Math.max(0, Math.round(Number(f.amount) || 0)); });
     c.lgFixedCount = Math.max(0, fixed.length - (Number(base.fixedCount) || 0));
     c.lgFixedSum = Math.max(0, fixedSum - (Number(base.fixedSum) || 0));
-    c.lgBalance = Math.max(0, sums.income - sums.expense - (sums.saving - sums.saving_out) - (Number(base.bal) || 0));
+    c.lgBalance = Math.max(0, sums.income - sums.expense + sums.saving_out - (Number(base.bal) || 0));
     c.lgWeekend = lgWeekend; c.lgNight = lgNight; c.lgMorning = lgMorning;
     c.lgSmall = lgSmall; c.lgBig = lgBig; c.lgText = lgText;
     c.lgToday = lgToday;
