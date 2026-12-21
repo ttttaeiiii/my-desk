@@ -20774,21 +20774,26 @@
 
   function kcCardHtml(it) {
     var done = kcLocalGet(KC_DONE_PREFIX, it.key);
-    var html = '<div class="kc-card' + (done ? ' done' : '') + '" role="button" tabindex="0" data-camp="card" data-key="' + esc(it.key) + '">';
+    var open = kcDetailKey === it.key;
+    var ap = it.applicants === null ? '-' : String(it.applicants);
+    var rc = it.recruit === null ? '-' : String(it.recruit);
+    var html = '<div class="kc-card' + (done ? ' done' : '') + (open ? ' open' : '') + '" role="button" tabindex="0" data-camp="card" data-key="' + esc(it.key) + '" aria-expanded="' + (open ? 'true' : 'false') + '">';
     html += '<div class="kc-card-top"><span class="kc-site">' + esc(it.siteName) + '</span>'
-      + '<button type="button" class="kc-hide" data-camp="hide" data-key="' + esc(it.key) + '" aria-label="숨기기">×</button></div>';
+      + '<span class="kc-card-acts">'
+      + (it.url ? '<a class="kc-open-mini" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer" data-camp="openlink">열기</a>' : '')
+      + '<button type="button" class="kc-hide" data-camp="hide" data-key="' + esc(it.key) + '" aria-label="숨기기">×</button></span></div>';
     html += '<div class="kc-title">' + esc(it.title || it.offer) + '</div>';
     if (it.offer) html += '<div class="kc-offer">' + esc(it.offer) + '</div>';
     html += '<div class="kc-badges">';
+    html += '<span class="kc-b kc-appl">' + esc(ap) + '/' + esc(rc) + '</span>';
     html += '<span class="kc-b kc-big ' + it.big + '">' + esc(KC_BIG_NAME[it.big] || it.big) + '</span>';
     (it.channels || []).forEach(function (c) { html += '<span class="kc-b kc-ch">' + esc(KC_CH_NAME[c] || c) + '</span>'; });
     html += '<span class="kc-b kc-cat">' + esc(it.category) + '</span>';
     if (it.price) html += '<span class="kc-b kc-price">' + esc(it.price) + '</span>';
     html += '<span class="kc-b kc-dday ' + (it.day === 'D0' ? 'd0' : 'd1') + '">' + (it.day === 'D0' ? '오늘 마감' : '내일 마감') + '</span>';
+    if (done) html += '<span class="kc-b kc-done-b">신청 완료</span>';
     html += '</div>';
-    var ap = it.applicants === null ? '-' : String(it.applicants);
-    var rc = it.recruit === null ? '-' : String(it.recruit);
-    html += '<div class="kc-meta"><span class="kc-app">신청 ' + esc(ap) + ' / 모집 ' + esc(rc) + '</span>' + (done ? '<span class="kc-done-tag">신청 완료</span>' : '') + '</div>';
+    if (open) html += kcDetailHtml(it);
     html += '</div>';
     return html;
   }
@@ -20809,19 +20814,9 @@
     return out;
   }
 
+  /* 카드를 누르면 카드 안에서 아래로 펼쳐지는 상세(조건 배지 포함) */
   function kcDetailHtml(it) {
-    var html = '<div class="kc-detail-bg" data-camp="dclose"></div>';
-    html += '<div class="kc-detail-card" role="dialog" aria-modal="true" aria-label="체험단 상세">';
-    html += '<div class="kc-detail-head"><span class="kc-site">' + esc(it.siteName) + '</span>'
-      + '<button type="button" class="kc-detail-x" data-camp="dclose" aria-label="닫기">✕</button></div>';
-    html += '<div class="kc-detail-body">';
-    html += '<h3 class="kc-detail-title">' + esc(it.title || it.offer) + '</h3>';
-    html += '<div class="kc-badges">';
-    html += '<span class="kc-b kc-big ' + it.big + '">' + esc(KC_BIG_NAME[it.big] || it.big) + '</span>';
-    (it.channels || []).forEach(function (c) { html += '<span class="kc-b kc-ch">' + esc(KC_CH_NAME[c] || c) + '</span>'; });
-    html += '<span class="kc-b kc-cat">' + esc(it.category) + '</span>';
-    html += '<span class="kc-b kc-dday ' + (it.day === 'D0' ? 'd0' : 'd1') + '">' + esc(kcDdayText(it)) + '</span>';
-    html += '</div>';
+    var html = '<div class="kc-inline" role="region" aria-label="체험단 상세">';
     html += '<dl class="kc-rows">';
     if (it.offer) html += '<div><dt>제공내역</dt><dd>' + esc(it.offer) + '</dd></div>';
     html += '<div><dt>분류</dt><dd>' + esc(KC_BIG_NAME[it.big] || it.big) + (it.price ? ' · ' + esc(it.price) : '') + '</dd></div>';
@@ -20829,9 +20824,6 @@
     html += '<div><dt>카테고리</dt><dd>' + esc(it.category) + '</dd></div>';
     if (it.region) html += '<div><dt>지역</dt><dd>' + esc(it.region) + '</dd></div>';
     html += '<div><dt>마감</dt><dd>' + esc(kcDdayText(it)) + (it.deadline && it.deadline.length >= 16 ? ' ' + esc(it.deadline.slice(11, 16) + '까지') : '') + '</dd></div>';
-    var ap = it.applicants === null ? '-' : String(it.applicants);
-    var rc = it.recruit === null ? '-' : String(it.recruit);
-    html += '<div><dt>신청/모집</dt><dd>신청 ' + esc(ap) + ' / 모집 ' + esc(rc) + '</dd></div>';
     html += '</dl>';
     var rl = kcReqsLines(it);
     var extra = (it.conditions || []).filter(function (c) {
@@ -20845,31 +20837,15 @@
     });
     if (rl.length || extra.length) {
       html += '<div class="kc-sec"><h4>조건</h4><ul class="kc-conds">';
-      rl.forEach(function (line) { html += '<li class="kc-cond req">' + esc(line) + '</li>'; });
+      rl.forEach(function (line) {
+        var k = line.indexOf('글자수') === 0 ? ' req-chars' : (line.indexOf('사진') === 0 ? ' req-photo' : (line.indexOf('동영상') === 0 ? ' req-video' : ' req-gif'));
+        html += '<li class="kc-cond req' + k + '">' + esc(line) + '</li>';
+      });
       extra.forEach(function (line) { html += '<li class="kc-cond">' + esc(line) + '</li>'; });
       html += '</ul></div>';
     }
     html += '</div>';
-    var done = kcLocalGet(KC_DONE_PREFIX, it.key);
-    html += '<div class="kc-detail-actions">';
-    html += '<button type="button" class="kc-done-btn' + (done ? ' on' : '') + '" data-camp="done" data-key="' + esc(it.key) + '" aria-pressed="' + (done ? 'true' : 'false') + '">'
-      + (done ? '✓ 신청 완료' : '신청 완료') + '</button>';
-    if (it.url) {
-      html += '<a class="kc-open-link" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">신청 페이지 열기</a>';
-    }
-    html += '</div></div>';
     return html;
-  }
-
-  function kcDetailPaint() {
-    var box = null;
-    try { box = document.getElementById('kc-detail'); } catch (e) { box = null; }
-    if (!box) return;
-    if (!kcDetailKey) { box.hidden = true; box.innerHTML = ''; return; }
-    var it = kcItemByKey(kcDetailKey);
-    if (!it) { box.hidden = true; box.innerHTML = ''; kcDetailKey = ''; return; }
-    box.innerHTML = kcDetailHtml(it);
-    box.hidden = false;
   }
 
   function kcPageHtml() {
@@ -20905,13 +20881,14 @@
     return root;
   }
 
-  /* 열린 것(드롭다운 메뉴 · 상세) 하나만 닫기 — 히스토리 칸이 있으면 같이 걷어내요 */
+  /* 열린 것(드롭다운 메뉴 · 펼친 카드) 하나만 닫기 — 히스토리 칸이 있으면 같이 걷어내요 */
   function kcCloseOverlay() {
     var had = !!(kcOpenDD || kcDetailKey);
+    var hadDetail = !!kcDetailKey;
     kcOpenDD = '';
     kcDetailKey = '';
-    kcDetailPaint();
     kcSyncDdUi();
+    if (hadDetail && kkPopKind === 'work-camp') { try { kkPopRender(); } catch (e1) { /* 무시 */ } }
     if (had && kcHistPushed) {
       kcHistPushed = false;
       pendingPop++;
@@ -20922,7 +20899,7 @@
   }
   function kcOpenDd(name) {
     if (kcOpenDD === name) { kcCloseOverlay(); return; }
-    if (kcDetailKey) { kcDetailKey = ''; kcDetailPaint(); }
+    if (kcDetailKey) { kcDetailKey = ''; try { kkPopRender(); } catch (e0) { /* 무시 */ } }
     kcOpenDD = name;
     if (!kcHistPushed) {
       kcHistPushed = true;
@@ -20941,23 +20918,26 @@
     } catch (eS) { /* 무시 */ }
     kcSyncDdUi();
   }
+  /* 카드 아코디언 — 같은 카드를 다시 누르면 접히고, 다른 카드를 누르면 그 카드만 펼쳐요 */
   function kcOpenDetail(key) {
     if (kcOpenDD) { kcOpenDD = ''; kcSyncDdUi(); }
+    if (kcDetailKey === key) { kcCloseOverlay(); return; }
     kcDetailKey = key;
     if (!kcHistPushed) {
       kcHistPushed = true;
       try { window.history.pushState({ keroCamp: 1 }, ''); } catch (e) { /* 무시 */ }
     }
-    kcDetailPaint();
+    try { kkPopRender(); } catch (e) { /* 무시 */ }
   }
   /* 휴대폰 뒤로가기(popstate) — 열린 팝업/드롭다운만 닫아요 */
   function kcBackClose() {
     if (!kcOpenDD && !kcDetailKey) return false;
+    var hadDetail = !!kcDetailKey;
     kcOpenDD = '';
     kcDetailKey = '';
     kcHistPushed = false;
-    kcDetailPaint();
     kcSyncDdUi();
+    if (hadDetail && kkPopKind === 'work-camp') { try { kkPopRender(); } catch (e) { /* 무시 */ } }
     return true;
   }
   /* 체험단 탭을 닫거나 다른 탭으로 갈 때 — 열린 상세·드롭다운 정리 */
@@ -20965,7 +20945,6 @@
     var had = !!(kcOpenDD || kcDetailKey);
     kcOpenDD = '';
     kcDetailKey = '';
-    kcDetailPaint();
     kcSyncDdUi();
     kcFilterSave();
     if (had && kcHistPushed) {
@@ -20978,17 +20957,10 @@
   }
   function kcHide(key) {
     kcLocalSet(KC_HIDDEN_PREFIX, key, true);
-    if (kcDetailKey === key) { kcDetailKey = ''; kcDetailPaint(); }
+    if (kcDetailKey === key) kcDetailKey = '';
     if (kcOpenDD) { kcOpenDD = ''; kcSyncDdUi(); }
     try { toast('숨겼어요'); } catch (e) { /* 무시 */ }
     try { kkPopRender(); } catch (e2) { /* 무시 */ }
-  }
-  function kcToggleDone(key) {
-    var on = !kcLocalGet(KC_DONE_PREFIX, key);
-    kcLocalSet(KC_DONE_PREFIX, key, on);
-    kcDetailPaint();
-    if (kkPopKind === 'work-camp') { try { kkPopRender(); } catch (e) { /* 무시 */ } }
-    try { toast(on ? '신청 완료로 표시했어요' : '신청 완료를 해제했어요'); } catch (e2) { /* 무시 */ }
   }
 
   document.addEventListener('click', function (e) {
@@ -20999,6 +20971,7 @@
     }
     var act = el.getAttribute('data-camp');
     if (act === 'ddback') { kcBackdropTap(Number(e.clientX) || 0, Number(e.clientY) || 0); return; }
+    if (act === 'openlink') { e.stopPropagation(); return; }
     if (act === 'sub') {
       kcFilter.big = el.getAttribute('data-big') || 'all';
       if (kcFilter.big !== 'visit') kcFilter.visit = 'all';
@@ -21018,9 +20991,11 @@
       return;
     }
     if (act === 'hide') { e.stopPropagation(); kcHide(el.getAttribute('data-key')); return; }
-    if (act === 'card') { kcOpenDetail(el.getAttribute('data-key')); return; }
-    if (act === 'done') { e.stopPropagation(); kcToggleDone(el.getAttribute('data-key')); return; }
-    if (act === 'dclose') { kcCloseOverlay(); return; }
+    if (act === 'card') {
+      if (e.target && e.target.closest && e.target.closest('.kc-inline')) return;
+      kcOpenDetail(el.getAttribute('data-key'));
+      return;
+    }
     if (act === 'refresh') { kcLoad(true); return; }
   });
   window.addEventListener('resize', function () { if (kcOpenDD) { try { kcDdPosition(); } catch (e) { /* 무시 */ } } });
