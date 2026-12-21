@@ -19438,15 +19438,21 @@
     return out;
   }
 
-  /* 상단 ✓ 화면 고정 — 켜면 제목이 '케로왕국 📌'이 돼 PC 사이드바(AutoHotkey)가 사이드로 숨기지 않아요 */
+  /* 상단 ✓ 화면 고정 — 켜면 제목이 '케로왕국 📌'이 돼 PC 사이드바(AutoHotkey)가 사이드로 숨기지 않아요
+     2026-12-22 — localStorage에 남겨 새로고침·앱 창을 다시 열어도 풀리지 않게 (예전 sessionStorage 값도 읽어요) */
   var khPinOn = false;
-  try { khPinOn = window.sessionStorage.getItem('kk-pin') === '1'; } catch (ePin0) { khPinOn = false; }
+  try {
+    var kkPinLS = window.localStorage.getItem('kk-pin');
+    if (kkPinLS === '1' || kkPinLS === '0') khPinOn = kkPinLS === '1';
+    else khPinOn = window.sessionStorage.getItem('kk-pin') === '1';
+  } catch (ePin0) { khPinOn = false; }
   function khPinPaint() {
     try { document.title = khPinOn ? '케로왕국 📌' : '케로왕국'; } catch (ePin1) { /* 무시 */ }
   }
   function togglePin() {
     khPinOn = !khPinOn;
-    try { window.sessionStorage.setItem('kk-pin', khPinOn ? '1' : '0'); } catch (ePin2) { /* 무시 */ }
+    try { window.localStorage.setItem('kk-pin', khPinOn ? '1' : '0'); } catch (ePin2) { /* 무시 */ }
+    try { window.sessionStorage.setItem('kk-pin', khPinOn ? '1' : '0'); } catch (ePin2b) { /* 무시 */ }
     khPinPaint();
     try { if (window.KH && KH.paintTopBar) KH.paintTopBar(); } catch (ePin3) { /* 무시 */ }
   }
@@ -20379,15 +20385,65 @@
   var KC_CHANNELS = [['all', '전체'], ['blog', '블로그'], ['clip', '클립'], ['insta_feed', '인스타 피드'], ['insta_reels', '인스타 릴스'], ['youtube', '유튜브']];
   var KC_CH_NAME = { blog: '블로그', clip: '클립', insta_feed: '인스타 피드', insta_reels: '인스타 릴스', youtube: '유튜브' };
   var KC_BIG_NAME = { delivery: '배송형', visit: '방문형', purchase: '구매형' };
-  var KC_DAYS = [['all', '오늘+내일'], ['D0', '오늘 마감'], ['D1', '내일 마감']];
-  var KC_VISIT = [['all', '부산+숙박'], ['busan', '부산'], ['stay', '부산 외 숙박']];
+  var KC_DAYS = [['all', '전체'], ['D0', '오늘 마감'], ['D1', '내일 마감']];
+  var KC_VISIT = [['all', '전체'], ['busan', '부산'], ['stay', '부산 외 숙박']];
   var KC_SORTS = [['applicants', '신청 적은순'], ['deadline', '마감순'], ['site', '사이트순'], ['new', '최신순']];
+  var KC_BIGS = ['all', 'delivery', 'visit', 'purchase'];
+  var KC_FILTER_KEY = 'kero_camp_filters';
 
   var kcData = null, kcExtra = null;
   var kcAll = [], kcSites = [], kcSiteOrder = {};
   var kcLoading = false, kcLoaded = false, kcRequested = false, kcErr = '';
   var kcFilter = { big: 'all', date: 'all', visit: 'all', channel: 'all', category: 'all', platform: 'all', sort: 'applicants' };
   var kcOpenDD = '', kcDetailKey = '', kcHistPushed = false;
+  var kcScrollTop = 0, kcBarScroll = 0, kcRestoreScroll = false, kcScrollT = 0, kcScrollBound = false;
+  kcFilterRestore();
+
+  /* 필터 상태는 localStorage(kero_camp_filters)에 저장 — 다른 탭·새로고침·앱 재실행 뒤에도 그대로 */
+  function kcFilterRestore() {
+    try {
+      var raw = window.localStorage.getItem(KC_FILTER_KEY);
+      if (!raw) return;
+      var o = JSON.parse(raw);
+      if (!o || typeof o !== 'object') return;
+      if (KC_BIGS.indexOf(o.big) >= 0) kcFilter.big = o.big;
+      if (o.date === 'all' || o.date === 'D0' || o.date === 'D1') kcFilter.date = o.date;
+      if (o.visit === 'all' || o.visit === 'busan' || o.visit === 'stay') kcFilter.visit = o.visit;
+      if (KC_CHANNELS.some(function (c) { return c[0] === o.channel; })) kcFilter.channel = o.channel;
+      if (o.category === 'all' || KC_CATS.indexOf(o.category) >= 0) kcFilter.category = o.category;
+      if (typeof o.platform === 'string' && o.platform) kcFilter.platform = o.platform;
+      if (KC_SORTS.some(function (s) { return s[0] === o.sort; })) kcFilter.sort = o.sort;
+      if (kcFilter.big !== 'visit') kcFilter.visit = 'all';
+      kcScrollTop = Math.max(0, Number(o.scroll) || 0);
+      kcBarScroll = Math.max(0, Number(o.bar) || 0);
+    } catch (e) { /* 무시 */ }
+  }
+  function kcFilterSave() {
+    try {
+      window.localStorage.setItem(KC_FILTER_KEY, JSON.stringify({
+        big: kcFilter.big, date: kcFilter.date, visit: kcFilter.visit, channel: kcFilter.channel,
+        category: kcFilter.category, platform: kcFilter.platform, sort: kcFilter.sort,
+        scroll: Math.round(kcScrollTop || 0), bar: Math.round(kcBarScroll || 0)
+      }));
+    } catch (e) { /* 무시 */ }
+  }
+  function kcScrollSaveSoon() {
+    if (kcScrollT) return;
+    kcScrollT = window.setTimeout(function () { kcScrollT = 0; kcFilterSave(); }, 180);
+  }
+  function kcScrollBind() {
+    if (kcScrollBound) return;
+    kcScrollBound = true;
+    ['ow-side-body', 'kk-pop-body'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener('scroll', function () {
+        if (kkPopKind !== 'work-camp') return;
+        kcScrollTop = el.scrollTop;
+        kcScrollSaveSoon();
+      }, { passive: true });
+    });
+  }
 
   function kcLocalGet(prefix, key) {
     try { return window.localStorage.getItem(prefix + key) === '1'; } catch (e) { return false; }
@@ -20465,6 +20521,8 @@
     });
     kcSites = sites;
     kcSiteOrder = order;
+    /* 저장해 둔 플랫폼(사이트)이 지금 수집분에 없으면 '전체'로 */
+    if (kcFilter.platform !== 'all' && kcSiteOrder[kcFilter.platform] === undefined) { kcFilter.platform = 'all'; kcFilterSave(); }
     kcAll.sort(function (a, b) {
       var oa = (order[a.site] === undefined ? 999 : order[a.site]);
       var ob = (order[b.site] === undefined ? 999 : order[b.site]);
@@ -20557,22 +20615,10 @@
     return c;
   }
 
-  function kcOptLabel(dd, val) {
-    var i;
-    if (dd === 'date') { for (i = 0; i < KC_DAYS.length; i++) if (KC_DAYS[i][0] === val) return KC_DAYS[i][1]; }
-    if (dd === 'visit') { for (i = 0; i < KC_VISIT.length; i++) if (KC_VISIT[i][0] === val) return KC_VISIT[i][1]; }
-    if (dd === 'channel') { for (i = 0; i < KC_CHANNELS.length; i++) if (KC_CHANNELS[i][0] === val) return KC_CHANNELS[i][1]; }
-    if (dd === 'category') return val === 'all' ? '전체' : val;
-    if (dd === 'sort') { for (i = 0; i < KC_SORTS.length; i++) if (KC_SORTS[i][0] === val) return KC_SORTS[i][1]; }
-    if (dd === 'platform') {
-      if (val === 'all') return '전체';
-      for (i = 0; i < kcSites.length; i++) if (kcSites[i].id === val) return kcSites[i].name;
-      return val;
-    }
-    return val;
+  function kcDdLabel(dd) {
+    return { date: '날짜', visit: '지역', channel: '채널', category: '카테고리', platform: '플랫폼', sort: '정렬' }[dd] || dd;
   }
-
-  function kcDdOptions(dd) {
+  function kcDdBase(dd) {
     if (dd === 'date') return KC_DAYS;
     if (dd === 'visit') return KC_VISIT;
     if (dd === 'channel') return KC_CHANNELS;
@@ -20581,38 +20627,141 @@
     if (dd === 'platform') return [['all', '전체']].concat(kcSites.map(function (s) { return [s.id, s.name]; }));
     return [];
   }
-  function kcDdLabel(dd) {
-    return { date: '날짜', visit: '지역', channel: '채널', category: '카테고리', platform: '플랫폼', sort: '정렬' }[dd] || dd;
+  /* 옵션마다 지금 대분류·다른 필터 기준 건수 (그 드롭다운 자체 값은 빼고 셈) */
+  function kcDdOptions(dd) {
+    var base = kcDdBase(dd);
+    if (dd === 'sort') return base.map(function (o) { return { value: o[0], label: o[1] }; });
+    return base.map(function (o) {
+      var f = { big: kcFilter.big, date: kcFilter.date, visit: kcFilter.visit, channel: kcFilter.channel, category: kcFilter.category, platform: kcFilter.platform };
+      f[dd] = o[0];
+      var n = 0;
+      for (var i = 0; i < kcAll.length; i++) if (kcMatch(kcAll[i], f)) n++;
+      return { value: o[0], label: o[1], count: n, dot: (dd === 'channel' && o[0] !== 'all') ? ('ch-' + o[0]) : '' };
+    });
+  }
+  function kcDdCur(dd) {
+    var opts = kcDdOptions(dd);
+    for (var i = 0; i < opts.length; i++) if (opts[i].value === kcFilter[dd]) return opts[i];
+    return opts[0] || { value: 'all', label: '전체' };
   }
 
   function kcDdHtml(dd) {
     var val = kcFilter[dd];
     var on = kcOpenDD === dd;
+    var cur = kcDdCur(dd);
     return '<button type="button" class="kc-dd' + (on ? ' on' : '') + (val !== 'all' && dd !== 'sort' ? ' set' : '') + '"'
-      + ' data-camp="dd" data-dd="' + dd + '" aria-expanded="' + (on ? 'true' : 'false') + '">'
+      + ' data-camp="dd" data-dd="' + dd + '" aria-haspopup="listbox" aria-expanded="' + (on ? 'true' : 'false') + '">'
       + '<span class="kc-dd-l">' + esc(kcDdLabel(dd)) + '</span>'
-      + '<b class="kc-dd-v">' + esc(kcOptLabel(dd, val)) + '</b>'
-      + '<i aria-hidden="true">▾</i></button>';
+      + '<span class="kc-dd-v"><b class="kc-dd-t">' + esc(cur.label) + '</b>'
+      + (typeof cur.count === 'number' ? '<em class="kc-dd-n">' + cur.count + '</em>' : '')
+      + '</span>'
+      + '<i class="kc-dd-c" aria-hidden="true">▾</i></button>';
   }
 
-  function kcDdPanelHtml() {
-    if (!kcOpenDD) return '';
+  /* 메뉴는 가로 스크롤 컨테이너 밖(body 끝)에 fixed로 띄워 어느 버튼에서도 잘리지 않게 */
+  function kcDdLayer() {
+    var el = null;
+    try { el = document.getElementById('kc-dd-pop'); } catch (e) { el = null; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'kc-dd-pop';
+      el.className = 'kc-dd-pop';
+      el.hidden = true;
+      document.body.appendChild(el);
+    }
+    return el;
+  }
+  function kcDdPaint() {
+    var layer = kcDdLayer();
+    if (!kcOpenDD || kkPopKind !== 'work-camp') { layer.hidden = true; layer.innerHTML = ''; return; }
     var dd = kcOpenDD;
     var cur = kcFilter[dd];
     var opts = kcDdOptions(dd);
-    var html = '<div class="kc-panel">';
-    html += '<div class="kc-panel-t">' + esc(kcDdLabel(dd)) + '</div>';
-    html += '<div class="kc-panel-opts">';
+    var html = '<div class="kc-dd-back" data-camp="ddback"></div>';
+    html += '<div class="kc-dd-menu" role="listbox" aria-label="' + esc(kcDdLabel(dd)) + '">';
     opts.forEach(function (o) {
-      html += '<button type="button" class="kc-opt' + (o[0] === cur ? ' on' : '') + '" data-camp="opt" data-dd="' + dd + '" data-val="' + esc(o[0]) + '">' + esc(o[1]) + '</button>';
+      var on = o.value === cur;
+      html += '<button type="button" class="kc-dd-opt' + (on ? ' on' : '') + '" role="option" aria-selected="' + (on ? 'true' : 'false') + '"'
+        + ' data-camp="opt" data-dd="' + dd + '" data-val="' + esc(o.value) + '">'
+        + (o.dot ? '<i class="kc-dd-dot ' + o.dot + '"></i>' : '')
+        + '<span class="kc-dd-opt-l">' + esc(o.label) + '</span>'
+        + (typeof o.count === 'number' ? '<span class="kc-dd-opt-n">' + o.count + '</span>' : '')
+        + '</button>';
     });
-    html += '</div></div>';
-    return html;
+    html += '</div>';
+    layer.innerHTML = html;
+    layer.hidden = false;
+    kcDdPosition();
+  }
+  function kcDdPosition() {
+    var layer = null;
+    try { layer = document.getElementById('kc-dd-pop'); } catch (e) { layer = null; }
+    if (!layer || layer.hidden) return;
+    var menu = layer.querySelector('.kc-dd-menu');
+    var anchor = document.querySelector('.kc-dd[data-dd="' + kcOpenDD + '"]');
+    if (!menu || !anchor) { layer.hidden = true; return; }
+    var vw = window.innerWidth || document.documentElement.clientWidth || 360;
+    var vh = window.innerHeight || document.documentElement.clientHeight || 640;
+    menu.style.maxWidth = Math.max(140, Math.min(300, vw - 16)) + 'px';
+    var ar = anchor.getBoundingClientRect();
+    var mw = menu.offsetWidth, mh = menu.offsetHeight;
+    var left = ar.left;
+    if (left + mw > vw - 8) left = vw - 8 - mw;
+    if (left < 8) left = 8;
+    var top = ar.bottom + 6;
+    if (top + mh > vh - 8 && ar.top - 6 - mh >= 8) top = ar.top - 6 - mh;
+    if (top + mh > vh - 8) top = Math.max(8, vh - 8 - mh);
+    menu.style.left = Math.round(left) + 'px';
+    menu.style.top = Math.round(top) + 'px';
+  }
+
+  /* 열린 드롭다운 표시(버튼 on/aria)와 메뉴만 맞춰요 — 목록은 다시 그리지 않아 스크롤이 안 튀어요 */
+  function kcSyncDdUi() {
+    try {
+      var btns = document.querySelectorAll('.kc-dd[data-dd]');
+      for (var i = 0; i < btns.length; i++) {
+        var on = !!kcOpenDD && btns[i].getAttribute('data-dd') === kcOpenDD;
+        btns[i].classList.toggle('on', on);
+        btns[i].setAttribute('aria-expanded', on ? 'true' : 'false');
+      }
+    } catch (e) { /* 무시 */ }
+    kcDdPaint();
+  }
+  /* 체험단 화면을 다시 그린 뒤 — 가로 필터 바 스크롤·목록 스크롤·열린 메뉴를 되살려요 */
+  function kcAfterRender() {
+    var host = kkPopHost();
+    if (!host || !host.body) return;
+    var bar = host.body.querySelector('.kc-filters');
+    if (bar) {
+      if (kcBarScroll > 0) bar.scrollLeft = kcBarScroll;
+      bar.addEventListener('scroll', function () {
+        kcBarScroll = bar.scrollLeft;
+        kcScrollSaveSoon();
+      }, { passive: true });
+    }
+    if (kcRestoreScroll && kcLoaded) { host.body.scrollTop = kcScrollTop || 0; kcRestoreScroll = false; }
+    kcScrollBind();
+    kcDdPaint();
+  }
+  /* 메뉴 뒤 투명 배경 탭 — 같은 버튼이면 닫기, 다른 버튼이면 그 메뉴로 바로 전환, 바깥이면 닫기 */
+  function kcBackdropTap(x, y) {
+    if (!kcOpenDD) return;
+    var btns = document.querySelectorAll('.kc-dd[data-dd]');
+    for (var i = 0; i < btns.length; i++) {
+      var r = btns[i].getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+        var dd = btns[i].getAttribute('data-dd');
+        if (dd === kcOpenDD) { kcCloseOverlay(); return; }
+        kcOpenDd(dd);
+        return;
+      }
+    }
+    kcCloseOverlay();
   }
 
   function kcFilterGridHtml() {
     var visit = kcFilter.big === 'visit';
-    var html = '<div class="kc-filters' + (visit ? ' visit' : '') + '">';
+    var html = '<div class="kc-filters">';
     html += kcDdHtml('date');
     if (visit) html += kcDdHtml('visit');
     html += kcDdHtml('channel');
@@ -20743,7 +20892,6 @@
     root += '<button type="button" class="kc-refresh" data-camp="refresh" aria-label="새로고침"><span aria-hidden="true">↻</span></button>';
     root += '</div>';
     root += kcFilterGridHtml();
-    root += kcDdPanelHtml();
     var list = kcAll.filter(function (it) { return kcMatch(it, kcFilter); });
     list = kcSortList(list);
     if (!list.length) {
@@ -20757,13 +20905,13 @@
     return root;
   }
 
-  /* 열린 것(드롭다운 · 상세) 하나만 닫기 — 히스토리 칸이 있으면 같이 걷어내요 */
+  /* 열린 것(드롭다운 메뉴 · 상세) 하나만 닫기 — 히스토리 칸이 있으면 같이 걷어내요 */
   function kcCloseOverlay() {
     var had = !!(kcOpenDD || kcDetailKey);
     kcOpenDD = '';
     kcDetailKey = '';
     kcDetailPaint();
-    if (kkPopKind === 'work-camp') { try { kkPopRender(); } catch (e) { /* 무시 */ } }
+    kcSyncDdUi();
     if (had && kcHistPushed) {
       kcHistPushed = false;
       pendingPop++;
@@ -20780,16 +20928,26 @@
       kcHistPushed = true;
       try { window.history.pushState({ keroCamp: 1 }, ''); } catch (e) { /* 무시 */ }
     }
-    try { kkPopRender(); } catch (e2) { /* 무시 */ }
+    /* 가로 슬라이드 바에서 잘려 있으면 보이게 살짝 밀어 준 뒤 메뉴를 띄워요 */
+    try {
+      var anchor = document.querySelector('.kc-dd[data-dd="' + name + '"]');
+      var bar = anchor && anchor.parentNode && anchor.parentNode.classList && anchor.parentNode.classList.contains('kc-filters') ? anchor.parentNode : null;
+      if (anchor && bar) {
+        var br = bar.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
+        if (ar.left < br.left + 4) bar.scrollLeft -= (br.left + 6 - ar.left);
+        else if (ar.right > br.right - 4) bar.scrollLeft += (ar.right - br.right + 6);
+        kcBarScroll = bar.scrollLeft;
+      }
+    } catch (eS) { /* 무시 */ }
+    kcSyncDdUi();
   }
   function kcOpenDetail(key) {
-    if (kcOpenDD) kcOpenDD = '';
+    if (kcOpenDD) { kcOpenDD = ''; kcSyncDdUi(); }
     kcDetailKey = key;
     if (!kcHistPushed) {
       kcHistPushed = true;
       try { window.history.pushState({ keroCamp: 1 }, ''); } catch (e) { /* 무시 */ }
     }
-    try { kkPopRender(); } catch (e2) { /* 무시 */ }
     kcDetailPaint();
   }
   /* 휴대폰 뒤로가기(popstate) — 열린 팝업/드롭다운만 닫아요 */
@@ -20799,7 +20957,7 @@
     kcDetailKey = '';
     kcHistPushed = false;
     kcDetailPaint();
-    if (kkPopKind === 'work-camp') { try { kkPopRender(); } catch (e) { /* 무시 */ } }
+    kcSyncDdUi();
     return true;
   }
   /* 체험단 탭을 닫거나 다른 탭으로 갈 때 — 열린 상세·드롭다운 정리 */
@@ -20808,6 +20966,8 @@
     kcOpenDD = '';
     kcDetailKey = '';
     kcDetailPaint();
+    kcSyncDdUi();
+    kcFilterSave();
     if (had && kcHistPushed) {
       kcHistPushed = false;
       pendingPop++;
@@ -20819,7 +20979,7 @@
   function kcHide(key) {
     kcLocalSet(KC_HIDDEN_PREFIX, key, true);
     if (kcDetailKey === key) { kcDetailKey = ''; kcDetailPaint(); }
-    if (kcOpenDD) kcOpenDD = '';
+    if (kcOpenDD) { kcOpenDD = ''; kcSyncDdUi(); }
     try { toast('숨겼어요'); } catch (e) { /* 무시 */ }
     try { kkPopRender(); } catch (e2) { /* 무시 */ }
   }
@@ -20838,10 +20998,12 @@
       return;
     }
     var act = el.getAttribute('data-camp');
+    if (act === 'ddback') { kcBackdropTap(Number(e.clientX) || 0, Number(e.clientY) || 0); return; }
     if (act === 'sub') {
       kcFilter.big = el.getAttribute('data-big') || 'all';
       if (kcFilter.big !== 'visit') kcFilter.visit = 'all';
       kcOpenDD = '';
+      kcFilterSave();
       if (kcHistPushed) { kcHistPushed = false; pendingPop++; try { window.history.back(); } catch (e0) { pendingPop--; } }
       try { kkPopRender(); } catch (e1) { /* 무시 */ }
       return;
@@ -20850,7 +21012,9 @@
     if (act === 'opt') {
       var dd = el.getAttribute('data-dd');
       if (dd && kcFilter.hasOwnProperty(dd)) kcFilter[dd] = el.getAttribute('data-val') || 'all';
+      kcFilterSave();
       kcCloseOverlay();
+      try { kkPopRender(); } catch (e3) { /* 무시 */ }
       return;
     }
     if (act === 'hide') { e.stopPropagation(); kcHide(el.getAttribute('data-key')); return; }
@@ -20859,6 +21023,7 @@
     if (act === 'dclose') { kcCloseOverlay(); return; }
     if (act === 'refresh') { kcLoad(true); return; }
   });
+  window.addEventListener('resize', function () { if (kcOpenDD) { try { kcDdPosition(); } catch (e) { /* 무시 */ } } });
 
   function kkPopBody(kind) {
     var KH = window.KH || {};
@@ -21167,6 +21332,7 @@
       try { d.open = true; } catch (e) { /* 무시 */ }
     });
     host.body.scrollTop = keep;
+    if (kkPopKind === 'work-camp') { try { kcAfterRender(); } catch (eKc0) { /* 무시 */ } }
     try { tmTickEnsure(); } catch (eTm) { /* 무시 */ }
     if (host.inline) {
       host.root.hidden = false;
@@ -21208,6 +21374,8 @@
       try { pruneLedgerRetention(); } catch (ePr) { /* 무시 */ }
     }
     if (kkPopKind === 'work-camp' && String(kind) !== 'work-camp') { try { kcOnPopClose(); } catch (eC0) { /* 무시 */ } }
+    /* 2026-12-22 — 체험단 탭을 다시 열면 저장해 둔 목록 스크롤 위치로 */
+    if (String(kind) === 'work-camp' && kkPopKind !== 'work-camp') kcRestoreScroll = true;
     kkPopKind = String(kind);
     kkMenuClose();
     kkPopRender();
