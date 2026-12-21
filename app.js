@@ -20385,7 +20385,7 @@
 
   var kcData = null, kcExtra = null;
   var kcAll = [], kcSites = [], kcSiteOrder = {};
-  var kcLoading = false, kcLoaded = false, kcErr = '';
+  var kcLoading = false, kcLoaded = false, kcRequested = false, kcErr = '';
   var kcFilter = { big: 'all', date: 'all', visit: 'all', channel: 'all', category: 'all', platform: 'all', sort: 'applicants' };
   var kcOpenDD = '', kcDetailKey = '', kcHistPushed = false;
 
@@ -20477,6 +20477,7 @@
   function kcLoad(force) {
     if (kcLoading) return;
     kcLoading = true;
+    kcRequested = true;
     kcErr = '';
     if (force) kcLoaded = false;
     if (kkPopKind === 'work-camp') { try { kkPopRender(); } catch (e0) { /* 무시 */ } }
@@ -20723,10 +20724,11 @@
   }
 
   function kcPageHtml() {
-    if (!kcLoaded && !kcLoading) kcLoad(false);
+    if (!kcLoaded && !kcLoading && !kcRequested) kcLoad(false);
     var root = '<div class="kc-root">';
     if (!kcLoaded) {
       root += '<div class="kc-empty">' + (kcErr ? '불러오지 못했어요' : '불러오는 중…') + '</div>';
+      if (kcErr && !kcLoading) root += '<button type="button" class="kc-refresh kc-retry" data-camp="refresh" aria-label="새로고침"><span aria-hidden="true">↻</span></button>';
       root += '</div>';
       return root;
     }
