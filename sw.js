@@ -1,18 +1,18 @@
 /* 케로왕국 서비스 워커 — 화면은 늘 새로 받고, 인터넷이 없을 때만 저장본을 써요 */
-var KK_CACHE = 'kerokingdom-v346';
+var KK_CACHE = 'kerokingdom-v347';
 var KK_CORE = [
   './',
   './index.html',
-  './app.css?v=214',
-  './app.js?v=268',
+  './app.css?v=215',
+  './app.js?v=269',
   './holding.js?v=158',
   './mbti-core.js?v=4',
   './manifest.webmanifest',
   './data.json',
-  './icon-192.png?v=346',
-  './icon-512.png?v=346',
-  './icon.png?v=346',
-  './icon-maskable-512.png?v=346',
+  './icon-192.png?v=347',
+  './icon-512.png?v=347',
+  './icon.png?v=347',
+  './icon-maskable-512.png?v=347',
   './assets/pets.webp?v=44'
 ];
 
@@ -39,6 +39,14 @@ self.addEventListener('fetch', function (e) {
   var url;
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.origin !== self.location.origin) return;
+
+  /* 체험단 데이터(campaigns.json / campaigns_extra.json)는 오프라인 캐시에 넣지 않아요 — 탭을 열 때만 가볍게 받아요 */
+  if (/\/data\/campaigns(_extra)?\.json$/.test(url.pathname)) {
+    e.respondWith(fetch(req).catch(function () {
+      return new Response('', { status: 504, statusText: 'offline' });
+    }));
+    return;
+  }
 
   e.respondWith(
     fetch(req).then(function (res) {

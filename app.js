@@ -10805,6 +10805,8 @@
   function handlePopState() {
     if (pendingPop > 0) { pendingPop--; return; }
     var guardPopped = backGuardIsPopped();
+    /* 체험단 상세·드롭다운이 열려 있으면 그것만 닫아요 */
+    if (kcBackClose()) { keepRouteUrl(); backGuardRe(guardPopped); return; }
     /* ≡ 메뉴이 열려 있으면 메뉴만 닫아요 (메뉴를 열 때도 칸을 쌓아 두지만, 없으면 여기서 받아요) */
     if (kkMenuIsOpen()) {
       kkMenuClose();
@@ -19582,7 +19584,7 @@
   var kkPopKind = '';
 
   var KK_POP_TITLES = {
-    'work-tally': '워크집계', 'work-alerts': '메모', 'work-sched': '일정',
+    'work-tally': '워크집계', 'work-alerts': '메모', 'work-sched': '일정', 'work-camp': '체험단',
     'work-dog': '반려견', 'work-list': '리스트',
     'work-boss': '리스트', 'work-prompts': '프롬포트', 'work-set': 'WORK 설정', 'wk-examples': '예시글',
     /* 2026-12-09 — 제품리뷰(제품분석 + SEO분석) 탭은 없앴어요 */
@@ -19602,6 +19604,8 @@
       { id: 'work-prompts', label: '프롬포트', kind: 'work-prompts' },
       /* 2026-12-22 — 오피스 일정: 오늘의 업로드 5개 달력 (블로그·클립·유튜브·인스타1·인스타2) */
       { id: 'work-sched', label: '일정', kind: 'work-sched' },
+      /* 2026-12-22 — 오피스 체험단: 매일 00:00 KST 자동 수집(data/campaigns.json) */
+      { id: 'work-camp', label: '체험단', kind: 'work-camp' },
       /* 오피스 메뉴 — 워크집계 · 소재 · 리스트 (메모·글감분석 탭은 2026-12-22에 없앴어요) */
       { id: 'work-tally', label: '워크집계', kind: 'work-tally' },
       /* 소재 — 기존 소재 목록(반려견 등) 아래에 글감분석 · 승인건 · 설정을 소제목으로 */
@@ -19657,7 +19661,7 @@
     var ids = cats.map(function (c) { return c.id; });
     var cur = Array.isArray(d.menuOrder[key]) ? d.menuOrder[key].filter(function (id) { return ids.indexOf(id) >= 0; }) : [];
     /* 오피스 첫 줄에 들어가는 칸 — 저장된 차례에 없으면 '프롬포트' 바로 뒤에 끼워 넣어요 */
-    var firstRow = (wing === 'office' ? ['work-sched', 'work-tally', 'work-dog', 'work-boss'] : []);
+    var firstRow = (wing === 'office' ? ['work-sched', 'work-camp', 'work-tally', 'work-dog', 'work-boss'] : []);
     /* 2026-12-15 — '프롬포트'는 상단바 맨 앞에 */
     if (ids.indexOf('work-prompts') >= 0 && cur.indexOf('work-prompts') < 0) cur.unshift('work-prompts');
     var at = cur.indexOf('work-prompts');
@@ -20363,6 +20367,497 @@
       + passportCardHtml('kero') + passportCardHtml('vero') + peanutCardHtml();
   }
 
+  /* ---------------------------------------------------------
+     2026-12-22 — 오피스 > 체험단 탭
+     · data/campaigns.json (+ data/campaigns_extra.json 선택)을 탭을 열 때만 읽어요
+     · 숨김/신청 완료는 localStorage(kero_camp_hidden:<key> / kero_camp_done:<key>)
+     · 설명 문구 없이 카드·필터·상세만
+  --------------------------------------------------------- */
+  var KC_HIDDEN_PREFIX = 'kero_camp_hidden:';
+  var KC_DONE_PREFIX = 'kero_camp_done:';
+  var KC_CATS = ['식품', '생활', '반려동물', '뷰티', '패션', '건기식', '기타'];
+  var KC_CHANNELS = [['all', '전체'], ['blog', '블로그'], ['clip', '클립'], ['insta_feed', '인스타 피드'], ['insta_reels', '인스타 릴스'], ['youtube', '유튜브']];
+  var KC_CH_NAME = { blog: '블로그', clip: '클립', insta_feed: '인스타 피드', insta_reels: '인스타 릴스', youtube: '유튜브' };
+  var KC_BIG_NAME = { delivery: '배송형', visit: '방문형', purchase: '구매형' };
+  var KC_DAYS = [['all', '오늘+내일'], ['D0', '오늘 마감'], ['D1', '내일 마감']];
+  var KC_VISIT = [['all', '부산+숙박'], ['busan', '부산'], ['stay', '부산 외 숙박']];
+  var KC_SORTS = [['applicants', '신청 적은순'], ['deadline', '마감순'], ['site', '사이트순'], ['new', '최신순']];
+
+  var kcData = null, kcExtra = null;
+  var kcAll = [], kcSites = [], kcSiteOrder = {};
+  var kcLoading = false, kcLoaded = false, kcErr = '';
+  var kcFilter = { big: 'all', date: 'all', visit: 'all', channel: 'all', category: 'all', platform: 'all', sort: 'applicants' };
+  var kcOpenDD = '', kcDetailKey = '', kcHistPushed = false;
+
+  function kcLocalGet(prefix, key) {
+    try { return window.localStorage.getItem(prefix + key) === '1'; } catch (e) { return false; }
+  }
+  function kcLocalSet(prefix, key, on) {
+    try {
+      if (on) window.localStorage.setItem(prefix + key, '1');
+      else window.localStorage.removeItem(prefix + key);
+    } catch (e) { /* 무시 */ }
+  }
+  function kcItemByKey(key) {
+    for (var i = 0; i < kcAll.length; i++) if (kcAll[i].key === key) return kcAll[i];
+    return null;
+  }
+  function kcNum(v) { return (typeof v === 'number' && isFinite(v)) ? v : null; }
+
+  function kcNormalizeItem(it, fallbackSiteName) {
+    if (!it || !it.key) return null;
+    var chans = it.channels;
+    if (typeof chans === 'string') chans = chans.split(',');
+    if (!Array.isArray(chans)) chans = [];
+    chans = chans.filter(function (c) { return !!KC_CH_NAME[c]; });
+    return {
+      key: String(it.key),
+      site: String(it.site || ''),
+      siteName: String(it.siteName || fallbackSiteName || it.site || ''),
+      title: String(it.title || ''),
+      offer: String(it.offer || ''),
+      price: String(it.price || ''),
+      big: (it.big === 'visit' || it.big === 'purchase') ? it.big : 'delivery',
+      visitKind: String(it.visitKind || ''),
+      region: String(it.region || ''),
+      channels: chans,
+      category: (KC_CATS.indexOf(it.category) >= 0) ? it.category : '기타',
+      applicants: kcNum(it.applicants),
+      recruit: kcNum(it.recruit),
+      deadline: String(it.deadline || ''),
+      day: (it.day === 'D1') ? 'D1' : 'D0',
+      url: String(it.url || ''),
+      reqs: (it.reqs && typeof it.reqs === 'object') ? it.reqs : null,
+      conditions: Array.isArray(it.conditions) ? it.conditions.map(String) : []
+    };
+  }
+
+  function kcApplyData(main, extra) {
+    kcData = main || null;
+    kcExtra = extra || null;
+    var sites = [];
+    var order = {};
+    var names = {};
+    (main && main.sites ? main.sites : []).forEach(function (s, i) {
+      sites.push({ id: s.id, name: s.name || s.id });
+      order[s.id] = i;
+      names[s.id] = s.name || s.id;
+    });
+    var seen = {};
+    kcAll = [];
+    function addAll(src, extraFlag) {
+      if (!src || !Array.isArray(src.items)) return;
+      src.items.forEach(function (raw) {
+        var it = kcNormalizeItem(raw, names[raw.site]);
+        if (!it || seen[it.key]) return;
+        seen[it.key] = 1;
+        if (it.big === 'visit' && it.visitKind !== 'busan' && it.visitKind !== 'stay') return;
+        kcAll.push(it);
+      });
+    }
+    addAll(main, false);
+    addAll(extra, true);
+    (extra && extra.sites ? extra.sites : []).forEach(function (s) {
+      if (!s || !s.id || order[s.id] !== undefined) return;
+      sites.push({ id: s.id, name: s.name || s.id });
+      order[s.id] = sites.length - 1;
+      names[s.id] = s.name || s.id;
+    });
+    kcSites = sites;
+    kcSiteOrder = order;
+    kcAll.sort(function (a, b) {
+      var oa = (order[a.site] === undefined ? 999 : order[a.site]);
+      var ob = (order[b.site] === undefined ? 999 : order[b.site]);
+      if (oa !== ob) return oa - ob;
+      if (a.day !== b.day) return a.day === 'D0' ? -1 : 1;
+      return a.title < b.title ? -1 : (a.title > b.title ? 1 : 0);
+    });
+  }
+
+  function kcLoad(force) {
+    if (kcLoading) return;
+    kcLoading = true;
+    kcErr = '';
+    if (force) kcLoaded = false;
+    if (kkPopKind === 'work-camp') { try { kkPopRender(); } catch (e0) { /* 무시 */ } }
+    var t = Date.now();
+    var p1 = fetch('data/campaigns.json?t=' + t, { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    });
+    var p2 = fetch('data/campaigns_extra.json?t=' + t, { cache: 'no-store' }).then(function (r) {
+      return r.ok ? r.json() : null;
+    }).catch(function () { return null; });
+    Promise.all([p1, p2]).then(function (res) {
+      kcApplyData(res[0], res[1]);
+      kcLoading = false;
+      kcLoaded = true;
+      if (kkPopKind === 'work-camp') { try { kkPopRender(); } catch (e1) { /* 무시 */ } }
+    }).catch(function (e) {
+      kcLoading = false;
+      kcErr = String((e && e.message) || e || 'error');
+      if (kkPopKind === 'work-camp') { try { kkPopRender(); } catch (e2) { /* 무시 */ } }
+    });
+  }
+
+  function kcMatch(it, f) {
+    if (kcLocalGet(KC_HIDDEN_PREFIX, it.key)) return false;
+    if (it.big === 'visit' && it.visitKind !== 'busan' && it.visitKind !== 'stay') return false;
+    if (f.big !== 'all' && it.big !== f.big) return false;
+    if (f.big === 'visit' && f.visit !== 'all' && it.visitKind !== f.visit) return false;
+    if (f.date !== 'all' && it.day !== f.date) return false;
+    if (f.channel !== 'all' && it.channels.indexOf(f.channel) < 0) return false;
+    if (f.category !== 'all' && it.category !== f.category) return false;
+    if (f.platform !== 'all' && it.site !== f.platform) return false;
+    return true;
+  }
+
+  function kcApplicants(v) { return v === null ? 1e9 : v; }
+
+  function kcSortList(list) {
+    var s = kcFilter.sort;
+    var arr = list.slice();
+    if (s === 'deadline') {
+      arr.sort(function (a, b) {
+        if (a.day !== b.day) return a.day === 'D0' ? -1 : 1;
+        return kcApplicants(a.applicants) - kcApplicants(b.applicants);
+      });
+    } else if (s === 'site') {
+      arr.sort(function (a, b) {
+        var oa = kcSiteOrder[a.site] === undefined ? 999 : kcSiteOrder[a.site];
+        var ob = kcSiteOrder[b.site] === undefined ? 999 : kcSiteOrder[b.site];
+        if (oa !== ob) return oa - ob;
+        return kcApplicants(a.applicants) - kcApplicants(b.applicants);
+      });
+    } else if (s === 'new') {
+      arr.sort(function (a, b) { return a.key < b.key ? 1 : (a.key > b.key ? -1 : 0); });
+    } else {
+      arr.sort(function (a, b) {
+        var d = kcApplicants(a.applicants) - kcApplicants(b.applicants);
+        if (d !== 0) return d;
+        var oa = kcSiteOrder[a.site] === undefined ? 999 : kcSiteOrder[a.site];
+        var ob = kcSiteOrder[b.site] === undefined ? 999 : kcSiteOrder[b.site];
+        if (oa !== ob) return oa - ob;
+        return a.title < b.title ? -1 : (a.title > b.title ? 1 : 0);
+      });
+    }
+    return arr;
+  }
+
+  function kcCountBig(f) {
+    var c = { all: 0, delivery: 0, visit: 0, purchase: 0 };
+    for (var i = 0; i < kcAll.length; i++) {
+      var it = kcAll[i];
+      var f2 = { big: 'all', date: f.date, visit: 'all', channel: f.channel, category: f.category, platform: f.platform };
+      if (!kcMatch(it, f2)) continue;
+      c.all++;
+      if (c[it.big] !== undefined) c[it.big]++;
+    }
+    return c;
+  }
+
+  function kcOptLabel(dd, val) {
+    var i;
+    if (dd === 'date') { for (i = 0; i < KC_DAYS.length; i++) if (KC_DAYS[i][0] === val) return KC_DAYS[i][1]; }
+    if (dd === 'visit') { for (i = 0; i < KC_VISIT.length; i++) if (KC_VISIT[i][0] === val) return KC_VISIT[i][1]; }
+    if (dd === 'channel') { for (i = 0; i < KC_CHANNELS.length; i++) if (KC_CHANNELS[i][0] === val) return KC_CHANNELS[i][1]; }
+    if (dd === 'category') return val === 'all' ? '전체' : val;
+    if (dd === 'sort') { for (i = 0; i < KC_SORTS.length; i++) if (KC_SORTS[i][0] === val) return KC_SORTS[i][1]; }
+    if (dd === 'platform') {
+      if (val === 'all') return '전체';
+      for (i = 0; i < kcSites.length; i++) if (kcSites[i].id === val) return kcSites[i].name;
+      return val;
+    }
+    return val;
+  }
+
+  function kcDdOptions(dd) {
+    if (dd === 'date') return KC_DAYS;
+    if (dd === 'visit') return KC_VISIT;
+    if (dd === 'channel') return KC_CHANNELS;
+    if (dd === 'category') return [['all', '전체']].concat(KC_CATS.map(function (c) { return [c, c]; }));
+    if (dd === 'sort') return KC_SORTS;
+    if (dd === 'platform') return [['all', '전체']].concat(kcSites.map(function (s) { return [s.id, s.name]; }));
+    return [];
+  }
+  function kcDdLabel(dd) {
+    return { date: '날짜', visit: '지역', channel: '채널', category: '카테고리', platform: '플랫폼', sort: '정렬' }[dd] || dd;
+  }
+
+  function kcDdHtml(dd) {
+    var val = kcFilter[dd];
+    var on = kcOpenDD === dd;
+    return '<button type="button" class="kc-dd' + (on ? ' on' : '') + (val !== 'all' && dd !== 'sort' ? ' set' : '') + '"'
+      + ' data-camp="dd" data-dd="' + dd + '" aria-expanded="' + (on ? 'true' : 'false') + '">'
+      + '<span class="kc-dd-l">' + esc(kcDdLabel(dd)) + '</span>'
+      + '<b class="kc-dd-v">' + esc(kcOptLabel(dd, val)) + '</b>'
+      + '<i aria-hidden="true">▾</i></button>';
+  }
+
+  function kcDdPanelHtml() {
+    if (!kcOpenDD) return '';
+    var dd = kcOpenDD;
+    var cur = kcFilter[dd];
+    var opts = kcDdOptions(dd);
+    var html = '<div class="kc-panel">';
+    html += '<div class="kc-panel-t">' + esc(kcDdLabel(dd)) + '</div>';
+    html += '<div class="kc-panel-opts">';
+    opts.forEach(function (o) {
+      html += '<button type="button" class="kc-opt' + (o[0] === cur ? ' on' : '') + '" data-camp="opt" data-dd="' + dd + '" data-val="' + esc(o[0]) + '">' + esc(o[1]) + '</button>';
+    });
+    html += '</div></div>';
+    return html;
+  }
+
+  function kcFilterGridHtml() {
+    var visit = kcFilter.big === 'visit';
+    var html = '<div class="kc-filters' + (visit ? ' visit' : '') + '">';
+    html += kcDdHtml('date');
+    if (visit) html += kcDdHtml('visit');
+    html += kcDdHtml('channel');
+    html += kcDdHtml('category');
+    html += kcDdHtml('platform');
+    html += kcDdHtml('sort');
+    html += '</div>';
+    return html;
+  }
+
+  function kcCardHtml(it) {
+    var done = kcLocalGet(KC_DONE_PREFIX, it.key);
+    var html = '<div class="kc-card' + (done ? ' done' : '') + '" role="button" tabindex="0" data-camp="card" data-key="' + esc(it.key) + '">';
+    html += '<div class="kc-card-top"><span class="kc-site">' + esc(it.siteName) + '</span>'
+      + '<button type="button" class="kc-hide" data-camp="hide" data-key="' + esc(it.key) + '" aria-label="숨기기">×</button></div>';
+    html += '<div class="kc-title">' + esc(it.title || it.offer) + '</div>';
+    if (it.offer) html += '<div class="kc-offer">' + esc(it.offer) + '</div>';
+    html += '<div class="kc-badges">';
+    html += '<span class="kc-b kc-big ' + it.big + '">' + esc(KC_BIG_NAME[it.big] || it.big) + '</span>';
+    (it.channels || []).forEach(function (c) { html += '<span class="kc-b kc-ch">' + esc(KC_CH_NAME[c] || c) + '</span>'; });
+    html += '<span class="kc-b kc-cat">' + esc(it.category) + '</span>';
+    if (it.price) html += '<span class="kc-b kc-price">' + esc(it.price) + '</span>';
+    html += '<span class="kc-b kc-dday ' + (it.day === 'D0' ? 'd0' : 'd1') + '">' + (it.day === 'D0' ? '오늘 마감' : '내일 마감') + '</span>';
+    html += '</div>';
+    var ap = it.applicants === null ? '-' : String(it.applicants);
+    var rc = it.recruit === null ? '-' : String(it.recruit);
+    html += '<div class="kc-meta"><span class="kc-app">신청 ' + esc(ap) + ' / 모집 ' + esc(rc) + '</span>' + (done ? '<span class="kc-done-tag">신청 완료</span>' : '') + '</div>';
+    html += '</div>';
+    return html;
+  }
+
+  function kcDdayText(it) {
+    var d = String(it.deadline || '').slice(0, 10);
+    var md = d.length === 10 ? (d.slice(5, 7).replace(/^0/, '') + '.' + d.slice(8, 10)) : '';
+    return (it.day === 'D0' ? '오늘 마감' : '내일 마감') + (md ? ' · ' + md : '');
+  }
+
+  function kcReqsLines(it) {
+    var r = it.reqs || {};
+    var out = [];
+    if (r.chars) out.push('글자수 ' + r.chars);
+    if (r.photos) out.push('사진 ' + r.photos);
+    if (r.video) out.push(r.video === '필수' ? '동영상 필수' : ('동영상 ' + r.video));
+    if (r.gif) out.push('GIF 포함');
+    return out;
+  }
+
+  function kcDetailHtml(it) {
+    var html = '<div class="kc-detail-bg" data-camp="dclose"></div>';
+    html += '<div class="kc-detail-card" role="dialog" aria-modal="true" aria-label="체험단 상세">';
+    html += '<div class="kc-detail-head"><span class="kc-site">' + esc(it.siteName) + '</span>'
+      + '<button type="button" class="kc-detail-x" data-camp="dclose" aria-label="닫기">✕</button></div>';
+    html += '<div class="kc-detail-body">';
+    html += '<h3 class="kc-detail-title">' + esc(it.title || it.offer) + '</h3>';
+    html += '<div class="kc-badges">';
+    html += '<span class="kc-b kc-big ' + it.big + '">' + esc(KC_BIG_NAME[it.big] || it.big) + '</span>';
+    (it.channels || []).forEach(function (c) { html += '<span class="kc-b kc-ch">' + esc(KC_CH_NAME[c] || c) + '</span>'; });
+    html += '<span class="kc-b kc-cat">' + esc(it.category) + '</span>';
+    html += '<span class="kc-b kc-dday ' + (it.day === 'D0' ? 'd0' : 'd1') + '">' + esc(kcDdayText(it)) + '</span>';
+    html += '</div>';
+    html += '<dl class="kc-rows">';
+    if (it.offer) html += '<div><dt>제공내역</dt><dd>' + esc(it.offer) + '</dd></div>';
+    html += '<div><dt>분류</dt><dd>' + esc(KC_BIG_NAME[it.big] || it.big) + (it.price ? ' · ' + esc(it.price) : '') + '</dd></div>';
+    html += '<div><dt>채널</dt><dd>' + esc((it.channels || []).map(function (c) { return KC_CH_NAME[c] || c; }).join(' · ') || '-') + '</dd></div>';
+    html += '<div><dt>카테고리</dt><dd>' + esc(it.category) + '</dd></div>';
+    if (it.region) html += '<div><dt>지역</dt><dd>' + esc(it.region) + '</dd></div>';
+    html += '<div><dt>마감</dt><dd>' + esc(kcDdayText(it)) + (it.deadline && it.deadline.length >= 16 ? ' ' + esc(it.deadline.slice(11, 16) + '까지') : '') + '</dd></div>';
+    var ap = it.applicants === null ? '-' : String(it.applicants);
+    var rc = it.recruit === null ? '-' : String(it.recruit);
+    html += '<div><dt>신청/모집</dt><dd>신청 ' + esc(ap) + ' / 모집 ' + esc(rc) + '</dd></div>';
+    html += '</dl>';
+    var rl = kcReqsLines(it);
+    var extra = (it.conditions || []).filter(function (c) {
+      var cc = String(c).replace(/\s+/g, '');
+      if (!cc) return false;
+      var r = it.reqs || {};
+      if (r.chars && cc === String(r.chars).replace(/\s+/g, '')) return false;
+      if (r.photos && cc === String('사진 ' + r.photos).replace(/\s+/g, '')) return false;
+      if (r.video && cc === String('동영상 ' + r.video).replace(/\s+/g, '')) return false;
+      return true;
+    });
+    if (rl.length || extra.length) {
+      html += '<div class="kc-sec"><h4>조건</h4><ul class="kc-conds">';
+      rl.forEach(function (line) { html += '<li class="kc-cond req">' + esc(line) + '</li>'; });
+      extra.forEach(function (line) { html += '<li class="kc-cond">' + esc(line) + '</li>'; });
+      html += '</ul></div>';
+    }
+    html += '</div>';
+    var done = kcLocalGet(KC_DONE_PREFIX, it.key);
+    html += '<div class="kc-detail-actions">';
+    html += '<button type="button" class="kc-done-btn' + (done ? ' on' : '') + '" data-camp="done" data-key="' + esc(it.key) + '" aria-pressed="' + (done ? 'true' : 'false') + '">'
+      + (done ? '✓ 신청 완료' : '신청 완료') + '</button>';
+    if (it.url) {
+      html += '<a class="kc-open-link" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">신청 페이지 열기</a>';
+    }
+    html += '</div></div>';
+    return html;
+  }
+
+  function kcDetailPaint() {
+    var box = null;
+    try { box = document.getElementById('kc-detail'); } catch (e) { box = null; }
+    if (!box) return;
+    if (!kcDetailKey) { box.hidden = true; box.innerHTML = ''; return; }
+    var it = kcItemByKey(kcDetailKey);
+    if (!it) { box.hidden = true; box.innerHTML = ''; kcDetailKey = ''; return; }
+    box.innerHTML = kcDetailHtml(it);
+    box.hidden = false;
+  }
+
+  function kcPageHtml() {
+    if (!kcLoaded && !kcLoading) kcLoad(false);
+    var root = '<div class="kc-root">';
+    if (!kcLoaded) {
+      root += '<div class="kc-empty">' + (kcErr ? '불러오지 못했어요' : '불러오는 중…') + '</div>';
+      root += '</div>';
+      return root;
+    }
+    var fBigAll = { big: 'all', date: kcFilter.date, visit: 'all', channel: kcFilter.channel, category: kcFilter.category, platform: kcFilter.platform };
+    var counts = kcCountBig(fBigAll);
+    var tabs = [['all', '전체'], ['delivery', '배송형'], ['visit', '방문형'], ['purchase', '구매형']];
+    root += '<div class="kc-tabs">';
+    tabs.forEach(function (t) {
+      root += '<button type="button" class="kc-tab' + (kcFilter.big === t[0] ? ' on' : '') + '" data-camp="sub" data-big="' + t[0] + '">'
+        + esc(t[1]) + '<em>' + counts[t[0]] + '</em></button>';
+    });
+    root += '<button type="button" class="kc-refresh" data-camp="refresh" aria-label="새로고침"><span aria-hidden="true">↻</span></button>';
+    root += '</div>';
+    root += kcFilterGridHtml();
+    root += kcDdPanelHtml();
+    var list = kcAll.filter(function (it) { return kcMatch(it, kcFilter); });
+    list = kcSortList(list);
+    if (!list.length) {
+      root += '<div class="kc-empty">조건에 맞는 체험단이 없어요</div>';
+    } else {
+      root += '<div class="kc-list">';
+      list.forEach(function (it) { root += kcCardHtml(it); });
+      root += '</div>';
+    }
+    root += '</div>';
+    return root;
+  }
+
+  /* 열린 것(드롭다운 · 상세) 하나만 닫기 — 히스토리 칸이 있으면 같이 걷어내요 */
+  function kcCloseOverlay() {
+    var had = !!(kcOpenDD || kcDetailKey);
+    kcOpenDD = '';
+    kcDetailKey = '';
+    kcDetailPaint();
+    if (kkPopKind === 'work-camp') { try { kkPopRender(); } catch (e) { /* 무시 */ } }
+    if (had && kcHistPushed) {
+      kcHistPushed = false;
+      pendingPop++;
+      try { window.history.back(); } catch (e2) { pendingPop--; }
+    } else {
+      kcHistPushed = false;
+    }
+  }
+  function kcOpenDd(name) {
+    if (kcOpenDD === name) { kcCloseOverlay(); return; }
+    if (kcDetailKey) { kcDetailKey = ''; kcDetailPaint(); }
+    kcOpenDD = name;
+    if (!kcHistPushed) {
+      kcHistPushed = true;
+      try { window.history.pushState({ keroCamp: 1 }, ''); } catch (e) { /* 무시 */ }
+    }
+    try { kkPopRender(); } catch (e2) { /* 무시 */ }
+  }
+  function kcOpenDetail(key) {
+    if (kcOpenDD) kcOpenDD = '';
+    kcDetailKey = key;
+    if (!kcHistPushed) {
+      kcHistPushed = true;
+      try { window.history.pushState({ keroCamp: 1 }, ''); } catch (e) { /* 무시 */ }
+    }
+    try { kkPopRender(); } catch (e2) { /* 무시 */ }
+    kcDetailPaint();
+  }
+  /* 휴대폰 뒤로가기(popstate) — 열린 팝업/드롭다운만 닫아요 */
+  function kcBackClose() {
+    if (!kcOpenDD && !kcDetailKey) return false;
+    kcOpenDD = '';
+    kcDetailKey = '';
+    kcHistPushed = false;
+    kcDetailPaint();
+    if (kkPopKind === 'work-camp') { try { kkPopRender(); } catch (e) { /* 무시 */ } }
+    return true;
+  }
+  /* 체험단 탭을 닫거나 다른 탭으로 갈 때 — 열린 상세·드롭다운 정리 */
+  function kcOnPopClose() {
+    var had = !!(kcOpenDD || kcDetailKey);
+    kcOpenDD = '';
+    kcDetailKey = '';
+    kcDetailPaint();
+    if (had && kcHistPushed) {
+      kcHistPushed = false;
+      pendingPop++;
+      try { window.history.back(); } catch (e) { pendingPop--; }
+    } else {
+      kcHistPushed = false;
+    }
+  }
+  function kcHide(key) {
+    kcLocalSet(KC_HIDDEN_PREFIX, key, true);
+    if (kcDetailKey === key) { kcDetailKey = ''; kcDetailPaint(); }
+    if (kcOpenDD) kcOpenDD = '';
+    try { toast('숨겼어요'); } catch (e) { /* 무시 */ }
+    try { kkPopRender(); } catch (e2) { /* 무시 */ }
+  }
+  function kcToggleDone(key) {
+    var on = !kcLocalGet(KC_DONE_PREFIX, key);
+    kcLocalSet(KC_DONE_PREFIX, key, on);
+    kcDetailPaint();
+    if (kkPopKind === 'work-camp') { try { kkPopRender(); } catch (e) { /* 무시 */ } }
+    try { toast(on ? '신청 완료로 표시했어요' : '신청 완료를 해제했어요'); } catch (e2) { /* 무시 */ }
+  }
+
+  document.addEventListener('click', function (e) {
+    var el = e.target && e.target.closest ? e.target.closest('[data-camp]') : null;
+    if (!el) {
+      if (kcOpenDD && kkPopKind === 'work-camp') kcCloseOverlay();
+      return;
+    }
+    var act = el.getAttribute('data-camp');
+    if (act === 'sub') {
+      kcFilter.big = el.getAttribute('data-big') || 'all';
+      if (kcFilter.big !== 'visit') kcFilter.visit = 'all';
+      kcOpenDD = '';
+      if (kcHistPushed) { kcHistPushed = false; pendingPop++; try { window.history.back(); } catch (e0) { pendingPop--; } }
+      try { kkPopRender(); } catch (e1) { /* 무시 */ }
+      return;
+    }
+    if (act === 'dd') { kcOpenDd(el.getAttribute('data-dd')); return; }
+    if (act === 'opt') {
+      var dd = el.getAttribute('data-dd');
+      if (dd && kcFilter.hasOwnProperty(dd)) kcFilter[dd] = el.getAttribute('data-val') || 'all';
+      kcCloseOverlay();
+      return;
+    }
+    if (act === 'hide') { e.stopPropagation(); kcHide(el.getAttribute('data-key')); return; }
+    if (act === 'card') { kcOpenDetail(el.getAttribute('data-key')); return; }
+    if (act === 'done') { e.stopPropagation(); kcToggleDone(el.getAttribute('data-key')); return; }
+    if (act === 'dclose') { kcCloseOverlay(); return; }
+    if (act === 'refresh') { kcLoad(true); return; }
+  });
+
   function kkPopBody(kind) {
     var KH = window.KH || {};
     /* 하우스 메뉴 */
@@ -20406,6 +20901,7 @@
     }
     if (kind === 'work-tally') return '<div class="kh-work-drawer">' + (KH.workTallyHtml ? KH.workTallyHtml() : '') + '</div>';
     if (kind === 'work-sched') return uploadCalPageHtml();
+    if (kind === 'work-camp') return kcPageHtml();
     if (kind === 'work-boss') return phraseTopHtml() + (KH.workBossHtml ? KH.workBossHtml() : '');
     if (kind === 'work-prompts') return promptsPageHtml();
     if (kind === 'wk-approval') return (KH.workApprovalHtml ? KH.workApprovalHtml() : '');
@@ -20709,12 +21205,14 @@
       ledgerDayFocus = todayKey();
       try { pruneLedgerRetention(); } catch (ePr) { /* 무시 */ }
     }
+    if (kkPopKind === 'work-camp' && String(kind) !== 'work-camp') { try { kcOnPopClose(); } catch (eC0) { /* 무시 */ } }
     kkPopKind = String(kind);
     kkMenuClose();
     kkPopRender();
   }
 
   function kkPopClose() {
+    if (kkPopKind === 'work-camp') { try { kcOnPopClose(); } catch (eC1) { /* 무시 */ } }
     kkPopKind = '';
     popRoomHost = null;
     popRoomKeys = null;
