@@ -1234,8 +1234,11 @@
           var exp = Math.round(Number(r.expense) || 0);
           var sv = Math.round(Number(r.saving) || 0);
           var so = Math.round(Number(r.saving_out) || 0);
+          var sk = Math.min(sv, Math.max(0, Math.round(Number(r.saving_keep) || 0)));
           if (!inc && !exp && !sv && !so) return;
-          out.archives[kind][k] = { income: inc, expense: exp, saving: sv, saving_out: so };
+          var arec = { income: inc, expense: exp, saving: sv, saving_out: so };
+          if (sk > 0) arec.saving_keep = sk;
+          out.archives[kind][k] = arec;
         });
       });
     }
@@ -1246,14 +1249,17 @@
       if (!date) return;
       var amount = Math.round(Number(it.amount));
       if (!isFinite(amount) || amount <= 0) return;
-      out.items.push({
+      var irec = {
         id: it.id || ('lg-' + i),
         date: date,
         type: (it.type === 'saving' || it.type === 'saving_out') ? it.type : (it.type === 'income' ? 'income' : 'expense'),
         text: typeof it.text === 'string' ? it.text : '',
         amount: amount,
         createdAt: Number(it.createdAt) || 0
-      });
+      };
+      /* 2026-12-22 — 새 저금만 잔액에서 빼지 않아요 (예전 저금은 keepBalance 속성이 없어요) */
+      if (irec.type === 'saving' && it.keepBalance === true) irec.keepBalance = true;
+      out.items.push(irec);
     });
     return out;
   }
@@ -3118,32 +3124,39 @@
     return lg.archives;
   }
   function ledgerEmptySum() {
-    return { income: 0, expense: 0, saving: 0, savingIn: 0, savingOut: 0, balance: 0 };
+    return { income: 0, expense: 0, saving: 0, savingIn: 0, savingOut: 0, savingDeduct: 0, balance: 0 };
   }
   function ledgerAddArchived(acc, rec) {
     if (!rec || typeof rec !== 'object') return;
     acc.income += Math.round(Number(rec.income) || 0);
     acc.expense += Math.round(Number(rec.expense) || 0);
-    acc.savingIn += Math.round(Number(rec.saving) || 0);
+    var sv = Math.round(Number(rec.saving) || 0);
+    var sk = Math.min(sv, Math.max(0, Math.round(Number(rec.saving_keep) || 0)));
+    acc.savingIn += sv;
+    acc.savingDeduct += sv - sk;
     acc.savingOut += Math.round(Number(rec.saving_out) || 0);
   }
-  /* 기간별 합계 — 저금·출금(saving_out) 규칙 (2026-12-22 개편)
+  /* 기간별 합계 — 저금·출금(saving_out) 규칙 (2026-12-22 수정)
      · saving = savingIn - savingOut (저축 누적 합계)
-     · balance = income - expense + savingOut — 현금으로 들고 있던 돈을 저금으로 옮겨도 잔액은 줄지 않고, 출금하면 그만큼 잔액으로 돌아와요 */
+     · balance = income - expense - savingDeduct + savingOut
+     · 예전 저금(keepBalance 없음)은 잔액에서 차감되고, 새 저금(keepBalance: true)만 잔액을 유지해요 */
   function ledgerSumOf(inRange, archived) {
     var acc = ledgerEmptySum();
     ledgerOf().items.forEach(function (it) {
       if (!inRange(String(it.date || ''))) return;
       var amt = Number(it.amount) || 0;
       if (it.type === 'income') acc.income += amt;
-      else if (it.type === 'saving') acc.savingIn += amt;
+      else if (it.type === 'saving') {
+        acc.savingIn += amt;
+        if (it.keepBalance !== true) acc.savingDeduct += amt;
+      }
       /* 저금 출금 — 저금 합계에서 빼고 그만큼 잔액에 더해요 */
       else if (it.type === 'saving_out') acc.savingOut += amt;
       else acc.expense += amt;
     });
     ledgerAddArchived(acc, archived);
     acc.saving = acc.savingIn - acc.savingOut;
-    acc.balance = acc.income - acc.expense + acc.savingOut;
+    acc.balance = acc.income - acc.expense - acc.savingDeduct + acc.savingOut;
     return acc;
   }
   function ledgerSum(ym) {
@@ -3173,7 +3186,10 @@
       var rec = bag[key];
       if (!rec || typeof rec !== 'object') rec = { income: 0, expense: 0, saving: 0, saving_out: 0 };
       if (it.type === 'income') rec.income = Math.round(Number(rec.income) || 0) + amt;
-      else if (it.type === 'saving') rec.saving = Math.round(Number(rec.saving) || 0) + amt;
+      else if (it.type === 'saving') {
+        rec.saving = Math.round(Number(rec.saving) || 0) + amt;
+        if (it.keepBalance === true) rec.saving_keep = Math.round(Number(rec.saving_keep) || 0) + amt;
+      }
       else if (it.type === 'saving_out') rec.saving_out = Math.round(Number(rec.saving_out) || 0) + amt;
       else rec.expense = Math.round(Number(rec.expense) || 0) + amt;
       bag[key] = rec;
@@ -4348,10 +4364,13 @@
     if (typeEl && typeEl.value === 'income') type = 'income';
     else if (typeEl && typeEl.value === 'saving') type = 'saving';
     else if (typeEl && typeEl.value === 'saving_out') type = 'saving_out';
-    ledgerOf().items.push({
+    var item = {
       id: uid('lg-'), date: date, type: type,
       text: text, amount: amount, createdAt: Date.now()
-    });
+    };
+    /* 2026-12-22 — 지금부터 새로 적는 저금은 잔액을 깎지 않아요 */
+    if (type === 'saving') item.keepBalance = true;
+    ledgerOf().items.push(item);
     save();
     ledgerMonth = date.slice(0, 7);
     ledgerMode = 'day';
@@ -4391,8 +4410,12 @@
         var amount = Math.round(Number(String(v.amount || '').replace(/[^0-9]/g, '')));
         if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v.date || ''))) { toast('날짜를 골라 주세요'); return; }
         if (!isFinite(amount) || amount <= 0) { toast('금액을 적어 주세요'); return; }
+        var prevKeep = it.keepBalance === true;
         it.date = String(v.date);
         it.type = v.type === 'income' ? 'income' : (v.type === 'saving' ? 'saving' : (v.type === 'saving_out' ? 'saving_out' : 'expense'));
+        /* 수정할 때 기존 저금의 keepBalance 값을 그대로 보존해요 */
+        if (it.type === 'saving' && prevKeep) it.keepBalance = true;
+        else delete it.keepBalance;
         it.text = String(v.text || '').trim();
         it.amount = amount;
         ledgerMonth = it.date.slice(0, 7);
@@ -16730,7 +16753,7 @@
     });
     var lg = st.ledger && typeof st.ledger === 'object' ? st.ledger : {};
     var litems = Array.isArray(lg.items) ? lg.items : [];
-    var sums = { income: 0, expense: 0, saving: 0, saving_out: 0 };
+    var sums = { income: 0, expense: 0, saving: 0, saving_out: 0, savingDeduct: 0 };
     var acct = { income: 0, expense: 0, saving: 0, saving_out: 0 };
     litems.forEach(function (it) {
       if (!it) return;
@@ -16738,14 +16761,18 @@
       if (a <= 0) return;
       var ty = (it.type === 'income' || it.type === 'saving' || it.type === 'saving_out') ? it.type : 'expense';
       sums[ty] += a; acct[ty]++;
+      if (ty === 'saving' && it.keepBalance !== true) sums.savingDeduct += a;
     });
     var arch = lg.archives && typeof lg.archives === 'object' ? lg.archives : {};
     var abag = (arch.years && Object.keys(arch.years).length) ? arch.years : (arch.months || {});
     Object.keys(abag).forEach(function (k) {
       var r = abag[k] || {};
+      var sv = Math.round(Number(r.saving) || 0);
+      var sk = Math.min(sv, Math.max(0, Math.round(Number(r.saving_keep) || 0)));
       sums.income += Math.round(Number(r.income) || 0);
       sums.expense += Math.round(Number(r.expense) || 0);
-      sums.saving += Math.round(Number(r.saving) || 0);
+      sums.saving += sv;
+      sums.savingDeduct += sv - sk;
       sums.saving_out += Math.round(Number(r.saving_out) || 0);
     });
     var pp = st.petPassport && typeof st.petPassport === 'object' ? st.petPassport : {};
@@ -16781,8 +16808,8 @@
       memoChars: memoChars, memoDone: memoDone,
       prodCount: Array.isArray(st.products) ? st.products.length : 0,
       lgSum: sums, lgCount: acct,
-      /* 2026-12-22 — 잔액 = 수입 - 지출 + 출금 (저금은 잔액을 깎지 않아요) */
-      bal: Math.max(0, sums.income - sums.expense + sums.saving_out),
+      /* 2026-12-22 — 잔액 = 수입 - 지출 - 기존 저금 + 출금 (새 저금만 잔액 유지) */
+      bal: Math.max(0, sums.income - sums.expense - sums.savingDeduct + sums.saving_out),
       budget: Math.max(0, Math.round(Number(lg.budget) || 0)),
       fixedCount: fixedBase.length, fixedSum: fixedBaseSum,
       ddays: ddaySig,
@@ -17136,7 +17163,7 @@
     var lg = st.ledger && typeof st.ledger === 'object' ? st.ledger : {};
     var litems = Array.isArray(lg.items) ? lg.items : [];
     var arch = lg.archives && typeof lg.archives === 'object' ? lg.archives : {};
-    var sums = { income: 0, expense: 0, saving: 0, saving_out: 0 };
+    var sums = { income: 0, expense: 0, saving: 0, saving_out: 0, savingDeduct: 0 };
     var acct = { income: 0, expense: 0, saving: 0, saving_out: 0 };
     var lgDatesAll = {}, lgTypeAll = { income: {}, expense: {}, saving: {}, saving_out: {} };
     var lgTypeSince = { income: {}, expense: {}, saving: {}, saving_out: {} };
@@ -17149,6 +17176,7 @@
       if (amt <= 0) return;
       var ty = (it.type === 'income' || it.type === 'saving' || it.type === 'saving_out') ? it.type : 'expense';
       sums[ty] += amt; acct[ty]++;
+      if (ty === 'saving' && it.keepBalance !== true) sums.savingDeduct += amt;
       var k = String(it.date || '');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
       lgDatesAll[k] = 1; lgTypeAll[ty][k] = 1;
@@ -17185,9 +17213,12 @@
     var abag = (arch.years && Object.keys(arch.years).length) ? arch.years : (arch.months || {});
     Object.keys(abag).forEach(function (k) {
       var r = abag[k] || {};
+      var sv = Math.round(Number(r.saving) || 0);
+      var sk = Math.min(sv, Math.max(0, Math.round(Number(r.saving_keep) || 0)));
       sums.income += Math.round(Number(r.income) || 0);
       sums.expense += Math.round(Number(r.expense) || 0);
-      sums.saving += Math.round(Number(r.saving) || 0);
+      sums.saving += sv;
+      sums.savingDeduct += sv - sk;
       sums.saving_out += Math.round(Number(r.saving_out) || 0);
     });
     var bLgS = base.lgSum || {}, bLgC = base.lgCount || {};
@@ -17217,7 +17248,7 @@
     fixed.forEach(function (f) { if (f) fixedSum += Math.max(0, Math.round(Number(f.amount) || 0)); });
     c.lgFixedCount = Math.max(0, fixed.length - (Number(base.fixedCount) || 0));
     c.lgFixedSum = Math.max(0, fixedSum - (Number(base.fixedSum) || 0));
-    c.lgBalance = Math.max(0, sums.income - sums.expense + sums.saving_out - (Number(base.bal) || 0));
+    c.lgBalance = Math.max(0, sums.income - sums.expense - sums.savingDeduct + sums.saving_out - (Number(base.bal) || 0));
     c.lgWeekend = lgWeekend; c.lgNight = lgNight; c.lgMorning = lgMorning;
     c.lgSmall = lgSmall; c.lgBig = lgBig; c.lgText = lgText;
     c.lgToday = lgToday;
@@ -17839,7 +17870,7 @@
     'lgSavingDays': '저금을 적은 날의 수',
     'lgIncomeDays': '수입을 적은 날의 수',
     'lgOutDays': '출금을 적은 날의 수',
-    'lgBalance': '수입 − 지출 − (저금 − 출금)으로 계산한 흑자 금액',
+    'lgBalance': '수입 − 지출 − 기존 저금 + 출금으로 계산한 흑자 금액 (새 저금은 잔액 유지)',
     'lgMonthDays': '이번 달에 가계부를 적은 날의 수',
     'lgWeekDays': '이번 주(월~일)에 가계부를 적은 날의 수',
     'lgSmall': '5,000원 이하 소액 지출 건수',
