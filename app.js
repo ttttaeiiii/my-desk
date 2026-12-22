@@ -20447,7 +20447,7 @@
   --------------------------------------------------------- */
   var KC_HIDDEN_PREFIX = 'kero_camp_hidden:';
   var KC_DONE_PREFIX = 'kero_camp_done:';
-  var KC_CATS = ['식품', '생활', '반려동물', '뷰티', '패션', '건기식', '기타'];
+  var KC_CATS = ['식품', '생활', '반려동물', '뷰티', '패션', '영양제', '기타'];
   var KC_CHANNELS = [['all', '전체'], ['blog', '블로그'], ['clip', '클립'], ['insta_feed', '인스타 피드'], ['insta_reels', '인스타 릴스'], ['youtube', '유튜브']];
   var KC_CH_NAME = { blog: '블로그', clip: '클립', insta_feed: '인스타 피드', insta_reels: '인스타 릴스', youtube: '유튜브' };
   var KC_BIG_NAME = { delivery: '배송형', visit: '방문형', purchase: '구매형' };
@@ -20478,6 +20478,8 @@
       if (o.date === 'all' || o.date === 'D0' || o.date === 'D1') kcFilter.date = o.date;
       if (o.visit === 'all' || o.visit === 'busan' || o.visit === 'stay') kcFilter.visit = o.visit;
       if (KC_CHANNELS.some(function (c) { return c[0] === o.channel; })) kcFilter.channel = o.channel;
+      /* 2026-12-22 — 카테고리 표시명 '건기식' → '영양제' 변경: 저장된 옛 필터값 자동 이전 */
+      if (o.category === '건기식') o.category = '영양제';
       if (o.category === 'all' || KC_CATS.indexOf(o.category) >= 0) kcFilter.category = o.category;
       if (typeof o.platform === 'string' && o.platform) kcFilter.platform = o.platform;
       if (KC_SORTS.some(function (s) { return s[0] === o.sort; })) kcFilter.sort = o.sort;

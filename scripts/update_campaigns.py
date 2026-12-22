@@ -5,7 +5,9 @@ Each ``fetch_<site>(today)`` returns a list of normalized item dicts for
 campaigns whose application deadline is today (D-0) or tomorrow (D-1), Asia/Seoul.
 결과는 ``data/campaigns.json`` 으로 덮어쓴다 (지난 마감 건은 매 실행마다 완전히 사라짐).
 기자단과 일반 타지역 방문형은 저장 단계에서 완전히 제외한다.
-유아·육아·키즈·청소년 전용, 고양이 전용, 배송형 술·주류도 정규화 단계에서 제외한다.
+유아·육아·키즈·청소년 전용, 고양이 전용, 배송형 술·주류, 남성 전용, 틱톡 전용,
+사주·신점·타로·운세, 낚시용품도 정규화 단계에서 제외한다.
+카테고리는 반려동물 최우선 · 사람이 먹는 영양제(구 건기식) · 기타 순으로 판정한다.
 """
 import os
 import re
@@ -27,7 +29,11 @@ UA = {
 UA_JSON = dict(UA, Accept="application/json")
 
 BLOG, CLIP, IF, IR, YT = "blog", "clip", "insta_feed", "insta_reels", "youtube"
+TIKTOK = "tiktok"
 ALL_CHANNELS = [BLOG, CLIP, IF, IR, YT]
+# 수집 단계에서만 쓰는 원본 채널 — 틱톡 전용 캠페인을 판별하기 위해 보관한다.
+# 저장 시(build_items)에는 CH_NAMES에 있는 허용 채널만 남는다.
+RAW_CHANNELS = ALL_CHANNELS + [TIKTOK]
 
 THREADS = 8
 
@@ -123,20 +129,44 @@ def parse_iso_to_kst(s):
 
 # ---------------------------- category ------------------------------------
 
-CATEGORIES = ["식품", "생활", "반려동물", "뷰티", "패션", "건기식", "기타"]
+CATEGORIES = ["식품", "생활", "반려동물", "뷰티", "패션", "영양제", "기타"]
 
-_HEALTH = ["영양제", "건강기능식품", "건강기능식", "건기식", "유산균", "프로바이오틱스",
-           "비타민", "멀티비타민", "종합비타민", "오메가", "오메가3", "콜라겐", "홍삼", "흑마늘",
-           "루테인", "밀크씨슬", "밀크 씨슬", "실리마린", "단백질", "프로틴", "웨이프로틴",
-           "다이어트 보조", "다이어트보조", "가르시니아", "체지방", "비오틴", "아연",
-           "마그네슘", "철분", "칼슘", "글루코사민", "msm", "코엔자임", "nmn", "dha", "epa",
-           "식이섬유", "차전자피", "크랜베리", "히알루론산", "아르기닌", "타우린", "엽산",
-           "마카분말", "마카루트", "마카추출", "석류추출물", "쏘팔메토", "프로폴리스", "스피루리나", "클로렐라",
-           "글루타치온", "우루사", "락토핏", "락토바실러스", "콤부차", "이뮨",
-           "면역", "비타민c", "비타민d", "비타민b", "나이아신", "판토텐산", "셀렌",
-           "망간", "요오드", "쏘팔", "리포좀", "베르베린", "알라닌", "카르니틴"]
+# 사람이 먹는 영양제·보조제·건기식 키워드. 반려동물은 classify_category에서 가장 먼저 걸러낸다.
+_HEALTH = ["영양제", "건강기능식품", "건강기능식", "건기식", "보조제", "건강보조", "건강식품",
+           "비타민", "멀티비타민", "종합비타민", "유산균", "프로바이오틱스", "프리바이오틱스",
+           "포스트바이오틱스", "신바이오틱스", "오메가", "오메가3", "알티지",
+           "마그네슘", "칼슘", "철분", "아연", "셀레늄", "셀렌", "비오틴", "엽산",
+           "루테인", "지아잔틴", "밀크씨슬", "밀크 씨슬", "실리마린", "글루타치온", "멜라토닌",
+           "콘드로이친", "글루코사민", "보스웰리아", "코엔자임", "폴리코사놀", "나토키나제",
+           "카테킨", "가르시니아", "차전자피", "아르기닌", "시트룰린", "크레아틴",
+           "프로틴", "웨이프로틴", "단백질 쉐이크", "단백질쉐이크", "단백질 보충", "단백질보충",
+           "홍삼", "흑삼", "흑마늘", "녹용", "침향", "프로폴리스", "스피루리나", "클로렐라",
+           "쏘팔메토", "쏘팔", "크릴오일", "콜라겐", "히알루론산", "이너뷰티",
+           "다이어트 보조", "다이어트보조", "다이어트정", "컷팅제", "체지방",
+           "식이섬유", "크랜베리", "타우린", "마카분말", "마카루트", "마카추출", "석류추출물",
+           "락토핏", "락토바실러스", "콤부차", "이뮨", "면역",
+           "비타민c", "비타민d", "비타민b", "나이아신", "판토텐산", "망간", "요오드",
+           "리포좀", "베르베린", "알라닌", "카르니틴", "우루사",
+           # 2026-12-22 — 기타/식품에 새던 사람용 보조제·건강식품 보강 (섭취형만)
+           "솔티스", "프로텍션", "바르통", "마그쉐이프", "혈관벽", "본비타", "부종환", "여주환",
+           "바이티브", "클린 플로우", "클린플로우", "클린이너프", "자연리셋", "로즈오일",
+           "빌베리 부스터", "빌베리부스터", "로트벡쉔", "그로우업 샷", "그로우업샷", "나이트케어",
+           "굿나잇티", "딥퍼즈", "루핀베지", "데이번", "라비움", "하와유", "구아바잎"]
+# 짧은 영문 약어는 단어 경계로만 본다 (dha→과 일치 방지 등)
+_HEALTH_LATIN_RE = re.compile(
+    r"(?<![a-z0-9])(?:rtg|msm|coq10|wpi|wpc|bcaa|nmn|dha|epa|sod|d3k2|opc|gaba|ht042)(?![a-z0-9])")
+# '효소'는 '발효소금' 같은 단어를 피하려고 앞 글자가 '발'이면 제외
+_HEALTH_ENZYME_RE = re.compile(r"(?<!발)효소")
+# 먹는 제품이 아닌 '영양제' 오탐: 발톱·손톱·큐티클·속눈썹·헤어·두피·피부·립·바디 영양제 → 뷰티
+_TOPICAL_SUPP_RE = re.compile(
+    r"(?:발톱|손톱|손발톱|네일|큐티클|속눈썹|눈썹|헤어|두피|모발|모근|탈모|피부|립|바디)\s*영양제"
+    r"|큐티클")
+# 식물용 영양제·비료 → 생활
+_PLANT_FERT_RE = re.compile(r"비료|(?:식물|화분|화초|다육|원예|텃밭|잔디)\s*영양제")
+# 구강·분사형은 먹는 영양제가 아님 (프로폴리스 치약·스프레이 등)
+_ORAL_CARE_RE = re.compile(r"치약|가글|구강\s*청결|구강청결|치실|(?:프로폴리스|목|인후|구강)\s*스프레이")
 _SKIN_FORM_RE = re.compile(
-    r"세럼|앰플|에센스|토너|스킨|크림|로션|마스크팩|마스크\s|클렌징|클렌저|립스틱|립밤|립글로스|"
+    r"세럼|앰플|에센스|토너|스킨|크림|로션|마스크팩|마스크\s|클렌징|클렌저|세안|스크럽|필링|립스틱|립밤|립글로스|"
     r"쿠션|파운데이션|선크림|썬크림|선스틱|자외선|미스트|패드|오일|밤|워시|샴푸|트리트먼트|"
     r"컨디셔너|네일|향수|메이크업|색조|브로우|아이크림|디퓨저")
 
@@ -177,13 +207,17 @@ _LIVING = ["생활", "주방", "청소", "세제", "세탁", "섬유유연제", 
            "증명사진", "렌트", "숙소", "호캉스", "데이트", "놀이", "방탈출", "노래방", "PC방",
            "볼링", "오락", "공방", "체험", "클리닉", "병원", "치과", "한의원"]
 _PET_DIRECT = ["강아지", "고양이", "반려동물", "반려견", "반려묘", "애견", "애묘",
-               "멍냥", "냥이", "댕댕", "댕이", "강쥐", "멍뭉", "캣타워", "캣휴", "배변패드",
-               "사료", "하네스", "목줄", "리드줄", "동물병원"]
+               "멍냥", "냥이", "댕댕", "댕이", "강쥐", "멍뭉", "멍멍", "캣타워", "캣휴", "배변패드",
+               "사료", "하네스", "목줄", "리드줄", "동물병원",
+               "중형견", "소형견", "대형견", "노령견", "견주"]
 _PET_RE = re.compile(
     r"(강아지|고양이|반려|애견|애묘|댕댕|냥이|멍냥|펫).{0,8}(간식|사료|패드|모래|샴푸|미용|용품|옷|장난감)|"
     r"(배변패드|배변판|고양이\s*모래|두부모래|벤토나이트|캣타워|캣그라스|캣휴|하네스|목줄|리드줄|펫푸드)|"
-    r"펫\s?(샵|용품|푸드|프렌즈|시터|호텔|드라이룸|카페|케어|전용|간식|사료|미용|패드|모래|장난감|하우스|보험|약국|용|샴푸|옷|트레이닝|스타일|토이)|"
+    r"펫\s?(샵|용품|푸드|프렌즈|시터|호텔|드라이룸|카페|케어|전용|간식|사료|미용|패드|모래|장난감|하우스|보험|약국|용|샴푸|옷|트레이닝|스타일)|"
+    r"퍼피\s*(?:연어|사료|간식|용품|오리|닭)|"
     r"superdog|puppy|kitten|(?<![a-z])pets?(?![a-z])|(?<![a-z])dogs?(?![a-z])|(?<![a-z])cats?(?![a-z])")
+# 단독 '펫' — 카펫·스니펫·펫토이는 오탐으로 제외
+_PET_BARE_RE = re.compile(r"(?<!카)(?<!니)펫(?!토이)")
 
 
 def contains_reporter(*texts):
@@ -261,7 +295,9 @@ def _is_pet_text(text):
     t = str(text or "").lower()
     if any(k in t for k in _PET_DIRECT):
         return True
-    return bool(_PET_RE.search(t))
+    if _PET_RE.search(t):
+        return True
+    return bool(_PET_BARE_RE.search(t))
 
 
 def is_baby_youth_item(it):
@@ -298,13 +334,21 @@ def is_cat_only_item(it):
 
 
 def excluded_reason(it):
-    """제외 사유('고양이 전용' / '유아·키즈·청소년' / '술·주류(배송형)') — 해당 없으면 빈 문자열."""
+    """제외 사유(고양이 전용·유아·키즈·청소년·술·주류·남성 전용·틱톡 전용·사주·타로·낚시용품) — 해당 없으면 빈 문자열."""
     if is_cat_only_item(it):
         return "고양이 전용"
     if is_baby_youth_item(it):
         return "유아·키즈·청소년"
     if is_alcohol_delivery_item(it):
         return "술·주류(배송형)"
+    if is_male_only_item(it):
+        return "남성 전용"
+    if is_tiktok_only_item(it):
+        return "틱톡 전용"
+    if is_fortune_item(it):
+        return "사주·타로"
+    if is_fishing_item(it):
+        return "낚시용품"
     return ""
 
 
@@ -353,19 +397,141 @@ def is_alcohol_delivery_item(it):
     return False
 
 
+# --------------------------------------------------------------------------
+# 틱톡(TikTok) 전용 제외
+#   · 제목·사이트 조건·채널에 틱톡/tiktok이 있으면서 다른 허용 채널
+#     (blog·clip·insta_feed·insta_reels·youtube)이 없는 캠페인
+#   · 제목상 [틱톡] / 틱톡 전용이면 다른 채널 표기와 상관없이 제외
+# --------------------------------------------------------------------------
+_TIKTOK_RE = re.compile(r"틱톡|tiktok", re.I)
+_TIKTOK_TITLE_ONLY_RE = re.compile(r"\[\s*틱톡\s*\]|틱톡\s*전용|tiktok\s*전용", re.I)
+
+
+def _as_list(v):
+    """raw(콤마 문자열·JSON 문자열)와 campaigns.json(리스트) 모두 리스트로."""
+    if isinstance(v, (list, tuple)):
+        return [str(x) for x in v if str(x).strip()]
+    s = str(v or "").strip()
+    if not s:
+        return []
+    if s.startswith("["):
+        try:
+            parsed = json.loads(s)
+            if isinstance(parsed, list):
+                return [str(x) for x in parsed if str(x).strip()]
+        except Exception:
+            pass
+    return [x.strip() for x in s.split(",") if x.strip()]
+
+
+def is_tiktok_only_item(it):
+    """틱톡 전용 캠페인이면 True."""
+    if not isinstance(it, dict):
+        return False
+    title = str(it.get("title") or "")
+    if _TIKTOK_TITLE_ONLY_RE.search(title):
+        return True
+    cond = " ".join(_as_list(it.get("conditions")))
+    chans = [c.lower() for c in _as_list(it.get("channels"))]
+    hay = " ".join([title, cond, " ".join(chans)])
+    if not _TIKTOK_RE.search(hay):
+        return False
+    # 다른 허용 채널이 하나라도 있으면 유지
+    if any(c in ALL_CHANNELS for c in chans):
+        return False
+    return True
+
+
+# --------------------------------------------------------------------------
+# 남성 전용 제외 — 제목·핵심 제공내역 기준
+#   · 남녀공용·남여공용·남녀·커플·유니섹스·공용·2인·여성과 함께 쓰이면 유지
+#   · 전남·강남·한남·성남 같은 지명, 남자친구 선물, '골프프로(남자)' 같은
+#     사람 성별 설명은 오탐으로 보고 지운 뒤 판단
+# --------------------------------------------------------------------------
+_MALE_KEEP_RE = re.compile(
+    r"남녀\s*공용|남여\s*공용|남녀|남여|커플|유니섹스|unisex|공용|2\s*인|여성|여자|남성\s*/\s*여성|남자\s*/\s*여자|남\s*/\s*여", re.I)
+_MALE_FALSE_FRIEND_RE = re.compile(
+    r"남자\s*친구|(?:프로|강사|모델|디자이너|사장|원장|대표|코치|선생|기사|직원|담당)\s*[\(（]\s*(?:남자|남성)\s*[\)）]"
+    r"|[\(（]\s*(?:남자|남성)\s*[\)）]")
+_MALE_LOCATION_RE = re.compile(
+    r"전남|강남|한남|성남|남구|남동|남양|남원|남해|남산|남대문|남포|남양주|남지|남면|남영")
+_MALE_ONLY_RE = re.compile(
+    r"남성\s*전용|남자\s*전용|남성용|남자용|맨즈|포맨|for\s*men|옴므|homme|"
+    r"전립선|쏘팔메토|남성활력|남성영양제|남성청결제|남성화장품|남자화장품|"
+    r"면도기|전기면도기|쉐이빙|애프터쉐이브|드로즈|남성속옷|남자팬티|남성팬티|"
+    r"넥타이|남성정장|남자향수|남성향수|남자눈썹|남성눈썹|남자왁싱|남성왁싱|"
+    r"남성제모|남자제모|수염|남성|남자", re.I)
+
+
+def is_male_only_item(it):
+    """남성 전용 캠페인이면 True (남녀공용·여성 동반·지명 등은 False)."""
+    if not isinstance(it, dict):
+        return False
+    hay = str(it.get("title") or "") + " " + str(it.get("offer") or "")
+    if not hay.strip():
+        return False
+    if _MALE_KEEP_RE.search(hay):
+        return False
+    cleaned = _MALE_FALSE_FRIEND_RE.sub(" ", hay)
+    cleaned = _MALE_LOCATION_RE.sub(" ", cleaned)
+    return bool(_MALE_ONLY_RE.search(cleaned))
+
+
+# --------------------------------------------------------------------------
+# 사주·신점·타로·운세 / 낚시용품 제외 — 제목·핵심 제공내역 기준
+#   · 타로밀크티·타로버블티 등 음식, 인스타로켓(타로 오탐), 릴스·그릴·드릴·
+#     아크릴·코릴, 찌개·팔찌·모찌 같은 오탐은 잡지 않는다.
+# --------------------------------------------------------------------------
+_FORTUNE_EXCLUDE_RE = re.compile(
+    r"사주(?!소)|(?<!혁)(?<!통)신점|(?<!스)(?<!행)타로(?!\s*(?:밀크티|버블티|라떼|우유|푸딩|빵|케이크|아이스크림|도넛|스무디|음료|차))|"
+    r"(?<!행)운세|점집|(?<!장)(?<!단)(?<!제)(?<!문)점사|무속|부적(?!절|합|격|정|응|임)|작명|궁합")
+_FISHING_EXCLUDE_RE = re.compile(
+    r"낚시|낚싯대|낚시대|(?<![가-힣a-z])릴(?![가-힣a-z])|(?<![가-힣a-z])찌(?![가-힣a-z])|"
+    r"(?<![글블크])루어|미끼|떡밥|피싱|바다낚시|민물낚시|낚시용품|낚시장비")
+
+
+def is_fortune_item(it):
+    """사주·신점·타로·운세 캠페인이면 True (타로밀크티 음식·인스타로켓 오탐 제외)."""
+    if not isinstance(it, dict):
+        return False
+    hay = str(it.get("title") or "") + " " + str(it.get("offer") or "")
+    return bool(_FORTUNE_EXCLUDE_RE.search(hay))
+
+
+def is_fishing_item(it):
+    """낚시·낚시용품 캠페인이면 True (릴스·그릴·드릴·아크릴·찌개 같은 오탐 제외)."""
+    if not isinstance(it, dict):
+        return False
+    hay = str(it.get("title") or "") + " " + str(it.get("offer") or "")
+    return bool(_FISHING_EXCLUDE_RE.search(hay))
+
+
+def _has_health_hit(t):
+    if any(kw.lower() in t for kw in _HEALTH):
+        return True
+    if _HEALTH_LATIN_RE.search(t):
+        return True
+    return bool(_HEALTH_ENZYME_RE.search(t))
+
+
 def classify_category(*texts):
     t = " ".join([str(x) for x in texts if x]).lower()
     if not t:
         return "기타"
-    # 1) 반려동물 (pet keywords take precedence over food/living/beauty)
-    if _PET_RE.search(t) or any(k in t for k in _PET_DIRECT):
+    # 1) 반려동물 최우선 (강아지·고양이 겸용 영양제·유산균·간식도 무조건 반려동물)
+    if _is_pet_text(t):
         return "반려동물"
-    # 2) 건기식 (supplements), unless it is clearly a skincare product
-    health_hits = [kw for kw in _HEALTH if kw.lower() in t]
-    if health_hits:
+    # 2) 먹는 영양제가 아닌 오탐: 식물영양제·비료 → 생활, 바르는 영양제·큐티클 → 뷰티
+    if _PLANT_FERT_RE.search(t):
+        return "생활"
+    if _TOPICAL_SUPP_RE.search(t):
+        return "뷰티"
+    # 3) 사람이 먹는 영양제·보조제·건기식 — 화장품(바르는 제품)·구강용품은 제외
+    if _has_health_hit(t):
         if not (_SKIN_FORM_RE.search(t) and any(kw.lower() in t for kw in _BEAUTY)):
-            return "건기식"
-    # 3) score the rest
+            if not _ORAL_CARE_RE.search(t):
+                return "영양제"
+    # 4) score the rest
     scores = {"뷰티": 0, "식품": 0, "패션": 0, "생활": 0, "기타": 0}
     for kw in _BEAUTY:
         if kw.lower() in t:
@@ -463,9 +629,16 @@ def make_item(site, ext_id, title, offer="", price="", big="delivery", region=""
         title = offer[:60]
     chans = []
     for c in (channels or []):
-        if c in ALL_CHANNELS and c not in chans:
+        if c in RAW_CHANNELS and c not in chans:
             chans.append(c)
-    cat = category or classify_category(title, offer)
+    derived = classify_category(title, offer)
+    _hay = (title + " " + offer).lower()
+    # 사람이 먹는 영양제·반려동물(최우선)·비료→생활·바르는 영양제→뷰티는
+    # 사이트가 준 카테고리보다 이 규칙을 우선한다.
+    if derived in ("영양제", "반려동물") or _PLANT_FERT_RE.search(_hay) or _TOPICAL_SUPP_RE.search(_hay):
+        cat = derived
+    else:
+        cat = category or derived
     vk = compute_visit_kind(big, region, title, offer)
     conds = []
     if conditions:
@@ -517,6 +690,8 @@ def norm_channels_from_text(text):
         out.append(CLIP)
     if "유튜브" in t or "youtube" in t.lower() or "쇼츠" in t or "shorts" in t.lower():
         out.append(YT)
+    if "틱톡" in t or "tiktok" in t.lower():
+        out.append(TIKTOK)
     return out
 
 
@@ -584,7 +759,7 @@ _POPO_CS = {
 _POPO_CT = {"BEAUTY": "뷰티", "FASHION": "패션", "RESTAURANT": "식품", "CAFE": "식품",
             "FOOD": "식품", "LIFE": "생활", "ROOMS": "생활", "LEISURE": "생활", "ETC": "기타",
             "PET": "반려동물", "ANIMAL": "반려동물", "BABY": "생활",
-            "HEALTH": "건기식", "HEALTH_FOOD": "건기식", "SUPPLEMENT": "건기식"}
+            "HEALTH": "영양제", "HEALTH_FOOD": "영양제", "SUPPLEMENT": "영양제"}
 
 
 def _popomon_page(off):
@@ -783,7 +958,7 @@ def fetch_tble(today):
         cat = None
         catmap = {"뷰티샵": "뷰티", "에스테틱/피부": "뷰티", "화장품/코스메틱": "뷰티", "네일/속눈썹": "뷰티",
                   "헤어샵/미용실": "뷰티", "뷰티": "뷰티", "식품": "식품", "한식": "식품", "카페/디저트": "식품",
-                  "건강식품": "건기식", "건기식": "건기식", "영양제": "건기식", "맛집": "식품",
+                  "건강식품": "영양제", "건기식": "영양제", "영양제": "영양제", "맛집": "식품",
                   "생활": "생활", "주방용품": "생활", "기타패션": "패션", "패션": "패션",
                   "신발/가방": "패션", "도서": "생활", "키즈": "생활", "키즈카페/놀이": "생활",
                   "반려동물": "반려동물", "반려동물 서비스(호텔/미용)": "반려동물"}
@@ -1373,11 +1548,11 @@ def _cr_parse_cards(h, page_kind):
         region = ""
         for tok in toks:
             t = tok.strip()
-            if t in ("뷰티", "패션", "식품", "생활", "기타", "유아", "반려동물", "건기식", "건강식품", "서비스", "여가"):
-                if t in ("뷰티", "패션", "식품", "생활", "반려동물", "건기식"):
+            if t in ("뷰티", "패션", "식품", "생활", "기타", "유아", "반려동물", "건기식", "건강식품", "영양제", "서비스", "여가"):
+                if t in ("뷰티", "패션", "식품", "생활", "반려동물"):
                     cat = t
-                elif t == "건강식품":
-                    cat = "건기식"
+                elif t in ("건기식", "건강식품", "영양제"):
+                    cat = "영양제"
                 elif t == "유아":
                     cat = "생활"
                 continue
