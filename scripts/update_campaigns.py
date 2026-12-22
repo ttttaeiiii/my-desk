@@ -5,6 +5,7 @@ Each ``fetch_<site>(today)`` returns a list of normalized item dicts for
 campaigns whose application deadline is today (D-0) or tomorrow (D-1), Asia/Seoul.
 결과는 ``data/campaigns.json`` 으로 덮어쓴다 (지난 마감 건은 매 실행마다 완전히 사라짐).
 기자단과 일반 타지역 방문형은 저장 단계에서 완전히 제외한다.
+유아·육아·키즈·청소년 전용, 고양이 전용, 배송형 술·주류도 정규화 단계에서 제외한다.
 """
 import os
 import re
@@ -198,6 +199,158 @@ def is_reporter_item(it):
     if isinstance(cond, (list, tuple)):
         cond = " ".join([str(x) for x in cond])
     return contains_reporter(it.get("title"), it.get("offer"), it.get("keywords"), cond)
+
+
+# --------------------------------------------------------------------------
+# 제외 대상 — 유아·육아·출산·키즈·청소년·학생 전용 / 고양이 전용
+#   · 제목 + 핵심 제공내역(offer)만 본다. 조건·키워드·상세글의 곁문구는 보지 않는다.
+#   · 일반 화장품·색상·향 표현(베이비핑크·베이비파우더·아기피부 등)과
+#     "아이들도 좋아하는"·"온가족/유아 안심" 같은 안전성 문구는 제외 판단에 쓰지 않는다.
+#   · 반려동물(강아지·고양이 공용 포함) 캠페인은 유아·키즈 문구가 있어도 유지한다.
+#   · '학원' 단독은 제외하지 않는다 — 초등·키즈 같은 학생 표현이 성인 가능 신호 없이 함께 있을 때만 제외.
+#   · 술·주류는 배송형(big == 'delivery')에만 적용한다 (방문형·구매형은 유지).
+# --------------------------------------------------------------------------
+
+# 색상·향 이름으로 쓰이는 '베이비~' / 화장품 표현은 지운 뒤 판단
+_BABY_FALSE_FRIENDS_RE = re.compile(
+    r"베이비\s*(?:핑크|블루|파우더|페이스|블라썸|로션\s*향|로션향|크림\s*향|크림향|향|오일\s*향|코튼\s*향)"
+    r"|아기\s*피부(?:에|에도|용|를)?")
+# "아이들도 좋아하는" · "온가족/유아 안심" 같은 단순 안전성 문구
+_SAFE_PHRASE_RE = re.compile(
+    r"(?:온\s*가족|온가족|아이들|아이|아기|유아|어린이|키즈)\s*(?:도|이|가|은|는)?\s*"
+    r"(?:안심|좋아하는|좋아해요|안전한|안전하게|쓸\s*수\s*있는|사용할\s*수\s*있는|가능한)")
+
+# 유아·육아·출산·키즈·청소년·학생 전용 (제목·핵심 제공내역 중심 · '학원' 단독은 제외하지 않음)
+_BABY_PATTERNS = [
+    r"유아", r"영유아", r"신생아", r"기저귀", r"분유", r"이유식", r"젖병", r"유모차", r"카시트",
+    r"육아", r"출산", r"임산부", r"임신", r"태교", r"어린이", r"유치원", r"어린이집",
+    r"키즈", r"주니어", r"아동", r"베이비", r"청소년",
+    r"초등", r"중등", r"중학", r"고등(?!어)", r"수능", r"입시", r"내신", r"수험생",
+    r"학부모", r"방과후", r"독서실", r"스터디카페", r"보습학원", r"논술", r"영재",
+    r"아기(?!자기)", r"산모", r"산후(?!기)", r"산전(?!시|수)",
+    r"우리아이", r"아이를\s*위한", r"아기를\s*위한", r"성장기\s*아이", r"몬테소리", r"동화책",
+    r"돌잔치", r"돌잡이", r"백일\s*(?:상|잔치|선물|사진)",
+]
+# 학원·학습 캠페인에서 성인도 가능한 표현이 함께 있으면 유지
+_ADULT_SIGNAL_RE = re.compile(r"성인|직장인|대학생|누구나|전연령|초보")
+_ACADEMY_RE = re.compile(r"학원|학습")
+# 사주·타로·운세 상품의 '임신시기' 같은 선택지 문구는 유아 캠페인이 아님
+_FORTUNE_RE = re.compile(r"사주|타로|운세|신년운세")
+_FORTUNE_SAFE_PATS = (r"임신", r"출산", r"태교")
+
+# 고양이 전용 (강아지 단어가 하나라도 함께 있으면 공용으로 보고 유지)
+_CAT_ONLY_PATTERNS = [
+    r"고양이", r"냥이", r"냥냥", r"반려묘", r"애묘", r"캣타워", r"캣휠", r"캣닢", r"캣그라스",
+    r"캣스틱", r"캣츠(?!\s*아이)", r"락토캣츠", r"츄르", r"집사(?!람|님)", r"묘용", r"노령묘",
+    r"길냥이", r"캣맘", r"냥줍", r"고양이\s*(?:모래|사료|간식|장난감|샴푸|옷|하네스|캣타워)",
+]
+_DOG_PATTERNS = [
+    r"강아지", r"반려견", r"멍멍", r"멍뭉", r"댕댕", r"댕이", r"강쥐", r"견용", r"애견", r"도그",
+    r"퍼피", r"puppy", r"(?<![a-z])dogs?(?![a-z])", r"견주", r"멍냥", r"superdog",
+]
+
+
+def _strip_false_friends(text):
+    t = str(text or "")
+    t = _BABY_FALSE_FRIENDS_RE.sub(" ", t)
+    t = _SAFE_PHRASE_RE.sub(" ", t)
+    return t
+
+
+def _is_pet_text(text):
+    t = str(text or "").lower()
+    if any(k in t for k in _PET_DIRECT):
+        return True
+    return bool(_PET_RE.search(t))
+
+
+def is_baby_youth_item(it):
+    """유아·육아·출산·키즈·청소년·학생 전용 캠페인이면 True."""
+    if not isinstance(it, dict):
+        return False
+    title = _strip_false_friends(it.get("title"))
+    offer = _strip_false_friends(it.get("offer"))
+    hay = title + " " + offer
+    if not hay.strip():
+        return False
+    # 반려동물 캠페인(강아지·고양이 공용 포함)은 유아·키즈 문구가 있어도 유지
+    if it.get("category") == "반려동물" or _is_pet_text(hay):
+        return False
+    for pat in _BABY_PATTERNS:
+        if not re.search(pat, hay):
+            continue
+        if pat in _FORTUNE_SAFE_PATS and _FORTUNE_RE.search(title):
+            continue
+        if _ACADEMY_RE.search(hay) and _ADULT_SIGNAL_RE.search(hay):
+            continue
+        return True
+    return False
+
+
+def is_cat_only_item(it):
+    """고양이 전용 캠페인이면 True (강아지·고양이 공용은 False)."""
+    if not isinstance(it, dict):
+        return False
+    hay = str(it.get("title") or "") + " " + str(it.get("offer") or "")
+    if any(re.search(p, hay) for p in _DOG_PATTERNS):
+        return False
+    return any(re.search(p, hay) for p in _CAT_ONLY_PATTERNS)
+
+
+def excluded_reason(it):
+    """제외 사유('고양이 전용' / '유아·키즈·청소년' / '술·주류(배송형)') — 해당 없으면 빈 문자열."""
+    if is_cat_only_item(it):
+        return "고양이 전용"
+    if is_baby_youth_item(it):
+        return "유아·키즈·청소년"
+    if is_alcohol_delivery_item(it):
+        return "술·주류(배송형)"
+    return ""
+
+
+# --------------------------------------------------------------------------
+# 술·주류 제외 — big == 'delivery'(배송형)에만 적용
+#   · 방문형(visit)·구매형(purchase)은 포차·이자카야·주점·술 포함 식당이라도 절대 제외하지 않는다.
+#   · 오탐 방지: 시술·수술·기술·예술·미술·마술·화술·서술·진술·술술·술래,
+#     논알콜·무알콜·제로알콜, 와인색·와인컬러, '전주점' 같은 지점명의 '주점',
+#     '주류 별도·주류 주문시 추가금' 같은 주의 문구, '음료 또는 소주 1병 택1' 같은 음료 선택.
+# --------------------------------------------------------------------------
+_ALCOHOL_FALSE_FRIENDS_RE = re.compile(
+    r"(?:논|무|제로)\s*(?:알코올|알콜)\s*[가-힣A-Za-z]{0,6}|"
+    r"와인\s*(?:색|색상|컬러)|"
+    r"(?:시술|수술|기술|예술|미술|마술|화술|서술|진술|술술|술래)")
+_ALCOHOL_CAUTION_RE = re.compile(
+    r"(?:주류|술|맥주|소주|와인|하이볼)[^)\]]{0,24}?(?:별도|부담|추가금|추가\s?요금|불포함|제외)")
+_ALCOHOL_CHOICE_RE = re.compile(
+    r"(?:음료|콜라|사이다|주스|탄산|에이드)[^,.;/\n]{0,18}(?:또는|or|택\s?1|중\s?택|선택)")
+_ALCOHOL_VENUE_PATTERNS = [
+    r"포차", r"술집", r"(?<![가-힣])주점", r"요리주점", r"이자카야", r"오뎅바", r"와인바",
+    r"칵테일바", r"위스키바", r"루프탑바", r"호프집", r"호프(?![가-힣])", r"맥주집", r"선술집",
+]
+_ALCOHOL_PRODUCT_PATTERNS = [
+    r"소주", r"맥주", r"생맥주", r"수제맥주", r"크래프트\s?비어", r"와인", r"샴페인",
+    r"스파클링\s?와인", r"위스키", r"하이볼", r"막걸리", r"동동주", r"전통주", r"증류주",
+    r"사케(?!\s?동)", r"고량주", r"보드카", r"데킬라", r"진토닉", r"칵테일", r"리큐르",
+    r"주류", r"혼술", r"(?<![시수기예미마화서진술])술(?![술래])",
+]
+
+
+def is_alcohol_delivery_item(it):
+    """배송형(big == 'delivery')의 술·주류·술집 캠페인이면 True. 방문형·구매형은 항상 False."""
+    if not isinstance(it, dict):
+        return False
+    if str(it.get("big") or "") != "delivery":
+        return False
+    hay = str(it.get("title") or "") + " " + str(it.get("offer") or "")
+    hay = _ALCOHOL_FALSE_FRIENDS_RE.sub(" ", hay)
+    hay = _ALCOHOL_CAUTION_RE.sub(" ", hay)
+    if any(re.search(p, hay) for p in _ALCOHOL_VENUE_PATTERNS):
+        return True
+    if any(re.search(p, hay) for p in _ALCOHOL_PRODUCT_PATTERNS):
+        if _ALCOHOL_CHOICE_RE.search(hay):
+            return False
+        return True
+    return False
 
 
 def classify_category(*texts):
@@ -1950,6 +2103,8 @@ def enrich_details(items):
 # ==========================================================================
 
 CH_NAMES = {BLOG: "블로그", CLIP: "클립", IF: "인스타 피드", IR: "인스타 릴스", YT: "유튜브"}
+# 이번 수집에서 제외된 캠페인 (사유별) — main() 요약 로그에 같이 찍는다
+EXCLUDED = []
 
 
 def _is_visible(it):
@@ -2003,6 +2158,7 @@ def collect(today):
 def build_items(today, raw):
     want_iso = _want_iso(today)
     seen = {}
+    EXCLUDED.clear()
     for it in raw:
         dl = str(it.get("deadline") or "")
         d = dl[:10]
@@ -2012,11 +2168,21 @@ def build_items(today, raw):
             continue
         if not _is_visible(it):
             continue
+        reason = excluded_reason(it)
+        if reason:
+            EXCLUDED.append({"key": it.get("key"), "reason": reason,
+                             "title": it.get("title") or "", "site": it.get("site") or ""})
+            continue
         key = it["key"]
         if key in seen:
             continue
         seen[key] = it
     items = list(seen.values())
+    if EXCLUDED:
+        by_reason = {}
+        for x in EXCLUDED:
+            by_reason[x["reason"]] = by_reason.get(x["reason"], 0) + 1
+        sys.stderr.write("[exclude] %d items %s\n" % (len(EXCLUDED), by_reason))
 
     detail_map = enrich_details(items)
 
@@ -2096,7 +2262,7 @@ def main():
         len(items), by_day, by_big, by_cat, req_n, time.time() - t0,
         out_path, os.path.getsize(out_path) / 1024.0))
     print(json.dumps({"total": len(items), "by_day": by_day, "by_big": by_big,
-                      "by_cat": by_cat, "reqs": req_n}, ensure_ascii=False))
+                      "by_cat": by_cat, "reqs": req_n, "excluded": len(EXCLUDED)}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
