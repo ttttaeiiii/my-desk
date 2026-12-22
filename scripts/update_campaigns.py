@@ -6,7 +6,8 @@ campaigns whose application deadline is today (D-0) or tomorrow (D-1), Asia/Seou
 결과는 ``data/campaigns.json`` 으로 덮어쓴다 (지난 마감 건은 매 실행마다 완전히 사라짐).
 기자단과 일반 타지역 방문형은 저장 단계에서 완전히 제외한다.
 유아·육아·키즈·청소년 전용, 고양이 전용, 배송형 술·주류, 남성 전용, 틱톡 전용,
-사주·신점·타로·운세, 낚시용품도 정규화 단계에서 제외한다.
+사주·신점·타로·운세, 낚시용품, 제품제공 가치가 1만 원 이하인 캠페인(반려동물 제외)도
+정규화 단계에서 제외한다.
 카테고리는 반려동물 최우선 · 사람이 먹는 영양제(구 건기식) · 기타 순으로 판정한다.
 """
 import os
@@ -216,6 +217,12 @@ _PET_RE = re.compile(
     r"펫\s?(샵|용품|푸드|프렌즈|시터|호텔|드라이룸|카페|케어|전용|간식|사료|미용|패드|모래|장난감|하우스|보험|약국|용|샴푸|옷|트레이닝|스타일)|"
     r"퍼피\s*(?:연어|사료|간식|용품|오리|닭)|"
     r"superdog|puppy|kitten|(?<![a-z])pets?(?![a-z])|(?<![a-z])dogs?(?![a-z])|(?<![a-z])cats?(?![a-z])")
+# 반려동물 간식(트릿·덴탈껌 등) — '베로 동결건조 닭가슴살 트릿'처럼 동물 단어 없이 제품명만 있는 경우 보강
+#   · '동결건조 과일칩'·'동결건조 블럭국'·'동결건조 캡슐' 같은 사람 제품은 '트릿'이 없어 걸리지 않는다.
+_PET_TREAT_RE = re.compile(
+    r"(?:동결건조|냉동건조|수제|자연)\s*[가-힣A-Za-z0-9]{0,10}\s*트릿|"
+    r"(?:강아지|고양이|반려|애견|애묘|댕댕|냥이|멍냥|펫|퍼피)\s*[가-힣A-Za-z0-9]{0,10}\s*트릿|"
+    r"(?:강아지|고양이|반려|애견|애묘|댕댕|냥이|멍냥|펫|퍼피|개)\s*껌|덴탈\s*껌|덴탈츄")
 # 단독 '펫' — 카펫·스니펫·펫토이는 오탐으로 제외
 _PET_BARE_RE = re.compile(r"(?<!카)(?<!니)펫(?!토이)")
 
@@ -297,6 +304,8 @@ def _is_pet_text(text):
         return True
     if _PET_RE.search(t):
         return True
+    if _PET_TREAT_RE.search(t):
+        return True
     return bool(_PET_BARE_RE.search(t))
 
 
@@ -334,7 +343,7 @@ def is_cat_only_item(it):
 
 
 def excluded_reason(it):
-    """제외 사유(고양이 전용·유아·키즈·청소년·술·주류·남성 전용·틱톡 전용·사주·타로·낚시용품) — 해당 없으면 빈 문자열."""
+    """제외 사유(고양이 전용·유아·키즈·청소년·술·주류·남성 전용·틱톡 전용·사주·타로·낚시용품·제품제공 1만원 이하) — 해당 없으면 빈 문자열."""
     if is_cat_only_item(it):
         return "고양이 전용"
     if is_baby_youth_item(it):
@@ -349,6 +358,8 @@ def excluded_reason(it):
         return "사주·타로"
     if is_fishing_item(it):
         return "낚시용품"
+    if is_low_price_item(it):
+        return "제품제공 1만원 이하"
     return ""
 
 
@@ -504,6 +515,111 @@ def is_fishing_item(it):
         return False
     hay = str(it.get("title") or "") + " " + str(it.get("offer") or "")
     return bool(_FISHING_EXCLUDE_RE.search(hay))
+
+
+# --------------------------------------------------------------------------
+# 제품제공 금액 1만 원 이하 제외 (반려동물 예외)
+#   · 원/₩·만원·천원 금액은 실제 제품가·지원금으로 본다.
+#   · `P`(포인트)만 있는 price는 링블포인트 같은 보너스 리워드일 수 있어 그대로
+#     제품가로 쓰지 않고 offer(제공내역)의 원 금액을 확인한다.
+#     - offer에 금액이 있으면 그 금액 기준 (예: "13만원 상당 골프레슨" → 유지)
+#     - offer에도 금액이 없으면 가격 미제공 → 유지
+#     - 단 제공내역 자체가 포인트인 경우("1,000 포인트", "포인트 지급")는 포인트 가치로 본다
+#   · 범위 표기("5,000원~20,000원")는 금액 최댓값 기준: 최댓값 <= 10,000 제외,
+#     최댓값 > 10,000 유지. (예: "5,000원~10,000원" 제외, "5,000원~20,000원" 유지)
+#   · 가격이 없거나 0원·파싱 불가 → 유지.
+#   · category == "반려동물"(또는 반려동물 문구) → 금액과 상관없이 무조건 유지.
+# --------------------------------------------------------------------------
+_LOW_PRICE_MAX = 10000
+_NUM_TOKEN = r"\d[\d,]*(?:\.\d+)?"
+_MAN_WON_RE = re.compile(
+    r"(?P<man>" + _NUM_TOKEN + r")\s*만(?:\s*(?P<cheon>" + _NUM_TOKEN + r")\s*천)?\s*원")
+_CHEON_WON_RE = re.compile(r"(?P<cheon>" + _NUM_TOKEN + r")\s*천\s*원")
+_WON_RE = re.compile(r"(?:₩\s*)?(?P<num>" + _NUM_TOKEN + r")\s*원")
+_POINT_RE = re.compile(
+    r"(?:(?<![A-Za-z])P\s*(?P<p1>\d[\d,]*)|(?P<p2>\d[\d,]*)\s*[Pp](?![A-Za-z])|"
+    r"(?P<p3>\d[\d,]*)\s*포인트)")
+_BARE_NUM_RE = re.compile(r"\d[\d,]*")
+
+
+def _price_amounts(text, allow_bare_price=False):
+    """문자열에서 (원 금액 목록, 포인트 금액 목록) 추출.
+
+    원/₩·만원·천원은 원 금액, P/포인트는 포인트로 본다.
+    allow_bare_price=True 면 단위 없는 숫자도 원 금액으로 본다(price 필드용)."""
+    s = str(text or "")
+    won, pts = [], []
+    if not s.strip():
+        return won, pts
+
+    def _num(x):
+        try:
+            return float(str(x).replace(",", "").rstrip(","))
+        except (TypeError, ValueError):
+            return None
+
+    for m in _MAN_WON_RE.finditer(s):
+        v = _num(m.group("man"))
+        if v is None:
+            continue
+        total = v * 10000
+        if m.group("cheon"):
+            c = _num(m.group("cheon"))
+            if c is not None:
+                total += c * 1000
+        won.append(int(round(total)))
+    for m in _CHEON_WON_RE.finditer(s):
+        v = _num(m.group("cheon"))
+        if v is not None:
+            won.append(int(round(v * 1000)))
+    for m in _WON_RE.finditer(s):
+        v = _num(m.group("num"))
+        if v is not None:
+            won.append(int(round(v)))
+    for m in _POINT_RE.finditer(s):
+        v = _num(m.group("p1") or m.group("p2") or m.group("p3"))
+        if v is not None:
+            pts.append(int(round(v)))
+    if allow_bare_price and not won and not pts:
+        for m in _BARE_NUM_RE.finditer(s):
+            v = _num(m.group(0))
+            if v is not None:
+                won.append(int(round(v)))
+    return won, pts
+
+
+def _provision_value(it):
+    """제품제공 가치(원) — 가격 정보가 없거나 파악 불가면 None."""
+    if not isinstance(it, dict):
+        return None
+    price = str(it.get("price") or "")
+    won, pts = _price_amounts(price, allow_bare_price=True)
+    if won:
+        return max(won)
+    if pts:
+        offer = str(it.get("offer") or "")
+        owon, _ = _price_amounts(offer)
+        if owon:
+            return max(owon)
+        # 제공내역 자체가 포인트인 캠페인("1,000 포인트", "포인트 지급")만 포인트 가치로 본다.
+        # 그 외(예: "윤곽관리" + 링블포인트 4,000P)는 보너스 리워드일 뿐이라 가격 미제공 → 유지.
+        if "포인트" in offer:
+            return max(pts)
+        return None
+    return None
+
+
+def is_low_price_item(it):
+    """제품제공 가치가 1만 원 이하(0 < 금액 <= 10,000)인 비반려동물 캠페인이면 True."""
+    if not isinstance(it, dict):
+        return False
+    if it.get("category") == "반려동물":
+        return False
+    hay = str(it.get("title") or "") + " " + str(it.get("offer") or "")
+    if _is_pet_text(hay):
+        return False
+    amt = _provision_value(it)
+    return amt is not None and 0 < amt <= _LOW_PRICE_MAX
 
 
 def _has_health_hit(t):
