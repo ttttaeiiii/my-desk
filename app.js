@@ -20390,12 +20390,14 @@
   var KC_SORTS = [['applicants', '신청 적은순'], ['deadline', '마감순'], ['site', '사이트순'], ['new', '최신순']];
   var KC_BIGS = ['all', 'delivery', 'visit', 'purchase'];
   var KC_FILTER_KEY = 'kero_camp_filters';
+  var KC_PAGE = 20;
 
   var kcData = null, kcExtra = null;
   var kcAll = [], kcSites = [], kcSiteOrder = {};
   var kcLoading = false, kcLoaded = false, kcRequested = false, kcErr = '';
   var kcFilter = { big: 'all', date: 'all', visit: 'all', channel: 'all', category: 'all', platform: 'all', sort: 'applicants' };
   var kcOpenDD = '', kcDetailKey = '', kcHistPushed = false;
+  var kcLimit = KC_PAGE;
   var kcScrollTop = 0, kcBarScroll = 0, kcRestoreScroll = false, kcScrollT = 0, kcScrollBound = false;
   kcFilterRestore();
 
@@ -20501,6 +20503,7 @@
     });
     var seen = {};
     kcAll = [];
+    kcLimit = KC_PAGE;
     function addAll(src, extraFlag) {
       if (!src || !Array.isArray(src.items)) return;
       src.items.forEach(function (raw) {
@@ -20655,7 +20658,7 @@
       + '<span class="kc-dd-v"><b class="kc-dd-t">' + esc(cur.label) + '</b>'
       + (typeof cur.count === 'number' ? '<em class="kc-dd-n">' + cur.count + '</em>' : '')
       + '</span>'
-      + '<i class="kc-dd-c" aria-hidden="true">▾</i></button>';
+      + '</button>';
   }
 
   /* 메뉴는 가로 스크롤 컨테이너 밖(body 끝)에 fixed로 띄워 어느 버튼에서도 잘리지 않게 */
@@ -20727,6 +20730,43 @@
     } catch (e) { /* 무시 */ }
     kcDdPaint();
   }
+  /* PC 마우스로 가로 필터 바를 잡고 좌우로 끌어 스크롤 (터치는 기존처럼 브라우저 스크롤 그대로) */
+  var kcDragJust = false, kcDragClearT = 0;
+  function kcDragBind(bar) {
+    bar.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      if (bar.scrollWidth <= bar.clientWidth + 1) return;
+      var st = { x: e.clientX, left: bar.scrollLeft, moved: false, pid: e.pointerId };
+      function kcMove(ev) {
+        if (ev.pointerId !== st.pid) return;
+        var dx = ev.clientX - st.x;
+        if (!st.moved) {
+          if (Math.abs(dx) < 5) return;
+          st.moved = true;
+          bar.classList.add('dragging');
+          try { document.body.classList.add('kc-dragging'); } catch (e0) { /* 무시 */ }
+        }
+        if (ev.cancelable) ev.preventDefault();
+        bar.scrollLeft = st.left - dx;
+      }
+      function kcEnd(ev) {
+        if (ev && ev.pointerId !== undefined && ev.pointerId !== st.pid) return;
+        window.removeEventListener('pointermove', kcMove);
+        window.removeEventListener('pointerup', kcEnd);
+        window.removeEventListener('pointercancel', kcEnd);
+        bar.classList.remove('dragging');
+        try { document.body.classList.remove('kc-dragging'); } catch (e1) { /* 무시 */ }
+        if (st.moved) {
+          kcDragJust = true;
+          if (kcDragClearT) window.clearTimeout(kcDragClearT);
+          kcDragClearT = window.setTimeout(function () { kcDragJust = false; kcDragClearT = 0; }, 300);
+        }
+      }
+      window.addEventListener('pointermove', kcMove, { passive: false });
+      window.addEventListener('pointerup', kcEnd);
+      window.addEventListener('pointercancel', kcEnd);
+    });
+  }
   /* 체험단 화면을 다시 그린 뒤 — 가로 필터 바 스크롤·목록 스크롤·열린 메뉴를 되살려요 */
   function kcAfterRender() {
     var host = kkPopHost();
@@ -20738,6 +20778,7 @@
         kcBarScroll = bar.scrollLeft;
         kcScrollSaveSoon();
       }, { passive: true });
+      kcDragBind(bar);
     }
     if (kcRestoreScroll && kcLoaded) { host.body.scrollTop = kcScrollTop || 0; kcRestoreScroll = false; }
     kcScrollBind();
@@ -20870,12 +20911,25 @@
     root += kcFilterGridHtml();
     var list = kcAll.filter(function (it) { return kcMatch(it, kcFilter); });
     list = kcSortList(list);
+    /* 펼쳐 둔 카드가 20개 밖이면 그 카드까지 보이도록 20 단위로 끌어올려요 */
+    if (kcDetailKey) {
+      for (var di = 0; di < list.length; di++) {
+        if (list[di].key === kcDetailKey) {
+          if (di >= kcLimit) kcLimit = Math.ceil((di + 1) / KC_PAGE) * KC_PAGE;
+          break;
+        }
+      }
+    }
     if (!list.length) {
       root += '<div class="kc-empty">조건에 맞는 체험단이 없어요</div>';
     } else {
+      var shown = list.slice(0, kcLimit);
       root += '<div class="kc-list">';
-      list.forEach(function (it) { root += kcCardHtml(it); });
+      shown.forEach(function (it) { root += kcCardHtml(it); });
       root += '</div>';
+      if (shown.length < list.length) {
+        root += '<button type="button" class="kc-more" data-camp="more">더보기<em>' + shown.length + ' / ' + list.length + '</em></button>';
+      }
     }
     root += '</div>';
     return root;
@@ -20963,6 +21017,15 @@
     try { kkPopRender(); } catch (e2) { /* 무시 */ }
   }
 
+  /* 드래그 직후의 click 한 번만 막아요 — 드롭다운이 잘못 열리지 않게 */
+  document.addEventListener('click', function (e) {
+    if (!kcDragJust) return;
+    kcDragJust = false;
+    if (kcDragClearT) { window.clearTimeout(kcDragClearT); kcDragClearT = 0; }
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+
   document.addEventListener('click', function (e) {
     var el = e.target && e.target.closest ? e.target.closest('[data-camp]') : null;
     if (!el) {
@@ -20976,6 +21039,7 @@
       kcFilter.big = el.getAttribute('data-big') || 'all';
       if (kcFilter.big !== 'visit') kcFilter.visit = 'all';
       kcOpenDD = '';
+      kcLimit = KC_PAGE;
       kcFilterSave();
       if (kcHistPushed) { kcHistPushed = false; pendingPop++; try { window.history.back(); } catch (e0) { pendingPop--; } }
       try { kkPopRender(); } catch (e1) { /* 무시 */ }
@@ -20985,9 +21049,15 @@
     if (act === 'opt') {
       var dd = el.getAttribute('data-dd');
       if (dd && kcFilter.hasOwnProperty(dd)) kcFilter[dd] = el.getAttribute('data-val') || 'all';
+      kcLimit = KC_PAGE;
       kcFilterSave();
       kcCloseOverlay();
       try { kkPopRender(); } catch (e3) { /* 무시 */ }
+      return;
+    }
+    if (act === 'more') {
+      kcLimit += KC_PAGE;
+      try { kkPopRender(); } catch (e4) { /* 무시 */ }
       return;
     }
     if (act === 'hide') { e.stopPropagation(); kcHide(el.getAttribute('data-key')); return; }

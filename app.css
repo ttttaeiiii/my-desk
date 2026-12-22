@@ -7107,14 +7107,18 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .kc-filters{
   display:flex;flex-wrap:nowrap;align-items:stretch;gap:5px;min-width:0;
   overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;
-  scrollbar-width:none;-ms-overflow-style:none;
+  scrollbar-width:none;-ms-overflow-style:none;cursor:grab;
+  user-select:none;-webkit-user-select:none;
   padding:1px 1px 5px;margin:0 -1px;scroll-snap-type:x proximity;
 }
 .kc-filters::-webkit-scrollbar{display:none}
+.kc-filters.dragging{cursor:grabbing;scroll-snap-type:none}
+.kc-filters.dragging .kc-dd{transform:none}
+body.kc-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .kc-dd{
-  flex:0 0 auto;position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;
-  align-items:center;column-gap:4px;min-width:92px;min-height:47px;
-  padding:5px 8px 5px 10px;border-radius:12px;text-align:left;scroll-snap-align:start;
+  flex:0 0 auto;position:relative;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;
+  align-items:center;min-width:84px;min-height:47px;
+  padding:5px 10px;border-radius:12px;text-align:left;scroll-snap-align:start;
   background:#fff;box-shadow:inset 0 0 0 1.3px rgba(150,120,214,.26),0 3px 9px rgba(108,95,212,.07);
   transition:box-shadow .15s ease,background .15s ease,transform .1s ease;
 }
@@ -7126,8 +7130,6 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .kc-dd-t{font-size:12.5px;font-weight:900;color:#4c4356;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kc-dd.set .kc-dd-t{color:#5a4380}
 .kc-dd-n{flex:0 0 auto;font-style:normal;padding:0 5px;border-radius:999px;font-size:10px;font-weight:900;line-height:1.55;color:#6f5bc4;background:#f0ebff;font-variant-numeric:tabular-nums}
-.kc-dd-c{grid-column:2;grid-row:1 / span 2;align-self:center;font-style:normal;font-size:9px;color:#a893a8;transition:transform .15s ease}
-.kc-dd.on .kc-dd-c{transform:rotate(180deg);color:#6c5fd4}
 
 .kc-dd-pop[hidden]{display:none}
 .kc-dd-back{position:fixed;inset:0;z-index:14500;background:transparent}
@@ -7222,3 +7224,13 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .kc-cond.req.req-video{color:#a63d63;background:linear-gradient(180deg,#ffeef4,#ffdfe9);box-shadow:inset 0 0 0 1.3px #e59ab4}
 .kc-cond.req.req-gif{color:#2c6b54;background:linear-gradient(180deg,#e9f8f0,#d8f0e2);box-shadow:inset 0 0 0 1.3px #8cc9aa}
 .kc-retry{align-self:center;width:34px;height:34px;font-size:16px}
+
+/* 2026-12-22 — 20개씩 페이징 · 맨 아래 파스텔 더보기 */
+.kc-more{
+  align-self:center;min-width:168px;min-height:38px;margin-top:2px;padding:8px 18px;
+  border-radius:999px;font-size:12px;font-weight:900;letter-spacing:-.01em;
+  color:#55418c;background:linear-gradient(180deg,#f6f1ff,#eae1fb);
+  box-shadow:inset 0 0 0 1.3px #b9a6e2,0 3px 10px rgba(108,95,212,.1);
+}
+.kc-more em{font-style:normal;margin-left:6px;font-size:11px;font-weight:900;color:#7d6bb0;font-variant-numeric:tabular-nums}
+.kc-more:active{transform:translateY(1px)}
