@@ -13623,11 +13623,62 @@
     });
   }
 
-  function gistPayload(stamp) {
+  /* 2026-12-22 — 체험단 × 숨김 목록(kero_camp_hidden:<key>)도 Gist로 옮겨요
+     · payload.campHidden = 키 배열(정렬·중복 제거) · 기기끼리 합집합(union)으로만 더해요 (덮어써서 지우지 않아요) */
+  var GIST_CAMP_HIDDEN_PREFIX = 'kero_camp_hidden:';
+  function gistCampHiddenLocal() {
+    var out = [], seen = {};
+    try {
+      var LS = window.localStorage;
+      for (var i = 0; i < LS.length; i++) {
+        var k = LS.key(i);
+        if (!k || k.indexOf(GIST_CAMP_HIDDEN_PREFIX) !== 0) continue;
+        var key = k.slice(GIST_CAMP_HIDDEN_PREFIX.length);
+        if (!key || seen[key] || LS.getItem(k) !== '1') continue;
+        seen[key] = 1; out.push(key);
+      }
+    } catch (e) { /* 무시 */ }
+    out.sort();
+    return out;
+  }
+  function gistCampHiddenUnion(a, b) {
+    var seen = {}, out = [];
+    (Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : []).forEach(function (v) {
+      var s = String(v == null ? '' : v).trim();
+      if (!s || seen[s]) return;
+      seen[s] = 1; out.push(s);
+    });
+    out.sort();
+    return out;
+  }
+  /* 원격·합집합 목록을 이 기기 숨김에 더해요 — 기존 로컬 숨김은 절대 지우지 않고, 새로 더한 키 수를 돌려줘요 */
+  function gistCampHiddenApply(list) {
+    var added = 0;
+    (Array.isArray(list) ? list : []).forEach(function (v) {
+      var s = String(v == null ? '' : v).trim();
+      if (!s) return;
+      try {
+        if (window.localStorage.getItem(GIST_CAMP_HIDDEN_PREFIX + s) !== '1') {
+          window.localStorage.setItem(GIST_CAMP_HIDDEN_PREFIX + s, '1');
+          added++;
+        }
+      } catch (e) { /* 무시 */ }
+    });
+    return added;
+  }
+  /* 원격 Gist에 이미 들어 있는 campHidden — 못 읽으면 null (이 기기 목록만으로 올려요) */
+  function gistRemoteCampHidden() {
+    return gistFetchMeta().then(function (out) {
+      var p = out && out.payload;
+      return (p && Array.isArray(p.campHidden)) ? p.campHidden : [];
+    }).catch(function () { return null; });
+  }
+  function gistPayload(stamp, campHidden) {
     var data = {};
     /* null은 "아직 안 만든 칸"이지 "지운 칸"이 아니에요 — 다른 기기의 내용을 지우지 않게 빼요 */
     SYNC_KEYS.forEach(function (k) { if (state[k] !== undefined && state[k] !== null) data[k] = state[k]; });
-    return { app: 'kerokingdom', version: 1, updatedAt: stamp || new Date().toISOString(), data: data };
+    return { app: 'kerokingdom', version: 1, updatedAt: stamp || new Date().toISOString(), data: data,
+      campHidden: gistCampHiddenUnion(gistCampHiddenLocal(), campHidden || []) };
   }
   function gistStampOf(g) { return String((g && (g.updated_at || g.updatedAt)) || ''); }
   /* 지금 이 기기의 데이터만(시각 빼고) 글자로 — 마지막으로 맞춘 내용과 같은지 비교할 때 써요
@@ -13666,6 +13717,8 @@
       if (gist.keepLocalUntil && Date.now() < gist.keepLocalUntil) return false;
     }
     var data = (payload && payload.data) || {};
+    /* 체험단 × 숨김 목록(campHidden) — 원격 목록을 이 기기에 합집합으로 더해요 (이 기기 숨김은 그대로) */
+    try { gistCampHiddenApply((payload && payload.campHidden) || []); } catch (eCH) { /* 무시 */ }
     var remoteMigrated = !!data.migratedBeautyV4;
     var holdBefore = state.holding;
     /* 받은 칸만 갈아 끼워요 — null·빠진 칸은 이 기기 것을 그대로 둡니다 */
@@ -13704,6 +13757,8 @@
     gistSaveCfg();
     /* 받은 내용을 화면 곳곳에 바로 다시 그려요 (팝업·상단바·케톡까지) */
     try { if (typeof kkPopRepaint === 'function') kkPopRepaint(); } catch (e4) { /* 무시 */ }
+    /* 체험단 탭이 열려 있으면 숨김 목록을 반영해 바로 다시 그려요 */
+    try { if (kkPopKind === 'work-camp') kkPopRender(); } catch (e4b) { /* 무시 */ }
     try { if (window.KH && KH.paintTopBar) KH.paintTopBar(); } catch (e5) { /* 무시 */ }
     try { if (window.KH && KH.paintUsageWins) KH.paintUsageWins(); } catch (e6) { /* 무시 */ }
     try { if (window.KH && KH.renderTalk) KH.renderTalk(); } catch (e7) { /* 무시 */ }
@@ -13780,16 +13835,6 @@
     if (!gistOn()) return Promise.resolve(false);
     /* 저장이 겹치지 않게 — 올리는 중에 또 바뀌면 끝난 뒤 한 번 더 올려요 */
     if (gist.pushing) { gist.pushAgain = true; return Promise.resolve(false); }
-    var stamp = new Date().toISOString();
-    var body = { description: GIST_DESC, files: {} };
-    var sentContent = '';
-    var sentSig = '';
-    try {
-      var sentPayload = gistPayload(stamp);
-      sentContent = JSON.stringify(sentPayload);
-      sentSig = gistDataSigOf(sentPayload.data);
-    } catch (e0) { sentContent = ''; sentSig = ''; }
-    body.files[GIST_FILE] = { content: sentContent };
     gist.pushing = true;
     if (!silent) {
       gist.busy = true;
@@ -13797,7 +13842,21 @@
       gist.text = '비공개 Gist에 저장하는 중…';
       renderGistPanel();
     }
-    var pr = gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function (g) {
+    var stamp = new Date().toISOString();
+    /* 올리기 전에 원격의 campHidden을 먼저 읽어 이 기기 목록과 합집합으로 합쳐요
+       — 다른 기기에서 숨긴 것을 이 기기 저장이 덮어써서 날리지 않게 */
+    var pr = gistRemoteCampHidden().then(function (remoteHidden) {
+      var mergedHidden = gistCampHiddenUnion(gistCampHiddenLocal(), remoteHidden || []);
+      var body = { description: GIST_DESC, files: {} };
+      var sentContent = '';
+      var sentSig = '';
+      try {
+        var sentPayload = gistPayload(stamp, mergedHidden);
+        sentContent = JSON.stringify(sentPayload);
+        sentSig = gistDataSigOf(sentPayload.data);
+      } catch (e0) { sentContent = ''; sentSig = ''; }
+      body.files[GIST_FILE] = { content: sentContent };
+      return gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function (g) {
       gist.pushing = false;
       gist.dirty = false;
       gist.stamp = stamp;
@@ -13820,10 +13879,15 @@
       gist.text = '비공개 Gist에 저장했어요 · ' + gistClock(stamp);
       renderGistPanel();
       if (!silent) toast('☁️ Gist에 저장했어요');
+      /* 합집합으로 올린 숨김 목록을 이 기기에도 반영해요 (원격에만 있던 키) */
+      try {
+        if (gistCampHiddenApply(mergedHidden) && kkPopKind === 'work-camp') kkPopRender();
+      } catch (eCH2) { /* 무시 */ }
       /* 본체 저장이 끝난 뒤에만 냉장고 흔적을 지워요 — 실패해도 방금 저장은 그대로 */
       try { gistFridgeClearRemote(); } catch (eF) { /* 무시 */ }
       if (gist.pushAgain) { gist.pushAgain = false; gistPush(true); }
       return true;
+    });
     }).catch(function (err) {
       gist.pushing = false;
       gist.busy = false;
@@ -14010,6 +14074,8 @@
   function gistSaveNow() {
     try { save(); } catch (e) { /* 무시 */ }
     if (!gistOn()) { toast('저장했어요 · 이 기기에만 저장돼요'); return; }
+    /* × 숨김 자동 저장 예약이 있으면 취소 — 이 저장이 지금 숨김까지 한 번에 올려요 */
+    try { if (kcGistT) { window.clearTimeout(kcGistT); kcGistT = 0; } } catch (eC) { /* 무시 */ }
     gist.lastAutoAt = Date.now();
     gist.keepLocalUntil = Date.now() + GIST_KEEP_LOCAL_MS;
     gist.localSavedAt = Date.now();
@@ -21009,12 +21075,24 @@
       kcHistPushed = false;
     }
   }
+  /* × 숨김을 Gist에도 조용히 올려요 — 토큰·Gist가 연결돼 있을 때만 1.8초 뒤 자동 저장 (연결 안 됐으면 아무것도 안 함) */
+  var kcGistT = 0;
+  function kcGistSyncSoon() {
+    if (!gistOn()) return;
+    if (kcGistT) window.clearTimeout(kcGistT);
+    kcGistT = window.setTimeout(function () {
+      kcGistT = 0;
+      if (!gistOn()) return;
+      try { gistPushLatest(true); } catch (e) { /* 무시 */ }
+    }, 1800);
+  }
   function kcHide(key) {
     kcLocalSet(KC_HIDDEN_PREFIX, key, true);
     if (kcDetailKey === key) kcDetailKey = '';
     if (kcOpenDD) { kcOpenDD = ''; kcSyncDdUi(); }
     try { toast('숨겼어요'); } catch (e) { /* 무시 */ }
     try { kkPopRender(); } catch (e2) { /* 무시 */ }
+    try { kcGistSyncSoon(); } catch (e3) { /* 무시 */ }
   }
 
   /* 드래그 직후의 click 한 번만 막아요 — 드롭다운이 잘못 열리지 않게 */
