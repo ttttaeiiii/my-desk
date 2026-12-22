@@ -813,30 +813,126 @@ def norm_channels_from_text(text):
 
 # ==========================================================================
 # 1. 리뷰노트 (reviewnote.co.kr)
+#    · 목록은 페이지 HTML의 __NEXT_DATA__가 아니라, 클라이언트가 호출하는
+#      /api/v2/campaigns?s=endingSoon&channel=&sort=&categoryId=&city=&page=N API 로 내려온다.
+#      (HTML의 __NEXT_DATA__는 쿼리와 무관한 기본 목록 캐시라 12/31·1/1 마감 건만 담겨 였다.)
+#    · API는 16건/페이지, 한 조회당 최대 80건(5페이지) 상한이고 마감일 오름차순이다.
+#    · 80건 상한에 걸려 내일(D-1) 마감 건이 잘릴 수 있으면 다음 필터
+#      (채널 → 유형 → 카테고리 → 지역)로 쪼개 다시 조회한다.
+#      80건 미만이거나 80번째 건 마감일이 원하는 범위(오늘·내일) 뒤면 그 조회는 완전하다고 본다.
 # ==========================================================================
 
+_RN_API = "https://www.reviewnote.co.kr/api/v2/campaigns"
+_RN_HEADERS = {**UA_JSON, "Referer": "https://www.reviewnote.co.kr/campaigns"}
+_RN_CAP = 80
+_RN_CHANNELS = ["BLOG", "BLOG_CLIP", "INSTAGRAM", "YOUTUBE", "REELS", "TIKTOK", "SHORTS", "CLIP"]
+# 기자단(REPORTER·PLATFORM_REPORTER)은 수집 단계에서 뺀다.
+_RN_SORTS = ["VISIT", "TAKEOUT", "DELIVERY", "TODAY", "ETC", "PAYBACK"]
+# 사이트 필터의 카테고리 (페이지 __NEXT_DATA__의 pageProps.categories)
+_RN_CATEGORIES = [
+    "3bba0e4e-27f0-4c0b-bd47-cd4ec2976db4",  # 맛집
+    "619741f4-0baf-4c02-87e8-64ec391d426a",  # 식품
+    "64a90a89-ba0b-459a-9ac4-a066885f5c28",  # 뷰티
+    "d1910206-2676-433b-958f-6cb6e7385d1c",  # 여행
+    "a280782d-4c63-4060-b643-efbf649e73e7",  # 디지털
+    "c6964c11-217a-448a-9062-52fd6f801b41",  # 반려동물
+    "bd139b01-8838-4384-8a4a-a8dbf4e3e7c9",  # 기타
+]
+_RN_CITIES_FALLBACK = ["재택", "서울", "경기", "인천", "강원", "대전", "세종", "충남", "충북",
+                       "부산", "울산", "경남", "경북", "대구", "광주", "전남", "전북", "제주"]
+
+
+def _rn_cities():
+    try:
+        r = requests.get("https://www.reviewnote.co.kr/api/v2/sidos", headers=_RN_HEADERS, timeout=8)
+        names = [str(s.get("name")).strip() for s in (r.json() or []) if s.get("name")]
+        if names:
+            return names
+    except Exception:
+        pass
+    return list(_RN_CITIES_FALLBACK)
+
+
+def _rn_query(params, max_want):
+    """한 조회의 페이지를 받아 (objects, capped) 반환. 마감일 오름차순이라 범위가 끝나면 중단."""
+    objs = []
+    for page in range(0, 8):
+        j = None
+        for attempt in range(2):
+            try:
+                r = requests.get(_RN_API, params=dict(params, page=page),
+                                 headers=_RN_HEADERS, timeout=8)
+                r.raise_for_status()
+                j = r.json() or {}
+                break
+            except Exception:
+                if attempt:
+                    raise
+                time.sleep(0.3)
+        chunk = j.get("objects") or []
+        if not chunk:
+            break
+        objs.extend(chunk)
+        last_dt = parse_iso_to_kst(chunk[-1].get("applyEndAt"))
+        if last_dt and last_dt.date().isoformat() > max_want:
+            break
+        if not j.get("has_more"):
+            break
+    capped = False
+    if len(objs) >= _RN_CAP:
+        last_dt = parse_iso_to_kst(objs[-1].get("applyEndAt"))
+        if last_dt and last_dt.date().isoformat() <= max_want:
+            capped = True
+    return objs, capped
+
+
 def fetch_reviewnote(today):
-    r = _get("https://www.reviewnote.co.kr/campaigns?s=endingSoon", timeout=8)
-    m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', r.text, re.S)
-    if not m:
-        raise ValueError("reviewnote: __NEXT_DATA__ not found")
-    data = json.loads(m.group(1))
-    objs = data.get("props", {}).get("pageProps", {}).get("data", {}).get("objects", []) or []
-    items = []
     want = _want_dates(today)
-    for o in objs:
+    want_iso = _want_iso(today)
+    max_want = max(want_iso)
+    found = {}
+    frontier = [{"s": "endingSoon"}]
+    splits = [("channel", _RN_CHANNELS), ("sort", _RN_SORTS),
+              ("categoryId", _RN_CATEGORIES), ("city", None)]
+    cities = None
+    for level in range(len(splits) + 1):
+        if not frontier:
+            break
+        results = _parallel(lambda p: _rn_query(p, max_want), frontier, workers=8)
+        nxt = []
+        for params, (objs, capped) in zip(frontier, results):
+            for o in objs:
+                dt = parse_iso_to_kst(o.get("applyEndAt"))
+                if dt and dt.date() in want:
+                    found.setdefault(o.get("id"), o)
+            if capped and level < len(splits):
+                key, values = splits[level]
+                if values is None:
+                    if cities is None:
+                        cities = _rn_cities()
+                    values = cities
+                for v in values:
+                    nxt.append(dict(params, **{key: v}))
+        frontier = nxt
+
+    cmap = {"BLOG": [BLOG], "BLOG_CLIP": [BLOG, CLIP], "CLIP": [CLIP],
+            "INSTAGRAM": [IF], "REELS": [IR], "SHORTS": [YT], "YOUTUBE": [YT],
+            "TIKTOK": [TIKTOK], "PAYBACK_NAVER_STORE": [BLOG], "PAYBACK_NAVER_PLACE": [BLOG]}
+    items = []
+    for o in found.values():
+        sort = o.get("sort") or ""
+        if sort in ("REPORTER", "PLATFORM_REPORTER"):
+            continue
         dt = parse_iso_to_kst(o.get("applyEndAt"))
         if not dt or dt.date() not in want:
             continue
-        sort = o.get("sort") or ""
-        if sort == "VISIT" or sort == "TAKEOUT":
+        # VISIT=방문형, TAKEOUT=구매형, ETC=포장(매장 픽업), PAYBACK=페이백, DELIVERY=배송형
+        if sort in ("VISIT", "ETC"):
             big = "visit"
-        elif sort == "PAYBACK":
+        elif sort in ("TAKEOUT", "PAYBACK"):
             big = "purchase"
         else:
             big = "delivery"
-        cmap = {"BLOG": [BLOG], "BLOG_CLIP": [BLOG, CLIP], "CLIP": [CLIP],
-                "INSTAGRAM": [IF], "REELS": [IR], "SHORTS": [YT], "YOUTUBE": [YT]}
         chans = cmap.get(o.get("channel") or "", [])
         sido = (o.get("sido") or {}).get("name") or ""
         city = o.get("city") or ""
