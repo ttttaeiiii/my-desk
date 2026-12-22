@@ -1561,7 +1561,7 @@ def fetch_cherivu(today):
         items.append(make_item(
             "cherivu", cid, o.get("title"), o.get("provide"), "", big, region, chans, None,
             int_or_none(o.get("count_apply_application")), int_or_none(o.get("count_application")),
-            _deadline(dl_date), f"https://cherivu.co.kr/campaign/{cid}", conds,
+            _deadline(dl_date), f"https://cherivu.co.kr/campaigns/{cid}", conds,
             o.get("keyword") or "",
         ))
     return items
