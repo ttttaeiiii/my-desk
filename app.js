@@ -1588,6 +1588,8 @@
       /* 2026-12-23 — 데일리 > 목표 구슬 · 오늘의 운세 뽑기 카드 */
       bucketGoals: defaultBucketGoals(),
       fortuneDraw: null,
+      /* 2026-12-23 — 오늘의 분야별 운세(애정·금전·학업·건강) 날짜 캐시 */
+      fortuneDaily: null,
       workList: [],
       holding: null,
       anchor: '2026-12-05',
@@ -1769,40 +1771,41 @@
       '....kkYYYYYk....',
       '......kkkkk.....'
     ],
-    shoot: [
-      '.............kk.',
-      '............kYYk',
-      '...........kYYk.',
-      '..........kYYk..',
-      '.........kYYk...',
-      '........kYYk....',
-      '.......kYYk.....',
-      '......kYYk......',
-      '.....kYYk.......',
-      '..kkkYYk........',
-      '.kYYYYk.........',
-      'kYYYYk..........',
-      'kYYk............',
-      'kYk.............',
-      '.k..............',
+    /* 2026-12-23 — 안 예쁘던 '별똥별(shoot)' → 왕관, '해(sun)' → 꽃(튤립)으로 교체 */
+    crown: [
+      '................',
+      '..kk...kk...kk..',
+      '.kYYk.kYYk.kYYk.',
+      '.kYYkkYYYYkkYYk.',
+      '.kYwYYYYYYYYYYk.',
+      '.kYYYYYYYYYYYYk.',
+      '.kYYrYYPPYYrYYk.',
+      '.kYYYYYYYYYYYYk.',
+      '.krrrrrrrrrrrrk.',
+      '.kYYYYYYYYYYYYk.',
+      '..kkkkkkkkkkkk..',
+      '................',
+      '................',
+      '................',
+      '................',
       '................'
     ],
-    sun: [
-      '.......kk.......',
-      '..k...kYYk...k..',
-      '...k..kYYk..k...',
-      '....kkYYYYkk....',
-      '...kkYYYYYYkk...',
-      '..kYYYYYYYYYYk..',
-      '..kYYYYYYYYYYk..',
-      'kkYYYYYYYYYYYYkk',
-      'kkYYYYYYYYYYYYkk',
-      '..kYYYYYYYYYYk..',
-      '..kYYYYYYYYYYk..',
-      '...kkYYYYYYkk...',
-      '....kkYYYYkk....',
-      '...k..kYYk..k...',
-      '..k...kYYk...k..',
+    flower: [
+      '...kk.kkkk.kk...',
+      '..kPPkPPPPkPPk..',
+      '..kPPPPPPPPPPk..',
+      '..kPwPPPPPPPPk..',
+      '..kPPPPPPPPPPk..',
+      '...kPPPPPPPPk...',
+      '....kPPPPPPk....',
+      '.....kkGGkk.....',
+      '.......GG.......',
+      '..kk...GG...kk..',
+      '.kGGk..GG..kGGk.',
+      '.kGGGk.GG.kGGGk.',
+      '..kGGGkGGkGGGk..',
+      '...kkkkGGkkkk...',
+      '.......GG.......',
       '.......kk.......'
     ],
     heart: [
@@ -1847,12 +1850,20 @@
     cloud: { label: '구름', a: '#eef7ff', b: '#a9d2f7' },
     star: { label: '별', a: '#fff1f6', b: '#f6bcd0' },
     moon: { label: '달', a: '#f1f6ff', b: '#bfd7fa' },
-    shoot: { label: '별똥별', a: '#f4efff', b: '#c9b9f3' },
-    sun: { label: '해', a: '#fff8e3', b: '#f5d282' },
+    crown: { label: '왕관', a: '#f4efff', b: '#c9b9f3' },
+    flower: { label: '꽃', a: '#e8f8ef', b: '#b0e4c8' },
     heart: { label: '하트', a: '#ffedf3', b: '#f6aec5' },
     sparkle: { label: '반짝', a: '#fff7dd', b: '#f7d07b' }
   };
-  var GOAL_ICON_KEYS = ['rainbow', 'cloud', 'star', 'moon', 'shoot', 'sun', 'heart', 'sparkle'];
+  var GOAL_ICON_KEYS = ['rainbow', 'cloud', 'star', 'moon', 'crown', 'flower', 'heart', 'sparkle'];
+  /* 예전 저장본의 아이콘 키 호환 — 별똥별(shoot) → 왕관, 해(sun) → 꽃 */
+  var GOAL_ICON_ALIAS = { shoot: 'crown', shooting: 'crown', starfall: 'crown', sun: 'flower', sunshine: 'flower', tulip: 'flower' };
+  function goalIconKey(icon) {
+    var k = String(icon || '');
+    if (Object.prototype.hasOwnProperty.call(GOAL_ICON_DEFS, k)) return k;
+    if (Object.prototype.hasOwnProperty.call(GOAL_ICON_ALIAS, k)) return GOAL_ICON_ALIAS[k];
+    return '';
+  }
   var goalSelId = '';
   var goalPhys = null;
   var goalMotionPerm = '';
@@ -1861,6 +1872,7 @@
   var bucketMigratedNow = false;
 
   function goalPixelSvg(icon) {
+    icon = goalIconKey(icon) || 'star';
     var map = GOAL_ICON_MAPS[icon] || GOAL_ICON_MAPS.star;
     var out = '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true" focusable="false">';
     for (var y = 0; y < map.length; y++) {
@@ -1881,9 +1893,9 @@
   function goalIconAuto(title) {
     var t = String(title || '');
     if (/무지개/.test(t)) return 'rainbow';
-    if (/자격증|따기|도전|창업|취업|로켓|오디션/.test(t)) return 'shoot';
-    if (/책|독서|읽|공부|시험|합격|배움|강의|필기/.test(t)) return 'moon';
-    if (/운동|달리기|러닝|마라톤|산책|건강|다이어트|감량|수영|요가|여행|휴가|피크닉/.test(t)) return 'sun';
+    if (/자격증|따기|도전|창업|취업|로켓|오디션|시험|합격|목표|꿈|트로피|1등|우승/.test(t)) return 'crown';
+    if (/책|독서|읽|공부|배움|강의|필기/.test(t)) return 'moon';
+    if (/운동|달리기|러닝|마라톤|산책|건강|다이어트|감량|수영|요가|여행|휴가|피크닉|꽃|정원|가드닝|루틴/.test(t)) return 'flower';
     if (/사랑|마음|친구|반려|강아지|케로|베로|엄마|아빠|부모|가족/.test(t)) return 'heart';
     if (/돈|저축|적금|모으|목돈|수익|연금|용돈|월급/.test(t)) return 'cloud';
     if (/방|꾸미기|집|인테리어|정리|가구/.test(t)) return 'star';
@@ -1919,7 +1931,8 @@
       var current = Math.round(Number(it.current));
       if (!isFinite(current) || current < 0) current = 0;
       if (current > target) current = target;
-      var icon = (it.icon && Object.prototype.hasOwnProperty.call(GOAL_ICON_DEFS, it.icon)) ? it.icon : goalIconAuto(title);
+      /* 예전 별똥별(shoot)·해(sun) 아이콘도 새 아이콘(왕관·꽃)으로 바꿔 저장해요 */
+      var icon = goalIconKey(it.icon) || goalIconAuto(title);
       out.items.push({
         id: (typeof it.id === 'string' && it.id) ? it.id : ('bg-' + i + '-' + nowMs().toString(36)),
         title: title,
@@ -2030,26 +2043,27 @@
       + '<button type="button" class="goal-drop" data-act="goal-add">퐁당</button></div>';
 
     if (items.length) {
-      html += '<section class="goal-stars" aria-label="꿈에 별 모으기">';
-      html += '<div class="goal-stars-head"><h3>꿈에 별 모으기</h3><span class="goal-stars-sum">별 <b>' + sumCur + '</b>/' + sumTar + '</span></div>';
-      html += '<div class="goal-rows">';
+      html += '<section class="goal-stars" aria-label="목표">';
+      html += '<div class="goal-stars-head"><h3>목표</h3><span class="goal-stars-sum">별 <b>' + sumCur + '</b>/' + sumTar + '</span></div>';
+      html += '<div class="goal-rows" id="goal-rows">';
       items.forEach(function (it) {
         var pct = goalPctOf(it);
         var done = pct >= 100;
         var def = GOAL_ICON_DEFS[it.icon] || GOAL_ICON_DEFS.star;
         html += '<article class="goal-row' + (done ? ' done' : '') + (it.id === goalSelId ? ' sel' : '') + '" data-goal-row="' + esc(it.id) + '">';
+        /* 2026-12-23 — 제목 줄 오른쪽에 ✓·✎·✕ 버튼, 진행바 옆에는 % 표시 */
         html += '<div class="gr-top"><span class="gr-ico" style="--orb-a:' + def.a + ';--orb-b:' + def.b + '">' + goalPixelSvg(it.icon) + '</span>'
           + '<b class="gr-title">' + esc(it.title) + '</b>'
-          + '<span class="gr-pct' + (done ? ' full' : '') + '">' + pct + '%</span></div>';
-        html += '<div class="gr-mid"><div class="gr-bar" role="progressbar" aria-label="' + esc(it.title) + ' 달성률" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div>'
-          + '<span class="gr-count">별 ' + (Number(it.current) || 0) + '/' + (Number(it.target) || 1) + '</span></div>';
-        html += '<div class="gr-acts">'
+          + '<span class="gr-acts">'
           + (it.target > 1
             ? '<button type="button" class="gr-plus' + (done ? ' done' : '') + '" data-act="goal-inc" data-id="' + esc(it.id) + '" aria-label="' + esc(it.title) + ' 별 하나 더">' + (done ? '✓' : '+1') + '</button>'
             : '<button type="button" class="gr-plus chk' + (done ? ' done' : '') + '" data-act="goal-inc" data-id="' + esc(it.id) + '" aria-pressed="' + (done ? 'true' : 'false') + '" aria-label="' + esc(it.title) + ' 달성 체크">✓</button>')
           + '<button type="button" class="gr-edit" data-act="goal-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.title) + ' 고치기">✎</button>'
           + '<button type="button" class="gr-del" data-act="goal-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.title) + ' 지우기">✕</button>'
-          + '</div></article>';
+          + '</span></div>';
+        html += '<div class="gr-mid"><div class="gr-bar" role="progressbar" aria-label="' + esc(it.title) + ' 달성률" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div>'
+          + '<span class="gr-count gr-pctnum' + (done ? ' full' : '') + '">' + pct + '%</span></div>';
+        html += '</article>';
       });
       html += '</div></section>';
     }
@@ -2410,6 +2424,62 @@
     return picks.slice(0, 4);
   }
 
+  /* ---- 운세: 오늘의 5개 분야 (총운 | 애정 | 금전 | 학업 | 건강) ----
+     · 총운은 data.json의 오늘의 운세를 그대로 쓰고, 애정·금전·학업·건강은 날짜 기준 하루 1회 Gemini로 받아
+       state.fortuneDaily에 캐시해요.
+     · Gemini 키 없음·400·오프라인일 때도 날짜 시드로 매일 다른 기본 덱(분야별 8종 이상)을 골라 보여 줘요. */
+  var FORTUNE_FIELDS = [
+    { key: 'total', label: '총운' },
+    { key: 'love', label: '애정' },
+    { key: 'money', label: '금전' },
+    { key: 'study', label: '학업' },
+    { key: 'health', label: '건강' }
+  ];
+  var FORTUNE_DAILY_KEYS = ['love', 'money', 'study', 'health'];
+  var FORTUNE_DAILY_SYS_PROMPT = '너는 파스텔 픽셀 감성의 운세 작가야. 오늘 하루의 애정·금전·학업·건강 운세를 분야마다 하나씩 써. 반드시 JSON {"fields":{"love":{...},"money":{...},"study":{...},"health":{...}}} 형식만 답해. 각 분야는 {"score":1~99 정수,"headline":"짧은 한 줄 제목","body":["2~3문장 운세 본문"],"tip":"한 줄 실천 팁","keywords":["키워드 2개"]} 형식이야. body는 문장 2~3개를 한 배열로 담아. love=애정, money=금전, study=학업, health=건강이야.';
+  var FORTUNE_FIELD_DECKS = {
+    love: [
+      { score: 86, headline: '마음이 먼저 말을 거는 날', body: ['좋아하는 마음이 표정에 먼저 묻어나요. 오늘은 먼저 연락해 보는 쪽이 훨씬 유리해요.', '곁에 있는 사람의 작은 변화를 한 번만 눈여겨봐 주세요. 그 한 마디가 사이를 한 뼘 더 가깝게 해요.', '혼자 있는 시간에는 나를 기분 좋게 해 주는 것 하나만 해 보세요. 그립던 마음도 같이 풀려요.'], tip: '오늘의 한 걸음: 고맙다는 말 한 번 전하기', keywords: ['설렘', '먼저 연락'] },
+      { score: 74, headline: '천천히 가까워지는 날', body: ['서두르지 않아도 마음은 제 속도로 가까워져요. 오늘은 듣는 쪽이 더 매력적으로 보여요.', '오해가 생길 만한 말은 한 번 더 다듬어서 꺼내 보세요. 부드러운 한 마디면 충분해요.', '저녁에는 좋아하는 사람과의 짧은 대화가 하루의 온도를 올려 줘요.'], tip: '오늘의 한 걸음: 답장은 조금 정성스럽게', keywords: ['신뢰', '경청'] },
+      { score: 92, headline: '웃음이 인연을 부르는 날', body: ['먼저 웃으면 반가운 사람이 먼저 다가와요. 오늘은 사람 많은 자리도 기분 좋게 풀려요.', '오래 미뤄 둔 연락 한 통이 반가운 소식으로 돌아와요. 먼저 인사해 보세요.', '표현을 아끼지 마세요. 꾹 참은 마음보다 한 번 꺼낸 마음이 더 예쁘게 남아요.'], tip: '오늘의 한 걸음: 오래된 연락처에 안부 보내기', keywords: ['인연', '웃음'] },
+      { score: 68, headline: '마음의 날씨가 흐릴 때', body: ['괜히 서운한 마음이 올라올 수 있어요. 그 마음을 곧바로 말로 옮기기보다 한숨 돌리고 꺼내세요.', '상대의 말을 내 뜻대로만 듣지 않아도 괜찮아요. 한 번 더 물어보면 오해가 싹 풀려요.', '오늘은 혼자만의 시간을 조금 더 챙겨 주세요. 마음을 채우면 관계도 편안해져요.'], tip: '오늘의 한 걸음: 화가 날 때 삼 초만 참기', keywords: ['오해 주의', '휴식'] },
+      { score: 81, headline: '말보다 마음이 통하는 날', body: ['설명하지 않아도 마음이 통하는 순간이 와요. 그 눈빛을 놓치지 마세요.', '작은 선물이나 짧은 메모가 오늘의 사이를 반짝이게 해요.', '지난 일을 다시 꺼내기보다 앞으로의 즐거운 약속을 잡아 보세요.'], tip: '오늘의 한 걸음: 함께 할 작은 약속 하나 잡기', keywords: ['교감', '다정함'] },
+      { score: 79, headline: '혼자여도 충분히 예쁜 날', body: ['누군가의 답을 기다리느라 기분을 소모하지 마세요. 오늘의 주인은 나예요.', '좋아하는 향이나 옷을 골라 주면 기분이 한 층 밝아져요.', '한 사람에게 쏟던 마음을 나에게 조금 돌려 주면, 이상하게 그 사람의 마음도 따라와요.'], tip: '오늘의 한 걸음: 나에게 작은 선물 하나', keywords: ['자존감', '여유'] },
+      { score: 88, headline: '반가운 재회가 기다리는 날', body: ['어디서 마주칠 줄 몰랐던 사람을 만나게 돼요. 오늘은 평소보다 단정하게 입어 보세요.', '먼저 반갑게 인사하면 그 자리가 오래 따뜻하게 남아요.', '그 사람과 나누고 싶던 이야기를 하나쯤 메모해 두면 대화가 술술 이어져요.'], tip: '오늘의 한 걸음: 나누고 싶은 이야기 하나 적어 두기', keywords: ['재회', '반가움'] },
+      { score: 70, headline: '한 박자 쉬어 가는 마음', body: ['상대의 속도와 내 속도가 다를 수 있는 날이에요. 조급한 마음만 내려놓으면 편해져요.', '연락이 늦어져도 불안해하지 마세요. 오늘은 내 일에 마음을 담아 보면 좋아요.', '저녁에 따뜻한 차 한 잔과 함께 오늘을 돌아보면 마음이 정리돼요.'], tip: '오늘의 한 걸음: 기다리는 시간에 내 일 하기', keywords: ['여유', '불안 주의'] }
+    ],
+    money: [
+      { score: 84, headline: '새는 곳을 막으면 남는 날', body: ['안 쓰는 구독 하나만 정리해도 기분이 시원해요. 오늘은 지갑을 한 번 천천히 열어 보세요.', '작은 지출을 메모해 두면 내일의 여유가 보여요. 커피 한 잔을 아끼는 것보다 반복되는 지출을 찾는 게 이득이에요.', '갑자기 비싼 걸 사고 싶어지면 하룻밤 재워 보세요. 오늘은 그 마음이 절약으로 바뀌어요.'], tip: '오늘의 한 걸음: 구독 결제 내역 한 번 훑기', keywords: ['절약', '지출 점검'] },
+      { score: 76, headline: '들어오는 돈에 눈을 여는 날', body: ['받을 돈이나 놓친 환급이 떠오를 수 있어요. 오늘 찾아보면 반가운 결과가 있어요.', '지출보다 수입을 먼저 적어 보세요. 숫자가 보이면 계획도 쉬워져요.', '큰 결정은 미루고 작은 절약부터 실천하면 흐름이 좋아져요.'], tip: '오늘의 한 걸음: 쏟아질 듯한 영수증 한 장 확인', keywords: ['환급', '수입'] },
+      { score: 91, headline: '작은 횡재가 찾아오는 날', body: ['생각지 못한 곳에서 작은 이득이 생겨요. 포인트나 쿠폰을 한 번 확인해 보세요.', '가격을 비교하고 사면 만족도가 훨씬 높아요. 오늘은 비교하는 사람이 이기는 날이에요.', '가족이나 친구의 부탁으로 고마운 지출을 하게 되면 오히려 기분이 좋아져요.'], tip: '오늘의 한 걸음: 모아 둔 포인트 한 번 쓰기', keywords: ['횡재', '포인트'] },
+      { score: 66, headline: '지갑을 꼭 닫고 다니는 날', body: ['충동구매의 유혹이 세게 와요. 장바구니에 넣고 내일 다시 보세요.', '남을 위해 쓰는 돈보다 나를 위한 꼭 필요한 지출만 오늘은 허락해 주세요.', '현금이나 체크카드를 쓰면 소비가 눈에 보여서 지갑을 자연스레 지키게 돼요.'], tip: '오늘의 한 걸음: 장바구니 하룻밤 재우기', keywords: ['충동구매 주의', '절제'] },
+      { score: 80, headline: '저축이 반짝이는 날', body: ['티끌 같은 돈을 모으면 생각보다 금방 불어나요. 오늘은 저금통에 한 번 넣어 보세요.', '목돈 계획을 숫자로 적어 보면 마음이 놓여요. 숫자 하나만 적어도 길이 보여요.', '충동 대신 계획을 고르면 떨리는 마음도 가라앉아요.'], tip: '오늘의 한 걸음: 저축 계좌에 천 원이라도 넣어 보기', keywords: ['저축', '목돈'] },
+      { score: 73, headline: '계산이 분명한 날', body: ['나눠 내야 할 돈을 오늘 정리해 두면 뒤끝 없이 깔끔해요.', '받을 돈은 부드럽게, 낼 돈은 정확하게. 그 한 마디가 신뢰를 지켜요.', '영수증과 내역을 이번 주 안에 정리해 두면 마음이 가벼워져요.'], tip: '오늘의 한 걸음: 나눠 낼 돈 정리하기', keywords: ['정산', '정확함'] },
+      { score: 87, headline: '가격보다 가치를 보는 날', body: ['값이 싼 것보다 오래 쓰는 것을 고르면 지갑이 오래 즐거워요.', '필요한 것 하나에 만족하면 오늘은 그걸로 충분해요. 여러 개보다 하나가 나아요.', '중고로 팔 수 있는 물건을 정리하면 뜻밖의 용돈이 생겨요.'], tip: '오늘의 한 걸음: 안 쓰는 물건 하나 정리해 팔아 보기', keywords: ['가치', '용돈'] },
+      { score: 69, headline: '돈 이야기가 조심스러운 날', body: ['돈 문제로 말이 오갈 수 있어요. 오늘은 약속을 글로 남겨 두세요.', '웃으며 넘기기 어려운 부탁은 정중하게 거절해도 괜찮아요.', '돈을 빌려주거나 빌리는 일은 오늘은 피하는 편이 안전해요.'], tip: '오늘의 한 걸음: 돈 관련 약속은 문장으로 남기기', keywords: ['약속', '보증 주의'] }
+    ],
+    study: [
+      { score: 89, headline: '머리가 맑게 트이는 날', body: ['집중이 잘 되는 날이에요. 어렵던 부분을 오전에 붙잡으면 술술 풀려요.', '책상 위를 정리하고 시작하면 공부가 더 잘 손에 잡혀요.', '오늘 배운 것을 누군가에게 한 번 설명해 보세요. 그 순간 진짜 내 것이 돼요.'], tip: '오늘의 한 걸음: 어려운 것 하나 먼저 끝내기', keywords: ['집중', '이해'] },
+      { score: 78, headline: '한 글자씩 쌓이는 날', body: ['오늘은 진도가 느려 보여도 괜찮아요. 꾸준히 앉아 있는 것만으로도 충분해요.', '짧게라도 25분 집중하고 5분 쉬는 리듬을 지켜 보세요.', '외우기보다 적어 보는 쪽이 오래 남는 날이에요.'], tip: '오늘의 한 걸음: 25분 타이머 한 번 돌리기', keywords: ['꾸준함', '리듬'] },
+      { score: 71, headline: '집중이 흩어지기 쉬운 날', body: ['핸드폰 알림에 자꾸 시선이 가요. 공부하는 동안만 알림을 꺼 두세요.', '한 번에 여러 과목을 펼치기보다 하나만 꺼내 놓는 편이 낫습니다.', '벼락치기보다 짧게 여러 번 나눠서 보는 쪽이 오래 기억에 남아요.'], tip: '오늘의 한 걸음: 책상에 한 과목만 꺼내 놓기', keywords: ['집중력', '정리'] },
+      { score: 93, headline: '시험운이 따라오는 날', body: ['준비한 만큼 결과가 따라오는 날이에요. 자신 있게 풀어 보세요.', '모르는 문제는 표시해 두고 쉬운 문제부터 차분히 풀면 흐름이 좋아져요.', '가채점보다 틀린 부분을 확인하는 게 다음 시험을 더 좋게 만들어요.'], tip: '오늘의 한 걸음: 오답 하나만 제대로 이해하기', keywords: ['시험운', '합격'] },
+      { score: 82, headline: '배운 것이 이어지는 날', body: ['어제 본 내용이 오늘 딱 떠오르는 순간이 있어요. 그때 놓치지 말고 적어 두세요.', '노트 필기를 다시 정리하면 머릿속이 한층 맑아져요.', '지금 하는 공부가 나중에 어떤 도움이 될지 한 번 상상해 보세요. 의욕이 살아나요.'], tip: '오늘의 한 걸음: 노트 한 페이지 다시 쓰기', keywords: ['복습', '정리'] },
+      { score: 75, headline: '의욕을 충전하는 날', body: ['책상에 앉기까지가 제일 어려운 날이에요. 일단 5분만 앉아 보세요.', '목표를 작게 잘라 두면 하나씩 지우는 재미가 생겨요.', '같이 공부하는 사람이 있다면 짧게라도 자극을 받아 보세요.'], tip: '오늘의 한 걸음: 할 일 세 개만 적기', keywords: ['시작', '동기'] },
+      { score: 85, headline: '응용력이 빛나는 날', body: ['외운 대로만 쓰기보다 내 말로 바꾸면 훨씬 잘 풀려요.', '예시를 하나 더 만들어 보면 문제가 쉽게 보여요.', '오늘은 무작정 외우기보다 이해하는 쪽으로 가 보세요.'], tip: '오늘의 한 걸음: 배운 것을 내 말로 한 줄 요약', keywords: ['응용', '요약'] },
+      { score: 68, headline: '무리하지 않는 공부 날', body: ['머리가 무거우면 잠깐이라도 일어나 바람을 쐬어 주세요.', '몸이 지치면 공부도 손에 안 잡혀요. 오늘은 일찍 쉬는 것도 공부예요.', '자기 전에 오늘 배운 것 하나만 떠올려 보세요. 기억이 훨씬 오래 남아요.'], tip: '오늘의 한 걸음: 잠들기 전 오늘의 배움 한 가지 떠올리기', keywords: ['컨디션', '휴식'] }
+    ],
+    health: [
+      { score: 88, headline: '몸이 가볍게 깨어나는 날', body: ['아침 물 한 잔으로 몸을 깨워 주면 하루 종일 컨디션이 좋아요.', '오늘은 짧은 산책만 해도 기분이 한층 맑아져요.', '자기 전에 스트레칭 5분만 해 주면 잠도 한결 깊어져요.'], tip: '오늘의 한 걸음: 물 한 잔 마시고 10분 걷기', keywords: ['가벼움', '산책'] },
+      { score: 72, headline: '쉬어야 충전되는 날', body: ['몸이 슬슬 피곤을 말해요. 무리하지 말고 일찍 쉬는 게 오늘의 운을 지켜요.', '커피보다 따뜻한 차 한 잔이 머리를 맑게 해 줘요.', '잡생각이 많았다면 지금 잠깐 눈을 감고 숨을 깊게 쉬어 보세요.'], tip: '오늘의 한 걸음: 오늘은 한 시간 일찍 잠자리 들기', keywords: ['휴식', '충전'] },
+      { score: 91, headline: '에너지가 넘치는 날', body: ['몸이 잘 움직이는 날이에요. 평소보다 조금 더 걸어도 좋아요.', '한 끼라도 든든히 챙겨 먹으면 기운이 오래가요.', '운동을 한다면 무리하지 않고 즐길 만큼만 해 보세요.'], tip: '오늘의 한 걸음: 평소보다 두 정거장 더 걷기', keywords: ['활력', '활동'] },
+      { score: 69, headline: '몸을 따뜻하게 감싸는 날', body: ['찬 바람에 몸이 움츠러들기 쉬워요. 얇은 옷 한 겹 더 챙기세요.', '배와 발을 따뜻하게 해 주면 컨디션이 금방 올라와요.', '배가 고플 때 몰아서 먹기보다 조금씩 나눠 먹는 편이 편해요.'], tip: '오늘의 한 걸음: 따뜻한 물로 손발 데우기', keywords: ['보온', '컨디션'] },
+      { score: 83, headline: '잠이 보약이 되는 날', body: ['잠을 잘 자면 오늘 하루가 공짜로 좋아져요. 자기 전 핸드폰은 조금만 멀리 두세요.', '낮잠은 20분만. 그 이상 자면 오히려 더 피곤해져요.', '자기 전 따뜻한 물 한 잔이 몸을 편하게 해 주세요.'], tip: '오늘의 한 걸음: 잠들기 30분 전 핸드폰 내려 두기', keywords: ['숙면', '리듬'] },
+      { score: 76, headline: '목과 어깨를 풀어 주는 날', body: ['오래 앉아 있으면 목과 어깨가 굳기 쉬워요. 한 시간에 한 번 스트레칭을 해 보세요.', '고개를 천천히 좌우로 돌려 주면 시원해지는 느낌이 있어요.', '눈도 한 번씩 멀리 봐 주면 피로가 풀려요.'], tip: '오늘의 한 걸음: 어깨 한 번 돌리고 먼 곳 보기', keywords: ['스트레칭', '어깨'] },
+      { score: 79, headline: '수분이 필요한 날', body: ['목이 마르기 전에 물을 마시는 게 좋은 날이에요. 눈에 보이는 곳에 물병을 두세요.', '단 음료보다 물이나 차가 몸을 더 편하게 해요.', '얼굴이 당기면 수분이 부족하다는 신호일 수 있어요.'], tip: '오늘의 한 걸음: 물병 눈에 보이는 자리에 두기', keywords: ['수분', '물'] },
+      { score: 70, headline: '천천히 살피는 날', body: ['몸에 작은 신호가 올 수 있어요. 당기거나 아픈 곳이 있으면 그냥 넘기지 마세요.', '오늘은 무리한 운동보다 가벼운 걷기가 더 좋아요.', '컨디션이 계속 나아지지 않으면 병원 상담을 받아 보세요.'], tip: '오늘의 한 걸음: 몸의 작은 신호 한 번 살피기', keywords: ['살피기', '무리 주의'] }
+    ]
+  };
+
   /* ---- 운세: 오늘의 운세 뽑기 (좋은 2 / 주의 2 · 하루 1번 Gemini · 기본 덱) ---- */
   var FORTUNE_CARD_THEMES = [
     { icon: 'star', a: '#e9f4ff', b: '#a9d1f7' },
@@ -2489,6 +2559,128 @@
     if (g !== 2 || b !== 2) return null;
     return { date: String(src.date), cards: cards, source: src.source === 'gemini' ? 'gemini' : 'fallback', at: Number(src.at) || 0 };
   }
+  /* ---- 운세: 분야별 (애정·금전·학업·건강) 하루 캐시 ---- */
+  function normalizeFortuneField(src, dateKey, key) {
+    if (!src || typeof src !== 'object') return null;
+    var score = Math.round(Number(src.score));
+    if (!isFinite(score) || score <= 0) score = 70 + (fortuneHashStr(String(dateKey || '') + '#' + String(key || '')) % 25);
+    score = Math.max(20, Math.min(99, score));
+    var body = Array.isArray(src.body) ? src.body : (src.body ? [src.body] : (Array.isArray(src.message) ? src.message : (src.message ? [src.message] : [])));
+    var lines = [];
+    body.forEach(function (p) {
+      var t = String(p || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (t) lines.push(t);
+    });
+    if (!lines.length) return null;
+    lines = lines.slice(0, 4);
+    var head = String(src.headline || src.title || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    var kw = Array.isArray(src.keywords) ? src.keywords : (src.keywords ? [src.keywords] : (src.keyword ? [src.keyword] : []));
+    var keywords = [];
+    kw.forEach(function (w) {
+      var t = String(w || '').replace(/^#/, '').replace(/\s+/g, ' ').trim().slice(0, 14);
+      if (t && keywords.indexOf(t) < 0 && keywords.length < 4) keywords.push(t);
+    });
+    return {
+      score: score, headline: head || '오늘의 운세', body: lines,
+      tip: String(src.tip || '').replace(/\s+/g, ' ').trim().slice(0, 120), keywords: keywords
+    };
+  }
+  function normalizeFortuneDaily(src) {
+    if (!src || typeof src !== 'object' || !/^\d{4}-\d{2}-\d{2}$/.test(String(src.date || ''))) return null;
+    var fields = {};
+    var raw = (src.fields && typeof src.fields === 'object') ? src.fields : ((src.items && typeof src.items === 'object') ? src.items : {});
+    var dateKey = String(src.date);
+    FORTUNE_DAILY_KEYS.forEach(function (k) {
+      var f = normalizeFortuneField(raw[k], dateKey, k);
+      if (f) fields[k] = f;
+    });
+    if (Object.keys(fields).length < FORTUNE_DAILY_KEYS.length) return null;
+    return { date: dateKey, fields: fields, source: src.source === 'gemini' ? 'gemini' : 'fallback', at: Number(src.at) || 0 };
+  }
+  function buildFortuneFieldFallback(dateKey, key) {
+    var deck = FORTUNE_FIELD_DECKS[key] || [];
+    if (!deck.length) return null;
+    var seed = dateKey + '#' + key;
+    var pick = deck[fortuneHashStr(seed) % deck.length];
+    var score = Math.round(goalClamp((Number(pick.score) || 78) + ((fortuneHashStr(seed + '~a') % 9) - 4), 55, 97));
+    return { score: score, headline: pick.headline, body: pick.body.slice(), tip: pick.tip, keywords: pick.keywords.slice() };
+  }
+  function buildFortuneDaily(dateKey) {
+    var fields = {};
+    FORTUNE_DAILY_KEYS.forEach(function (k) { fields[k] = buildFortuneFieldFallback(dateKey, k); });
+    return { date: dateKey, fields: fields, source: 'fallback', at: nowMs() };
+  }
+  function parseFortuneDailyGemini(text, dateKey) {
+    var s = String(text || '');
+    var m = s.match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    var o = null;
+    try { o = JSON.parse(m[0]); } catch (e1) {
+      try { o = JSON.parse(m[0].replace(/,\s*([}\]])/g, '$1')); } catch (e2) { return null; }
+    }
+    var raw = (o && o.fields && typeof o.fields === 'object') ? o.fields : ((o && o.items && typeof o.items === 'object') ? o.items : (o || {}));
+    var fields = {};
+    var got = 0;
+    FORTUNE_DAILY_KEYS.forEach(function (k) {
+      var f = normalizeFortuneField(raw[k], dateKey, k);
+      if (f && raw[k]) got++;
+      else f = buildFortuneFieldFallback(dateKey, k);
+      if (f) fields[k] = f;
+    });
+    if (!got) return null;
+    return { date: dateKey, fields: fields, source: 'gemini', at: nowMs() };
+  }
+  var fortuneFieldSel = 'total';
+  var fortuneDailyBusy = false;
+  var fortuneDailyTried = '';   /* 이번에 Gemini를 시도해 본 날짜 — 같은 날 같은 시도를 되풀이하지 않아요 */
+  var fortuneDailySaveTimer = 0;
+  function fortuneDailySaveSoon() {
+    if (fortuneDailySaveTimer) return;
+    fortuneDailySaveTimer = window.setTimeout(function () {
+      fortuneDailySaveTimer = 0;
+      try { save(); } catch (e) { /* 무시 */ }
+    }, 40);
+  }
+  function fortuneDailyEnsure() {
+    var fd = state.fortuneDaily;
+    var ok = !!(fd && fd.date === currentDay && fd.fields && FORTUNE_DAILY_KEYS.every(function (k) { return !!fd.fields[k]; }));
+    if (ok) {
+      /* 예전에 기본 덱으로만 열어 둔 날이면 한 번만 제미나이에 다시 물어요 */
+      if (fd.source !== 'gemini' && fortuneDailyTried !== currentDay && !fortuneDailyBusy) fortuneDailyAskGemini(false);
+      return fd;
+    }
+    state.fortuneDaily = buildFortuneDaily(currentDay);
+    fortuneDailyTried = '';
+    fortuneDailySaveSoon();
+    window.setTimeout(function () { fortuneDailyAskGemini(false); }, 30);
+    return state.fortuneDaily;
+  }
+  function fortuneDailyAskGemini(manual) {
+    if (fortuneDailyBusy) return;
+    if (!manual && fortuneDailyTried === currentDay) return;
+    fortuneDailyBusy = true;
+    fortuneDailyTried = currentDay;
+    var key = currentDay;
+    callGemini(FORTUNE_DAILY_SYS_PROMPT, [], '오늘 날짜: ' + key + '. 애정·금전·학업·건강 운세 4가지를 부탁해.', { json: true, maxTokens: 1500, temperature: 1.0, quiet: true, silent: true, timeoutMs: 25000 })
+      .then(function (text) {
+        var daily = parseFortuneDailyGemini(text, key);
+        if (!daily) throw new Error('parse');
+        if (currentDay !== key) return;
+        state.fortuneDaily = daily;
+        save();
+        if (kkPopKind === 'fortune') paintFortuneTab();
+      })
+      .catch(function () { /* 기본 덱을 그대로 보여 줘요 */ })
+      .then(function () {
+        fortuneDailyBusy = false;
+      });
+  }
+  function fortuneFieldOf(key) {
+    var fd = state.fortuneDaily;
+    if (!fd || fd.date !== currentDay || !fd.fields) return null;
+    return fd.fields[key] || null;
+  }
+
   function parseFortuneGemini(text, dateKey) {
     var s = String(text || '');
     var m = s.match(/\{[\s\S]*\}/);
@@ -2620,6 +2812,7 @@
   }
   function fortuneTabInnerHtml() {
     var fd = fortuneDrawEnsure();
+    fortuneDailyEnsure();
     if (fdrDateKey !== currentDay) fortuneResetFlip();
     var f = fortuneFor(fortuneData);
     var pct = luckyPctFor(f);
@@ -2850,6 +3043,7 @@
       bucketMigratedNow = true;
     }
     base.fortuneDraw = normalizeFortuneDraw(saved.fortuneDraw);
+    base.fortuneDaily = normalizeFortuneDaily(saved.fortuneDaily);
 
     /* 장바구니 · 여행 준비물 · 추천 체크리스트는 예전 저장본에도 한 번만 합쳐요
        (사용자가 지운 체크리스트는 되살아나지 않도록 저장본에 표시를 남깁니다) */
@@ -7127,30 +7321,60 @@
       html += '<div class="ft-card ft-empty"><p>' + (fortuneState === 'fail' ? '운세를 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.' : '운세를 불러오는 중이에요…') + '</p></div></section>';
       return html;
     }
-    var tags = fortuneTagList(f);
-    html += '<div class="ft-pills">';
-    html += '<span class="ft-kw">' + tags.map(function (t) { return '#' + esc(t); }).join(' ') + '</span>';
-    html += '<span class="ft-score">총운 <b>' + pct + '</b> 점</span>';
-    html += '</div>';
-    html += '<div class="ft-card">';
-    html += '<div class="ft-date">' + esc(todayLabel()) + '</div>';
-    html += '<div class="ft-head">' + esc(f.headline || '') + '</div>';
-    html += '<div class="ft-body">';
-    (f.body || []).forEach(function (p) {
-      html += '<p>' + esc(p) + '</p>';
+    if (fortuneFieldSel !== 'total' && FORTUNE_DAILY_KEYS.indexOf(fortuneFieldSel) < 0) fortuneFieldSel = 'total';
+    var sel = fortuneFieldSel;
+    html += '<div class="ft-tabs" role="tablist" aria-label="오늘의 운세 분야">';
+    FORTUNE_FIELDS.forEach(function (fdef) {
+      var on = fdef.key === sel;
+      html += '<button type="button" class="ft-tab' + (on ? ' on' : '') + ' ft-tab-' + fdef.key + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-act="fortune-field" data-field="' + fdef.key + '">' + esc(fdef.label) + '</button>';
     });
     html += '</div>';
-    if (f.lucky) {
-      html += '<div class="ft-lucky">';
-      if (f.lucky.color) html += '<span class="ft-chip">행운의 색 <b>' + esc(f.lucky.color) + '</b></span>';
-      if (f.lucky.number) html += '<span class="ft-chip">숫자 <b>' + esc(f.lucky.number) + '</b></span>';
-      if (f.lucky.time) html += '<span class="ft-chip">좋은 시간 <b>' + esc(f.lucky.time) + '</b></span>';
-      if (f.lucky.item) html += '<span class="ft-chip">아이템 <b>' + esc(f.lucky.item) + '</b></span>';
+    if (sel === 'total') {
+      html += '<div class="ft-pills"><span class="ft-score">총운 <b>' + pct + '</b> 점</span></div>';
+      html += '<div class="ft-card">';
+      html += '<div class="ft-date">' + esc(todayLabel()) + '</div>';
+      html += '<div class="ft-head">' + esc(f.headline || '') + '</div>';
+      html += '<div class="ft-body">';
+      (f.body || []).forEach(function (p) {
+        html += '<p>' + esc(p) + '</p>';
+      });
+      html += '</div>';
+      if (f.lucky) {
+        html += '<div class="ft-lucky">';
+        if (f.lucky.color) html += '<span class="ft-chip">행운의 색 <b>' + esc(f.lucky.color) + '</b></span>';
+        if (f.lucky.number) html += '<span class="ft-chip">숫자 <b>' + esc(f.lucky.number) + '</b></span>';
+        if (f.lucky.time) html += '<span class="ft-chip">좋은 시간 <b>' + esc(f.lucky.time) + '</b></span>';
+        if (f.lucky.item) html += '<span class="ft-chip">아이템 <b>' + esc(f.lucky.item) + '</b></span>';
+        html += '</div>';
+      }
+      if (f.tip) html += '<div class="ft-tip">' + esc(f.tip) + '</div>';
+      html += '</div>';
+    } else {
+      var fdef2 = fortuneFieldDef(sel);
+      var fld = fortuneFieldOf(sel) || buildFortuneFieldFallback(currentDay, sel);
+      html += '<div class="ft-pills"><span class="ft-score ft-score-fld">' + esc(fdef2.label) + ' <b>' + fld.score + '</b> 점</span></div>';
+      html += '<div class="ft-card ft-card-fld fld-' + sel + '">';
+      html += '<div class="ft-date">' + esc(todayLabel()) + ' · ' + esc(fdef2.label) + ' 운세</div>';
+      html += '<div class="ft-head">' + esc(fld.headline || '') + '</div>';
+      html += '<div class="ft-body">';
+      (fld.body || []).forEach(function (p) {
+        html += '<p>' + esc(p) + '</p>';
+      });
+      html += '</div>';
+      if (fld.keywords && fld.keywords.length) {
+        html += '<div class="ft-lucky">';
+        fld.keywords.forEach(function (k) { html += '<span class="ft-chip">키워드 <b>' + esc(k) + '</b></span>'; });
+        html += '</div>';
+      }
+      if (fld.tip) html += '<div class="ft-tip">' + esc(fld.tip) + '</div>';
       html += '</div>';
     }
-    if (f.tip) html += '<div class="ft-tip">' + esc(f.tip) + '</div>';
-    html += '</div></section>';
+    html += '</section>';
     return html;
+  }
+  function fortuneFieldDef(key) {
+    for (var i = 0; i < FORTUNE_FIELDS.length; i++) if (FORTUNE_FIELDS[i].key === key) return FORTUNE_FIELDS[i];
+    return FORTUNE_FIELDS[0];
   }
 
   /* ---------------------------------------------------------
@@ -7446,6 +7670,7 @@
       if (kind === 'worknote') return c.classList.contains('wn-card') && !!c.getAttribute('data-wn');
       if (kind === 'workcard') return (c.classList.contains('wn-card') && !!c.getAttribute('data-wn'))
         || (c.classList.contains('phrase-acc') && !!c.getAttribute('data-card'));
+      if (kind === 'goalrow') return c.classList.contains('goal-row');
       return false;
     });
   }
@@ -7464,6 +7689,9 @@
     var ddChip = target.closest('.dday-chip[data-index]');
     if (ddChip) return { kind: 'dday', el: ddChip, list: ddChip.parentNode };
     if (target.closest('button, a, input, textarea, select, label, [data-hr], .mb-tools, .mb-additem, .mb-hrrow, .wn-additem, .mb-newitem, .mb-addbtn')) return null;
+    /* 2026-12-23 — 데일리 > 목표 카드도 꾹 누르면 순서를 바꿔요 (✓·✎·✕ 버튼은 위에서 빼요) */
+    var goalRow = target.closest('.goal-row[data-goal-row]');
+    if (goalRow) return { kind: 'goalrow', el: goalRow, list: goalRow.parentNode };
     /* 3번 방 문구 칸('알림' · '자주 쓰는 문구' · 글감 메모)도 꾹 누르면 순서를 바꿔요 */
     var wn = target.closest('.wn-card[data-wn], .phrase-acc[data-card]');
     if (wn) return { kind: 'workcard', el: wn, list: wn.parentNode };
@@ -7659,6 +7887,23 @@
     c.items = next;
     save();
   }
+  /* 목표 카드 순서 — 바꿔 놓은 차례를 state.bucketGoals.items 배열 순서로 바로 저장해요 */
+  function saveGoalRowOrder(list) {
+    if (!list || !state.bucketGoals || !Array.isArray(state.bucketGoals.items)) return false;
+    var arr = state.bucketGoals.items;
+    var byId = {}, next = [], seen = {};
+    arr.forEach(function (g) { if (g && g.id) byId[g.id] = g; });
+    Array.prototype.forEach.call(list.children, function (el) {
+      if (!el || !el.classList || !el.classList.contains('goal-row')) return;
+      var id = el.getAttribute('data-goal-row');
+      if (id && byId[id] && !seen[id]) { seen[id] = true; next.push(byId[id]); }
+    });
+    arr.forEach(function (g) { if (g && !seen[g.id]) next.push(g); });
+    if (next.length !== arr.length) return false;
+    state.bucketGoals.items = next;
+    save();
+    return true;
+  }
   function saveDdayOrder(list) {
     if (!list) return;
     var shown = [];
@@ -7699,6 +7944,12 @@
       else if (d.kind === 'routine') { saveRoutineOrder(d.list); renderRoom1(); }
       else if (d.kind === 'product') { saveProductOrder(d.list); renderBeauty(); }
       else if (d.kind === 'phrase' || d.kind === 'alarm') { savePhraseOrder(d.kind, d.list); renderWork(); }
+      else if (d.kind === 'goalrow') {
+        if (saveGoalRowOrder(d.list)) {
+          try { toast('순서를 저장했어요'); } catch (eGr) { /* 무시 */ }
+          paintGoalTab();
+        }
+      }
       /* 다시 그린 뒤에도 보던 자리에 그대로 있게 */
       dragScrollRestore(d.scroll);
       return;
@@ -12480,6 +12731,14 @@
       case 'fortune-card':
         fortuneCardTap(el.getAttribute('data-i'));
         break;
+      case 'fortune-field': {
+        var ffk = el.getAttribute('data-field') || 'total';
+        if (ffk !== fortuneFieldSel && (ffk === 'total' || FORTUNE_DAILY_KEYS.indexOf(ffk) >= 0)) {
+          fortuneFieldSel = ffk;
+          paintFortuneTab();
+        }
+        break;
+      }
       case 'fortune-redraw':
         fortuneDrawAskGemini(true);
         break;
@@ -14560,7 +14819,7 @@
   var SYNC_KEYS = ['tasks', 'dailyChecks', 'routineUpload', 'routineTasks', 'routineSeeded261220', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
     'quads', 'ddays', 'ddayOrder', 'phrases', 'officeListMemo', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'timers', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
-    'bucketGoals', 'fortuneDraw',
+    'bucketGoals', 'fortuneDraw', 'fortuneDaily',
     'titles', 'migratedChallenge261220', 'uploadCal', 'uploadCalSeeded261222',
     'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo', 'migratedMist261217',
     'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder', 'officeV2'];
@@ -15538,7 +15797,7 @@
       'quads', 'ddays', 'phrases', 'officeListMemo', 'uploadCal', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor',
       'quoteIndex', 'ideaBoard', 'workNotes', 'petPassport', 'diet', 'ledger', 'sleep', 'diy', 'ledgerBots',
       'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'timers', 'titles', 'challenge', 'holding',
-      'bucketGoals', 'fortuneDraw', 'uploadCal', 'uploadCalSeeded261222', 'migratedChallenge261220'];
+      'bucketGoals', 'fortuneDraw', 'fortuneDaily', 'uploadCal', 'uploadCalSeeded261222', 'migratedChallenge261220'];
     var looksRight = !!data && KNOWN.some(function (k) { return data[k] !== undefined; });
     if (!looksRight) { toast('이 앱의 백업 파일이 아니에요'); return; }
     if (!window.confirm('이 기기의 데이터를 백업 내용으로 바꿀까요? 지금 데이터는 덮어써요.')) return;
@@ -15749,7 +16008,7 @@
       v: 5, order: OBJ_ORDER.slice(), objects: objects, customRooms: [], rooms: {}, hiddenRooms: [],
       pets: pets, botNames: {}, botLooks: {}, botRanks: {}, botDepts: {}, botRoles: {}, botNotes: {}, wing: 'house',
       botGone: {}, deletedBots: {}, customBots: {}, botWings: {}, hiddenLooks: {},
-      menuOrder: { office: [], house: [] }, workLastDue: ''
+      menuOrder: { office: [], house: [] }, subOrder: {}, workLastDue: ''
     };
   }
 
@@ -15875,6 +16134,8 @@
     ['office', 'house'].forEach(function (k) {
       if (!Array.isArray(d.menuOrder[k])) d.menuOrder[k] = [];
     });
+    /* 2026-12-23 — 꾹 눌러 옮긴 소제목(서브탭) 순서 (카테고리 id별) */
+    if (!d.subOrder || typeof d.subOrder !== 'object' || Array.isArray(d.subOrder)) d.subOrder = {};
     /* 2026-12-17 — 없앤 냉장고 탭이 저장돼 있으면 하우스로 */
     if (d.wing !== 'office') d.wing = 'house';
     return d;
@@ -16077,6 +16338,18 @@
         arr.forEach(function (id) {
           if (typeof id === 'string' && id && base.menuOrder[k].indexOf(id) < 0) base.menuOrder[k].push(id.slice(0, 24));
         });
+      });
+    }
+    /* 2026-12-23 — 소제목 순서도 기기 동기화·백업에 함께 실어요 */
+    if (src.subOrder && typeof src.subOrder === 'object' && !Array.isArray(src.subOrder)) {
+      Object.keys(src.subOrder).forEach(function (cid) {
+        var arr = src.subOrder[cid];
+        if (!cid || !Array.isArray(arr)) return;
+        var out = [];
+        arr.forEach(function (k) {
+          if (typeof k === 'string' && k && out.indexOf(k) < 0) out.push(k.slice(0, 32));
+        });
+        if (out.length) base.subOrder[cid.slice(0, 32)] = out;
       });
     }
     if (src.wing === 'office') base.wing = src.wing;
@@ -20741,15 +21014,49 @@
       return copy;
     });
     /* 소재에는 사용자가 만든 다른 소재 칸도 함께 — 글감분석·승인건·설정 소제목 앞에 */
-    if (wing !== 'office') return list;
+    if (wing === 'office') {
+      list.forEach(function (c) {
+        if (c.id !== 'work-dog') return;
+        var atSub = c.subs.length;
+        c.subs.forEach(function (s, i) { if (s && s.k === 'wk-analysis:idea') atSub = i; });
+        var extras = kkExtraNotes().map(function (n) { return { k: 'wn:' + n.id, t: n.title || '메모' }; });
+        if (extras.length) Array.prototype.splice.apply(c.subs, [atSub, 0].concat(extras));
+      });
+    }
+    /* 2026-12-23 — 꾹 눌러 옮긴 소제목 순서(diy.subOrder[카테고리 id])를 반영해요 */
     list.forEach(function (c) {
-      if (c.id !== 'work-dog') return;
-      var atSub = c.subs.length;
-      c.subs.forEach(function (s, i) { if (s && s.k === 'wk-analysis:idea') atSub = i; });
-      var extras = kkExtraNotes().map(function (n) { return { k: 'wn:' + n.id, t: n.title || '메모' }; });
-      if (extras.length) Array.prototype.splice.apply(c.subs, [atSub, 0].concat(extras));
+      if (!c.subs || !c.subs.length) return;
+      c.subs = kkSubOrderApply(c.id, c.subs);
     });
     return list;
+  }
+  /* 소제목(서브탭) 순서 — 상단바처럼 꾹 눌러 옮긴 차례를 diy.subOrder에 저장해 새로고침·탭 전환 뒤에도 고정 */
+  function kkSubOrderList(catId) {
+    var d = diyState();
+    if (!d.subOrder || typeof d.subOrder !== 'object') d.subOrder = {};
+    var saved = Array.isArray(d.subOrder[catId]) ? d.subOrder[catId] : [];
+    return saved.filter(function (k) { return typeof k === 'string' && k; });
+  }
+  function kkSubOrderApply(catId, items) {
+    var saved = kkSubOrderList(catId);
+    if (!saved.length) return items.slice();
+    var byK = {};
+    items.forEach(function (x) { if (x && x.k) byK[x.k] = x; });
+    var out = [], seen = {};
+    saved.forEach(function (k) {
+      if (byK[k] && !seen[k]) { seen[k] = true; out.push(byK[k]); }
+    });
+    items.forEach(function (x) {
+      if (x && x.k && !seen[x.k]) { seen[x.k] = true; out.push(x); }
+    });
+    return out;
+  }
+  function kkSubSaveOrder(catId, keys) {
+    if (!catId || !Array.isArray(keys) || !keys.length) return;
+    var d = diyState();
+    if (!d.subOrder || typeof d.subOrder !== 'object') d.subOrder = {};
+    d.subOrder[catId] = keys.slice();
+    save();
   }
   function kkMenuOrder(wing, cats) {
     var d = diyState();
@@ -20850,11 +21157,18 @@
     var open = null;
     list.forEach(function (c) { if (c.id === owCatOpen) open = c; });
     if (open && open.subs && open.subs.length) {
-      html += '<div class="ow-cats-subs">';
-      if (open.kind) {
-        html += '<button type="button" class="ow-cats-sub main' + (act.id === open.id && !act.sub ? ' on' : '') + '" data-act="kk-pop" data-kind="' + esc(open.kind) + '">' + esc(open.tab || open.label) + '</button>';
-      }
-      open.subs.forEach(function (sub) {
+      /* 2026-12-23 — 소제목(서브탭)도 꾹 눌러 순서를 옮기고 diy.subOrder에 저장해요 */
+      var subItems = [];
+      if (open.kind) subItems.push({ k: open.kind, t: open.tab || open.label, main: true });
+      open.subs.forEach(function (sub) { subItems.push({ k: sub.k, t: sub.t, sub: sub, main: false }); });
+      subItems = kkSubOrderApply(open.id, subItems);
+      html += '<div class="ow-cats-subs" id="ow-cats-subs" data-subcat="' + esc(open.id) + '">';
+      subItems.forEach(function (si) {
+        if (si.main) {
+          html += '<button type="button" class="ow-cats-sub main' + (act.id === open.id && !act.sub ? ' on' : '') + '" data-act="kk-pop" data-kind="' + esc(si.k) + '" data-owsub="' + esc(si.k) + '">' + esc(si.t) + '</button>';
+          return;
+        }
+        var sub = si.sub;
         var on2 = (act.id === open.id && act.sub === sub.k && !act.kid);
         var open2 = !!(act.id === open.id && act.sub === sub.k);
         var badge = '';
@@ -20867,7 +21181,7 @@
           try { pn = (window.KH && KH.workPendingCount) ? KH.workPendingCount('idea') : 0; } catch (e2) { pn = 0; }
           if (pn > 0) badge = '<i class="ow-cats-badge">' + pn + '</i>';
         }
-        html += '<button type="button" class="ow-cats-sub' + (on2 ? ' on' : (open2 ? ' open' : '')) + '" data-act="kk-pop" data-kind="' + esc(sub.k) + '">' + esc(sub.t) + badge + '</button>';
+        html += '<button type="button" class="ow-cats-sub' + (on2 ? ' on' : (open2 ? ' open' : '')) + '" data-act="kk-pop" data-kind="' + esc(sub.k) + '" data-owsub="' + esc(sub.k) + '">' + esc(sub.t) + badge + '</button>';
       });
       html += '</div>';
       /* 누른 부제 바로 아래에 붙는 2차 메뉴 (리스트 · 완성한 작업물 · 설정) */
@@ -20897,6 +21211,7 @@
     if (!host) return;
     /* 꾹 눌러 옮기는 중에는 다시 그리지 않아요 (잡고 있던 탭이 사라지면 순서가 저장되지 않아요) */
     if (owCatDrag && owCatDrag.active) return;
+    if (owSubDrag && owSubDrag.active) return;
     /* 팝업이 열려 있어도 큰 제목 바는 늘 맨 위에 그대로 둬요 */
     var kind = kkPopKind || '';
     if (kind !== owCatKindSeen) {
@@ -21033,6 +21348,101 @@
   document.addEventListener('click', function (e) {
     if (!owCatMoved) return;
     owCatMoved = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  /* ---------------------------------------------------------
+     2026-12-23 — 소제목(서브탭)도 상단바처럼 꾹 눌러(350ms) 옮기기
+     · 큰 제목(ow-cat)과 같은 방식으로 폰 터치·PC 마우스를 다뤄요
+     · 옮긴 차례는 diy.subOrder[카테고리 id]에 저장해 새로고침·탭 전환 뒤에도 그대로
+  --------------------------------------------------------- */
+  var owSubDrag = null, owSubMoved = false;
+  function owSubRowEl() { return document.getElementById('ow-cats-subs'); }
+  document.addEventListener('pointerdown', function (e) {
+    var row = owSubRowEl();
+    if (!row || !e.target.closest) return;
+    var chip = e.target.closest('[data-owsub]');
+    if (!chip || !row.contains(chip)) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    if (e.isPrimary === false) return;
+    owSubMoved = false;
+    var d = {
+      k: chip.getAttribute('data-owsub') || '',
+      cat: row.getAttribute('data-subcat') || '',
+      el: chip, x: e.clientX, y: e.clientY, active: false, pid: e.pointerId, timer: 0
+    };
+    d.timer = window.setTimeout(function () {
+      if (owSubDrag !== d) return;
+      d.active = true;
+      owSubMoved = true;
+      if (d.el && d.el.classList) d.el.classList.add('dragging');
+      try { if (d.pid !== undefined && d.el.setPointerCapture) d.el.setPointerCapture(d.pid); } catch (err) { /* 무시 */ }
+      try { if (navigator.vibrate) navigator.vibrate(8); } catch (err2) { /* 무시 */ }
+    }, 350);
+    owSubDrag = d;
+    chip.classList.add('pressing');
+  });
+  document.addEventListener('pointermove', function (e) {
+    var d = owSubDrag;
+    if (!d) return;
+    if (!d.active) {
+      if (Math.abs(e.clientX - d.x) > 9 || Math.abs(e.clientY - d.y) > 9) {
+        window.clearTimeout(d.timer);
+        if (d.el && d.el.classList) d.el.classList.remove('pressing');
+        owSubDrag = null;
+      }
+      return;
+    }
+    if (e.cancelable) e.preventDefault();
+    var row = owSubRowEl();
+    if (!row) return;
+    if (!d.el || !d.el.isConnected) {
+      var again = row.querySelector('[data-owsub="' + d.k + '"]');
+      if (!again) return;
+      d.el = again;
+      again.classList.add('dragging');
+    }
+    var chips = Array.prototype.slice.call(row.querySelectorAll('[data-owsub]')).filter(function (c) { return c !== d.el; });
+    var best = null, bestD = Infinity, after = false;
+    chips.forEach(function (c) {
+      var r = c.getBoundingClientRect();
+      var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      var dd = (e.clientX - cx) * (e.clientX - cx) + (e.clientY - cy) * (e.clientY - cy);
+      if (dd < bestD) { bestD = dd; best = c; after = e.clientX > cx; }
+    });
+    if (best) {
+      if (after) row.insertBefore(d.el, best.nextSibling);
+      else row.insertBefore(d.el, best);
+    }
+  }, { passive: false });
+  function owSubDragEnd() {
+    var d = owSubDrag;
+    if (!d) return;
+    owSubDrag = null;
+    window.clearTimeout(d.timer);
+    if (!d.active) {
+      if (d.el && d.el.classList) d.el.classList.remove('pressing');
+      return;
+    }
+    if (d.el && d.el.classList) { d.el.classList.remove('dragging'); d.el.classList.remove('pressing'); }
+    var row = owSubRowEl();
+    if (!row || !d.cat) return;
+    var keys = Array.prototype.slice.call(row.querySelectorAll('[data-owsub]')).map(function (c) { return c.getAttribute('data-owsub'); }).filter(Boolean);
+    if (!keys.length) return;
+    kkSubSaveOrder(d.cat, keys);
+    try { toast('소제목 순서를 저장했어요'); } catch (e1) { /* 무시 */ }
+    try { owCatsPaint(); } catch (e2) { /* 무시 */ }
+  }
+  document.addEventListener('pointerup', owSubDragEnd);
+  document.addEventListener('pointercancel', function () { owSubDragEnd(); });
+  document.addEventListener('contextmenu', function (e) {
+    var chip = e.target && e.target.closest ? e.target.closest('[data-owsub]') : null;
+    if (chip && owSubRowEl() && owSubRowEl().contains(chip)) e.preventDefault();
+  });
+  document.addEventListener('click', function (e) {
+    if (!owSubMoved) return;
+    owSubMoved = false;
     e.preventDefault();
     e.stopPropagation();
   }, true);

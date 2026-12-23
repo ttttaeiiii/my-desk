@@ -5101,10 +5101,12 @@ body:not([data-wing="office"]) .office-wing{display:flex}
   display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;padding:7px;border-radius:12px;
   background:#faf6fd;border:1.6px dashed rgba(140,120,160,.35);
 }
-.ow-cats-sub{padding:5px 9px 6px;border-radius:9px;font-size:11px;font-weight:900;color:#6b5870;background:#fffdfb;border:1.5px solid rgba(76,67,86,.3)}
+.ow-cats-sub{padding:5px 9px 6px;border-radius:9px;font-size:11px;font-weight:900;color:#6b5870;background:#fffdfb;border:1.5px solid rgba(76,67,86,.3);touch-action:none}
 .ow-cats-sub.main{color:#5a4380;background:#f1eaff;border-color:#b9a4de}
 .ow-cats-sub.on{color:#4b3670;background:linear-gradient(180deg,#f1eaff,#dccdfa);border-color:#8a6fb8;box-shadow:inset 0 0 0 1px rgba(138,111,184,.3)}
 .ow-cats-sub:active{transform:translateY(1px)}
+.ow-cats-sub.pressing{transform:scale(.97)}
+.ow-cats-sub.dragging{background:#f3ecff;border-color:#8a6fb8;box-shadow:0 6px 14px rgba(120,90,140,.25);opacity:.95;transform:none}
 /* 부제를 누르면 그 버튼 바로 아래에 붙어서 뜨는 2차 메뉴 */
 .ow-cats-kids{
   position:relative;z-index:2;display:flex;flex-wrap:wrap;gap:4px;padding:5px 6px;margin:5px 0 0;border-radius:11px;
@@ -7353,7 +7355,7 @@ body.kc-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 }
 .goal-drop:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(76,67,86,.2)}
 
-/* ---- 목표: 꿈에 별 모으기 ---- */
+/* ---- 목표: 목표 카드 목록 ---- */
 .goal-stars{
   padding:13px 13px 12px;border-radius:18px;border:2px solid #4c4356;background:#fffdfb;
   box-shadow:0 3px 0 rgba(76,67,86,.12);
@@ -7364,11 +7366,13 @@ body.kc-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .goal-stars-sum b{color:#e57399;font-variant-numeric:tabular-nums}
 .goal-rows{display:flex;flex-direction:column;gap:8px}
 .goal-row{
-  padding:10px 11px 9px;border-radius:14px;border:1.8px solid rgba(76,67,86,.35);
+  padding:9px 10px 8px;border-radius:14px;border:1.8px solid rgba(76,67,86,.35);
   background:linear-gradient(180deg,#ffffff,#fbf7fd);
-  display:flex;flex-direction:column;gap:7px;
+  display:flex;flex-direction:column;gap:6px;
   transition:box-shadow .16s ease,border-color .16s ease,transform .16s ease;
 }
+.goal-row.pressing{transform:scale(.985);background:#fff7ea;box-shadow:inset 0 0 0 1.5px rgba(214,170,120,.5)}
+.goal-row.dragging{opacity:.97;border-color:#8a6fb8;background:#fff;box-shadow:0 14px 30px rgba(120,105,140,.24)}
 .goal-row.sel{border-color:#4c4356;box-shadow:0 0 0 2px #ffe08a, 0 4px 0 rgba(76,67,86,.12)}
 .goal-row.done{background:linear-gradient(180deg,#fbfffa,#eef9f1)}
 .goal-row.bump{animation:goalBump .42s cubic-bezier(.2,1.4,.4,1)}
@@ -7388,7 +7392,10 @@ body.kc-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .gr-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#ffd1e2,#d0bff5 55%,#aedcf7);transition:width .3s ease}
 .goal-row.done .gr-bar i{background:linear-gradient(90deg,#b9ecc9,#8ed6a6)}
 .gr-count{flex:none;font-size:11px;font-weight:900;color:#6b5d78;font-variant-numeric:tabular-nums;white-space:nowrap}
-.gr-acts{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+/* 2026-12-23 — 진행바 옆 % 표시 · 제목 줄 오른쪽 ✓·✎·✕ */
+.gr-count.gr-pctnum{min-width:38px;text-align:right;font-size:12.5px;font-weight:900;color:#7b5ea8}
+.gr-count.gr-pctnum.full{color:#2f8a5b}
+.gr-acts{display:flex;align-items:center;gap:5px;justify-content:flex-end;flex:none;margin-left:auto}
 .gr-plus{
   min-width:42px;height:30px;padding:0 12px;border-radius:999px;border:2px solid #4c4356;
   background:linear-gradient(180deg,#fff3c4,#ffd65c);font-size:12px;font-weight:900;color:#4c3d1e;
@@ -7403,6 +7410,9 @@ body.kc-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 }
 .gr-del{color:#c25572}
 .gr-edit:active,.gr-del:active{transform:translateY(1px)}
+.gr-top .gr-plus{min-width:34px;height:26px;padding:0 9px;font-size:11px}
+.gr-top .gr-plus.chk{min-width:30px;padding:0 8px}
+.gr-top .gr-edit,.gr-top .gr-del{width:26px;height:26px;font-size:11px}
 
 /* 목표 고치기 시트 */
 .goal-numrow{display:flex;gap:8px}
@@ -7462,6 +7472,21 @@ body.kc-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .fs-sec-t{font-size:16px;font-weight:900;color:#3f3548;letter-spacing:-.02em;margin:0 2px}
 .ft-today{display:flex;flex-direction:column;gap:9px}
 .ft-pills{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;justify-content:center}
+/* 2026-12-23 — 오늘의 운세 5개 분야 탭 (총운 | 애정 | 금전 | 학업 | 건강) */
+.ft-tabs{display:flex;gap:5px;flex-wrap:nowrap}
+.ft-tab{
+  flex:1 1 0;min-width:0;height:34px;padding:0 4px;border-radius:999px;
+  border:1.8px solid rgba(76,67,86,.45);background:#fffdfb;
+  font-size:12.5px;font-weight:900;color:#6b5870;letter-spacing:-.02em;
+  box-shadow:0 2px 0 rgba(76,67,86,.22);touch-action:manipulation;
+}
+.ft-tab.on{background:linear-gradient(180deg,#f1eaff,#dccdfa);border-color:#8a6fb8;color:#4b3670;box-shadow:inset 0 0 0 1px rgba(138,111,184,.3),0 2px 0 rgba(76,67,86,.22)}
+.ft-tab:active{transform:translateY(1px)}
+.ft-score.ft-score-fld b{color:#5b46a0}
+.ft-card-fld.fld-love{background:linear-gradient(180deg,#fffdfd 0%,#fff3f7 100%)}
+.ft-card-fld.fld-money{background:linear-gradient(180deg,#fffdf7 0%,#fff7e4 100%)}
+.ft-card-fld.fld-study{background:linear-gradient(180deg,#fbfdff 0%,#eef5ff 100%)}
+.ft-card-fld.fld-health{background:linear-gradient(180deg,#fbfffc 0%,#eefaf1 100%)}
 .ft-kw{
   flex:0 1 auto;min-width:0;display:inline-flex;align-items:center;padding:7px 13px 8px;border-radius:999px;
   border:2px solid #4c4356;background:#fffdfb;font-size:12px;font-weight:900;color:#3f3548;
