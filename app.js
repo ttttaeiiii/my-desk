@@ -1590,6 +1590,8 @@
       fortuneDraw: null,
       /* 2026-12-23 — 오늘의 분야별 운세(애정·금전·학업·건강) 날짜 캐시 */
       fortuneDaily: null,
+      /* 2026-12-23 — 사용자가 직접 넣은 사주 원국(년·월·일·시주 2글자씩) — 이 기기와 비공개 Gist에만 저장 */
+      saju: null,
       workList: [],
       holding: null,
       anchor: '2026-12-05',
@@ -2339,41 +2341,342 @@
     goalPhys = { raf: window.requestAnimationFrame(step), bodies: bodies };
   }
 
-  /* ---- 운세: 사주 원국 · 오행 분포 ---- */
-  var SAJU_PILLARS = [
-    { label: '연주', stem: { han: '甲', ko: '갑', el: 'wood' }, branch: { han: '戌', ko: '술', el: 'earth' } },
-    { label: '월주', stem: { han: '戊', ko: '무', el: 'earth' }, branch: { han: '辰', ko: '진', el: 'earth' } },
-    { label: '일주', stem: { han: '己', ko: '기', el: 'earth' }, branch: { han: '丑', ko: '축', el: 'earth' } },
-    { label: '시주', stem: { han: '甲', ko: '갑', el: 'wood' }, branch: { han: '戌', ko: '술', el: 'earth' } }
-  ];
-  var SAJU_OHAENG = [
-    { key: 'wood', label: '목(나무)', val: 2 },
-    { key: 'fire', label: '화(불)', val: 0 },
-    { key: 'earth', label: '토(흙)', val: 6 },
-    { key: 'metal', label: '금(쇠)', val: 0 },
-    { key: 'water', label: '수(물)', val: 0 }
-  ];
+  /* ---- 운세: 사주(사용자가 직접 입력한 state.saju) · 오늘의 일진(간지) ---- */
+  var SAJU_STEM_HAN = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'];
+  var SAJU_STEM_KO = ['갑', '을', '병', '정', '무', '기', '경', '신', '임', '계'];
+  var SAJU_STEM_EL = ['wood', 'wood', 'fire', 'fire', 'earth', 'earth', 'metal', 'metal', 'water', 'water'];
+  var SAJU_STEM_ELKO = ['목', '목', '화', '화', '토', '토', '금', '금', '수', '수'];
+  var SAJU_BRANCH_HAN = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'];
+  var SAJU_BRANCH_KO = ['자', '축', '인', '묘', '진', '사', '오', '미', '신', '유', '술', '해'];
+  var SAJU_BRANCH_EL = ['water', 'earth', 'wood', 'wood', 'earth', 'fire', 'fire', 'earth', 'metal', 'metal', 'earth', 'water'];
+  var SAJU_BRANCH_ELKO = ['수', '토', '목', '목', '토', '화', '화', '토', '금', '금', '토', '수'];
+  /* 지지 본기(主氣) 천간 인덱스 — 子癸 · 丑己 · 寅甲 · 卯乙 · 辰戊 · 巳丙 · 午丁 · 未己 · 申庚 · 酉辛 · 戌戊 · 亥壬 */
+  var SAJU_BRANCH_MAIN = [9, 5, 0, 1, 4, 2, 3, 5, 6, 7, 4, 8];
+  var SAJU_EL_ORDER = ['wood', 'fire', 'earth', 'metal', 'water'];
+  var SAJU_EL_LABEL = { wood: '목(나무)', fire: '화(불)', earth: '토(흙)', metal: '금(쇠)', water: '수(물)' };
+  var SAJU_EL_KO = { wood: '목', fire: '화', earth: '토', metal: '금', water: '수' };
+  var SAJU_PROD = { wood: 'fire', fire: 'earth', earth: 'metal', metal: 'water', water: 'wood' }; /* 생(生) */
+  var SAJU_CTRL = { wood: 'earth', earth: 'water', water: 'fire', fire: 'metal', metal: 'wood' }; /* 극(克) */
+  var SAJU_CTRL_BY = { wood: 'metal', fire: 'water', earth: 'wood', metal: 'fire', water: 'earth' }; /* 나를 극하는 오행 */
+  var SAJU_PROD_BY = { wood: 'water', fire: 'wood', earth: 'fire', metal: 'earth', water: 'metal' }; /* 나를 생하는 오행 */
+  var SAJU_PILLAR_KEYS = ['year', 'month', 'day', 'hour'];
+  var SAJU_PILLAR_LABELS = { year: '년주', month: '월주', day: '일주', hour: '시주' };
+  var SAJU_BRANCH_LABELS = { year: '년지', month: '월지', day: '일지', hour: '시지' };
+  var SAJU_TEN_GROUPS = { 비견: '비겁', 겁재: '비겁', 식신: '식상', 상관: '식상', 정재: '재성', 편재: '재성', 정관: '관성', 편관: '관성', 정인: '인성', 편인: '인성' };
+  var SAJU_REL_PAIRS = {
+    '합': { '0-1': '子丑', '2-11': '寅亥', '3-10': '卯戌', '4-9': '辰酉', '5-8': '巳申', '6-7': '午未' },
+    '충': { '0-6': '子午', '1-7': '丑未', '2-8': '寅申', '3-9': '卯酉', '4-10': '辰戌', '5-11': '巳亥' },
+    '형': { '1-10': '丑戌', '7-10': '未戌', '2-5': '寅巳', '5-8': '巳申', '2-8': '申寅', '0-3': '子卯' },
+    '파': { '0-9': '子酉', '1-4': '丑辰', '2-11': '寅亥', '3-6': '卯午', '5-8': '巳申', '7-10': '未戌' },
+    '해': { '0-7': '子未', '1-6': '丑午', '2-5': '寅巳', '3-4': '卯辰', '8-11': '申亥', '9-10': '酉戌' }
+  };
+  var SAJU_SELF_XING = { 4: '辰辰自刑', 6: '午午自刑', 9: '酉酉自刑', 11: '亥亥自刑' };
+  var SAJU_REL_ORDER = ['합', '충', '형', '파', '해'];
+
+  function sajuPairKey(a, b) { return a < b ? a + '-' + b : b + '-' + a; }
+  function sajuRelationTypes(a, b) {
+    var key = sajuPairKey(a, b);
+    var out = [];
+    SAJU_REL_ORDER.forEach(function (t) {
+      if (SAJU_REL_PAIRS[t][key] || (t === '형' && a === b && SAJU_SELF_XING[a])) out.push(t);
+    });
+    return out;
+  }
+  function sajuRelationName(t, a, b) {
+    if (t === '형' && a === b && SAJU_SELF_XING[a]) return SAJU_SELF_XING[a];
+    return (SAJU_REL_PAIRS[t][sajuPairKey(a, b)] || '') + t;
+  }
+  function sajuBranchRelations(b, natalBranches) {
+    var out = [];
+    (natalBranches || []).forEach(function (n) {
+      var types = sajuRelationTypes(b, n.idx);
+      if (!types.length) return;
+      out.push({
+        label: n.label, han: n.han, idx: n.idx, types: types,
+        names: types.map(function (t) { return sajuRelationName(t, b, n.idx); }),
+        dayBranch: n.label === '일지'
+      });
+    });
+    return out;
+  }
+
+  /* 사주 입력 — 한자·한글 2글자를 받아 한자로 바꿔요. 입력값 자체는 기기에만 저장해요. */
+  function sajuParsePillar(raw) {
+    var s = String(raw || '').replace(/\s+/g, '');
+    if (s.length !== 2) return null;
+    var si = SAJU_STEM_HAN.indexOf(s.charAt(0)); if (si < 0) si = SAJU_STEM_KO.indexOf(s.charAt(0));
+    var bi = SAJU_BRANCH_HAN.indexOf(s.charAt(1)); if (bi < 0) bi = SAJU_BRANCH_KO.indexOf(s.charAt(1));
+    if (si < 0 || bi < 0) return null;
+    return { han: SAJU_STEM_HAN[si] + SAJU_BRANCH_HAN[bi], stemIdx: si, branchIdx: bi };
+  }
+  function normalizeSaju(src) {
+    if (!src || typeof src !== 'object') return null;
+    var out = {};
+    for (var i = 0; i < SAJU_PILLAR_KEYS.length; i++) {
+      var k = SAJU_PILLAR_KEYS[i];
+      var p = sajuParsePillar(src[k]);
+      if (!p) return null;
+      out[k] = p.han;
+    }
+    return out;
+  }
+  function sajuSignature() {
+    var s = state && state.saju;
+    if (!s) return '';
+    return SAJU_PILLAR_KEYS.map(function (k) { return String(s[k] || ''); }).join('');
+  }
+  /* 일간 기준 십신 — 같은 오행 비견/겁재 · 내가 생하는 식신/상관 · 내가 극하는 편재/정재 · 나를 극하는 편관/정관 · 나를 생하는 편인/정인 */
+  function sajuTenGod(dmIdx, otherIdx) {
+    var dmEl = SAJU_STEM_EL[dmIdx], otEl = SAJU_STEM_EL[otherIdx];
+    var same = (dmIdx % 2) === (otherIdx % 2);
+    if (otEl === dmEl) return same ? '비견' : '겁재';
+    if (SAJU_PROD[dmEl] === otEl) return same ? '식신' : '상관';
+    if (SAJU_CTRL[dmEl] === otEl) return same ? '편재' : '정재';
+    if (SAJU_CTRL_BY[dmEl] === otEl) return same ? '편관' : '정관';
+    if (SAJU_PROD_BY[dmEl] === otEl) return same ? '편인' : '정인';
+    return '비견';
+  }
+  var sajuChartCache = { sig: null, chart: null };
+  function sajuChart() {
+    var s = state && state.saju;
+    var sig = sajuSignature();
+    if (!sig) return null;
+    if (sajuChartCache.sig === sig) return sajuChartCache.chart;
+    var pillars = [];
+    var counts = { wood: 0, fire: 0, earth: 0, metal: 0, water: 0 };
+    var ok = true;
+    SAJU_PILLAR_KEYS.forEach(function (k) {
+      var p = sajuParsePillar(s[k]);
+      if (!p) { ok = false; return; }
+      var stemObj = { han: SAJU_STEM_HAN[p.stemIdx], ko: SAJU_STEM_KO[p.stemIdx], el: SAJU_STEM_EL[p.stemIdx], elKo: SAJU_STEM_ELKO[p.stemIdx] };
+      var branchObj = { han: SAJU_BRANCH_HAN[p.branchIdx], ko: SAJU_BRANCH_KO[p.branchIdx], el: SAJU_BRANCH_EL[p.branchIdx], elKo: SAJU_BRANCH_ELKO[p.branchIdx] };
+      counts[stemObj.el]++; counts[branchObj.el]++;
+      pillars.push({ key: k, label: SAJU_PILLAR_LABELS[k], stemIdx: p.stemIdx, branchIdx: p.branchIdx, stem: stemObj, branch: branchObj });
+    });
+    if (!ok) return null;
+    var dmIdx = pillars[2].stemIdx;
+    var dmEl = SAJU_STEM_EL[dmIdx];
+    var groups = {
+      '비겁': counts[dmEl],
+      '식상': counts[SAJU_PROD[dmEl]],
+      '재성': counts[SAJU_CTRL[dmEl]],
+      '관성': counts[SAJU_CTRL_BY[dmEl]],
+      '인성': counts[SAJU_PROD_BY[dmEl]]
+    };
+    var chart = {
+      sig: sig, pillars: pillars, counts: counts, groups: groups,
+      natalBranches: pillars.map(function (p) { return { label: SAJU_BRANCH_LABELS[p.key], han: p.branch.han, idx: p.branchIdx }; }),
+      dayMaster: { stemIdx: dmIdx, han: SAJU_STEM_HAN[dmIdx], ko: SAJU_STEM_KO[dmIdx], el: dmEl, elKo: SAJU_STEM_ELKO[dmIdx] }
+    };
+    sajuChartCache = { sig: sig, chart: chart };
+    return chart;
+  }
+
+  var sajuIljinCache = {};
+  function sajuIljin(dateKey) {
+    var k = String(dateKey || '');
+    if (sajuIljinCache[k]) return sajuIljinCache[k];
+    var m = k.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    /* 1970-01-01 辛巳(인덱스 17) 기준 육십갑자 — 2026-12-23 = 인덱스 7 辛未 */
+    var days = Math.round(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) / 86400000);
+    var idx = ((days + 17) % 60 + 60) % 60;
+    var si = idx % 10, bi = idx % 12;
+    var o = {
+      date: k, index: idx,
+      han: SAJU_STEM_HAN[si] + SAJU_BRANCH_HAN[bi],
+      ko: SAJU_STEM_KO[si] + SAJU_BRANCH_KO[bi],
+      stemIdx: si, stemHan: SAJU_STEM_HAN[si], stemKo: SAJU_STEM_KO[si], stemEl: SAJU_STEM_EL[si], stemElKo: SAJU_STEM_ELKO[si],
+      branchIdx: bi, branchHan: SAJU_BRANCH_HAN[bi], branchKo: SAJU_BRANCH_KO[bi], branchEl: SAJU_BRANCH_EL[bi], branchElKo: SAJU_BRANCH_ELKO[bi],
+      branchMainIdx: SAJU_BRANCH_MAIN[bi]
+    };
+    sajuIljinCache[k] = o;
+    return o;
+  }
+  function sajuIljinTag(dateKey) {
+    var ij = sajuIljin(dateKey);
+    return ij ? ij.han + '일' : '';
+  }
+
+  /* 십신별 기본 가중치 — 식상(설기·생재)은 금전·학업에, 재성은 금전·애정에, 인성은 학업에, 관성은 애정에, 비겁은 경쟁·분산으로 감점 */
+  var SAJU_FIELD_WEIGHTS = {
+    love: { 정관: 16, 편관: 9, 정재: 10, 편재: 6, 정인: 5, 편인: 2, 식신: -6, 상관: -11, 비견: -5, 겁재: -9 },
+    money: { 정재: 20, 편재: 15, 식신: 13, 상관: 9, 정관: 6, 편관: 3, 정인: -3, 편인: -5, 비견: -11, 겁재: -15 },
+    study: { 정인: 17, 편인: 12, 식신: 9, 상관: 13, 정관: 5, 편관: 2, 정재: 0, 편재: -2, 비견: -6, 겁재: -9 },
+    health: { 정재: 8, 편재: 12, 식신: 9, 상관: 7, 정인: 7, 편인: 3, 정관: 2, 편관: 0, 비견: -9, 겁재: -13 }
+  };
+  var SAJU_REL_WEIGHTS = {
+    '합': { love: 6, money: 4, study: 3, health: 3 },
+    '충': { love: -7, money: -6, study: -5, health: -8 },
+    '형': { love: -5, money: -4, study: -4, health: -6 },
+    '파': { love: -2, money: -2, study: -1, health: -2 },
+    '해': { love: -3, money: -2, study: -1, health: -2 }
+  };
+  var SAJU_W_SCALE = 1.3;
+  var SAJU_BRANCH_SCALE = 0.9;
+  var sajuDayScoreCache = {};
+  function sajuWeightFor(w, tenGod, chart) {
+    var base = Number(w[tenGod]) || 0;
+    if (!base) return 0;
+    var g = SAJU_TEN_GROUPS[tenGod];
+    var cnt = (chart && chart.groups && chart.groups[g]) || 0;
+    /* 사주에 거의 없는 기운(2개 이하)은 긍정 가중·부정 완화, 이미 넉넉한 기운(4개 이상)은 긍정 완화·부정 가중 */
+    var factor = 1;
+    if (cnt <= 1) factor = base > 0 ? 1.25 : 0.8;
+    else if (cnt >= 4) factor = base > 0 ? 0.6 : 1.3;
+    return base * factor;
+  }
+  function sajuDayScore(dateKey) {
+    var chart = sajuChart();
+    if (!chart) return null;
+    var k = chart.sig + '|' + String(dateKey || '');
+    if (sajuDayScoreCache[k]) return sajuDayScoreCache[k];
+    var ij = sajuIljin(dateKey);
+    if (!ij) return null;
+    var tenStem = sajuTenGod(chart.dayMaster.stemIdx, ij.stemIdx);
+    var tenBranch = sajuTenGod(chart.dayMaster.stemIdx, ij.branchMainIdx);
+    var relations = sajuBranchRelations(ij.branchIdx, chart.natalBranches);
+    var fields = {};
+    ['love', 'money', 'study', 'health'].forEach(function (f) {
+      var w = SAJU_FIELD_WEIGHTS[f];
+      var v = 50 + sajuWeightFor(w, tenStem, chart) * SAJU_W_SCALE + sajuWeightFor(w, tenBranch, chart) * SAJU_W_SCALE * SAJU_BRANCH_SCALE;
+      var seen = {};
+      relations.forEach(function (rel) {
+        rel.types.forEach(function (t) {
+          var rk = t + ':' + rel.han;
+          var mult = seen[rk] ? 0.6 : 1; /* 같은 지지에 같은 관계가 두 번(년지·시지 등) 걸리면 두 번째는 0.6만 */
+          seen[rk] = 1;
+          v += SAJU_REL_WEIGHTS[t][f] * mult;
+          if (rel.dayBranch) {
+            if (t === '합' && f === 'love') v += 5;
+            if (t === '충' && f === 'love') v -= 4;
+            if (t === '충' && f === 'health') v -= 3;
+            if (t === '형' && f === 'health') v -= 2;
+          }
+        });
+      });
+      fields[f] = Math.max(1, Math.min(100, Math.round(v)));
+    });
+    var total = Math.round((fields.love + fields.money + fields.study + fields.health) / 4);
+    var o = { date: String(dateKey || ''), iljin: ij, tenStem: tenStem, tenBranch: tenBranch, relations: relations, fields: fields, total: Math.max(1, Math.min(100, total)) };
+    sajuDayScoreCache[k] = o;
+    return o;
+  }
+  function sajuFieldScore(dateKey, key) {
+    var sd = sajuDayScore(dateKey);
+    return (sd && sd.fields && sd.fields[key] != null) ? sd.fields[key] : null;
+  }
+  function fortuneDailyPrompt(dateKey) {
+    var ij = sajuIljin(dateKey);
+    var dow = '';
+    try { dow = ' (' + DAY_WORDS[parseKey(dateKey).getDay()] + '요일)'; } catch (eD) { dow = ''; }
+    var chart = sajuChart();
+    var sd = sajuDayScore(dateKey);
+    var lines = ['오늘 날짜: ' + dateKey + dow];
+    if (!chart || !sd) {
+      if (ij) {
+        lines.push('오늘의 일진: ' + ij.han + '(' + ij.ko + '일) — 천간 ' + ij.stemHan + '(' + ij.stemElKo + '), 지지 ' + ij.branchHan + '(' + ij.branchElKo + ')');
+        lines.push('오늘 오행: ' + ij.stemElKo + ' · ' + ij.branchElKo);
+      }
+      lines.push('애정·금전·학업·건강 운세 4가지를 부탁해.');
+      return lines.join('\n');
+    }
+    var parts = [];
+    var cnt = { '합': 0, '충': 0, '형': 0, '파': 0, '해': 0 };
+    sd.relations.forEach(function (r) {
+      parts.push(r.label + ' ' + r.han + ' → ' + r.names.join('·'));
+      r.types.forEach(function (t) { cnt[t]++; });
+    });
+    var wonTxt = chart.pillars.map(function (p) { return p.label + ' ' + p.stem.han + p.branch.han; }).join(' · ');
+    var elTxt = SAJU_EL_ORDER.map(function (e) { return SAJU_EL_KO[e] + ' ' + chart.counts[e]; }).join(' · ');
+    var natalTxt = chart.natalBranches.map(function (n) { return n.han; }).join('·');
+    lines.push('오늘의 일진: ' + sd.iljin.han + '(' + sd.iljin.ko + '일) — 천간 ' + sd.iljin.stemHan + '(' + sd.iljin.stemElKo + ') = ' + sd.tenStem + ', 지지 ' + sd.iljin.branchHan + '(' + sd.iljin.branchElKo + ') = ' + sd.tenBranch + '(본기)');
+    lines.push('오늘 오행: ' + sd.iljin.stemElKo + ' · ' + sd.iljin.branchElKo);
+    lines.push('사주 원국: ' + wonTxt + ' (일간 ' + chart.dayMaster.han + '(' + chart.dayMaster.elKo + '))');
+    lines.push('사주 오행 분포: ' + elTxt);
+    lines.push('원국 지지와의 관계: ' + (parts.length ? parts.join(' / ') : '원국 지지(' + natalTxt + ')와 특별한 합·충·형·파·해 없음')
+      + ' (합 ' + cnt['합'] + ' · 충 ' + cnt['충'] + ' · 형 ' + cnt['형'] + ' · 파 ' + cnt['파'] + ' · 해 ' + cnt['해'] + ')');
+    lines.push('사주 계산 기준점(참고용, 해석에 맞게 조정 가능): 애정 ' + sd.fields.love + ' · 금전 ' + sd.fields.money + ' · 학업 ' + sd.fields.study + ' · 건강 ' + sd.fields.health + ' · 총운 ' + sd.total);
+    lines.push('애정·금전·학업·건강 운세 4가지를 이 사주와 오늘 일진에 맞게 부탁해.');
+    return lines.join('\n');
+  }
+
+  /* ---- 운세: 나의 사주 카드 (입력·표시) ---- */
+  var sajuEditing = false;
   function sajuCardHtml() {
+    var ch = sajuChart();
     var html = '<details class="fs-saju">';
     html += '<summary class="fs-saju-sum"><span class="fs-saju-sp" aria-hidden="true">' + goalPixelSvg('sparkle') + '</span><b>나의 사주</b><i class="fs-chev" aria-hidden="true">▾</i></summary>';
     html += '<div class="fs-saju-body">';
-    html += '<section class="fs-card"><h3 class="fs-h">나의 사주 원국</h3><div class="fs-won">';
-    SAJU_PILLARS.forEach(function (p) {
-      html += '<div class="fs-pil"><span class="fs-pil-l">' + p.label + '</span>'
-        + '<div class="fs-cell el-' + p.stem.el + '"><b>' + p.stem.han + '</b><span>' + p.stem.ko + '</span></div>'
-        + '<div class="fs-cell el-' + p.branch.el + '"><b>' + p.branch.han + '</b><span>' + p.branch.ko + '</span></div></div>';
-    });
-    html += '</div></section>';
-    html += '<section class="fs-card"><h3 class="fs-h">오행 분포</h3><div class="fs-bars">';
-    SAJU_OHAENG.forEach(function (o) {
-      var w = Math.round(o.val / 8 * 100);
-      html += '<div class="fs-bar-row"><span class="fs-bar-l">' + o.label + '</span>'
-        + '<span class="fs-track"><i class="fs-fill el-bg-' + o.key + '" style="width:' + w + '%"></i></span>'
-        + '<b class="fs-val">' + o.val + '</b></div>';
-    });
-    html += '</div><p class="fs-cap">기토(己土) 일간 · 지장간에 화·금·수 잠재<br>필요한 기운은 수(水) · 금(金)</p></section>';
+    if (ch && !sajuEditing) {
+      html += '<section class="fs-card"><div class="fs-sf-head"><h3 class="fs-h">나의 사주 원국</h3><button type="button" class="fs-sf-edit" data-act="saju-edit">수정</button></div><div class="fs-won">';
+      ch.pillars.forEach(function (p) {
+        html += '<div class="fs-pil"><span class="fs-pil-l">' + p.label + '</span>'
+          + '<div class="fs-cell el-' + p.stem.el + '"><b>' + p.stem.han + '</b><span>' + p.stem.ko + '</span></div>'
+          + '<div class="fs-cell el-' + p.branch.el + '"><b>' + p.branch.han + '</b><span>' + p.branch.ko + '</span></div></div>';
+      });
+      html += '</div></section>';
+      html += '<section class="fs-card"><h3 class="fs-h">오행 분포</h3><div class="fs-bars">';
+      SAJU_EL_ORDER.forEach(function (e) {
+        var val = ch.counts[e] || 0;
+        var w = Math.round(val / 8 * 100);
+        html += '<div class="fs-bar-row"><span class="fs-bar-l">' + SAJU_EL_LABEL[e] + '</span>'
+          + '<span class="fs-track"><i class="fs-fill el-bg-' + e + '" style="width:' + w + '%"></i></span>'
+          + '<b class="fs-val">' + val + '</b></div>';
+      });
+      html += '</div><p class="fs-cap">' + ch.dayMaster.ko + '(' + ch.dayMaster.han + ') 일간</p></section>';
+    } else {
+      html += '<section class="fs-card"><h3 class="fs-h">나의 사주 원국</h3><div class="fs-sf-grid">';
+      SAJU_PILLAR_KEYS.forEach(function (k) {
+        var val = '';
+        if (ch) {
+          ch.pillars.forEach(function (p) { if (p.key === k) val = p.stem.han + p.branch.han; });
+        }
+        html += '<label class="fs-sf-pil"><span class="fs-sf-l">' + SAJU_PILLAR_LABELS[k] + '</span>'
+          + '<input type="text" class="fs-sf-in" name="saju-' + k + '" maxlength="2" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="2글자" value="' + esc(val) + '" aria-label="' + SAJU_PILLAR_LABELS[k] + '"></label>';
+      });
+      html += '</div><div class="fs-sf-foot"><span class="fs-sf-err" id="saju-sf-err"></span>'
+        + (ch ? '<button type="button" class="fs-sf-cancel" data-act="saju-cancel">취소</button>' : '')
+        + '<button type="button" class="fs-sf-save" data-act="saju-save">저장</button></div></section>';
+    }
     html += '</div></details>';
     return html;
+  }
+  function sajuKeepOpen() {
+    try {
+      var d = document.querySelector('#ow-side-body details.fs-saju, #kk-pop-body details.fs-saju');
+      if (d) d.open = true;
+    } catch (eK) { /* 무시 */ }
+  }
+  function sajuSaveFromForm() {
+    var host = document.querySelector('#ow-side-body details.fs-saju, #kk-pop-body details.fs-saju') || document;
+    var vals = {};
+    var bad = [];
+    SAJU_PILLAR_KEYS.forEach(function (k) {
+      var el = host.querySelector ? host.querySelector('.fs-sf-in[name="saju-' + k + '"]') : null;
+      var p = el ? sajuParsePillar(el.value) : null;
+      if (!p) { if (el) { el.classList.add('bad'); bad.push(el); } return; }
+      el.classList.remove('bad');
+      el.value = p.han;
+      vals[k] = p.han;
+    });
+    if (bad.length) {
+      var err = host.querySelector ? host.querySelector('#saju-sf-err') : null;
+      if (err) err.textContent = '네 기둥을 2글자씩 확인해 주세요';
+      try { bad[0].focus(); } catch (eF) { /* 무시 */ }
+      return;
+    }
+    state.saju = vals;
+    sajuEditing = false;
+    state.fortuneDaily = null;
+    fortuneDailyTried = '';
+    try { save(); } catch (eS) { /* 무시 */ }
+    state.fortuneDaily = buildFortuneDaily(currentDay);
+    fortuneDailySaveSoon();
+    paintFortuneTab();
+    sajuKeepOpen();
+    window.setTimeout(function () { fortuneDailyAskGemini(false); }, 40);
+    toast('사주를 저장했어요');
   }
 
   /* ---- 운세: 오늘의 운세 (NEW에서 옮김) ---- */
@@ -2436,8 +2739,8 @@
     { key: 'health', label: '건강' }
   ];
   var FORTUNE_DAILY_KEYS = ['love', 'money', 'study', 'health'];
-  var FORTUNE_DAILY_SCALE_VERSION = 2; /* 2026-12-23 — 1~100 리얼리티 점수 덱 · 예전 66~93 캐시 구분 */
-  var FORTUNE_DAILY_SYS_PROMPT = '너는 파스텔 픽셀 감성의 현실적인 운세 작가야. 오늘 하루의 애정·금전·학업·건강 운세를 분야마다 하나씩 써. 반드시 JSON {"fields":{"love":{...},"money":{...},"study":{...},"health":{...}}} 형식만 답해. 각 분야는 {"score":1~100 정수,"headline":"짧은 한 줄 제목","body":["2~3문장 운세 본문"],"tip":"한 줄 실천 팁","keywords":["키워드 2개"]} 형식이야. body는 문장 2~3개를 한 배열로 담아. love=애정, money=금전, study=학업, health=건강이야. 점수는 날짜와 분야마다 다르게 매기고, 매우 나쁨(1~25)·주의/아쉬움(26~49)·무난/보통(50~69)·좋음(70~84)·대길(85~100) 다섯 구간이 골고루 섞이게 해. 습관적으로 70~90점대에 몰아주지 말고 항상 좋게만 쓰지 마. 낮은 점수일 때는 진짜 삐걱거리거나 조심할 점과 현실적인 대처 팁을 담백하고 위트 있게 솔직히 써. 단, 겁주거나 극단적인 불행을 예언하지 말고 제목·본문·팁·키워드가 점수대와 모순되지 않게 써.';
+  var FORTUNE_DAILY_SCALE_VERSION = 3; /* 2026-12-23 — 사주 원국·오늘 일진(십신·합충형) 기반 점수 · 예전 v2 캐시 구분 */
+  var FORTUNE_DAILY_SYS_PROMPT = '너는 사주 명리와 오늘의 일진(간지)으로 현실적인 운세를 뽑는 파스텔 픽셀 감성의 운세 작가야. 사용자 메시지에 사주 원국(년주·월주·일주·시주)·일간·오행 분포와 오늘 일진의 십신·오행·원국 지지와의 합·충·형·파·해가 주어지면 반드시 그것을 근거로 점수를 매기고 해석해. 사주가 주어지지 않으면 오늘 일진의 천간·지지 오행만으로 해석해. 오늘 하루의 애정·금전·학업·건강 운세를 분야마다 하나씩 써. 반드시 JSON {"fields":{"love":{...},"money":{...},"study":{...},"health":{...}}} 형식만 답해. 각 분야는 {"score":1~100 정수,"headline":"짧은 한 줄 제목","body":["2~3문장 운세 본문"],"tip":"한 줄 실천 팁","keywords":["키워드 2개"]} 형식이야. body는 문장 2~3개를 한 배열로 담아. 분야별 해석: love=애정은 관성(일간을 극하는 오행)·재성과 일지의 合/沖/刑을 반영, money=금전은 재성(일간이 극하는 오행)·식상(일간이 생하는 오행) 대 비겁 과다·쟁재를 반영, study=학업은 인성(일간을 생하는 오행)·식상(아웃풋)을 반영, health=건강은 비겁 과다와 沖·刑이 강한 날(소화·피로·몸살·예민함 주의) 대 오행이 균형 잡히는 날을 반영. 사주에서 비어 있는 기운이 들어오는 날과 균형을 잡아 주는 날은 높게, 기신이 겹치고 충·형이 강한 날은 낮게 사주 흐름에 정직하게 매기고, 매우 나쁨(1~25)·주의/아쉬움(26~49)·무난/보통(50~69)·좋음(70~84)·대길(85~100) 다섯 구간이 날짜와 분야에 따라 실제로 갈리게 해. 습관적으로 70~90점대에 몰아주지 말고 충·형이 겹치고 기신이 강한 날은 진짜 낮은 점수와 현실적인 대처 팁을 담백하고 위트 있게 솔직히 써. 단, 겁주거나 극단적인 불행을 예언하지 말고 제목·본문·팁·키워드가 점수대와 모순되지 않게 써.';
   var FORTUNE_FIELD_DECKS = {
     love: [
       { score: 16, headline: '말이 꼬이기 쉬운 날', body: ['괜한 말실수로 분위기가 어색해질 수 있어요. 하고 싶은 말이 있어도 오늘은 한 박자 늦춰 꺼내세요.', '상대의 답장이 늦거나 짧아도 의미를 붙여 해석하지 않는 편이 낫습니다. 기다리는 쪽도 마음이 지칠 수 있어요.', '연애 이야기로 큰 결정을 내리기보다 혼자 마음을 가라앉히는 시간을 먼저 챙기세요.'], tip: '오늘의 한 걸음: 답장은 보내기 전에 한 번 다시 읽기', keywords: ['말실수 주의', '거리두기'] },
@@ -2572,7 +2875,10 @@
   function normalizeFortuneField(src, dateKey, key) {
     if (!src || typeof src !== 'object') return null;
     var score = Math.round(Number(src.score));
-    if (!isFinite(score) || score <= 0) score = 1 + (fortuneHashStr(String(dateKey || '') + '#' + String(key || '') + '#score') % 100);
+    if (!isFinite(score) || score <= 0) {
+      var sfScore = sajuFieldScore(dateKey, key);
+      score = sfScore != null ? sfScore : (1 + (fortuneHashStr(String(dateKey || '') + '#' + String(key || '') + '#score') % 100));
+    }
     score = Math.max(1, Math.min(100, score));
     var body = Array.isArray(src.body) ? src.body : (src.body ? [src.body] : (Array.isArray(src.message) ? src.message : (src.message ? [src.message] : [])));
     var lines = [];
@@ -2604,20 +2910,30 @@
       if (f) fields[k] = f;
     });
     if (Object.keys(fields).length < FORTUNE_DAILY_KEYS.length) return null;
-    return { date: dateKey, fields: fields, source: src.source === 'gemini' ? 'gemini' : 'fallback', scaleVersion: Number(src.scaleVersion) || 1, at: Number(src.at) || 0 };
+    return { date: dateKey, fields: fields, source: src.source === 'gemini' ? 'gemini' : 'fallback', scaleVersion: Number(src.scaleVersion) || 1, sajuSig: String(src.sajuSig || ''), at: Number(src.at) || 0 };
   }
   function buildFortuneFieldFallback(dateKey, key) {
     var deck = FORTUNE_FIELD_DECKS[key] || [];
     if (!deck.length) return null;
-    var seed = dateKey + '#' + key;
-    var pick = deck[fortuneHashStr(seed) % deck.length];
-    var score = Math.round(goalClamp(Number(pick.score) || 50, 1, 100));
+    var sc = sajuFieldScore(dateKey, key);
+    if (sc == null) {
+      /* 사주를 아직 입력하지 않았으면 예전처럼 날짜 시드로 1~100점 덱에서 하나를 골라요 */
+      var pick0 = deck[fortuneHashStr(dateKey + '#' + key) % deck.length];
+      return { score: Math.round(goalClamp(Number(pick0.score) || 50, 1, 100)), headline: pick0.headline, body: pick0.body.slice(), tip: pick0.tip, keywords: pick0.keywords.slice() };
+    }
+    /* 입력한 사주와 오늘 일진으로 계산한 점수에 가장 가까운 점수대 카드를 골라요 */
+    var score = Math.round(goalClamp(Number(sc), 1, 100));
+    var pick = deck[0], best = 1e9;
+    deck.forEach(function (c) {
+      var d = Math.abs((Number(c.score) || 50) - score);
+      if (d < best) { best = d; pick = c; }
+    });
     return { score: score, headline: pick.headline, body: pick.body.slice(), tip: pick.tip, keywords: pick.keywords.slice() };
   }
   function buildFortuneDaily(dateKey) {
     var fields = {};
     FORTUNE_DAILY_KEYS.forEach(function (k) { fields[k] = buildFortuneFieldFallback(dateKey, k); });
-    return { date: dateKey, fields: fields, source: 'fallback', scaleVersion: FORTUNE_DAILY_SCALE_VERSION, at: nowMs() };
+    return { date: dateKey, fields: fields, source: 'fallback', scaleVersion: FORTUNE_DAILY_SCALE_VERSION, sajuSig: sajuSignature(), at: nowMs() };
   }
   function parseFortuneDailyGemini(text, dateKey) {
     var s = String(text || '');
@@ -2637,7 +2953,7 @@
       if (f) fields[k] = f;
     });
     if (!got) return null;
-    return { date: dateKey, fields: fields, source: 'gemini', scaleVersion: FORTUNE_DAILY_SCALE_VERSION, at: nowMs() };
+    return { date: dateKey, fields: fields, source: 'gemini', scaleVersion: FORTUNE_DAILY_SCALE_VERSION, sajuSig: sajuSignature(), at: nowMs() };
   }
   var fortuneFieldSel = 'total';
   var fortuneDailyBusy = false;
@@ -2652,20 +2968,23 @@
   }
   function fortuneDailyEnsure() {
     var fd = state.fortuneDaily;
+    var sig = sajuSignature();
     var ok = !!(fd && fd.date === currentDay && fd.fields && FORTUNE_DAILY_KEYS.every(function (k) { return !!fd.fields[k]; }));
     if (ok) {
       var scaleOk = Number(fd.scaleVersion) === FORTUNE_DAILY_SCALE_VERSION;
-      if (!scaleOk && fd.source !== 'gemini') {
-        /* 예전 기본 덱 캐시는 새 1~100 리얼 덱으로 오늘 날짜라도 한 번 갈아 끼워요 */
+      var sigOk = String(fd.sajuSig || '') === sig;
+      if ((!scaleOk || !sigOk) && fd.source !== 'gemini') {
+        /* 예전 기본 덱 캐시나 사주가 바뀐 기본 덱 캐시는 새 기준으로 오늘 날짜라도 한 번 갈아 끼워요 */
         state.fortuneDaily = buildFortuneDaily(currentDay);
         fd = state.fortuneDaily;
         scaleOk = true;
+        sigOk = true;
         fortuneDailySaveSoon();
       }
-      /* 폴백은 한 번 제미나이에 묻고, 예전 버전 제미나이 결과는 지우지 않은 채 새 기준으로 한 번만 다시 물어요 */
+      /* 폴백은 한 번 제미나이에 묻고, 예전 버전·이전 사주 기준 제미나이 결과는 지우지 않은 채 한 번만 다시 물어요 */
       if (fd.source !== 'gemini' && fortuneDailyTried !== currentDay && !fortuneDailyBusy) {
         fortuneDailyAskGemini(false);
-      } else if (!scaleOk && fd.source === 'gemini' && fortuneDailyTried !== currentDay && !fortuneDailyBusy) {
+      } else if ((!scaleOk || !sigOk) && fd.source === 'gemini' && fortuneDailyTried !== currentDay && !fortuneDailyBusy) {
         fortuneDailyAskGemini(false);
       }
       return fd;
@@ -2685,7 +3004,7 @@
     fortuneDailyBusy = true;
     fortuneDailyTried = currentDay;
     var key = currentDay;
-    callGemini(FORTUNE_DAILY_SYS_PROMPT, [], '오늘 날짜: ' + key + '. 애정·금전·학업·건강 운세 4가지를 부탁해.', { json: true, maxTokens: 1500, temperature: 1.0, quiet: true, silent: true, timeoutMs: 25000 })
+    callGemini(FORTUNE_DAILY_SYS_PROMPT, [], fortuneDailyPrompt(key), { json: true, maxTokens: 1500, temperature: 1.0, quiet: true, silent: true, timeoutMs: 25000 })
       .then(function (text) {
         var daily = parseFortuneDailyGemini(text, key);
         if (!daily) throw new Error('parse');
@@ -2904,9 +3223,26 @@
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Enter') return;
     var t = e.target;
-    if (!t || t.id !== 'goal-input') return;
-    e.preventDefault();
-    goalAddFromInput();
+    if (!t) return;
+    if (t.id === 'goal-input') {
+      e.preventDefault();
+      goalAddFromInput();
+      return;
+    }
+    if (t.classList && t.classList.contains('fs-sf-in')) {
+      e.preventDefault();
+      var wrap = t.closest ? t.closest('.fs-sf-grid') : null;
+      var ins = wrap ? Array.prototype.slice.call(wrap.querySelectorAll('.fs-sf-in')) : [];
+      var idx = ins.indexOf(t);
+      if (idx >= 0 && idx < ins.length - 1) { try { ins[idx + 1].focus(); } catch (eF) { /* 무시 */ } }
+      else sajuSaveFromForm();
+    }
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (!t || !t.classList || !t.classList.contains('fs-sf-in')) return;
+    var p = sajuParsePillar(t.value);
+    if (p) { t.value = p.han; t.classList.remove('bad'); }
   });
 
   function loadState() {
@@ -3086,6 +3422,7 @@
     }
     base.fortuneDraw = normalizeFortuneDraw(saved.fortuneDraw);
     base.fortuneDaily = normalizeFortuneDaily(saved.fortuneDaily);
+    base.saju = normalizeSaju(saved.saju);
 
     /* 장바구니 · 여행 준비물 · 추천 체크리스트는 예전 저장본에도 한 번만 합쳐요
        (사용자가 지운 체크리스트는 되살아나지 않도록 저장본에 표시를 남깁니다) */
@@ -7237,10 +7574,25 @@
     var t = currentDay;
     var days = data.days || [];
     for (var i = 0; i < days.length; i++) {
-      if (days[i].date === t) return days[i];
+      if (days[i].date === t) return days[i]; /* 12/2 같은 날짜별 기록은 그대로 */
     }
     var pool = data.fortunePool || [];
-    if (pool.length) return pool[dayOfYear(parseKey(t)) % pool.length];
+    if (pool.length) {
+      var sd = sajuDayScore(t);
+      if (sd) {
+        /* 사주를 입력했으면 총운도 오늘 일진과 사주 계산 점수에 가장 가까운 점수대 문구를 골라요 */
+        var pick = pool[0], best = 1e9;
+        for (var j = 0; j < pool.length; j++) {
+          var diff = Math.abs((Number(pool[j].score) || 50) - sd.total);
+          if (diff < best) { best = diff; pick = pool[j]; }
+        }
+        var copy = {};
+        Object.keys(pick).forEach(function (k) { copy[k] = pick[k]; });
+        copy.score = sd.total;
+        return copy;
+      }
+      return pool[dayOfYear(parseKey(t)) % pool.length];
+    }
     if (days.length) return days[days.length - 1];
     return null;
   }
@@ -7372,11 +7724,13 @@
       html += '<button type="button" class="ft-tab' + (on ? ' on' : '') + ' ft-tab-' + fdef.key + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-act="fortune-field" data-field="' + fdef.key + '">' + esc(fdef.label) + '</button>';
     });
     html += '</div>';
+    var ilj = sajuIljin(currentDay);
+    var ilTag = ilj ? ' · <span class="ft-iljin">' + esc(ilj.han + '일') + '</span>' : '';
     if (sel === 'total') {
       /* 2026-12-23 — 점수 알약은 운세 카드 안쪽 오른쪽 위에 (날짜·제목 줄과 나란히) */
       html += '<div class="ft-card">';
       html += '<div class="ft-card-top"><div class="ft-card-head">';
-      html += '<div class="ft-date">' + esc(todayLabel()) + '</div>';
+      html += '<div class="ft-date">' + esc(todayLabel()) + ' · 총운' + ilTag + '</div>';
       html += '<div class="ft-head">' + esc(f.headline || '') + '</div>';
       html += '</div><span class="ft-score">총운 <b>' + pct + '</b> 점</span></div>';
       html += '<div class="ft-body">';
@@ -7399,7 +7753,7 @@
       var fld = fortuneFieldOf(sel) || buildFortuneFieldFallback(currentDay, sel);
       html += '<div class="ft-card ft-card-fld fld-' + sel + '">';
       html += '<div class="ft-card-top"><div class="ft-card-head">';
-      html += '<div class="ft-date">' + esc(todayLabel()) + ' · ' + esc(fdef2.label) + ' 운세</div>';
+      html += '<div class="ft-date">' + esc(todayLabel()) + ' · ' + esc(fdef2.label) + ' 운세' + ilTag + '</div>';
       html += '<div class="ft-head">' + esc(fld.headline || '') + '</div>';
       html += '</div><button type="button" class="ft-score ft-score-fld" data-act="fortune-refresh" aria-label="' + esc(fdef2.label) + ' 운세 다시 받기" title="눌러서 분야별 운세 다시 받기">' + esc(fdef2.label) + ' <b>' + fld.score + '</b> 점</button></div>';
       html += '<div class="ft-body">';
@@ -12804,6 +13158,19 @@
       case 'fortune-card':
         fortuneCardTap(el.getAttribute('data-i'));
         break;
+      case 'saju-save':
+        sajuSaveFromForm();
+        break;
+      case 'saju-edit':
+        sajuEditing = true;
+        paintFortuneTab();
+        sajuKeepOpen();
+        break;
+      case 'saju-cancel':
+        sajuEditing = false;
+        paintFortuneTab();
+        sajuKeepOpen();
+        break;
       case 'fortune-field': {
         var ffk = el.getAttribute('data-field') || 'total';
         if (ffk !== fortuneFieldSel && (ffk === 'total' || FORTUNE_DAILY_KEYS.indexOf(ffk) >= 0)) {
@@ -14895,7 +15262,7 @@
   var SYNC_KEYS = ['tasks', 'dailyChecks', 'routineUpload', 'routineTasks', 'routineSeeded261220', 'routines', 'specials', 'products', 'cosmetics', 'days', 'weeks',
     'quads', 'ddays', 'ddayOrder', 'phrases', 'officeListMemo', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor', 'quoteIndex', 'ideaBoard',
     'workNotes', 'migratedWorkNotes', 'petPassport', 'diet', 'migratedBeautyV4', 'sleep', 'timers', 'ledger', 'ledgerBots', 'diy', 'challenge', 'holding',
-    'bucketGoals', 'fortuneDraw', 'fortuneDaily',
+    'bucketGoals', 'fortuneDraw', 'fortuneDaily', 'saju',
     'titles', 'migratedChallenge261220', 'uploadCal', 'uploadCalSeeded261222',
     'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'migratedNesipic', 'migratedProdInfo', 'migratedMist261217',
     'migratedV2', 'migratedXmas2026', 'migratedChecklists', 'migratedManualOrder', 'officeV2'];
@@ -15873,7 +16240,7 @@
       'quads', 'ddays', 'phrases', 'officeListMemo', 'uploadCal', 'alarms', 'prompts', 'wnOrder', 'memos', 'calendarNotes', 'workList', 'anchor',
       'quoteIndex', 'ideaBoard', 'workNotes', 'petPassport', 'diet', 'ledger', 'sleep', 'diy', 'ledgerBots',
       'nightCreams', 'nightExtras', 'extraUse', 'skinCheck', 'skinLog', 'timers', 'titles', 'challenge', 'holding',
-      'bucketGoals', 'fortuneDraw', 'fortuneDaily', 'uploadCal', 'uploadCalSeeded261222', 'migratedChallenge261220'];
+      'bucketGoals', 'fortuneDraw', 'fortuneDaily', 'saju', 'uploadCal', 'uploadCalSeeded261222', 'migratedChallenge261220'];
     var looksRight = !!data && KNOWN.some(function (k) { return data[k] !== undefined; });
     if (!looksRight) { toast('이 앱의 백업 파일이 아니에요'); return; }
     if (!window.confirm('이 기기의 데이터를 백업 내용으로 바꿀까요? 지금 데이터는 덮어써요.')) return;

@@ -7470,6 +7470,20 @@ body.kk-goal-drag #ow-side-body,body.kk-goal-drag .kk-pop-body{overscroll-behavi
 .el-bg-metal{background:#94a3b8}
 .el-bg-water{background:#4f83cc}
 .fs-cap{margin:11px 0 0;padding:9px 11px;border-radius:11px;background:#f7f4ff;font-size:12.3px;font-weight:800;color:#54476a;line-height:1.55;letter-spacing:-.01em}
+.fs-sf-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px}
+.fs-sf-head .fs-h{margin:0}
+.fs-sf-edit{border:1.6px solid #4c4356;background:#f7f4ff;border-radius:999px;padding:4px 10px;font-size:11.5px;font-weight:900;color:#54476a;cursor:pointer}
+.fs-sf-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.fs-sf-pil{display:flex;flex-direction:column;gap:5px;min-width:0}
+.fs-sf-l{text-align:center;font-size:11px;font-weight:900;color:#8c7f99;letter-spacing:-.02em}
+.fs-sf-in{width:100%;min-width:0;height:52px;border-radius:12px;border:2px solid #4c4356;background:#fff;text-align:center;font-size:22px;font-weight:900;color:#3a3148;padding:0 2px;letter-spacing:-.02em}
+.fs-sf-in::placeholder{font-size:10.5px;font-weight:800;color:#b0a6bd;letter-spacing:-.03em}
+.fs-sf-in:focus{outline:none;border-color:#7c5cc4;box-shadow:0 0 0 3px rgba(124,92,196,.18)}
+.fs-sf-in.bad{border-color:#e0526e;background:#fff1f4}
+.fs-sf-foot{display:flex;align-items:center;gap:7px;margin-top:10px}
+.fs-sf-err{flex:1;min-width:0;font-size:11px;font-weight:800;color:#d23f5c}
+.fs-sf-save{border:1.8px solid #4c4356;background:#fff7dd;border-radius:12px;padding:8px 14px;font-size:13px;font-weight:900;color:#3f3548;cursor:pointer;box-shadow:0 2px 0 rgba(76,67,86,.14)}
+.fs-sf-cancel{border:1.8px solid #4c4356;background:#fffdfb;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:900;color:#6b5f79;cursor:pointer}
 
 /* ---- 운세: 오늘의 운세 ---- */
 .fs-sec-t{font-size:16px;font-weight:900;color:#3f3548;letter-spacing:-.02em;margin:0 2px}
@@ -7516,6 +7530,7 @@ button.ft-score:active{transform:translateY(1px)}
 .ft-card-top .ft-score{align-self:flex-start;margin:-1px -1px 0 0}
 .ft-card.ft-empty p{font-size:12.5px;font-weight:800;color:#8a7b96}
 .ft-date{font-size:11px;font-weight:900;color:#9683b5;letter-spacing:.02em}
+.ft-date .ft-iljin{color:#6f5aa8;font-weight:900}
 .ft-head{font-size:19px;font-weight:900;color:#3f3548;letter-spacing:-.02em;line-height:1.32;margin-top:3px}
 .ft-body{margin-top:10px;display:flex;flex-direction:column;gap:8px}
 .ft-body p{font-size:13.3px;line-height:1.62;color:#4f4560}
