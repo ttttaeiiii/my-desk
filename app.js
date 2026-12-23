@@ -2668,7 +2668,21 @@
         if (currentDay !== key) return;
         state.fortuneDaily = daily;
         save();
-        if (kkPopKind === 'fortune') paintFortuneTab();
+        if (kkPopKind === 'fortune') {
+          /* 제미나이 답이 늦게 와도 보고 있던 나의 사주가 접히지 않게 */
+          var sajuOpen = false;
+          try {
+            var sd0 = document.querySelector('#ow-side-body details.fs-saju, #kk-pop-body details.fs-saju');
+            sajuOpen = !!(sd0 && sd0.open);
+          } catch (eS0) { /* 무시 */ }
+          paintFortuneTab();
+          if (sajuOpen) {
+            try {
+              var sd1 = document.querySelector('#ow-side-body details.fs-saju, #kk-pop-body details.fs-saju');
+              if (sd1) sd1.open = true;
+            } catch (eS1) { /* 무시 */ }
+          }
+        }
       })
       .catch(function () { /* 기본 덱을 그대로 보여 줘요 */ })
       .then(function () {
