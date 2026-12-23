@@ -2558,7 +2558,10 @@
         state.fortuneDraw = { date: key, cards: cards, source: 'gemini', at: nowMs() };
         if (manual) fortuneResetFlip();
         save();
-        if (kkPopKind === 'fortune') paintFortuneTab();
+        /* 자동으로 받은 카드는 이미 펼쳐 본 카드가 없을 때만 바로 바꿔 그려요 */
+        var anyFlip = false;
+        Object.keys(fdrOpen).forEach(function (k) { if (fdrOpen[k]) anyFlip = true; });
+        if (kkPopKind === 'fortune' && (manual || !anyFlip)) paintFortuneTab();
         if (manual) toast('새 운세 카드를 뽑았어요');
       })
       .catch(function () {
