@@ -7503,6 +7503,8 @@ body.kk-goal-drag #ow-side-body,body.kk-goal-drag .kk-pop-body{overscroll-behavi
   box-shadow:0 2px 0 rgba(76,67,86,.16);
 }
 .ft-score b{font-size:19px;font-weight:900;color:#d75a7a;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+button.ft-score{font-family:inherit;cursor:pointer;touch-action:manipulation;-webkit-appearance:none;appearance:none}
+button.ft-score:active{transform:translateY(1px)}
 .ft-card{
   border-radius:18px;border:2px solid #4c4356;background:linear-gradient(180deg,#fffdfb 0%,#fbf7ff 100%);
   padding:15px 14px 14px;box-shadow:0 3px 0 rgba(76,67,86,.12);
