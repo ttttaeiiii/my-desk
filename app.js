@@ -3691,6 +3691,8 @@
       seenSpecialIds[s.id] = true;
       if (s.repeatMonths === undefined) s.repeatMonths = 0;
       if (s.showOnCalendar === undefined) s.showOnCalendar = true;
+      /* 끝나는 날이 시작일보다 앞이면 시작일로 맞춰 둬요 (기존 저장본 방어 보정) */
+      if (/^\d{4}-\d{2}-\d{2}$/.test(String(s.start || '')) && /^\d{4}-\d{2}-\d{2}$/.test(String(s.end || '')) && s.end < s.start) s.end = s.start;
     });
 
     /* 특별한 일정·이번 주 루틴도 이제 꾹 눌러 차례를 바꿔요.
@@ -12991,6 +12993,7 @@
   var activeSheet = null;
 
   function fieldHtml(f) {
+    if (f.type === 'html') return f.html || '';
     if (f.type === 'check') {
       return '<div class="field check"><input type="checkbox" id="f-' + f.name + '" name="' + f.name + '"' +
         (f.value ? ' checked' : '') + '><label for="f-' + f.name + '">' + esc(f.label) + '</label></div>';
@@ -13154,13 +13157,59 @@
   /* ---------------------------------------------------------
      15-1. 특별한 일정 편집 시트 (DAILY 목록 · 달력 공용)
   --------------------------------------------------------- */
+  /* 특별한 일정 시작일 → 끝나는 날 연동 + '당일' 체크박스
+     · 시작일을 바꾸면 끝나는 날의 min을 시작일로 맞추고, 비었거나 시작일보다 앞이면 시작일로 조정해요
+     · '당일'을 체크하면 끝나는 날을 시작일로 잠그고, 시작일을 바꿔도 함께 따라가요 */
+  function specialDateFieldsHtml(startV, endV, sameDay) {
+    var sv = /^\d{4}-\d{2}-\d{2}$/.test(String(startV || '')) ? startV : '';
+    var ev = /^\d{4}-\d{2}-\d{2}$/.test(String(endV || '')) ? endV : sv;
+    return '<div class="field"><label for="f-start">시작일</label>'
+      + '<input type="date" id="f-start" name="start" value="' + esc(sv) + '"></div>'
+      + '<div class="field"><label for="f-end">끝나는 날 (선택)</label>'
+      + '<div class="sp-end-line">'
+      + '<input type="date" id="f-end" name="end" value="' + esc(ev) + '"'
+      + (sv ? ' min="' + esc(sv) + '"' : '') + (sameDay ? ' disabled' : '') + '>'
+      + '<label class="sp-sameday" for="f-sameday"><input type="checkbox" id="f-sameday" name="sameDay"'
+      + (sameDay ? ' checked' : '') + '><span>당일</span></label>'
+      + '</div></div>';
+  }
+  function syncSpecialDates(fromStart) {
+    var s = document.getElementById('f-start');
+    var e = document.getElementById('f-end');
+    var c = document.getElementById('f-sameday');
+    if (!s || !e) return;
+    var sv = /^\d{4}-\d{2}-\d{2}$/.test(String(s.value || '')) ? s.value : '';
+    if (sv) e.setAttribute('min', sv); else e.removeAttribute('min');
+    if (c && c.checked) {
+      if (sv) e.value = sv;
+      e.disabled = true;
+      return;
+    }
+    e.disabled = false;
+    if (sv && ((fromStart && !e.value) || (e.value && e.value < sv))) e.value = sv;
+  }
+  document.addEventListener('input', function (e) {
+    var el = e.target;
+    if (el && el.id === 'f-start') syncSpecialDates(true);
+  });
+  document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (!el || !el.id) return;
+    if (el.id === 'f-start') syncSpecialDates(true);
+    else if (el.id === 'f-end' || el.id === 'f-sameday') syncSpecialDates(false);
+  });
+
   function openSpecialSheet(target) {
+    var spStart = target && /^\d{4}-\d{2}-\d{2}$/.test(String(target.start || '')) ? target.start : currentDay;
+    var spEndRaw = target && /^\d{4}-\d{2}-\d{2}$/.test(String(target.end || '')) ? target.end : '';
+    /* 끝나는 날이 없거나 시작일과 같거나 그보다 앞이면 '당일'로 보여 줘요 (start < end 일 때만 해제) */
+    var spSame = !spEndRaw || spEndRaw <= spStart;
+    var spEnd = spSame ? spStart : spEndRaw;
     openSheet({
       title: target ? '특별한 일정 수정' : '특별한 일정 추가',
       fields: [
         { name: 'title', label: '일정 이름', type: 'text', value: target ? target.title : '', placeholder: '예) 강아지들 구충제 먹이기' },
-        { name: 'start', label: '시작일', type: 'date', value: target ? (target.start || '') : currentDay },
-        { name: 'end', label: '끝나는 날 (선택)', type: 'date', value: target ? (target.end || '') : '' },
+        { name: 'dates', type: 'html', html: specialDateFieldsHtml(spStart, spEnd, spSame) },
         { name: 'repeatMonths', label: '반복', type: 'select', value: target ? String(target.repeatMonths || 0) : '0', options: [
           { value: '0', label: '반복 없음' }, { value: '1', label: '1개월마다' }, { value: '2', label: '2개월마다' },
           { value: '3', label: '3개월마다' }, { value: '6', label: '6개월마다' }, { value: '12', label: '1년마다' }
@@ -13172,8 +13221,12 @@
       ],
       onSubmit: function (v) {
         if (!v.title.trim()) return;
+        var start = /^\d{4}-\d{2}-\d{2}$/.test(String(v.start || '')) ? v.start : currentDay;
+        /* '당일'이면 시작일 그대로, 아니면 시작일보다 앞이거나 빈 값일 때 시작일로 방어 보정 */
+        var end = v.sameDay ? start : String(v.end || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(end) || end < start) end = start;
         var data = {
-          title: v.title.trim(), start: v.start, end: v.end || v.start,
+          title: v.title.trim(), start: start, end: end,
           repeatMonths: Number(v.repeatMonths) || 0, time: v.time || '', alarm: v.alarm || '',
           note: v.note.trim(), showOnCalendar: v.showCal !== false
         };

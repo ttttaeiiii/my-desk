@@ -726,6 +726,13 @@ details.products[open] summary::after{transform:rotate(180deg)}
 .field.check{display:flex;align-items:center;gap:9px}
 .field.check label{margin:0;font-size:13.5px;font-weight:700;color:#6b5a62}
 .field.check input{width:20px;height:20px;accent-color:#ff9dbb}
+/* 특별한 일정 — 끝나는 날 오른쪽 '당일' 체크박스 (2026-12-24) */
+.field .sp-end-line{display:flex;align-items:center;gap:8px;min-width:0}
+.field .sp-end-line input[type=date]{flex:1 1 0;width:auto;min-width:0}
+.field .sp-end-line input[type=date]:disabled{background:#f7f1f4;color:#b3a3ab;border-color:rgba(150,120,135,.14);opacity:1;-webkit-text-fill-color:#b3a3ab}
+.field .sp-sameday{flex:none;display:inline-flex;align-items:center;gap:5px;margin:0;padding:11px;border-radius:14px;border:1.5px solid rgba(255,150,180,.45);background:#fff;font-size:12.5px;font-weight:800;color:#b3697f;line-height:1;white-space:nowrap;cursor:pointer;user-select:none}
+.field .sp-sameday input[type=checkbox]{width:16px;height:16px;margin:0;flex:none;accent-color:#ff9dbb}
+.field .sp-sameday:has(input:checked){background:linear-gradient(120deg,#ffb7cd,#ffa3b7);border-color:transparent;color:#fff;box-shadow:0 3px 9px rgba(255,150,175,.3)}
 .sheet-actions{display:flex;gap:9px;margin-top:18px}
 .btn{
   flex:1;padding:14px 0;border-radius:16px;font-size:14.5px;font-weight:800;
