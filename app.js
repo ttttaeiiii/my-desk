@@ -7344,10 +7344,12 @@
     });
     html += '</div>';
     if (sel === 'total') {
-      html += '<div class="ft-pills"><span class="ft-score">총운 <b>' + pct + '</b> 점</span></div>';
+      /* 2026-12-23 — 점수 알약은 운세 카드 안쪽 오른쪽 위에 (날짜·제목 줄과 나란히) */
       html += '<div class="ft-card">';
+      html += '<div class="ft-card-top"><div class="ft-card-head">';
       html += '<div class="ft-date">' + esc(todayLabel()) + '</div>';
       html += '<div class="ft-head">' + esc(f.headline || '') + '</div>';
+      html += '</div><span class="ft-score">총운 <b>' + pct + '</b> 점</span></div>';
       html += '<div class="ft-body">';
       (f.body || []).forEach(function (p) {
         html += '<p>' + esc(p) + '</p>';
@@ -7366,10 +7368,11 @@
     } else {
       var fdef2 = fortuneFieldDef(sel);
       var fld = fortuneFieldOf(sel) || buildFortuneFieldFallback(currentDay, sel);
-      html += '<div class="ft-pills"><span class="ft-score ft-score-fld">' + esc(fdef2.label) + ' <b>' + fld.score + '</b> 점</span></div>';
       html += '<div class="ft-card ft-card-fld fld-' + sel + '">';
+      html += '<div class="ft-card-top"><div class="ft-card-head">';
       html += '<div class="ft-date">' + esc(todayLabel()) + ' · ' + esc(fdef2.label) + ' 운세</div>';
       html += '<div class="ft-head">' + esc(fld.headline || '') + '</div>';
+      html += '</div><span class="ft-score ft-score-fld">' + esc(fdef2.label) + ' <b>' + fld.score + '</b> 점</span></div>';
       html += '<div class="ft-body">';
       (fld.body || []).forEach(function (p) {
         html += '<p>' + esc(p) + '</p>';
@@ -7547,6 +7550,11 @@
 
   /* ---------- 순서 바꾸기 — ⋮⋮ 핸들 없이, 카드·줄을 약 350ms 꾹 누르면 시작 ---------- */
   var HOLD_MS = 350;
+  /* 꾹 누르는 동안 이만큼 움직이면 '스크롤하겠구나'로 보고 끌기를 접어요.
+     터치는 브라우저가 스크롤을 시작하는 거리(약 8px)보다 살짝 작게 잡아야,
+     손가락이 살짝 흘러도 페이지가 먼저 스크롤되는 일이 없어요 (2026-12-23) */
+  var HOLD_TOUCH_SLOP = 6;
+  var HOLD_MOUSE_SLOP = 8;
   /* 자리를 바꿄 때 손가락이 더 움직여야 하는 거리(px) — 칸이 휙휙 넘어가지 않게 */
   var DRAG_DEAD = 26;
   var dragHold = null;   /* 350ms 세는 중 */
@@ -7744,12 +7752,13 @@
     dragHold = null;
   }
 
-  function dragHoldStart(meta, x, y) {
+  function dragHoldStart(meta, x, y, slop) {
     dragHoldCancel();
     if (meta.el.classList) meta.el.classList.add('pressing');
     dragHold = {
       el: meta.el,
       x: x, y: y,
+      slop: slop || HOLD_MOUSE_SLOP,
       timer: window.setTimeout(function () {
         if (!dragHold) return;
         var h = dragHold;
@@ -7779,6 +7788,7 @@
       scroll: dragScrollSave()
     };
     document.body.classList.add('kk-dragging');
+    if (meta.kind === 'goalrow') document.body.classList.add('kk-goal-drag');
     hrPressDefer();
     /* 화면 위에 그대로 띄워 손가락을 따라오게 해요 — 자리는 빈 자국이 잡아 둡니다 */
     el.classList.add('dragging');
@@ -7792,8 +7802,11 @@
     el.style.zIndex = '9500';
     el.style.pointerEvents = 'none';
     el.style.touchAction = 'none';
+    el.style.userSelect = 'none';
+    el.style.webkitUserSelect = 'none';
+    el.style.webkitTouchCallout = 'none';
     el.style.transition = 'transform .07s linear, box-shadow .2s ease';
-    el.style.transform = 'translate3d(0,0,0)';
+    el.style.transform = dragTransform(meta.kind, 0, 0);
     /* 처음 잰 자리와 실제로 놓인 자리가 다르면 그만큼 더해서 손가락에 맞춰요 */
     var nr = el.getBoundingClientRect();
     var fixX = r.left - nr.left, fixY = r.top - nr.top;
@@ -7804,6 +7817,12 @@
     try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { /* 무시 */ }
   }
 
+  /* 목표 카드는 꾹 누르는 순간 살짝 떠오르게(살짝 커지게) 해요 — 끌기 시작했다는 시각 피드백 */
+  function dragTransform(kind, dx, dy) {
+    var tr = 'translate3d(' + dx + 'px,' + dy + 'px,0)';
+    if (kind === 'goalrow') tr += ' scale(1.02)';
+    return tr;
+  }
   /* 끌기·놓기 사이에 화면이 튀지 않게 지금 스크롤 위치를 잡아 두고 되돌려요 */
   function dragScrollSave() {
     return { x: window.pageXOffset || 0, y: window.pageYOffset || 0 };
@@ -7938,6 +7957,7 @@
       var d = dragMove;
       dragMove = null;
       document.body.classList.remove('kk-dragging');
+      document.body.classList.remove('kk-goal-drag');
       /* 원래 자리(빈 자국)로 돌려놓고 원래 스타일을 되돌려요 */
       if (d.ph && d.ph.parentNode) d.ph.parentNode.replaceChild(d.el, d.ph);
       else if (d.list) d.list.appendChild(d.el);
@@ -7979,7 +7999,7 @@
     /* 카드를 손가락 위치에 그대로 — 목록은 다시 그리지 않아 깜박이지 않아요 */
     var dx = clientX - d.startX;
     var dy = clientY - d.startY;
-    d.el.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0)';
+    d.el.style.transform = dragTransform(d.kind, dx, dy);
     /* 방금 자리를 바꾼 곳에서 조금 더 움직이기 전에는 또 바꾸지 않아요 (칸이 휙휙 넘어가는 것 방지) */
     if (d.lockX !== undefined && Math.abs(clientX - d.lockX) < DRAG_DEAD && Math.abs(clientY - d.lockY) < DRAG_DEAD) return;
     var items = dragListItems(d.kind, d.list).filter(function (c) { return c !== d.el; });
@@ -8014,7 +8034,7 @@
     if (e.button !== undefined && e.button > 0) return;
     var meta = dragMetaOf(e.target);
     if (!meta) return;
-    dragHoldStart(meta, e.clientX, e.clientY);
+    dragHoldStart(meta, e.clientX, e.clientY, HOLD_MOUSE_SLOP);
   });
 
   document.addEventListener('pointermove', function (e) {
@@ -8024,7 +8044,7 @@
       dragTo(e.clientY, e.clientX);
       return;
     }
-    if (dragHold && (Math.abs(e.clientY - dragHold.y) > 8 || Math.abs(e.clientX - dragHold.x) > 8)) dragHoldCancel();
+    if (dragHold && (Math.abs(e.clientY - dragHold.y) > dragHold.slop || Math.abs(e.clientX - dragHold.x) > dragHold.slop)) dragHoldCancel();
   }, { passive: false });
 
   document.addEventListener('pointerup', function (e) {
@@ -8043,8 +8063,15 @@
     var t = e.touches[0];
     var meta = dragMetaOf(e.target);
     if (!meta) return;
-    dragHoldStart(meta, t.clientX, t.clientY);
+    dragHoldStart(meta, t.clientX, t.clientY, HOLD_TOUCH_SLOP);
   }, { passive: true });
+
+  /* 2026-12-23 — 끌고 있는 동안에는 어떤 경우에도 브라우저 스크롤을 막아요.
+     window 캡처 단계에 passive:false 로 먼저 걸어 두어 다른 리스너보다 앞서 preventDefault 해요 */
+  window.addEventListener('touchmove', function (e) {
+    if (!dragMove) return;
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false, capture: true });
 
   document.addEventListener('touchmove', function (e) {
     var t = e.touches && e.touches[0];
@@ -8053,11 +8080,14 @@
       if (t) dragTo(t.clientY, t.clientX);
       return;
     }
-    if (dragHold && t && (Math.abs(t.clientY - dragHold.y) > 10 || Math.abs(t.clientX - dragHold.x) > 10)) dragHoldCancel();
+    if (dragHold && t && (Math.abs(t.clientY - dragHold.y) > dragHold.slop || Math.abs(t.clientX - dragHold.x) > dragHold.slop)) dragHoldCancel();
   }, { passive: false });
 
   document.addEventListener('touchend', function () { dragFinish(); });
   document.addEventListener('touchcancel', function () { dragFinish(); });
+  /* 앱이 가려지거나 포커스를 잃으면 끌기·스크롤 잠금을 바로 풀어요 */
+  window.addEventListener('blur', function () { dragFinish(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) dragFinish(); });
 
   /* 끌고 난 바로 뒤의 클릭은 삼켜요 (카드가 펼쳐지거나 체크되지 않게) */
   document.addEventListener('click', function (e) {

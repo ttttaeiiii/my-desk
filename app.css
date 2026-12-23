@@ -7372,7 +7372,10 @@ body.kc-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
   transition:box-shadow .16s ease,border-color .16s ease,transform .16s ease;
 }
 .goal-row.pressing{transform:scale(.985);background:#fff7ea;box-shadow:inset 0 0 0 1.5px rgba(214,170,120,.5)}
-.goal-row.dragging{opacity:.97;border-color:#8a6fb8;background:#fff;box-shadow:0 14px 30px rgba(120,105,140,.24)}
+.goal-row.dragging{opacity:.97;border-color:#8a6fb8;background:#fff;box-shadow:0 16px 32px rgba(120,105,140,.28),0 4px 10px rgba(120,105,140,.16)}
+/* 2026-12-23 — 꾹 누르거나 끄는 동안 스크롤·글자 선택 막기 (드래그 중 브라우저 스크롤이 끼어들지 않게) */
+.goal-row.pressing,.goal-row.dragging{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body.kk-goal-drag #ow-side-body,body.kk-goal-drag .kk-pop-body{overscroll-behavior:contain}
 .goal-row.sel{border-color:#4c4356;box-shadow:0 0 0 2px #ffe08a, 0 4px 0 rgba(76,67,86,.12)}
 .goal-row.done{background:linear-gradient(180deg,#fbfffa,#eef9f1)}
 .goal-row.bump{animation:goalBump .42s cubic-bezier(.2,1.4,.4,1)}
@@ -7470,10 +7473,11 @@ body.kc-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
 
 /* ---- 운세: 오늘의 운세 ---- */
 .fs-sec-t{font-size:16px;font-weight:900;color:#3f3548;letter-spacing:-.02em;margin:0 2px}
-.ft-today{display:flex;flex-direction:column;gap:9px}
-.ft-pills{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;justify-content:center}
+.ft-today{display:flex;flex-direction:column;gap:8px}
+/* 2026-12-23 — 점수 알약은 운세 카드 안쪽 오른쪽 위로 (탭 바로 아래 카드가 붙어요) */
 /* 2026-12-23 — 오늘의 운세 5개 분야 탭 (총운 | 애정 | 금전 | 학업 | 건강) */
 .ft-tabs{display:flex;gap:5px;flex-wrap:nowrap}
+.ft-tabs + .ft-card{margin-top:0}
 .ft-tab{
   flex:1 1 0;min-width:0;height:34px;padding:0 4px;border-radius:999px;
   border:1.8px solid rgba(76,67,86,.45);background:#fffdfb;
@@ -7494,15 +7498,20 @@ body.kc-dragging{cursor:grabbing;user-select:none;-webkit-user-select:none}
   box-shadow:0 2px 0 rgba(76,67,86,.16);
 }
 .ft-score{
-  flex:none;display:inline-flex;align-items:baseline;gap:4px;padding:5px 14px 6px;border-radius:999px;
-  border:2px solid #4c4356;background:#fffdfb;font-size:12px;font-weight:900;color:#4c4356;
+  flex:none;flex-shrink:0;white-space:nowrap;display:inline-flex;align-items:baseline;gap:3px;padding:4px 11px 5px;border-radius:999px;
+  border:2px solid #4c4356;background:#fffdfb;font-size:11.5px;font-weight:900;color:#4c4356;
   box-shadow:0 2px 0 rgba(76,67,86,.16);
 }
-.ft-score b{font-size:21px;font-weight:900;color:#d75a7a;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ft-score b{font-size:19px;font-weight:900;color:#d75a7a;line-height:1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .ft-card{
   border-radius:18px;border:2px solid #4c4356;background:linear-gradient(180deg,#fffdfb 0%,#fbf7ff 100%);
   padding:15px 14px 14px;box-shadow:0 3px 0 rgba(76,67,86,.12);
 }
+.ft-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:9px}
+.ft-card-head{flex:1 1 auto;min-width:0}
+/* 제목이 알약 옆에서 줄바꿈될 때는 낱말 중간이 아닌 띄어쓰기 자리에서 깔끔하게 접히게 */
+.ft-card-top .ft-head{word-break:keep-all}
+.ft-card-top .ft-score{align-self:flex-start;margin:-1px -1px 0 0}
 .ft-card.ft-empty p{font-size:12.5px;font-weight:800;color:#8a7b96}
 .ft-date{font-size:11px;font-weight:900;color:#9683b5;letter-spacing:.02em}
 .ft-head{font-size:19px;font-weight:900;color:#3f3548;letter-spacing:-.02em;line-height:1.32;margin-top:3px}
