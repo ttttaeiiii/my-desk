@@ -10522,6 +10522,20 @@
   function wkStepRole(code) {
     try { return botRole(code); } catch (e) { return ''; }
   }
+  /* 2026-12-23 — 글감분석 단계의 부제는 '글감분석'을 또 쓰지 않고, 클릭한 원본 주제를 적어요 */
+  function wkOrderTopic(order) {
+    if (!order) return '';
+    var t = (order.form && order.form.title) || order.title || '';
+    return String(t).replace(/\s+/g, ' ').trim();
+  }
+  function wkStepSub(order, s) {
+    if (!s) return '';
+    if (s.stage === 'idea' || s.key === 'idea') {
+      var t = wkOrderTopic(order);
+      if (t) return t;
+    }
+    return s.label || '';
+  }
 
   /* 사원 머리 위 말풍선 — 글자만 크게 (도면을 다시 그려도 살아 있게 기억해 둬요) */
   var poSays = {};
@@ -10796,6 +10810,8 @@
       + '</form></details>';
     /* 검색창 */
     var run = wkRunId ? wkOrderOf(wkRunId) : null;
+    /* 2026-12-23 — 글감분석은 오피스 > 리스트와 상관없어요 · 소재에서 돌린 작업은 리스트 아래에 띄우지 않아요 */
+    if (run && (run.topic || !wkItem(run.listId))) run = null;
     var running = !!wkBusy && !!run && run.status === 'run';
     html += '<div class="wk-search-row"><div class="wk-search">'
       + '<input class="wk-search-in" id="wk-list-search" type="text" value="' + esc(wkQuery) + '"'
@@ -10810,7 +10826,7 @@
         var st = s.status || 'wait';
         html += '<div class="wk-step ' + esc(st) + '">'
           + '<span class="wk-step-n">' + (i + 1) + '</span>'
-          + '<span class="wk-step-w"><b>' + esc(s.name || wkStepName(s.code)) + '</b><em>' + esc(s.label) + '</em></span>'
+          + '<span class="wk-step-w"><b>' + esc(s.name || wkStepName(s.code)) + '</b><em>' + esc(wkStepSub(run, s)) + '</em></span>'
           + '<span class="wk-step-s">' + esc(wkStatusText(st)) + '</span>'
           + '</div>';
       });
@@ -10856,7 +10872,7 @@
       (o.steps || []).forEach(function (s, i) {
         if (!isBoss && s.stage !== scope) return;
         html += '<div class="wk-step-out">'
-          + '<div class="wk-step-h"><b>' + (isBoss && s.stage !== 'boss' ? (i + 1) + '. ' : '') + esc(s.name || wkStepName(s.code)) + '</b><em>' + esc(s.label) + '</em>'
+          + '<div class="wk-step-h"><b>' + (isBoss && s.stage !== 'boss' ? (i + 1) + '. ' : '') + esc(s.name || wkStepName(s.code)) + '</b><em>' + esc(wkStepSub(o, s)) + '</em>'
           + (s.status === 'done' && s.text ? '<button type="button" class="wk-copy" data-kh="wk-copy" data-oid="' + esc(o.id) + '" data-i="' + i + '">복사</button>' : '<span>' + esc(wkStatusText(s.status === 'run' ? 'run' : (s.status || 'wait'))) + '</span>')
           + '</div>'
           + (s.err ? '<p class="wk-err">' + esc(s.err) + '</p>' : '')
@@ -11380,7 +11396,7 @@
         var stt = s.status || 'wait';
         html += '<div class="wk-step ' + esc(stt) + '">'
           + '<span class="wk-step-n">' + (i + 1) + '</span>'
-          + '<span class="wk-step-w"><b>' + esc(s.name || wkStepName(s.code)) + '</b><em>' + esc(s.label) + '</em></span>'
+          + '<span class="wk-step-w"><b>' + esc(s.name || wkStepName(s.code)) + '</b><em>' + esc(wkStepSub(run, s)) + '</em></span>'
           + '<span class="wk-step-s">' + esc(wkStatusText(stt)) + '</span>'
           + '</div>';
       });
@@ -11392,16 +11408,43 @@
       }
       html += '</div>';
     }
-    /* 시작 / 중지 — 오른쪽 아래 둥 떠 있는 버튼 (스크롤해도 그 자리) */
+    /* 시작 / 중지 — 오른쪽 아래 둥 떠 있는 버튼 (스크롤해도 그 자리)
+       2026-12-23 — 시작은 연파랑·연보라 하트 모양(뽀송 입체감 + 동동 떠다님) */
     var canStart = !!(srcSel && !wkBusy);
     html += running
       ? '<button type="button" class="wk-fab stop on" data-kh="wk-stop">중지</button>'
       : '<button type="button" class="wk-fab start' + (canStart ? ' on' : '') + '" data-kh="src-order"'
-        + (canStart ? '' : ' disabled aria-disabled="true"') + '>시작</button>';
+        + (canStart ? '' : ' disabled aria-disabled="true"') + '>' + wkFabHeartSvg() + '<span class="wk-fab-t">시작</span></button>';
     html += '</div>';
     return html;
   }
   K.workSourceHtml = workSourceHtml;
+  /* 소재 > 반려견 시작 버튼 — 하트 실루엣(연파랑→연보라) + 부드러운 안쪽 하이라이트·그림자 */
+  function wkFabHeartSvg() {
+    var heart = 'M50 86 C 24 67 6 49 6 30 C 6 15 17 5 31 5 C 40 5 46 9 50 17 C 54 9 60 5 69 5 C 83 5 94 15 94 30 C 94 49 76 67 50 86 Z';
+    return '<svg class="wk-fab-heart" viewBox="0 0 100 92" aria-hidden="true" focusable="false">'
+      + '<defs>'
+      + '<linearGradient id="wkFabHFill" x1="12" y1="4" x2="88" y2="88" gradientUnits="userSpaceOnUse">'
+      + '<stop offset="0" stop-color="#eaf6ff"/><stop offset=".45" stop-color="#d2e4ff"/><stop offset="1" stop-color="#d3c3fb"/>'
+      + '</linearGradient>'
+      + '<radialGradient id="wkFabHGlow" cx=".34" cy=".22" r=".62">'
+      + '<stop offset="0" stop-color="#ffffff" stop-opacity=".92"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>'
+      + '</radialGradient>'
+      + '<linearGradient id="wkFabHShade" x1="50" y1="46" x2="50" y2="92" gradientUnits="userSpaceOnUse">'
+      + '<stop offset="0" stop-color="#ae9bea" stop-opacity="0"/><stop offset="1" stop-color="#a48fe6" stop-opacity=".45"/>'
+      + '</linearGradient>'
+      + '<filter id="wkFabHBlur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3.4"/></filter>'
+      + '<clipPath id="wkFabHClip"><path d="' + heart + '"/></clipPath>'
+      + '</defs>'
+      + '<path d="' + heart + '" fill="url(#wkFabHFill)" stroke="#c5bcf0" stroke-width="1.6"/>'
+      + '<g clip-path="url(#wkFabHClip)">'
+      + '<ellipse cx="34" cy="25" rx="19" ry="11" fill="url(#wkFabHGlow)" transform="rotate(-24 34 25)"/>'
+      + '<ellipse cx="70" cy="25" rx="9" ry="5.5" fill="#ffffff" opacity=".38" transform="rotate(20 70 25)" filter="url(#wkFabHBlur)"/>'
+      + '<ellipse cx="50" cy="86" rx="36" ry="20" fill="url(#wkFabHShade)" filter="url(#wkFabHBlur)"/>'
+      + '</g>'
+      + '<path d="' + heart + '" fill="none" stroke="#ffffff" stroke-opacity=".6" stroke-width="1.3" transform="translate(1.6 2) scale(.968)"/>'
+      + '</svg>';
+  }
 
   /* 소재 주제 한 줄 더하기 · 지우기 · 쓴 글 표시 */
   function srcAddTopic(noteId, text) {
@@ -11711,6 +11754,12 @@
     row.cards = wkNormCards(st.stage, cards);
     row.at = Date.now();
     row.round = num(st.round, 1);
+    /* 글감분석 — 수락 때 '소재 > 반려견' 원본 주제를 찾아 지울 수 있게 연결 키를 남겨요 (기존 필드 보존) */
+    if (st.stage === 'idea' && (order.topic || order.noteId)) {
+      if (order.noteId) row.noteId = order.noteId;
+      if (order.listId) row.itemId = order.listId;
+      if (!row.topic) row.topic = wkOrderTopic(order);
+    }
     /* 5개를 넘긴 분석건·승인건은 저장할 때도 오래된 것부터 지워요 */
     list = wkTrimAnalyses(list);
     workDesk().analyses = list;
@@ -11753,16 +11802,33 @@
     var s = String(stage || '');
     return (s === 'seo' || s === 'idea') ? s : 'product';
   }
+  /* 카드 머리말의 사원 줄 — 글감분석은 '글감분석 글감분석' 두 번 쓰지 않고 하나만 두고 그 옆에 날짜·시간을 적어요 (2026-12-23) */
+  function wkCresWhoHtml(row, stage, accepted, tail) {
+    var label = wkStageLabel(stage);
+    var name = botName(row.staff) || '';
+    var html = '<div class="wk-cres-who">' + avatar(row.staff, 28);
+    if (stage === 'idea') {
+      html += '<b>' + esc(label) + '</b>';
+      if (name && wkNormName(name) !== wkNormName(label)) html += '<em class="wk-who-name">' + esc(name) + '</em>';
+      html += '<em class="wk-cres-at">' + esc(fileTime(accepted ? (row.acceptedAt || row.at) : row.at) + (accepted ? ' 수락' : '')) + '</em>';
+    } else {
+      html += '<b>' + esc(name || '사원') + '</b><em>' + esc(label) + '</em>';
+    }
+    html += String(tail || '') + '</div>';
+    return html;
+  }
   function workAnalysisHtml(stage) {
     stage = wkStageNorm(stage);
+    var isIdea = stage === 'idea';
     var rows = wkAnalysisRows(stage, 'pending');
     var html = '<div class="wk-cards">';
     if (!rows.length) html += '<p class="kh-empty-row">아직 올라온 분석이 없어요 · 시작을 누르면 여기로 올라와요</p>';
     rows.forEach(function (row) {
-      html += '<details class="wk-cres" data-wkc="' + esc(row.id) + '"' + (wkCardOpen[row.id] || rows.length === 1 ? ' open' : '') + '>'
-        + '<summary><b>' + esc(row.title) + '</b><em>' + esc((row.brand ? row.brand + ' · ' : '') + fileTime(row.at)) + '</em></summary>'
+      html += '<details class="wk-cres' + (isIdea ? ' idea' : '') + '" data-wkc="' + esc(row.id) + '"' + (wkCardOpen[row.id] || rows.length === 1 ? ' open' : '') + '>'
+        + '<summary><b>' + esc(row.title) + '</b>'
+        + (isIdea ? '' : '<em>' + esc((row.brand ? row.brand + ' · ' : '') + fileTime(row.at)) + '</em>') + '</summary>'
         + '<div class="wk-cres-body">'
-        + '<div class="wk-cres-who">' + avatar(row.staff, 28) + '<b>' + esc(botName(row.staff) || '사원') + '</b><em>' + esc(wkStageLabel(stage)) + '</em></div>'
+        + wkCresWhoHtml(row, stage, false)
         + wkCardGridHtml(row)
         + '<div class="wk-cbtns">'
         + '<button type="button" class="wk-cok" data-kh="wk-card-ok" data-id="' + esc(row.id) + '">수락</button>'
@@ -11822,25 +11888,81 @@
     var rows = wkAnalysisRows(stage, 'accepted');
     var html = '<div class="wk-cards wk-approved">';
     if (!rows.length) html += '<p class="kh-empty-row">아직 수락한 분석이 없어요 · 수락을 누르면 여기로 와요</p>';
+    var isIdea = stage === 'idea';
     rows.forEach(function (row) {
-      html += '<details class="wk-cres ok" data-wkc="' + esc(row.id) + '"' + (wkCardOpen[row.id] ? ' open' : '') + '>'
-        + '<summary><b>' + esc(row.title) + '</b><em>' + esc(fileTime(row.acceptedAt || row.at) + ' 수락') + '</em></summary>'
+      html += '<details class="wk-cres ok' + (isIdea ? ' idea' : '') + '" data-wkc="' + esc(row.id) + '"' + (wkCardOpen[row.id] ? ' open' : '') + '>'
+        + '<summary><b>' + esc(row.title) + '</b>'
+        + (isIdea ? '' : '<em>' + esc(fileTime(row.acceptedAt || row.at) + ' 수락') + '</em>') + '</summary>'
         + '<div class="wk-cres-body">'
-        + '<div class="wk-cres-who">' + avatar(row.staff, 28) + '<b>' + esc(botName(row.staff) || '사원') + '</b><em>' + esc(wkStageLabel(stage)) + '</em>'
-        + '<button type="button" class="wk-ccopyall" data-kh="wk-card-copyall" data-id="' + esc(row.id) + '">복사</button>'
-        + '<button type="button" class="wk-cdel" data-kh="wk-card-del" data-id="' + esc(row.id) + '">지우기</button></div>'
+        + wkCresWhoHtml(row, stage, true,
+            '<button type="button" class="wk-ccopyall" data-kh="wk-card-copyall" data-id="' + esc(row.id) + '">복사</button>'
+            + '<button type="button" class="wk-cdel" data-kh="wk-card-del" data-id="' + esc(row.id) + '">지우기</button>')
         + wkCardGridHtml(row)
         + '</div></details>';
     });
     html += '</div>';
     return html;
   }
+  /* 글감분석 수락 — 연결된 '소재 > 반려견' 원본 주제 한 조건만 지워요 (2026-12-23)
+     · ID 우선 매칭, ID가 없거나 못 찾으면 정확한 제목이 같은 항목 하나만 지워요
+     · 연결된 반려견 칸이 아니면 건드리지 않아요 */
+  function wkNormTopic(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase(); }
+  function wkDeleteIdeaSource(row) {
+    if (!row) return false;
+    var notes = K.state().workNotes || [];
+    var iid = String(row.itemId || row.listId || '');
+    var titleN = wkNormTopic(row.topic || row.title || '');
+    var list = [];
+    var nid = String(row.noteId || '');
+    if (nid) {
+      for (var i = 0; i < notes.length; i++) {
+        var n0 = notes[i];
+        if (n0 && n0.id === nid && srcIsDog(n0) && list.indexOf(n0) < 0) list.push(n0);
+      }
+    }
+    for (var j = 0; j < notes.length; j++) {
+      var n1 = notes[j];
+      if (n1 && srcIsDog(n1) && list.indexOf(n1) < 0) list.push(n1);
+    }
+    var hitNote = null, hitIdx = -1;
+    /* 1) ID 우선 매칭 */
+    if (iid) {
+      for (var a = 0; a < list.length && hitIdx < 0; a++) {
+        var it1 = Array.isArray(list[a].items) ? list[a].items : [];
+        for (var b = 0; b < it1.length; b++) {
+          if (it1[b] && it1[b].id && String(it1[b].id) === iid) { hitNote = list[a]; hitIdx = b; break; }
+        }
+      }
+    }
+    /* 2) ID 없는 항목·연결 ID가 없는 기존 건 — 정확한 제목 일치(공백 정리·대소문자 무시)만 */
+    if (hitIdx < 0 && titleN) {
+      for (var c = 0; c < list.length && hitIdx < 0; c++) {
+        var it2 = Array.isArray(list[c].items) ? list[c].items : [];
+        for (var d = 0; d < it2.length; d++) {
+          var x = it2[d];
+          if (x && !x.id && wkNormTopic(x.text) === titleN) { hitNote = list[c]; hitIdx = d; break; }
+        }
+        if (hitIdx < 0) {
+          for (var e = 0; e < it2.length; e++) {
+            if (it2[e] && wkNormTopic(it2[e].text) === titleN) { hitNote = list[c]; hitIdx = e; break; }
+          }
+        }
+      }
+    }
+    if (!hitNote || hitIdx < 0) return false;
+    var gone = hitNote.items.splice(hitIdx, 1)[0];
+    if (gone && gone.id && srcSel === gone.id) srcSel = '';
+    return true;
+  }
   function wkCardAccept(id) {
     var row = wkAnalysisOf(id);
     if (!row) return;
+    var wasPending = row.status !== 'accepted';
     row.status = 'accepted';
     row.acceptedAt = Date.now();
     wkCardNoteOpen = '';
+    /* 글감분석을 수락하면 소재 > 반려견에 있던 그 주제는 자동으로 지워요 (미수락은 그대로) */
+    if (row.stage === 'idea' && wasPending) wkDeleteIdeaSource(row);
     /* 승인건·분석건은 그 영역마다 5개까지만 — 넘치면 가장 오래된 것부터 지워요 */
     wkAnalyses();
     saveH();
@@ -12354,7 +12476,7 @@
     var order = {
       id: K.uid('wo-'), at: Date.now(), listId: it.id,
       title: (it.title || '') + (it.brand ? '' : ''), brand: it.brand || '',
-      topic: !!it.source,
+      topic: !!it.source, noteId: it.noteId || '',
       form: {
         category: it.category || '', title: it.title || '', brand: it.brand || '', kwMain: it.kwMain || '', kwSub: it.kwSub || '',
         ctype: it.ctype || '', tone: it.tone || '', length: it.length || '', realReview: it.realReview || '',

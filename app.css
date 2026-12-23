@@ -5733,6 +5733,11 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .wk-cres>summary::-webkit-details-marker{display:none}
 .wk-cres>summary b{font-size:12.5px;font-weight:900;color:#4f3d46;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wk-cres>summary em{font-style:normal;font-size:9.6px;font-weight:800;color:#a08d98;flex:none}
+/* 2026-12-23 글감분석 카드 — 주제 제목을 잘리지 않고 2~3줄로 다 보이게, 날짜는 사원 줄 옆으로 */
+.wk-cres.idea>summary{align-items:flex-start}
+.wk-cres.idea>summary b{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.42;word-break:break-word;overflow-wrap:anywhere}
+.wk-cres-who .wk-cres-at{font-style:normal;font-size:9.6px;font-weight:800;color:#a08d98;flex:none}
+.wk-cres-who .wk-who-name{font-style:normal;font-weight:800;color:#a08d98}
 .wk-cres-body{padding:0 12px 12px;display:flex;flex-direction:column;gap:8px}
 .wk-cres-who{display:flex;align-items:center;gap:6px;font-size:10px;color:#8d7b86}
 .wk-cres-who b{font-size:11px;font-weight:900;color:#5b4a55}
@@ -5848,31 +5853,38 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 }
 .wk-idea-empty{margin:2px 0;font-size:10.5px;font-weight:800;color:#a2909a}
 
-/* 2026-12-20 — 소재 탭 시작/중지 둥 떠 있는 버튼 (오른쪽 아래 고정) */
-.wk-src{padding-bottom:78px}
+/* 2026-12-20 — 소재 탭 시작/중지 둥 떠 있는 버튼 (오른쪽 아래 고정)
+   2026-12-23 — 시작 버튼: 연파랑·연보라 하트 모양 · 뽀송 입체감 · 동동 떠다님 · 바닥에서 여유 있게 */
+.wk-src{padding-bottom:112px}
 .wk-fab{
-  position:fixed;right:18px;bottom:max(20px, calc(env(safe-area-inset-bottom,0px) + 14px));
-  z-index:11000;width:68px;height:68px;padding:0;border-radius:50%;
+  position:fixed;right:18px;bottom:max(40px, calc(env(safe-area-inset-bottom,0px) + 34px));
+  z-index:11000;width:80px;height:78px;padding:0;border:0;border-radius:0;background:none;
   display:inline-flex;align-items:center;justify-content:center;
-  font-family:inherit;font-size:14.5px;font-weight:900;letter-spacing:-.03em;line-height:1;
-  color:#4d327a;border:2.5px solid rgba(122,90,170,.55);
-  background:linear-gradient(180deg,#eef4ff 0%,#dcc9fb 100%);
-  box-shadow:0 3px 0 rgba(122,90,170,.32),0 10px 20px rgba(120,100,140,.22);
-  cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  font-family:inherit;font-size:14px;font-weight:900;letter-spacing:-.03em;line-height:1;
+  color:#4d3f86;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  filter:drop-shadow(0 9px 10px rgba(138,126,208,.32)) drop-shadow(0 2px 0 rgba(172,160,232,.30));
+  animation:wkFabFloat 3s ease-in-out infinite;
+  transition:filter .15s;
 }
-.wk-fab:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(169,143,216,.4),0 3px 0 rgba(122,90,170,.32)}
-.wk-fab:active:not([disabled]){transform:translateY(2px);box-shadow:0 1px 0 rgba(122,90,170,.32)}
-.wk-fab.start:not(.on),.wk-fab[disabled]{
-  color:#9a8fa4;border-color:rgba(120,110,140,.28);cursor:default;opacity:.82;
-  background:linear-gradient(180deg,#f5f2fa,#e8e2ef);
-  box-shadow:0 2px 0 rgba(120,110,140,.16),0 6px 12px rgba(120,100,140,.12);
-}
-.wk-fab.stop.on{
-  color:#a53b52;border-color:#c9586d;background:linear-gradient(180deg,#ffe7ed,#ffd2dd);
+.wk-fab .wk-fab-heart{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+.wk-fab .wk-fab-t{position:relative;z-index:1;padding-top:3px;text-shadow:0 1px 0 rgba(255,255,255,.85);pointer-events:none}
+@keyframes wkFabFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.wk-fab:focus-visible{outline:none;filter:drop-shadow(0 0 3px rgba(138,111,184,.75)) drop-shadow(0 9px 10px rgba(138,126,208,.32))}
+.wk-fab:active:not([disabled]){animation-play-state:paused;transform:translateY(2px) scale(.96);filter:drop-shadow(0 3px 4px rgba(138,126,208,.32))}
+.wk-fab.start:not(.on),.wk-fab[disabled]{cursor:default;opacity:.78}
+.wk-fab.start:not(.on) .wk-fab-heart,.wk-fab[disabled] .wk-fab-heart{filter:saturate(.3) brightness(1.05)}
+.wk-fab.start:not(.on) .wk-fab-t,.wk-fab[disabled] .wk-fab-t{color:#948da6;text-shadow:none}
+/* 중지 — 기존 빨간 동그라미 그대로 */
+.wk-fab.stop{
+  width:68px;height:68px;border-radius:50%;border:2.5px solid #c9586d;
+  background:linear-gradient(180deg,#ffe7ed,#ffd2dd);color:#a53b52;
   box-shadow:0 3px 0 rgba(180,70,95,.3),0 10px 20px rgba(180,70,95,.22);
+  filter:none;animation:none;transition:none;opacity:1;
 }
+.wk-fab.stop:active:not([disabled]){transform:translateY(2px);box-shadow:0 1px 0 rgba(180,70,95,.3)}
 @media (max-width:430px){
-  .wk-fab{width:62px;height:62px;font-size:13.5px}
+  .wk-fab{width:74px;height:72px;font-size:13.5px}
+  .wk-fab.stop{width:62px;height:62px}
 }
 
 /* ⑤ 알림 — 옮겨 온 메모장(자주 쓰는 문구 · 소스 · 내 메모) */
