@@ -1590,8 +1590,8 @@
       fortuneDraw: null,
       /* 2026-12-23 — 오늘의 분야별 운세(애정·금전·학업·건강) 날짜 캐시 */
       fortuneDaily: null,
-      /* 2026-12-23 — 사용자가 직접 넣은 사주 원국(년·월·일·시주 2글자씩) — 이 기기와 비공개 Gist에만 저장 */
-      saju: null,
+      /* 2026-12-23 — 사주 원국(년·월·일·시주 2글자씩) — 기본값 복원, 수정 시 이 기기와 비공개 Gist에만 저장 */
+      saju: defaultSaju(),
       workList: [],
       holding: null,
       anchor: '2026-12-05',
@@ -2420,6 +2420,10 @@
     }
     return out;
   }
+  /* 2026-12-23 — 사주 기본값 복원(사용자 승인). 이름·날짜·시각 같은 개인정보 없이 8글자 원국만 둬요 */
+  function defaultSaju() {
+    return { year: '甲戌', month: '戊辰', day: '己丑', hour: '甲戌' };
+  }
   function sajuSignature() {
     var s = state && state.saju;
     if (!s) return '';
@@ -2498,6 +2502,50 @@
     return ij ? ij.han + '일' : '';
   }
 
+  /* ---- 현재 KST 시각과 시진(時辰) 간지 — 오자둔(五子遁): 甲·己일 甲子시 시작, 乙·庚일 丙子시, 丙·辛일 戊子시, 丁·壬일 庚子시, 戊·癸일 壬子시 ---- */
+  function kstNowHM() {
+    try {
+      var parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+      var o = {};
+      parts.forEach(function (p) { if (p.type === 'hour' || p.type === 'minute') o[p.type] = Number(p.value); });
+      if (o.hour === 24) o.hour = 0;
+      if (o.hour != null && o.minute != null && !isNaN(o.hour) && !isNaN(o.minute)) {
+        return { hour: o.hour, minute: o.minute, hhmm: pad2(o.hour) + ':' + pad2(o.minute) };
+      }
+    } catch (eK) { /* 아래 UTC+9 계산으로 대체 */ }
+    var d = new Date(Date.now() + 9 * 3600000);
+    return { hour: d.getUTCHours(), minute: d.getUTCMinutes(), hhmm: pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes()) };
+  }
+  function sajuHourPillar(dateKey, hm) {
+    var ij = sajuIljin(dateKey);
+    if (!ij) return null;
+    hm = hm || kstNowHM();
+    /* 子시 23:00~00:59 · 丑시 01:00~02:59 … 亥시 21:00~22:59 (23시 이후는 야자시로 子시) */
+    var branchIdx = Math.floor(((hm.hour + 1) % 24) / 2);
+    var ziStem = (ij.stemIdx % 5) * 2;
+    var stemIdx = (ziStem + branchIdx) % 10;
+    var startH = branchIdx === 0 ? 23 : branchIdx * 2 - 1;
+    var endH = (startH + 1) % 24;
+    var range = pad2(startH) + ':00~' + pad2(endH) + ':59';
+    return {
+      hhmm: hm.hhmm, hour: hm.hour, minute: hm.minute,
+      branchIdx: branchIdx, branchHan: SAJU_BRANCH_HAN[branchIdx], branchKo: SAJU_BRANCH_KO[branchIdx], branchElKo: SAJU_BRANCH_ELKO[branchIdx],
+      stemIdx: stemIdx, stemHan: SAJU_STEM_HAN[stemIdx], stemKo: SAJU_STEM_KO[stemIdx], stemElKo: SAJU_STEM_ELKO[stemIdx],
+      han: SAJU_STEM_HAN[stemIdx] + SAJU_BRANCH_HAN[branchIdx], ko: SAJU_STEM_KO[stemIdx] + SAJU_BRANCH_KO[branchIdx],
+      range: range
+    };
+  }
+  function sajuHourBasis(dateKey, hm) {
+    var hp = sajuHourPillar(dateKey, hm);
+    if (!hp) return null;
+    var ch = sajuChart();
+    if (!ch) return hp;
+    hp.tenStem = sajuTenGod(ch.dayMaster.stemIdx, hp.stemIdx);
+    hp.tenBranch = sajuTenGod(ch.dayMaster.stemIdx, SAJU_BRANCH_MAIN[hp.branchIdx]);
+    hp.relations = sajuBranchRelations(hp.branchIdx, ch.natalBranches);
+    return hp;
+  }
+
   /* 십신별 기본 가중치 — 식상(설기·생재)은 금전·학업에, 재성은 금전·애정에, 인성은 학업에, 관성은 애정에, 비겁은 경쟁·분산으로 감점 */
   var SAJU_FIELD_WEIGHTS = {
     love: { 정관: 16, 편관: 9, 정재: 10, 편재: 6, 정인: 5, 편인: 2, 식신: -6, 상관: -11, 비견: -5, 겁재: -9 },
@@ -2566,18 +2614,113 @@
     var sd = sajuDayScore(dateKey);
     return (sd && sd.fields && sd.fields[key] != null) ? sd.fields[key] : null;
   }
+
+  /* ---- 사주 근거 한 줄 (폴백·제미나이 공통 표시용) ---- */
+  var SAJU_FIELD_TEN_TAG = {
+    love: { 정관: '안정 인연', 편관: '끌림', 정재: '호감', 편재: '매력', 정인: '배려', 편인: '기대', 식신: '관성 덜기', 상관: '관성 상함', 비견: '경쟁', 겁재: '고집' },
+    money: { 정재: '정재', 편재: '활동 재물', 식신: '생재', 상관: '벌이', 정관: '안정', 편관: '지출 압', 정인: '지출 억제', 편인: '새는 돈', 비견: '분산', 겁재: '쟁재' },
+    study: { 정인: '흡수·암기', 편인: '직관', 식신: '아웃풋', 상관: '표현', 정관: '규율', 편관: '압박', 정재: '현실', 편재: '산만', 비견: '집중 분산', 겁재: '경쟁' },
+    health: { 정재: '활력', 편재: '활동', 식신: '발산', 상관: '소모', 정인: '회복', 편인: '예민', 정관: '규칙', 편관: '긴장', 비견: '과로', 겁재: '과잉' }
+  };
+  function sajuRelationGroups(sd) {
+    if (!sd || !sd.relations || !sd.relations.length) return [];
+    var groups = [];
+    sd.relations.forEach(function (rel) {
+      rel.types.forEach(function (t) {
+        var nm = sajuRelationName(t, sd.iljin.branchIdx, rel.idx);
+        var pair = nm.slice(0, 2);
+        var g = null;
+        for (var i = 0; i < groups.length; i++) if (groups[i].pair === pair) { g = groups[i]; break; }
+        if (!g) { g = { pair: pair, types: [], day: false }; groups.push(g); }
+        if (g.types.indexOf(t) < 0) g.types.push(t);
+        if (rel.dayBranch) g.day = true;
+      });
+    });
+    groups.sort(function (a, b) {
+      return SAJU_REL_ORDER.indexOf(a.types[0]) - SAJU_REL_ORDER.indexOf(b.types[0]);
+    });
+    return groups.map(function (g) {
+      g.types.sort(function (a, b) { return SAJU_REL_ORDER.indexOf(a) - SAJU_REL_ORDER.indexOf(b); });
+      return { text: g.pair + g.types.join('·'), types: g.types.slice(), day: g.day, neg: g.types.some(function (t) { return t !== '합'; }) };
+    });
+  }
+  function sajuRelationSummary(sd) {
+    return sajuRelationGroups(sd).map(function (g) { return g.text; }).join(' · ');
+  }
+  function sajuElementBrief(chart) {
+    var over = [], lack = [];
+    SAJU_EL_ORDER.forEach(function (e) {
+      var n = (chart && chart.counts && chart.counts[e]) || 0;
+      if (n >= 4) over.push(SAJU_EL_KO[e] + ' ' + n + ' 과다');
+      if (n <= 1) lack.push(SAJU_EL_KO[e] + ' ' + n);
+    });
+    return { over: over.join('·'), lack: lack.join('·') };
+  }
+  function sajuHourBrief(hp) {
+    if (!hp) return '';
+    return hp.hhmm + ' ' + hp.branchHan + '시 ' + hp.han;
+  }
+  function sajuFieldReason(dateKey, key) {
+    var sd = sajuDayScore(dateKey);
+    if (!sd) return '';
+    var ch = sajuChart();
+    var ij = sd.iljin;
+    var hp = sajuHourBasis(dateKey);
+    var hourTxt = sajuHourBrief(hp);
+    var relGroups = sajuRelationGroups(sd);
+    var relPlain = relGroups.map(function (g) { return g.text; }).join(' · ');
+    if (!ch) {
+      var parts0 = ['일진 ' + ij.han + '(' + ij.stemElKo + '·' + ij.branchElKo + ')'];
+      if (hourTxt) parts0.push(hourTxt);
+      return parts0.join(' · ');
+    }
+    var stemHan = ij.stemHan + '(' + ij.stemElKo + ')';
+    var branchHan = ij.branchHan + '(' + ij.branchElKo + ')';
+    var stemStr = sd.tenStem + ' ' + stemHan;
+    var branchStr = sd.tenBranch + ' ' + branchHan;
+    var el = sajuElementBrief(ch);
+    if (key === 'total') {
+      var bits = [stemStr, branchStr];
+      if (relPlain) bits.push(relPlain);
+      if (el.over) bits.push(el.over);
+      if (el.lack) bits.push(el.lack);
+      bits.push('4분야 평균 ' + sd.total);
+      if (hourTxt) bits.push(hourTxt);
+      return bits.join(' · ');
+    }
+    var w = SAJU_FIELD_WEIGHTS[key] || {};
+    var stemV = sajuWeightFor(w, sd.tenStem, ch) * SAJU_W_SCALE;
+    var branchV = sajuWeightFor(w, sd.tenBranch, ch) * SAJU_W_SCALE * SAJU_BRANCH_SCALE;
+    var tags = SAJU_FIELD_TEN_TAG[key] || {};
+    function tenPart(god, hanTxt, v) {
+      var sign = v > 0.01 ? '＋' : (v < -0.01 ? '－' : '·');
+      var tg = tags[god] ? ' ' + tags[god] : '';
+      return god + ' ' + hanTxt + tg + sign;
+    }
+    var out = [tenPart(sd.tenStem, stemHan, stemV), tenPart(sd.tenBranch, branchHan, branchV)];
+    relGroups.forEach(function (g) {
+      out.push(g.text + (g.day ? '(일지)' : '') + (g.neg ? '－' : '＋'));
+    });
+    if (el.over) out.push(el.over);
+    if (el.lack) out.push(el.lack);
+    if (hourTxt) out.push(hourTxt);
+    return out.join(' · ');
+  }
   function fortuneDailyPrompt(dateKey) {
     var ij = sajuIljin(dateKey);
     var dow = '';
     try { dow = ' (' + DAY_WORDS[parseKey(dateKey).getDay()] + '요일)'; } catch (eD) { dow = ''; }
     var chart = sajuChart();
     var sd = sajuDayScore(dateKey);
+    var hp = sajuHourBasis(dateKey);
     var lines = ['오늘 날짜: ' + dateKey + dow];
+    if (hp) lines.push('현재 KST 시각: ' + hp.hhmm + ' · 시진 ' + hp.branchHan + '시(' + hp.range + ') · 시주 ' + hp.han + '(' + hp.ko + '시)');
     if (!chart || !sd) {
       if (ij) {
         lines.push('오늘의 일진: ' + ij.han + '(' + ij.ko + '일) — 천간 ' + ij.stemHan + '(' + ij.stemElKo + '), 지지 ' + ij.branchHan + '(' + ij.branchElKo + ')');
         lines.push('오늘 오행: ' + ij.stemElKo + ' · ' + ij.branchElKo);
       }
+      if (hp) lines.push('현재 시주: ' + hp.han + ' — 천간 ' + hp.stemHan + '(' + hp.stemElKo + '), 지지 ' + hp.branchHan + '(' + hp.branchElKo + ')');
       lines.push('애정·금전·학업·건강 운세 4가지를 부탁해.');
       return lines.join('\n');
     }
@@ -2592,12 +2735,18 @@
     var natalTxt = chart.natalBranches.map(function (n) { return n.han; }).join('·');
     lines.push('오늘의 일진: ' + sd.iljin.han + '(' + sd.iljin.ko + '일) — 천간 ' + sd.iljin.stemHan + '(' + sd.iljin.stemElKo + ') = ' + sd.tenStem + ', 지지 ' + sd.iljin.branchHan + '(' + sd.iljin.branchElKo + ') = ' + sd.tenBranch + '(본기)');
     lines.push('오늘 오행: ' + sd.iljin.stemElKo + ' · ' + sd.iljin.branchElKo);
+    if (hp) {
+      var hrel = (hp.relations || []).map(function (r) { return r.label + ' ' + r.han + ' → ' + r.names.join('·'); });
+      lines.push('현재 시주: ' + hp.han + '(' + hp.ko + '시, ' + hp.range + ') — 천간 ' + hp.stemHan + '(' + hp.stemElKo + ') = ' + hp.tenStem + ', 지지 ' + hp.branchHan + '(' + hp.branchElKo + ') 본기 = ' + hp.tenBranch);
+      lines.push('현재 시지와 원국 관계: ' + (hrel.length ? hrel.join(' / ') : '원국 지지와 특별한 합·충·형·파·해 없음'));
+    }
     lines.push('사주 원국: ' + wonTxt + ' (일간 ' + chart.dayMaster.han + '(' + chart.dayMaster.elKo + '))');
     lines.push('사주 오행 분포: ' + elTxt);
     lines.push('원국 지지와의 관계: ' + (parts.length ? parts.join(' / ') : '원국 지지(' + natalTxt + ')와 특별한 합·충·형·파·해 없음')
       + ' (합 ' + cnt['합'] + ' · 충 ' + cnt['충'] + ' · 형 ' + cnt['형'] + ' · 파 ' + cnt['파'] + ' · 해 ' + cnt['해'] + ')');
-    lines.push('사주 계산 기준점(참고용, 해석에 맞게 조정 가능): 애정 ' + sd.fields.love + ' · 금전 ' + sd.fields.money + ' · 학업 ' + sd.fields.study + ' · 건강 ' + sd.fields.health + ' · 총운 ' + sd.total);
-    lines.push('애정·금전·학업·건강 운세 4가지를 이 사주와 오늘 일진에 맞게 부탁해.');
+    lines.push('사주 계산 기준점(일진 기준): 애정 ' + sd.fields.love + ' · 금전 ' + sd.fields.money + ' · 학업 ' + sd.fields.study + ' · 건강 ' + sd.fields.health + ' · 총운 ' + sd.total + ' — 이 기준점을 바탕으로 현재 시진의 기운을 반영해 ±8점 이내에서 매겨 주세요.');
+    lines.push('점수 일치 규칙: 각 분야 reason의 근거(일진 십신·오행 과부족·원국 합충형파·현재 시진)와 score가 논리적으로 모순되지 않게 하고, body는 오늘 조심하거나 활용할 구체적인 상황을 콕 집어 써 주세요.');
+    lines.push('애정·금전·학업·건강 운세 4가지를 이 사주와 오늘 일진·현재 시진에 맞게 부탁해.');
     return lines.join('\n');
   }
 
@@ -2739,8 +2888,8 @@
     { key: 'health', label: '건강' }
   ];
   var FORTUNE_DAILY_KEYS = ['love', 'money', 'study', 'health'];
-  var FORTUNE_DAILY_SCALE_VERSION = 3; /* 2026-12-23 — 사주 원국·오늘 일진(십신·합충형) 기반 점수 · 예전 v2 캐시 구분 */
-  var FORTUNE_DAILY_SYS_PROMPT = '너는 사주 명리와 오늘의 일진(간지)으로 현실적인 운세를 뽑는 파스텔 픽셀 감성의 운세 작가야. 사용자 메시지에 사주 원국(년주·월주·일주·시주)·일간·오행 분포와 오늘 일진의 십신·오행·원국 지지와의 합·충·형·파·해가 주어지면 반드시 그것을 근거로 점수를 매기고 해석해. 사주가 주어지지 않으면 오늘 일진의 천간·지지 오행만으로 해석해. 오늘 하루의 애정·금전·학업·건강 운세를 분야마다 하나씩 써. 반드시 JSON {"fields":{"love":{...},"money":{...},"study":{...},"health":{...}}} 형식만 답해. 각 분야는 {"score":1~100 정수,"headline":"짧은 한 줄 제목","body":["2~3문장 운세 본문"],"tip":"한 줄 실천 팁","keywords":["키워드 2개"]} 형식이야. body는 문장 2~3개를 한 배열로 담아. 분야별 해석: love=애정은 관성(일간을 극하는 오행)·재성과 일지의 合/沖/刑을 반영, money=금전은 재성(일간이 극하는 오행)·식상(일간이 생하는 오행) 대 비겁 과다·쟁재를 반영, study=학업은 인성(일간을 생하는 오행)·식상(아웃풋)을 반영, health=건강은 비겁 과다와 沖·刑이 강한 날(소화·피로·몸살·예민함 주의) 대 오행이 균형 잡히는 날을 반영. 사주에서 비어 있는 기운이 들어오는 날과 균형을 잡아 주는 날은 높게, 기신이 겹치고 충·형이 강한 날은 낮게 사주 흐름에 정직하게 매기고, 매우 나쁨(1~25)·주의/아쉬움(26~49)·무난/보통(50~69)·좋음(70~84)·대길(85~100) 다섯 구간이 날짜와 분야에 따라 실제로 갈리게 해. 습관적으로 70~90점대에 몰아주지 말고 충·형이 겹치고 기신이 강한 날은 진짜 낮은 점수와 현실적인 대처 팁을 담백하고 위트 있게 솔직히 써. 단, 겁주거나 극단적인 불행을 예언하지 말고 제목·본문·팁·키워드가 점수대와 모순되지 않게 써.';
+  var FORTUNE_DAILY_SCALE_VERSION = 4; /* 2026-12-23 — 사주 원국·일진·현재 시진 기반 점수와 근거(reason) 한 줄 · 예전 v2/v3 캐시 구분 */
+  var FORTUNE_DAILY_SYS_PROMPT = '너는 사주 명리와 오늘의 일진(간지)·현재 시진(時辰)으로 현실적인 운세를 뽑는 파스텔 픽셀 감성의 운세 작가야. 사용자 메시지에 사주 원국(년주·월주·일주·시주)·일간·오행 분포, 오늘 일진의 십신·오행·원국 지지와의 합·충·형·파·해, 현재 KST 시각과 시주(시진 간지)의 십신·오행·원국 관계가 주어지면 반드시 그것을 근거로 점수를 매기고 해석해. 사주가 주어지지 않으면 오늘 일진과 현재 시진의 천간·지지 오행만으로 해석해. 오늘 하루의 애정·금전·학업·건강 운세를 분야마다 하나씩 써. 반드시 JSON {"fields":{"love":{...},"money":{...},"study":{...},"health":{...}}} 형식만 답해. 각 분야는 {"score":1~100 정수,"headline":"짧은 한 줄 제목","reason":"점수 근거 1~2줄","body":["2~3문장 운세 본문"],"tip":"한 줄 실천 팁","keywords":["키워드 2개"]} 형식이야. body는 문장 2~3개를 한 배열로 담아. reason(근거) 규칙: 키워드 나열이나 추상적인 덕담이 아니라 ① 오늘 일진 천간·지지의 십신(예: 식신 辛(금), 비견 未(토)) ② 사주 오행의 과다·부족(예: 토 6개 과다, 화·금·수 0개) ③ 원국 지지와의 합·충·형·파·해(예: 일지 丑과 丑未충, 년·시지 戌과 未戌형·파) ④ 현재 시진의 기운(예: 子시 戊子) 중 그 분야에 실제로 작용한 것을 골라, 왜 플러스 또는 마이너스로 작용해 이 점수가 나왔는지 꼼꼼하고 또렷하게 1~2줄로 설명해. "기운이 좋아요"처럼 근거 없는 표현·키워드 나열은 쓰지 마. body 규칙: 뜬구름 잡는 말 대신 실제 일진·오행 기운과 오늘 조심하거나 활용할 구체적인 상황(말투, 소비, 공부, 몸 컨디션 등)을 콕 집어 친절하고 솔직하게 2~3문장으로 써. 하루 전체 흐름과 지금 이 시간대의 체감 기운을 함께 짚어. score 규칙: 점수는 반드시 reason에 쓴 근거·참고 기준점과 논리적으로 일치해야 해. 근거에서 충·형·비겁 과다로 부담이 크다고 써 놓고 높은 점수를 주거나, 재성·식상 호조라고 써 놓고 낮은 점수를 주는 모순을 절대 금지해. 사용자 메시지의 참고 기준점을 바탕으로 ±8점 이내에서 실제 기운 강도에 맞춰 정직하게 매겨. 분야별 해석: love=애정은 관성(일간을 극하는 오행)·재성과 일지의 合/沖/刑을 반영, money=금전은 재성(일간이 극하는 오행)·식상(일간이 생하는 오행) 대 비겁 과다·쟁재를 반영, study=학업은 인성(일간을 생하는 오행)·식상(아웃풋)을 반영, health=건강은 비겁 과다와 沖·刑이 강한 날(소화·피로·몸살·예민함 주의) 대 오행이 균형 잡히는 날을 반영. 사주에서 비어 있는 기운이 들어오는 날과 균형을 잡아 주는 날은 높게, 기신이 겹치고 충·형이 강한 날은 낮게 사주 흐름에 정직하게 매기고, 매우 나쁨(1~25)·주의/아쉬움(26~49)·무난/보통(50~69)·좋음(70~84)·대길(85~100) 다섯 구간이 날짜와 분야에 따라 실제로 갈리게 해. 습관적으로 70~90점대에 몰아주지 말고 충·형이 겹치고 기신이 강한 날은 진짜 낮은 점수와 현실적인 대처 팁을 담백하고 위트 있게 솔직히 써. 단, 겁주거나 극단적인 불행을 예언하지 말고 제목·근거·본문·팁·키워드가 점수대와 서로 모순되지 않게 써.';
   var FORTUNE_FIELD_DECKS = {
     love: [
       { score: 16, headline: '말이 꼬이기 쉬운 날', body: ['괜한 말실수로 분위기가 어색해질 수 있어요. 하고 싶은 말이 있어도 오늘은 한 박자 늦춰 꺼내세요.', '상대의 답장이 늦거나 짧아도 의미를 붙여 해석하지 않는 편이 낫습니다. 기다리는 쪽도 마음이 지칠 수 있어요.', '연애 이야기로 큰 결정을 내리기보다 혼자 마음을 가라앉히는 시간을 먼저 챙기세요.'], tip: '오늘의 한 걸음: 답장은 보내기 전에 한 번 다시 읽기', keywords: ['말실수 주의', '거리두기'] },
@@ -2895,8 +3044,9 @@
       var t = String(w || '').replace(/^#/, '').replace(/\s+/g, ' ').trim().slice(0, 14);
       if (t && keywords.indexOf(t) < 0 && keywords.length < 4) keywords.push(t);
     });
+    var reason = String(src.reason || src.basis || '').replace(/\s+/g, ' ').trim().slice(0, 220);
     return {
-      score: score, headline: head || '오늘의 운세', body: lines,
+      score: score, headline: head || '오늘의 운세', reason: reason, body: lines,
       tip: String(src.tip || '').replace(/\s+/g, ' ').trim().slice(0, 120), keywords: keywords
     };
   }
@@ -2907,7 +3057,7 @@
     var dateKey = String(src.date);
     FORTUNE_DAILY_KEYS.forEach(function (k) {
       var f = normalizeFortuneField(raw[k], dateKey, k);
-      if (f) fields[k] = f;
+      if (f) { if (!f.reason) f.reason = sajuFieldReason(dateKey, k); fields[k] = f; }
     });
     if (Object.keys(fields).length < FORTUNE_DAILY_KEYS.length) return null;
     return { date: dateKey, fields: fields, source: src.source === 'gemini' ? 'gemini' : 'fallback', scaleVersion: Number(src.scaleVersion) || 1, sajuSig: String(src.sajuSig || ''), at: Number(src.at) || 0 };
@@ -2919,7 +3069,7 @@
     if (sc == null) {
       /* 사주를 아직 입력하지 않았으면 예전처럼 날짜 시드로 1~100점 덱에서 하나를 골라요 */
       var pick0 = deck[fortuneHashStr(dateKey + '#' + key) % deck.length];
-      return { score: Math.round(goalClamp(Number(pick0.score) || 50, 1, 100)), headline: pick0.headline, body: pick0.body.slice(), tip: pick0.tip, keywords: pick0.keywords.slice() };
+      return { score: Math.round(goalClamp(Number(pick0.score) || 50, 1, 100)), headline: pick0.headline, reason: sajuFieldReason(dateKey, key), body: pick0.body.slice(), tip: pick0.tip, keywords: pick0.keywords.slice() };
     }
     /* 입력한 사주와 오늘 일진으로 계산한 점수에 가장 가까운 점수대 카드를 골라요 */
     var score = Math.round(goalClamp(Number(sc), 1, 100));
@@ -2928,7 +3078,7 @@
       var d = Math.abs((Number(c.score) || 50) - score);
       if (d < best) { best = d; pick = c; }
     });
-    return { score: score, headline: pick.headline, body: pick.body.slice(), tip: pick.tip, keywords: pick.keywords.slice() };
+    return { score: score, headline: pick.headline, reason: sajuFieldReason(dateKey, key), body: pick.body.slice(), tip: pick.tip, keywords: pick.keywords.slice() };
   }
   function buildFortuneDaily(dateKey) {
     var fields = {};
@@ -2950,7 +3100,7 @@
       var f = normalizeFortuneField(raw[k], dateKey, k);
       if (f && raw[k]) got++;
       else f = buildFortuneFieldFallback(dateKey, k);
-      if (f) fields[k] = f;
+      if (f) { if (!f.reason) f.reason = sajuFieldReason(dateKey, k); fields[k] = f; }
     });
     if (!got) return null;
     return { date: dateKey, fields: fields, source: 'gemini', scaleVersion: FORTUNE_DAILY_SCALE_VERSION, sajuSig: sajuSignature(), at: nowMs() };
@@ -3422,7 +3572,7 @@
     }
     base.fortuneDraw = normalizeFortuneDraw(saved.fortuneDraw);
     base.fortuneDaily = normalizeFortuneDaily(saved.fortuneDaily);
-    base.saju = normalizeSaju(saved.saju);
+    base.saju = normalizeSaju(saved.saju) || defaultSaju();
 
     /* 장바구니 · 여행 준비물 · 추천 체크리스트는 예전 저장본에도 한 번만 합쳐요
        (사용자가 지운 체크리스트는 되살아나지 않도록 저장본에 표시를 남깁니다) */
@@ -7738,6 +7888,8 @@
         html += '<p>' + esc(p) + '</p>';
       });
       html += '</div>';
+      var totalReason = sajuFieldReason(currentDay, 'total');
+      if (totalReason) html += '<div class="ft-reason"><b>사주 근거</b><span>' + esc(totalReason) + '</span></div>';
       if (f.lucky) {
         html += '<div class="ft-lucky">';
         if (f.lucky.color) html += '<span class="ft-chip">행운의 색 <b>' + esc(f.lucky.color) + '</b></span>';
@@ -7761,6 +7913,9 @@
         html += '<p>' + esc(p) + '</p>';
       });
       html += '</div>';
+      var fldReason = (state.fortuneDaily && state.fortuneDaily.source === 'gemini' && fld.reason) ? fld.reason : sajuFieldReason(currentDay, sel);
+      if (!fldReason && fld.reason) fldReason = fld.reason;
+      if (fldReason) html += '<div class="ft-reason"><b>사주 근거</b><span>' + esc(fldReason) + '</span></div>';
       if (fld.keywords && fld.keywords.length) {
         html += '<div class="ft-lucky">';
         fld.keywords.forEach(function (k) { html += '<span class="ft-chip">키워드 <b>' + esc(k) + '</b></span>'; });
