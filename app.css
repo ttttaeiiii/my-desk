@@ -5249,6 +5249,11 @@ body:not([data-wing="office"]) .office-wing{display:flex}
 .wk-pick{flex:1;display:flex;align-items:center;gap:7px;text-align:left;background:none;border:0;padding:8px 8px;cursor:pointer;min-width:0}
 .wk-radio{width:13px;height:13px;flex:0 0 auto;border-radius:50%;border:2px solid #c9b8d8;background:#fff}
 .wk-row.on .wk-radio{border-color:#8a6fb8;background:radial-gradient(circle,#8a6fb8 0 48%,#fff 52% 100%)}
+/* 2026-12-23 — 소재 > 반려견 주제: 평소 1줄 말줄임, 누르면 그 자리에서 줄바꿈으로 뒷글 전체 펼침 */
+.wk-src .wk-row.open .wk-pick{align-items:flex-start}
+.wk-src .wk-row.open .wk-row-t{flex:1 1 auto}
+.wk-src .wk-row.open .wk-row-l1{align-items:flex-start}
+.wk-src .wk-row.open .wk-row-l1 b{flex:1;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.42;word-break:break-word;overflow-wrap:anywhere}
 .wk-row-t{min-width:0}
 .wk-row-t b{display:block;font-size:12px;font-weight:900;color:#4c4356;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wk-row-t em{display:block;font-style:normal;font-size:9.4px;font-weight:800;color:#a2909a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -5735,7 +5740,7 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 .wk-cres>summary em{font-style:normal;font-size:9.6px;font-weight:800;color:#a08d98;flex:none}
 /* 2026-12-23 글감분석 카드 — 주제 제목을 잘리지 않고 2~3줄로 다 보이게, 날짜는 사원 줄 옆으로 */
 .wk-cres.idea>summary{align-items:flex-start}
-.wk-cres.idea>summary b{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.42;word-break:break-word;overflow-wrap:anywhere}
+.wk-cres.idea>summary b,.wk-cres.idea>summary b.wk-cres-t{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.42;word-break:break-word;overflow-wrap:anywhere;min-width:0}
 .wk-cres-who .wk-cres-at{font-style:normal;font-size:9.6px;font-weight:800;color:#a08d98;flex:none}
 .wk-cres-who .wk-who-name{font-style:normal;font-weight:800;color:#a08d98}
 .wk-cres-body{padding:0 12px 12px;display:flex;flex-direction:column;gap:8px}
@@ -5857,7 +5862,7 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
    2026-12-23 — 시작 버튼: 연파랑·연보라 하트 모양 · 뽀송 입체감 · 동동 떠다님 · 바닥에서 여유 있게 */
 .wk-src{padding-bottom:112px}
 .wk-fab{
-  position:fixed;right:18px;bottom:max(40px, calc(env(safe-area-inset-bottom,0px) + 34px));
+  position:fixed;right:max(26px, calc(env(safe-area-inset-right,0px) + 16px));bottom:max(40px, calc(env(safe-area-inset-bottom,0px) + 34px));
   z-index:11000;width:80px;height:78px;padding:0;border:0;border-radius:0;background:none;
   display:inline-flex;align-items:center;justify-content:center;
   font-family:inherit;font-size:14px;font-weight:900;letter-spacing:-.03em;line-height:1;
@@ -5932,7 +5937,7 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
   .ow-side .kk-pop-body .dday-grid{max-width:1100px;grid-template-columns:repeat(3,minmax(0,180px));justify-content:start}
   .wk-acts{max-width:720px}
   .wk-acts .wk-order,.wk-acts .wk-stop,.wk-acts .wk-copy-btn{flex:0 0 auto;min-width:96px}
-  .wk-fab{right:22px}
+  .wk-fab{right:32px}
 }
 /* 알림 탭 — 알림 · 자주 쓰는 문구 · 메모장을 한 칸에, PC에서는 2열 */
 .kk-alert-wrap{display:flex;flex-direction:column;gap:8px}

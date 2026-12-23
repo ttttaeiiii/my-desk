@@ -10526,7 +10526,9 @@
   function wkOrderTopic(order) {
     if (!order) return '';
     var t = (order.form && order.form.title) || order.title || '';
-    return String(t).replace(/\s+/g, ' ').trim();
+    t = String(t).replace(/\s+/g, ' ').trim();
+    /* 예전에 잘려 저장된 주제면 '소재 > 반려견' 원본 전체를 돌려줘요 */
+    return wkIdeaOriginFull(t) || t;
   }
   function wkStepSub(order, s) {
     if (!s) return '';
@@ -10896,6 +10898,7 @@
      · 반려견 칸은 맨 위에 매일 새 글감 3개를 인턴 한 명이 추천해 와요
   --------------------------------------------------------- */
   var srcSel = '';
+  var srcOpen = '';   /* 2026-12-23 — 소재 > 반려견에서 눌러서 뒷글까지 펼쳐 둔 주제 */
   var ideaBusy = false;
   var ideaSeq = 0;   /* 글감 작업 번호 — 워치독이 접은 뒤에 늦게 온 옛 답은 버려요 */
 
@@ -11202,7 +11205,7 @@
       if (/^[\[(]/.test(t)) return;
       if (dogIdeaListHas(seen, t)) return;
       if (out.some(function (x) { return dogIdeaSimilar(x, t); })) return;
-      out.push(t.slice(0, 80));
+      out.push(t);
     });
     return out.slice(0, max);
   }
@@ -11364,6 +11367,7 @@
     }
     var items = Array.isArray(note.items) ? note.items : [];
     if (srcSel && !items.some(function (x) { return x && x.id === srcSel; })) srcSel = '';
+    if (srcOpen && !items.some(function (x) { return x && x.id === srcOpen; })) srcOpen = '';
     if (!srcSel && items.length) srcSel = items[0].id;
     var run = wkRunId ? wkOrderOf(wkRunId) : null;
     var running = !!wkBusy && !!run && run.status === 'run';
@@ -11371,15 +11375,17 @@
     if (isDog) html += dogIdeasHtml(note);
     /* 주제 적기 — 접지 않고 바로 적어서 추가 */
     html += '<form class="wk-src-add" data-kh-form="src-add" data-note="' + esc(note.id) + '" autocomplete="off">'
-      + '<input type="text" name="topic" maxlength="80" placeholder="주제" aria-label="주제">'
+      + '<input type="text" name="topic" placeholder="주제" aria-label="주제">'
       + '<button type="submit">등록</button></form>';
     /* 주제 목록 — 적은 차례대로 */
     html += '<div class="wk-src-list">';
     if (!items.length) html += '<p class="kh-empty-row">아직 주제가 없어요 · 위에 적고 등록해 보세요</p>';
     items.forEach(function (it) {
       if (!it || !it.id) return;
-      html += '<div class="wk-row' + (srcSel === it.id ? ' on' : '') + '">'
-        + '<button type="button" class="wk-pick" data-kh="src-sel" data-id="' + esc(it.id) + '">'
+      /* 2026-12-23 — 평소 1줄 말줄임, 누르면 그 자리에서 줄바꿈해 뒷글 전체를 펼쳐요 */
+      var isOpen = srcOpen === it.id;
+      html += '<div class="wk-row' + (srcSel === it.id ? ' on' : '') + (isOpen ? ' open' : '') + '">'
+        + '<button type="button" class="wk-pick" data-kh="src-sel" data-id="' + esc(it.id) + '" aria-expanded="' + (isOpen ? 'true' : 'false') + '">'
         + '<i class="wk-radio" aria-hidden="true"></i>'
         + '<span class="wk-row-t"><span class="wk-row-l1"><b>' + esc(it.text) + '</b></span>'
         + (it.done ? '<span class="wk-row-meta"><i class="wk-badge due">쓴 글</i></span>' : '')
@@ -11450,11 +11456,12 @@
   function srcAddTopic(noteId, text) {
     var note = srcNote(noteId);
     if (!note) return;
-    var t = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    var t = String(text || '').replace(/\s+/g, ' ').trim();
     if (!t) { K.toast('주제를 적어 주세요'); return; }
     if (!Array.isArray(note.items)) note.items = [];
     note.items.unshift({ id: K.uid('wni-'), text: t });
     srcSel = note.items[0].id;
+    srcOpen = '';
     srcSave();
     srcRepaint();
   }
@@ -11463,6 +11470,7 @@
     if (!note || !Array.isArray(note.items)) return;
     note.items = note.items.filter(function (x) { return !x || x.id !== itemId; });
     if (srcSel === itemId) srcSel = '';
+    if (srcOpen === itemId) srcOpen = '';
     srcSave();
     srcRepaint();
   }
@@ -11482,8 +11490,9 @@
     if (!t) return;
     if (!Array.isArray(note.items)) note.items = [];
     if (!note.items.some(function (x) { return x && dogIdeaSimilar(x.text, t); })) {
-      note.items.unshift({ id: K.uid('wni-'), text: t.slice(0, 80) });
+      note.items.unshift({ id: K.uid('wni-'), text: t });
       srcSel = note.items[0].id;
+      srcOpen = '';
     }
     /* 지금 추천 목록에서 같은 항목·비슷한 항목을 즉시 지워요 */
     st.items = st.items.filter(function (x) { return !dogIdeaSimilar(x, t); });
@@ -11825,7 +11834,7 @@
     if (!rows.length) html += '<p class="kh-empty-row">아직 올라온 분석이 없어요 · 시작을 누르면 여기로 올라와요</p>';
     rows.forEach(function (row) {
       html += '<details class="wk-cres' + (isIdea ? ' idea' : '') + '" data-wkc="' + esc(row.id) + '"' + (wkCardOpen[row.id] || rows.length === 1 ? ' open' : '') + '>'
-        + '<summary><b>' + esc(row.title) + '</b>'
+        + '<summary><b' + (isIdea ? ' class="wk-cres-t" style="white-space:normal;overflow:visible;text-overflow:clip;line-height:1.42;word-break:break-word;overflow-wrap:anywhere"' : '') + '>' + esc(isIdea ? wkIdeaFullTitle(row) : row.title) + '</b>'
         + (isIdea ? '' : '<em>' + esc((row.brand ? row.brand + ' · ' : '') + fileTime(row.at)) + '</em>') + '</summary>'
         + '<div class="wk-cres-body">'
         + wkCresWhoHtml(row, stage, false)
@@ -11891,7 +11900,7 @@
     var isIdea = stage === 'idea';
     rows.forEach(function (row) {
       html += '<details class="wk-cres ok' + (isIdea ? ' idea' : '') + '" data-wkc="' + esc(row.id) + '"' + (wkCardOpen[row.id] ? ' open' : '') + '>'
-        + '<summary><b>' + esc(row.title) + '</b>'
+        + '<summary><b' + (isIdea ? ' class="wk-cres-t" style="white-space:normal;overflow:visible;text-overflow:clip;line-height:1.42;word-break:break-word;overflow-wrap:anywhere"' : '') + '>' + esc(isIdea ? wkIdeaFullTitle(row) : row.title) + '</b>'
         + (isIdea ? '' : '<em>' + esc(fileTime(row.acceptedAt || row.at) + ' 수락') + '</em>') + '</summary>'
         + '<div class="wk-cres-body">'
         + wkCresWhoHtml(row, stage, true,
@@ -11907,11 +11916,52 @@
      · ID 우선 매칭, ID가 없거나 못 찾으면 정확한 제목이 같은 항목 하나만 지워요
      · 연결된 반려견 칸이 아니면 건드리지 않아요 */
   function wkNormTopic(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase(); }
+  /* 2026-12-23 — 예전에 잘려 저장된 글감분석 제목을 '소재 > 반려견' 원본 주제 전체로 되살려요
+     · 저장된 제목이 20자 이상이고 원본의 앞부분과 같을 때, 그런 원본이 딱 하나면 전체를 돌려줘요 */
+  function wkTopicSp(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+  function wkIdeaOriginFull(stored) {
+    var t = wkTopicSp(stored);
+    if (t.length < 20) return '';
+    var tl = t.toLowerCase();
+    var notes = K.state().workNotes || [];
+    var hit = '', n = 0;
+    /* 같은 글이 원본 목록에 그대로 있으면 잘린 게 아니라 원래 그 주제예요 */
+    for (var k = 0; k < notes.length; k++) {
+      var nk = notes[k];
+      if (!nk || !srcIsDog(nk) || !Array.isArray(nk.items)) continue;
+      for (var m = 0; m < nk.items.length; m++) {
+        if (wkTopicSp(nk.items[m] && nk.items[m].text).toLowerCase() === tl) return '';
+      }
+    }
+    for (var i = 0; i < notes.length; i++) {
+      var note = notes[i];
+      if (!note || !srcIsDog(note) || !Array.isArray(note.items)) continue;
+      for (var j = 0; j < note.items.length; j++) {
+        var o = wkTopicSp(note.items[j] && note.items[j].text);
+        if (o.length <= t.length) continue;
+        if (o.toLowerCase().indexOf(tl) !== 0) continue;
+        if (o === hit) continue;
+        hit = o; n += 1;
+      }
+    }
+    return n === 1 ? hit : '';
+  }
+  function wkIdeaFullTitle(row) {
+    if (!row) return '';
+    var cands = [wkTopicSp(row.title), wkTopicSp(row.topic)];
+    var best = '';
+    cands.forEach(function (c) {
+      if (!c) return;
+      var f = wkIdeaOriginFull(c) || c;
+      if (f.length > best.length) best = f;
+    });
+    return best || wkTopicSp(row.title || row.topic || '');
+  }
   function wkDeleteIdeaSource(row) {
     if (!row) return false;
     var notes = K.state().workNotes || [];
     var iid = String(row.itemId || row.listId || '');
-    var titleN = wkNormTopic(row.topic || row.title || '');
+    var titleN = wkNormTopic(wkIdeaFullTitle(row));
     var list = [];
     var nid = String(row.noteId || '');
     if (nid) {
@@ -11952,6 +12002,7 @@
     if (!hitNote || hitIdx < 0) return false;
     var gone = hitNote.items.splice(hitIdx, 1)[0];
     if (gone && gone.id && srcSel === gone.id) srcSel = '';
+    if (gone && gone.id && srcOpen === gone.id) srcOpen = '';
     return true;
   }
   function wkCardAccept(id) {
@@ -12683,6 +12734,7 @@
     /* 글감분석 — 제품 기획서가 아니라 '블로그 글 주제(소재)' 하나를 받아요 */
     if (st.key === 'idea' || st.stage === 'idea') {
       var topic = String((order.form && order.form.title) || order.title || '').trim();
+      topic = wkIdeaOriginFull(topic) || topic;
       var head = '[블로그 글 주제(소재) — 케로베로네 반려견 블로그]\n' + (topic || '(주제 없음)');
       var note1 = order.reworkNote ? ('\n\n[보완요청]\n' + order.reworkNote) : '';
       var again = st.round > 1 ? '검수에서 걸린 단계라 다시 맡았어. 아래 보완요청을 반영해서 이번엔 제대로 다시 해.\n\n' : '';
@@ -13737,7 +13789,15 @@
     if (act === 'wk-ex-edit') { wkExampleSheet(el.getAttribute('data-id') || ''); return; }
     if (act === 'wk-ex-del') { wkExampleDel(el.getAttribute('data-id') || ''); return; }
     if (act === 'wk-copy-plan') { wkCopyPlan(); return; }
-    if (act === 'src-sel') { srcSel = el.getAttribute('data-id') || ''; wkRender(); return; }
+    if (act === 'src-sel') {
+      /* 2026-12-23 — 한 번 누르면 선택 + 뒷글 펼침, 펼쳐진 걸 다시 누르면 접기, 다른 항목을 누르면 그 항목만 펼침 */
+      var sid = el.getAttribute('data-id') || '';
+      if (!sid) return;
+      if (srcSel === sid) srcOpen = (srcOpen === sid) ? '' : sid;
+      else { srcSel = sid; srcOpen = sid; }
+      wkRender();
+      return;
+    }
     if (act === 'src-order') { wkSel = srcSel; wkStartOrder(); return; }
     if (act === 'src-del') {
       var srcNoteId = el.getAttribute('data-note') || '';
