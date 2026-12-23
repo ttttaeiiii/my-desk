@@ -853,8 +853,40 @@ def _rn_cities():
     return list(_RN_CITIES_FALLBACK)
 
 
+def _rn_label(params):
+    """로그용 조회 조합 라벨."""
+    parts = ["%s=%s" % (k, params.get(k)) for k in ("channel", "sort", "categoryId", "city")
+             if params.get(k)]
+    return "&".join(parts) or "s=endingSoon"
+
+
+def _rn_combo_ok(params):
+    """API가 400을 내는 조합을 미리 거른다 — 페이백(PAYBACK) 체험단은 블로그 채널만 조회할 수 있다."""
+    if params.get("sort") == "PAYBACK" and params.get("channel") not in (None, "", "BLOG"):
+        return False
+    return True
+
+
+def _rn_error_detail(resp):
+    try:
+        j = resp.json()
+        if isinstance(j, dict) and j.get("message"):
+            return str(j.get("message"))[:120]
+    except Exception:
+        pass
+    try:
+        return (resp.text or "").strip().replace("\n", " ")[:120]
+    except Exception:
+        return ""
+
+
 def _rn_query(params, max_want):
-    """한 조회의 페이지를 받아 (objects, capped) 반환. 마감일 오름차순이라 범위가 끝나면 중단."""
+    """한 조회의 페이지를 받아 (objects, capped) 반환. 마감일 오름차순이라 범위가 끝나면 중단.
+
+    한 조합이 400 등으로 실패해도 예외를 밖으로 던지지 않고 그 조합만 로그 남기고 건너뛴다
+    (단일 조합 오류가 리뷰노트 전체를 0건으로 만들지 않도록 예외 격리).
+    이미 받은 페이지의 objects는 보존한다.
+    """
     objs = []
     for page in range(0, 8):
         j = None
@@ -865,10 +897,27 @@ def _rn_query(params, max_want):
                 r.raise_for_status()
                 j = r.json() or {}
                 break
-            except Exception:
+            except requests.HTTPError as e:
+                resp = getattr(e, "response", None)
+                code = getattr(resp, "status_code", 0) or 0
+                if 400 <= code < 500:
+                    # 지원하지 않는 조합(예: PAYBACK + 비블로그 채널) — 재시도해도 같은 400이라 바로 건너뛴다
+                    sys.stderr.write("[reviewnote] skip %s (HTTP %d %s)\n" % (
+                        _rn_label(params), code, _rn_error_detail(resp) if resp is not None else ""))
+                    return objs, False
                 if attempt:
-                    raise
+                    sys.stderr.write("[reviewnote] skip %s after retry (HTTP %d)\n" % (
+                        _rn_label(params), code))
+                    return objs, False
                 time.sleep(0.3)
+            except Exception as e:
+                if attempt:
+                    sys.stderr.write("[reviewnote] skip %s (%s: %s)\n" % (
+                        _rn_label(params), type(e).__name__, str(e)[:120]))
+                    return objs, False
+                time.sleep(0.3)
+        if j is None:
+            return objs, False
         chunk = j.get("objects") or []
         if not chunk:
             break
@@ -886,6 +935,16 @@ def _rn_query(params, max_want):
     return objs, capped
 
 
+def _rn_query_isolated(params, max_want):
+    """_rn_query를 감싸 어떤 예외도 단일 조회 조합 밖으로 새지 않게 한다."""
+    try:
+        return _rn_query(params, max_want)
+    except Exception as e:  # noqa
+        sys.stderr.write("[reviewnote] skip %s (%s: %s)\n" % (
+            _rn_label(params), type(e).__name__, str(e)[:120]))
+        return [], False
+
+
 def fetch_reviewnote(today):
     want = _want_dates(today)
     want_iso = _want_iso(today)
@@ -896,9 +955,10 @@ def fetch_reviewnote(today):
               ("categoryId", _RN_CATEGORIES), ("city", None)]
     cities = None
     for level in range(len(splits) + 1):
+        frontier = [p for p in frontier if _rn_combo_ok(p)]
         if not frontier:
             break
-        results = _parallel(lambda p: _rn_query(p, max_want), frontier, workers=8)
+        results = _parallel(lambda p: _rn_query_isolated(p, max_want), frontier, workers=8)
         nxt = []
         for params, (objs, capped) in zip(frontier, results):
             for o in objs:
@@ -912,7 +972,10 @@ def fetch_reviewnote(today):
                         cities = _rn_cities()
                     values = cities
                 for v in values:
-                    nxt.append(dict(params, **{key: v}))
+                    child = dict(params, **{key: v})
+                    if not _rn_combo_ok(child):
+                        continue
+                    nxt.append(child)
         frontier = nxt
 
     cmap = {"BLOG": [BLOG], "BLOG_CLIP": [BLOG, CLIP], "CLIP": [CLIP],
