@@ -1079,6 +1079,7 @@
     var endsAt = Number(a.endsAt);
     out.alarm.endsAt = (isFinite(endsAt) && endsAt > 0) ? endsAt : 0;
     out.alarm.sound = a.sound !== false;
+    var repairedDates = { sleep: {}, fast: {} };
     ids.forEach(function (tid) {
       var rs = (src.run && src.run[tid] && typeof src.run[tid] === 'object') ? src.run[tid] : {};
       var st = Number(rs.startAt), bm = Number(rs.baseMs);
@@ -1091,13 +1092,26 @@
         var ms = Math.round(Number(r0.ms));
         if (!date || !isFinite(ms) || ms <= 0) return null;
         var s0 = Number(r0.start), e0 = Number(r0.end);
-        return {
+        var rec = {
           id: (typeof r0.id === 'string' && r0.id) ? r0.id : ('tm-' + i + '-' + Date.now().toString(36)),
           date: date,
           start: (isFinite(s0) && s0 > 0) ? Math.round(s0) : 0,
           end: (isFinite(e0) && e0 > 0) ? Math.round(e0) : 0,
           ms: Math.min(60 * 86400000, ms)
         };
+        /* 2026-12-25 — 예전 고치기 버그로 시각(start·end)이 저장한 시간(ms)·날짜(date)와 어긋난 기록을 ms 기준으로 되돌려요 */
+        if (rec.start > 0 && rec.end > rec.start) {
+          var oldMap = {};
+          tmSplitRange(rec.start, rec.end, oldMap);
+          if (tmRecRepair(rec)) {
+            var rep = repairedDates[tid];
+            if (rep) {
+              Object.keys(oldMap).forEach(function (k) { rep[k] = 1; });
+              Object.keys(tmRecDateMap(rec)).forEach(function (k) { rep[k] = 1; });
+            }
+          }
+        }
+        return rec;
       }).filter(Boolean).slice(-4000);
     });
     if (src.sleepSnap && typeof src.sleepSnap === 'object') {
@@ -1107,6 +1121,33 @@
     } else {
       Object.keys(legacySleepDays).forEach(function (k) {
         if (/^\d{4}-\d{2}-\d{2}$/.test(k)) out.sleepSnap[k] = Math.round(Number(legacySleepDays[k]) || 0);
+      });
+    }
+    /* 시각을 되돌린 기록이 있으면 그 날 합계로 예전 수면·단식 기록도 다시 맞춰요
+       (수면은 케톡 서랍에서 직접 고친 값 — days 와 sleepSnap 이 다른 날 — 은 건드리지 않아요) */
+    var repSleep = Object.keys(repairedDates.sleep);
+    if (repSleep.length) {
+      var sDays = (base && base.sleep && base.sleep.days && typeof base.sleep.days === 'object') ? base.sleep.days : null;
+      repSleep.forEach(function (k) {
+        var total = 0;
+        out.recs.sleep.forEach(function (r) { var mm = tmRecDateMap(r); total += Number(mm[k]) || 0; });
+        var min = total > 0 ? Math.max(1, Math.min(1440, Math.round(total / 60000))) : 0;
+        var cur = sDays ? Math.round(Number(sDays[k]) || 0) : 0;
+        var old = Math.round(Number(out.sleepSnap[k]) || 0);
+        if (!sDays || cur === old) {
+          if (sDays) { if (min > 0) sDays[k] = min; else delete sDays[k]; }
+          if (min > 0) out.sleepSnap[k] = min; else delete out.sleepSnap[k];
+        }
+      });
+    }
+    var repFast = Object.keys(repairedDates.fast);
+    if (repFast.length && base && base.diet && base.diet.fast) {
+      if (!base.diet.fast.history || typeof base.diet.fast.history !== 'object') base.diet.fast.history = {};
+      repFast.forEach(function (k) {
+        var total = 0;
+        out.recs.fast.forEach(function (r) { var mm = tmRecDateMap(r); total += Number(mm[k]) || 0; });
+        var min = total > 0 ? Math.max(1, Math.min(7 * 1440, Math.round(total / 60000))) : 0;
+        if (min > 0) base.diet.fast.history[k] = min; else delete base.diet.fast.history[k];
       });
     }
     /* 2026-12-20 — 카드 차례 · 직접 바꾼 이름 · 알람 사용 횟수 */
@@ -17678,11 +17719,36 @@
     }
     return out;
   }
+  /* 2026-12-25 — 기록의 시각(start·end)이 저장한 시간(ms)·날짜(date)와 맞는지 봐요.
+     예전 고치기 버그로 시각만 옛날 구간으로 남은 기록은 시각을 믿지 않고 date·ms 기준으로 봐요 */
+  function tmRecSpan(r) {
+    if (!r) return null;
+    var s = Number(r.start) || 0, e = Number(r.end) || 0, ms = Number(r.ms) || 0;
+    if (!(s > 0 && e > s && ms > 0)) return null;
+    if (Math.abs((e - s) - ms) > 2000) return null;
+    if (r.date && dayKey(new Date(e)) !== r.date) return null;
+    return { start: s, end: e };
+  }
+  /* 어긋난 시각을 ms 기준으로 되돌려요 — 날짜가 끝난 시각(end)의 날과 같으면 깨어난 시각은 두고 start = end - ms,
+     날짜가 바뀌었으면 시각을 지워요(그 날 date + ms 기록) */
+  function tmRecRepair(r) {
+    if (!r) return false;
+    var ms = Number(r.ms) || 0;
+    var s = Number(r.start) || 0, e = Number(r.end) || 0;
+    if (!(s > 0 && e > s && ms > 0)) return false;
+    var spanOk = Math.abs((e - s) - ms) <= 2000;
+    var dateOk = !r.date || dayKey(new Date(e)) === r.date;
+    if (spanOk && dateOk) return false;
+    if (dateOk) r.start = Math.round(e - ms);
+    else { r.start = 0; r.end = 0; }
+    return true;
+  }
   function tmRecDateMap(r) {
     var out = {};
     if (!r) return out;
     var ms = Number(r.ms) || 0;
-    if (r.start > 0 && r.end > r.start) tmSplitRange(r.start, r.end, out);
+    var sp = tmRecSpan(r);
+    if (sp) tmSplitRange(sp.start, sp.end, out);
     else if (r.date && ms > 0) out[r.date] = (out[r.date] || 0) + ms;
     return out;
   }
@@ -18220,12 +18286,13 @@
     (t.recs[tid] || []).forEach(function (r) {
       if (!r) return;
       var ms = Number(r.ms) || 0;
-      if (r.start > 0 && r.end > r.start) {
+      var sp = tmRecSpan(r);
+      if (sp) {
         /* 여러 날에 걸친 기록은 이 날짜의 몫만 잘라서 보여 줘요 */
-        var s = Math.max(r.start, b.start), e = Math.min(r.end, b.end);
+        var s = Math.max(sp.start, b.start), e = Math.min(sp.end, b.end);
         if (e > s) out.push({ id: r.id, start: s, end: e, ms: e - s });
       } else if (r.date === key && ms > 0) {
-        out.push({ id: r.id, start: r.start, end: r.end, ms: ms });
+        out.push({ id: r.id, start: 0, end: 0, ms: ms });
       }
     });
     /* 진행 중(또는 멈춰 둔) 타이머가 이 날짜에 걸친 시간 */
@@ -18571,8 +18638,19 @@
       timersOf().recs[tmEdit.tm] = recs.filter(function (r) { return r.id !== rid; });
       Object.keys(oldDates).forEach(function (k) { tmRefreshDay(tmEdit.tm, k); });
     } else {
+      var oldDate = target.date;
+      var hasSpan = target.start > 0 && target.end > target.start;
       target.ms = ms;
       if (nd) target.date = nd;
+      if (hasSpan) {
+        if (nd && nd !== oldDate) {
+          /* 날짜를 옮기면 옛 시각은 지우고 새 날짜 + 고친 시간으로 남겨요 */
+          target.start = 0; target.end = 0;
+        } else {
+          /* 같은 날이면 멈춘(깨어난) 시각 end 는 두고 시작 시각만 다시 계산해 시각과 시간을 맞춰요 */
+          target.start = Math.max(1, Math.round(target.end - ms));
+        }
+      }
       Object.keys(oldDates).forEach(function (k) { tmRefreshDay(tmEdit.tm, k); });
       tmRefreshDatesForRec(tmEdit.tm, target);
     }
