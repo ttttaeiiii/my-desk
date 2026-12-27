@@ -7788,7 +7788,7 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
 .nt-st-b:active{transform:scale(.95);background:#efe7ff}
 .nt-st-b b{font-size:9.5px;white-space:nowrap}
 /* ---- 스탬프 레이어(종이 안 — 확대·축소와 함께 커지고 작아져요) ---- */
-.nt-stamp-layer{position:absolute;left:0;top:0;right:0;bottom:0;z-index:5;pointer-events:none}
+.nt-stamp-layer{position:absolute;left:0;top:0;right:0;bottom:0;z-index:9;pointer-events:none}/* v369: 표 투명 히트존(z8) 위에 둬야 표 위에 놓인 스탬프를 탭해 고를 수 있어요 */
 .nt-stamp{position:absolute;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;box-sizing:border-box}
 .nt-stamp .nt-st-svg{display:block;width:100%;height:100%;pointer-events:none;overflow:visible}
 .nt-stamp.sel{outline:1.8px dashed #8f6ee0;outline-offset:3px;border-radius:6px}
