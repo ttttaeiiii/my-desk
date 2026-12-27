@@ -1735,8 +1735,12 @@
   /* v370 — 종이색에 순백 화이트 추가 (크림·연하늘·연보라·연핑크·화이트 5색) */
   var NT_PAPER_COLORS = ['cream', 'sky', 'lavender', 'pink', 'white'];
   /* v373 — 형광펜은 가림펜과 중복이라 제거: 기본(pen)·가림(mask)·밑줄(ul)·의미(gloss) 4종.
+     v374 — 물결(wave)·점선(dashed) 펜 추가(각각 <mark class="nt-wv"> / <mark class="nt-ds">).
      기존 노트에 저장된 <mark class="nt-hl"> 형광 마크는 그대로 표시·유지해요. */
-  var NT_PEN_MODES = ['mask', 'ul', 'gloss'];
+  var NT_PEN_MODES = ['mask', 'ul', 'wave', 'dashed', 'gloss'];
+  /* v374 — 색점 4개를 쓰는 펜(가림·밑줄·물결·점선) — 펜별 마지막 색을 penModeColors에 기억 */
+  var NT_PEN_COLORED_MODES = ['mask', 'ul', 'wave', 'dashed'];
+  var NT_PEN_MODE_DEFAULT_COLORS = { mask: 'yellow', ul: 'yellow', wave: 'lavender', dashed: 'pink' };
   /* 2026-12-27 v368 — 스탬프 도형 10종 */
   var NT_STAMP_SHAPES = ['rect', 'circle', 'tri', 'arrow-r', 'arrow-l', 'arrow-u', 'arrow-d', 'line', 'star', 'check'];
   /* v373 — 상단 1줄 도구 아이콘 순서(꾹 눌러 드래그로 변경 → state.noteUi.headerOrder에 영구 저장)
@@ -1805,8 +1809,8 @@
       textColors: NT_TEXT_COLORS_DEFAULT.slice(),
       hlColors: { yellow: NT_COLORS.yellow, blue: NT_COLORS.blue, lavender: NT_COLORS.lavender, pink: NT_COLORS.pink },
       penColors: { red: NT_PEN_COLORS.red, blue: NT_PEN_COLORS.blue, green: NT_PEN_COLORS.green, black: NT_PEN_COLORS.black },
-      /* v373 — 펜별 마지막에 쓰던 색 슬롯(기본 펜은 penColor, 가림·밑줄은 여기에 기억) */
-      penModeColors: { mask: 'yellow', ul: 'yellow' },
+      /* v373/v374 — 펜별 마지막에 쓰던 색 슬롯(기본 펜은 penColor, 가림·밑줄·물결·점선은 여기에 기억) */
+      penModeColors: { mask: 'yellow', ul: 'yellow', wave: 'lavender', dashed: 'pink' },
       stampColors: NT_STAMP_SLOT_DEFAULT.slice(),
       postitColors: NT_POSTIT_SLOT_DEFAULT.slice() };
   }
@@ -1875,12 +1879,14 @@
     d.textColors = ntNormColorList(u.textColors, 3, NT_TEXT_COLORS_DEFAULT);
     d.hlColors = ntNormColorMap(u.hlColors, NT_COLOR_KEYS, NT_COLORS);
     d.penColors = ntNormColorMap(u.penColors, NT_PEN_COLOR_KEYS, NT_PEN_COLORS);
-    /* v373 — 펜별 마지막 색: 예전 hlColor 하나뿐이면 가림·밑줄에 그 색을 물려줌 */
+    /* v373/v374 — 펜별 마지막 색: 예전 hlColor 하나뿐이면 가림·밑줄에 그 색을 물려줌, 물결·점선은 기본 색 */
     var pmc0 = (u.penModeColors && typeof u.penModeColors === 'object') ? u.penModeColors : {};
     var hlFallback = NT_COLOR_KEYS.indexOf(u.hlColor) >= 0 ? u.hlColor : 'yellow';
     d.penModeColors = {
       mask: NT_COLOR_KEYS.indexOf(pmc0.mask) >= 0 ? pmc0.mask : hlFallback,
-      ul: NT_COLOR_KEYS.indexOf(pmc0.ul) >= 0 ? pmc0.ul : hlFallback
+      ul: NT_COLOR_KEYS.indexOf(pmc0.ul) >= 0 ? pmc0.ul : hlFallback,
+      wave: NT_COLOR_KEYS.indexOf(pmc0.wave) >= 0 ? pmc0.wave : NT_PEN_MODE_DEFAULT_COLORS.wave,
+      dashed: NT_COLOR_KEYS.indexOf(pmc0.dashed) >= 0 ? pmc0.dashed : NT_PEN_MODE_DEFAULT_COLORS.dashed
     };
     d.stampColors = ntNormColorList(u.stampColors, 3, NT_STAMP_SLOT_DEFAULT);
     d.postitColors = ntNormColorList(u.postitColors, 3, NT_POSTIT_SLOT_DEFAULT);
@@ -2047,7 +2053,7 @@
         }
         if (tag === 'mark') {
           var cls = String(c.getAttribute('class') || '');
-          var kind = cls.indexOf('nt-mk') >= 0 ? 'nt-mk' : (cls.indexOf('nt-ul') >= 0 ? 'nt-ul' : (cls.indexOf('nt-gl') >= 0 ? 'nt-gl' : (cls.indexOf('nt-hl') >= 0 ? 'nt-hl' : '')));
+          var kind = cls.indexOf('nt-mk') >= 0 ? 'nt-mk' : (cls.indexOf('nt-ul') >= 0 ? 'nt-ul' : (cls.indexOf('nt-wv') >= 0 ? 'nt-wv' : (cls.indexOf('nt-ds') >= 0 ? 'nt-ds' : (cls.indexOf('nt-gl') >= 0 ? 'nt-gl' : (cls.indexOf('nt-hl') >= 0 ? 'nt-hl' : '')))));
           if (kind === 'nt-gl') {
             var gm = document.createElement('mark');
             gm.className = 'nt-gl';
@@ -2194,8 +2200,11 @@
         x: isFinite(x) ? Math.max(0, Math.min(100, Math.round(x * 10) / 10)) : 50,
         y: isFinite(y) ? Math.max(0, Math.min(100, Math.round(y * 10) / 10)) : 50,
         w: pw, h: ph, size: Math.max(pw, ph),
-        rot: isFinite(rot) ? Math.max(-180, Math.min(180, Math.round(rot))) : 0,
+        /* v374 — 포스트잇 회전 기능 삭제: 저장본의 rot은 무시하고 항상 0 */
+        rot: 0,
         color: color,
+        bold: !!p.bold,
+        textColor: ntHexClean(p.textColor) || '',
         html: typeof p.html === 'string' ? ntCleanHtml(p.html).slice(0, 4000) : ''
       });
     });
@@ -21876,12 +21885,15 @@
   /* v372 — 개별 톡 열기: 반쯤 뜬 눈 + 작은 점(하나씩 톡 누르면 열림) */
   var NT_ICO_EYE_TAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.6 12s3.4-6 9.4-6 9.4 6 9.4 6-3.4 6-9.4 6S2.6 12 2.6 12z" fill="#f4efff" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12.4" r="2.3" fill="currentColor"/><path d="M3.4 8.6h17.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
   var NT_ICO_ERASER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 15.2l7.4-8a2 2 0 0 1 2.9 0l4.4 4.1a2 2 0 0 1 0 2.9l-5 5.3H8z" fill="#ffd1e3" stroke="#4c4356" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.6 9.6l5.8 5.4" stroke="#4c4356" stroke-width="1.7"/><path d="M3.5 19.5h17" stroke="#4c4356" stroke-width="1.8" stroke-linecap="round"/></svg>';
-  /* v373 — 펜 4종 아이콘: 기본=단색 선형 연필(currentColor) · 가림=하늘색 굵은 촉 · 밑줄=연보라색 얇은 촉 · 의미=심플 돋보기 */
+  /* v373/v374 — 펜 6종 아이콘: 기본=단색 선형 연필 · 가림=하늘색 굵은 촉 · 밑줄=연보라색 얇은 촉 ·
+     물결=물결선 밑줄(은은한 민트) · 점선=점선 밑줄(은은한 피치/핑크) · 의미=심플 돋보기 */
   var NT_PEN_ICONS = {
     pen: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 19.8l1.1-4.4L15.8 4.9a2 2 0 0 1 2.8 0l.5.5a2 2 0 0 1 0 2.8L8.6 18.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14.2 6.5l3.3 3.3M4.2 19.8l4.4-1.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     hl: '<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(42 12 12)"><rect x="8.3" y="1.4" width="7.4" height="11" rx="2" fill="#ffe45c" stroke="#4c4356" stroke-width="1.6"/><rect x="8.3" y="2.8" width="7.4" height="2.5" rx="1.1" fill="#9c8a58" opacity=".65"/><path d="M8.3 12.4h7.4l-1.5 4.8H9.8z" fill="#fff5b8" stroke="#4c4356" stroke-width="1.6" stroke-linejoin="round"/></g><path d="M3.4 20.6h10.2" stroke="#ffe45c" stroke-width="2.6" stroke-linecap="round"/></svg>',
     ul: '<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(42 12 12)"><rect x="9.5" y="1.6" width="5" height="12" rx="1.8" fill="#d9c2ff" stroke="#4c4356" stroke-width="1.6"/><path d="M9.5 13.6h5l-.9 4.2h-3.2z" fill="#efe6ff" stroke="#4c4356" stroke-width="1.6" stroke-linejoin="round"/></g><path d="M3.6 20.6h16.8" stroke="#b79cf5" stroke-width="2" stroke-linecap="round"/></svg>',
     mask: '<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(42 12 12)"><rect x="8.1" y="1.6" width="7.8" height="10.4" rx="2.2" fill="#bfe8ff" stroke="#4c4356" stroke-width="1.6"/><rect x="8.1" y="3" width="7.8" height="2.5" rx="1.1" fill="#6fa6c9" opacity=".55"/><path d="M8.1 12h7.8l-1.7 5.4H9.8z" fill="#e8f7ff" stroke="#4c4356" stroke-width="1.6" stroke-linejoin="round"/></g><path d="M3.6 20.6h16.8" stroke="#bfe8ff" stroke-width="2.4" stroke-linecap="round"/></svg>',
+    wave: '<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(42 12 12)"><rect x="9.5" y="1.6" width="5" height="12" rx="1.8" fill="#c9f0e2" stroke="#4c4356" stroke-width="1.6"/><path d="M9.5 13.6h5l-.9 4.2h-3.2z" fill="#eafaf4" stroke="#4c4356" stroke-width="1.6" stroke-linejoin="round"/></g><path d="M3.2 20.4c1.5-1.7 3-1.7 4.5 0s3 1.7 4.5 0 3-1.7 4.5 0 3 1.7 4.5 0" fill="none" stroke="#86d9b8" stroke-width="1.9" stroke-linecap="round"/></svg>',
+    dashed: '<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(42 12 12)"><rect x="9.5" y="1.6" width="5" height="12" rx="1.8" fill="#ffd3c2" stroke="#4c4356" stroke-width="1.6"/><path d="M9.5 13.6h5l-.9 4.2h-3.2z" fill="#fff0e8" stroke="#4c4356" stroke-width="1.6" stroke-linejoin="round"/></g><path d="M3.4 20.6h16.4" fill="none" stroke="#f2a48f" stroke-width="2.1" stroke-linecap="round" stroke-dasharray="2.6 2.4"/></svg>',
     gloss: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.4" cy="10.4" r="6.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M15.2 15.2l4.9 4.9" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>'
   };
   var NT_SWIPE_PX = 16; /* v372 — 버튼 위/아래 짧은 슬라이드로 팝업 즉시 열기 기준 px */
@@ -21938,7 +21950,7 @@
     if (typeof d.filter !== 'string' || (d.filter !== 'all' && d.filter !== 'star')) d.filter = 'all';
     if (typeof d.query !== 'string') d.query = '';
     if (typeof d.stampArmed !== 'string') d.stampArmed = '';
-    /* v373 — 형광(hl) 제거: 예전 저장본 penMode/lastPen은 가림(mask)으로 */
+    /* v373/v374 — 형광(hl) 제거: 예전 저장본 penMode/lastPen은 가림(mask)으로 */
     if (d.penMode === 'hl') d.penMode = 'mask';
     if (NT_PEN_MODES.indexOf(d.penMode) < 0) d.penMode = 'mask';
     if (d.lastPen === 'hl') d.lastPen = 'mask';
@@ -21950,9 +21962,10 @@
     if (!Array.isArray(d.textColors) || d.textColors.length !== 3) d.textColors = ntNormColorList(d.textColors, 3, NT_TEXT_COLORS_DEFAULT);
     if (!d.hlColors || typeof d.hlColors !== 'object') d.hlColors = ntNormColorMap(null, NT_COLOR_KEYS, NT_COLORS);
     if (!d.penColors || typeof d.penColors !== 'object') d.penColors = ntNormColorMap(null, NT_PEN_COLOR_KEYS, NT_PEN_COLORS);
-    if (!d.penModeColors || typeof d.penModeColors !== 'object') d.penModeColors = { mask: 'yellow', ul: 'yellow' };
-    if (NT_COLOR_KEYS.indexOf(d.penModeColors.mask) < 0) d.penModeColors.mask = 'yellow';
-    if (NT_COLOR_KEYS.indexOf(d.penModeColors.ul) < 0) d.penModeColors.ul = 'yellow';
+    if (!d.penModeColors || typeof d.penModeColors !== 'object') d.penModeColors = { mask: 'yellow', ul: 'yellow', wave: 'lavender', dashed: 'pink' };
+    NT_PEN_COLORED_MODES.forEach(function (pmk) {
+      if (NT_COLOR_KEYS.indexOf(d.penModeColors[pmk]) < 0) d.penModeColors[pmk] = NT_PEN_MODE_DEFAULT_COLORS[pmk] || 'yellow';
+    });
     if (!Array.isArray(d.stampColors) || d.stampColors.length !== 3) d.stampColors = NT_STAMP_SLOT_DEFAULT.slice();
     if (!Array.isArray(d.postitColors) || d.postitColors.length !== 3) d.postitColors = NT_POSTIT_SLOT_DEFAULT.slice();
     if (typeof d.zoomUser !== 'boolean') d.zoomUser = false;
@@ -22205,9 +22218,9 @@
     }
     return out;
   }
-  /* v373 — 가림·밑줄은 각자 마지막에 쓴 색 슬롯을 따로 기억해요 */
+  /* v373/v374 — 가림·밑줄·물결·점선은 각자 마지막에 쓴 색 슬롯을 따로 기억해요 */
   function ntCurHlKey(ui) {
-    var pm = (ui.tool === 'highlighter' && ui.penMode === 'ul') ? 'ul' : 'mask';
+    var pm = (ui.tool === 'highlighter' && NT_PEN_COLORED_MODES.indexOf(ui.penMode) >= 0) ? ui.penMode : 'mask';
     var map = (ui.penModeColors && typeof ui.penModeColors === 'object') ? ui.penModeColors : null;
     var k = map && NT_COLOR_KEYS.indexOf(map[pm]) >= 0 ? map[pm] : ui.hlColor;
     return NT_COLOR_KEYS.indexOf(k) >= 0 ? k : 'yellow';
@@ -22227,7 +22240,7 @@
     var pcol = curN && NT_PAPER_COLORS.indexOf(curN.paperColor) >= 0 ? curN.paperColor : 'cream';
     if (ui.maskView !== 'all' && ui.maskView !== 'tap' && ui.maskView !== 'off') ui.maskView = ui.masked ? 'all' : 'off';
     ui.masked = ui.maskView !== 'off';
-    var pmode = ui.tool === 'highlighter' ? ((ui.penMode === 'mask' || ui.penMode === 'ul' || ui.penMode === 'gloss') ? ui.penMode : 'mask') : '';
+    var pmode = ui.tool === 'highlighter' ? ((ui.penMode === 'mask' || ui.penMode === 'ul' || ui.penMode === 'wave' || ui.penMode === 'dashed' || ui.penMode === 'gloss') ? ui.penMode : 'mask') : '';
     var textOn = ui.tool === 'text';
     var drawMode = ui.tool === 'pen';
     var erasing = ui.tool === 'eraser';
@@ -22246,18 +22259,22 @@
     var pen = ntDom.pen;
     if (pen) {
       var isHl = ui.tool === 'highlighter';
-      var pMode = isHl ? ((ui.penMode === 'mask' || ui.penMode === 'ul' || ui.penMode === 'gloss') ? ui.penMode : 'mask') : '';
+      var pMode = isHl ? ((ui.penMode === 'mask' || ui.penMode === 'ul' || ui.penMode === 'wave' || ui.penMode === 'dashed' || ui.penMode === 'gloss') ? ui.penMode : 'mask') : '';
       pen.classList.toggle('on', ui.tool === 'pen' || isHl);
       pen.classList.toggle('mask-on', pMode === 'mask');
       pen.classList.toggle('ul-on', pMode === 'ul');
+      pen.classList.toggle('wave-on', pMode === 'wave');
+      pen.classList.toggle('dashed-on', pMode === 'dashed');
       pen.classList.toggle('gl-on', pMode === 'gloss');
-      /* v372 — 글자 배지 대신 펜 5종 전용 컬러 아이콘으로 교체 (기본=연필 · 형광 · 밑줄 · 가림 · 의미=돋보기) */
+      /* v372/v374 — 글자 배지 대신 펜 6종 전용 컬러 아이콘 */
       var icoKey = ui.tool === 'pen' ? 'pen' : (isHl ? (NT_PEN_ICONS[pMode] ? pMode : 'mask') : (ui.lastPen && NT_PEN_ICONS[ui.lastPen] ? ui.lastPen : 'pen'));
       if (ntDom.penIco && ntDom.penIco.__k !== icoKey) { ntDom.penIco.__k = icoKey; ntDom.penIco.innerHTML = NT_PEN_ICONS[icoKey]; }
       pen.setAttribute('aria-pressed', (ui.tool === 'pen' || isHl) ? 'true' : 'false');
-      pen.setAttribute('aria-label', pMode === 'mask' ? '가림펜' : (pMode === 'ul' ? '밑줄펜' : (pMode === 'gloss' ? '의미' : '펜')));
+      pen.setAttribute('aria-label', pMode === 'mask' ? '가림펜' : (pMode === 'ul' ? '밑줄펜' : (pMode === 'wave' ? '물결펜' : (pMode === 'dashed' ? '점선펜' : (pMode === 'gloss' ? '의미' : '펜')))));
     }
     if (ntDom.penPop && !ntDom.penPop.hidden) { try { ntPaintPenPopColors(); } catch (ePpc0) { /* 무시 */ } }
+    /* v374 — T 글자 팝업은 T 모드에서만 */
+    if (ntDom.tPop && !ntDom.tPop.hidden && ui.tool !== 'text') ntDom.tPop.hidden = true;
     if (ntDom.stampBtn) {
       var sOpen = !!(ntDom.stampPop && !ntDom.stampPop.hidden);
       var sArmed = !!(ui.stampArmed || ui.postitArmed);
@@ -22380,8 +22397,8 @@
     save();
   }
   function ntSetTextMode() { ntSetTool('text'); }
-  /* v373 — 펜 4종(기본 pen · 가림 mask · 밑줄 ul · 의미 gloss): 형광은 가림과 중복이라 제거 */
-  var NT_PEN_ORDER = ['pen', 'mask', 'ul', 'gloss'];
+  /* v373/v374 — 펜 6종(기본 pen · 가림 mask · 밑줄 ul · 물결 wave · 점선 dashed · 의미 gloss): 형광은 가림과 중복이라 제거 */
+  var NT_PEN_ORDER = ['pen', 'mask', 'ul', 'wave', 'dashed', 'gloss'];
   function ntSetPenMode(mode) {
     var ui = ntUi();
     if (mode === 'pen') {
@@ -22515,6 +22532,11 @@
   }
   function ntPalSlotInfo(slot, kind) {
     var ui = ntUi();
+    /* v374 — 포스트잇 글자색: T 색상표 재사용 */
+    if (kind === 'ptext') {
+      var piT = ntSelectedPostit();
+      return { mode: 'ptext', hex: (piT && ntHexClean(piT.textColor)) || '#4a3d4c' };
+    }
     /* v372 — 선택된 스탬프/포스트잇의 상단 색상 칸(slot 0~2, kind='obj') */
     if (kind === 'obj') {
       var stSel = ntSelectedStamp();
@@ -22576,7 +22598,7 @@
     var keepPen = !!(anchor && ntDom.penPop && ntDom.penPop.contains(anchor));
     ntClosePops();
     if (keepPen) { try { ntShowPenPop(); } catch (eKp) { /* 무시 */ } }
-    ntPalSt = { open: true, slot: slot, kind: (kind === 'obj') ? 'obj' : 'tool' };
+    ntPalSt = { open: true, slot: slot, kind: (kind === 'obj') ? 'obj' : (kind === 'ptext' ? 'ptext' : 'tool') };
     ntPalBuild();
     ntPalMarkActive();
     ntPlacePop(ntDom.palPop, anchor, 'below');
@@ -22616,6 +22638,16 @@
       }
       try { save(); } catch (ePtc) { /* 무시 */ }
       try { ntStampBarApply(); } catch (ePtc2) { /* 무시 */ }
+    } else if (info.mode === 'ptext') {
+      /* v374 — 포스트잇 글자색: T 색상표에서 고른 색을 포스트잇에 영구 저장 */
+      var pi4 = ntSelectedPostit();
+      if (pi4 && String(pi4.textColor || '').toLowerCase() !== h.toLowerCase()) {
+        ntPushUndo();
+        pi4.textColor = h;
+        ntPostitAfterStyle(pi4);
+      }
+      try { save(); } catch (ePtc3) { /* 무시 */ }
+      try { ntStampBarApply(); } catch (ePtc4) { /* 무시 */ }
     } else if (info.mode === 'text') {
       ntSetTextSlotColor(info.idx, h);
     } else if (info.mode === 'pen') {
@@ -22628,7 +22660,7 @@
       ui.hlColors[info.key] = h;
       ui.hlColor = info.key;
       ui.color = info.key;
-      if (ui.penModeColors && (ui.penMode === 'mask' || ui.penMode === 'ul')) ui.penModeColors[ui.penMode] = info.key;
+      if (ui.penModeColors && NT_PEN_COLORED_MODES.indexOf(ui.penMode) >= 0) ui.penModeColors[ui.penMode] = info.key;
       ntApplyUi(); save();
     }
     ntPalMarkActive();
@@ -22716,11 +22748,13 @@
   }
   /* ---------- 인라인 마크 (형광펜 · 가림펜) ---------- */
   function ntIsMarkEl(el) {
-    return !!(el && el.nodeType === 1 && el.tagName === 'MARK' && (el.classList.contains('nt-hl') || el.classList.contains('nt-mk') || el.classList.contains('nt-ul') || el.classList.contains('nt-gl')));
+    return !!(el && el.nodeType === 1 && el.tagName === 'MARK' && (el.classList.contains('nt-hl') || el.classList.contains('nt-mk') || el.classList.contains('nt-ul') || el.classList.contains('nt-wv') || el.classList.contains('nt-ds') || el.classList.contains('nt-gl')));
   }
   function ntMarkKind(el) {
     if (el.classList.contains('nt-mk')) return 'mk';
     if (el.classList.contains('nt-ul')) return 'ul';
+    if (el.classList.contains('nt-wv')) return 'wv';
+    if (el.classList.contains('nt-ds')) return 'ds';
     if (el.classList.contains('nt-gl')) return 'gl';
     return 'hl';
   }
@@ -22923,10 +22957,9 @@
       return;
     }
     if (ntIsMarkEl(p)) {
-      if (ntMarkKind(p) === kind && ntMarkColor(p) === color) {
-        p.style.setProperty('--nt-c', hex);
-        return;
-      }
+      /* v374 — 이미 색칠된 부분 안에서 일부 글자만 다시 칠하거나 색을 바꿀 때
+         기존 마크 전체를 건드리지 않고, 사용자가 선택한 이 텍스트 노드만 정확히 떼어내요.
+         같은 색이어도 반드시 먼저 분리해서, 선택 밖 글자가 새 마크에 휩쓸리지 않게 해요. */
       var m = ntIsolateTextNode(t) || p;
       m.className = 'nt-' + kind + ' nt-c-' + color;
       m.setAttribute('data-c', color);
@@ -22949,7 +22982,7 @@
   function ntCleanMarks() {
     var root = ntTextRoot();
     if (!root) return;
-    var marks = Array.prototype.slice.call(root.querySelectorAll('mark.nt-hl, mark.nt-mk, mark.nt-ul, mark.nt-gl'));
+    var marks = Array.prototype.slice.call(root.querySelectorAll('mark.nt-hl, mark.nt-mk, mark.nt-ul, mark.nt-wv, mark.nt-ds, mark.nt-gl'));
     marks.forEach(function (m) {
       if (!m.parentNode) return;
       if (!m.textContent) { m.parentNode.removeChild(m); return; }
@@ -22966,7 +22999,7 @@
   function ntSplitMarksByBlock() {
     var root = ntTextRoot();
     if (!root) return;
-    var marks = Array.prototype.slice.call(root.querySelectorAll('mark.nt-hl, mark.nt-mk, mark.nt-ul, mark.nt-gl'));
+    var marks = Array.prototype.slice.call(root.querySelectorAll('mark.nt-hl, mark.nt-mk, mark.nt-ul, mark.nt-wv, mark.nt-ds, mark.nt-gl'));
     marks.forEach(function (m) {
       if (!m.parentNode) return;
       if (!m.querySelector('div, p, br')) return;
@@ -23061,7 +23094,7 @@
     for (var i = 0; i < ntSelRects.length; i++) if (ntSelRects[i].parentNode) ntSelRects[i].parentNode.removeChild(ntSelRects[i]);
     ntSelRects = [];
   }
-  function ntShowSel(range, tool, color, mask, ul, gloss) {
+  function ntShowSel(range, tool, color, mask, ul, gloss, wavy, dash) {
     ntClearSel();
     if (!range || range.collapsed || !ntDom.sel) return;
     var rects = range.getClientRects();
@@ -23069,9 +23102,9 @@
       var r = rects[i];
       if (r.width < 1 || r.height < 1) continue;
       var b = document.createElement('div');
-      b.className = 'nt-selbox nt-sel-' + (gloss ? 'gloss' : (ul ? 'ul' : (tool || 'highlighter')));
+      b.className = 'nt-selbox nt-sel-' + (gloss ? 'gloss' : ((wavy || dash) ? 'ul' : (ul ? 'ul' : (tool || 'highlighter'))));
       if (tool === 'highlighter' && gloss) b.style.background = 'rgba(226,70,95,.18)';
-      else if (tool === 'highlighter' && ul) b.style.background = 'linear-gradient(180deg,transparent 72%,' + ntHexA(ntHlHex(color), 0.9) + ' 72%,' + ntHexA(ntHlHex(color), 0.9) + ' 92%,transparent 92%)';
+      else if (tool === 'highlighter' && (ul || wavy || dash)) b.style.background = 'linear-gradient(180deg,transparent 72%,' + ntHexA(ntHlHex(color), 0.9) + ' 72%,' + ntHexA(ntHlHex(color), 0.9) + ' 92%,transparent 92%)';
       else if (tool === 'highlighter') b.style.background = mask ? ntHlHex(color) : ntHexA(ntHlHex(color), 0.6);
       b.style.left = r.left.toFixed(1) + 'px';
       b.style.top = r.top.toFixed(1) + 'px';
@@ -23103,11 +23136,12 @@
       if (tapMk && root0.contains(tapMk)) return;
     }
     var b = ntCaretBoundaryAt(e.clientX, e.clientY);
-    /* v371 — 형광·밑줄·가림·의미는 실제 글자 위에서만 마크 드래그. 빈 공간은 손대지 않아 네이티브 스크롤로 흘러요 */
-    if (ui.tool === 'highlighter' && !ntPointOnText(e.clientX, e.clientY, b)) return;
+    /* v371/v374 — 형광·밑줄·물결·점선·가림·의미는 실제 글자 위에서만 마크 드래그. 빈 공간은 손대지 않아 네이티브 스크롤로 흘러요.
+       v374 추가 — 화이트·지우개도 글자 위에서 시작할 때만 작동: 빈 공간 드래그는 그대로 스크롤! */
+    if ((ui.tool === 'highlighter' || ui.tool === 'whiteout' || ui.tool === 'eraser') && !ntPointOnText(e.clientX, e.clientY, b)) return;
     if (!b) return;
     e.preventDefault();
-    ntDrag = { id: e.pointerId, tool: ui.tool, color: ntActiveColor(ui), mask: ui.tool === 'highlighter' && ui.penMode === 'mask', ul: ui.tool === 'highlighter' && ui.penMode === 'ul', gloss: ui.tool === 'highlighter' && ui.penMode === 'gloss', start: b, cur: b, moved: false, x: e.clientX, y: e.clientY };
+    ntDrag = { id: e.pointerId, tool: ui.tool, color: ntActiveColor(ui), mask: ui.tool === 'highlighter' && ui.penMode === 'mask', ul: ui.tool === 'highlighter' && ui.penMode === 'ul', wave: ui.tool === 'highlighter' && ui.penMode === 'wave', dash: ui.tool === 'highlighter' && ui.penMode === 'dashed', gloss: ui.tool === 'highlighter' && ui.penMode === 'gloss', start: b, cur: b, moved: false, x: e.clientX, y: e.clientY };
     try { root0.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
   }
   function ntOnEdPointerMove(e) {
@@ -23119,7 +23153,7 @@
     ntDrag.cur = b;
     if (Math.abs(e.clientX - ntDrag.x) > 4 || Math.abs(e.clientY - ntDrag.y) > 4) ntDrag.moved = true;
     var r = ntRangeFromBoundaries(ntDrag.start, ntDrag.cur);
-    if (r) { ntDrag.moved = true; ntShowSel(r, ntDrag.tool, ntDrag.color, ntDrag.mask, ntDrag.ul, ntDrag.gloss); }
+    if (r) { ntDrag.moved = true; ntShowSel(r, ntDrag.tool, ntDrag.color, ntDrag.mask, ntDrag.ul, ntDrag.gloss, ntDrag.wave, ntDrag.dash); }
     else ntClearSel();
   }
   function ntOnEdPointerEnd(e) {
@@ -23145,7 +23179,7 @@
       if (d.gloss) {
         var gw = String(r.toString() || '').replace(/\s+/g, ' ').trim();
         if (gw) ntGlossNew(r.cloneRange(), gw.slice(0, 30));
-      } else if (ntApplyMark(r, d.mask ? 'mk' : (d.ul ? 'ul' : 'hl'), d.color)) playSfx('marker');
+      } else if (ntApplyMark(r, d.mask ? 'mk' : (d.ul ? 'ul' : (d.wave ? 'wv' : (d.dash ? 'ds' : 'hl'))), d.color)) playSfx('marker');
     }
   }
   /* 펜 색 글씨 — 펜 모드에서 검정이 아닌 필기색을 고르면 새로 입력되는 글자를 span.nt-ink로 감싸요 */
@@ -23201,7 +23235,7 @@
     if (!rt || !rt.contains(r.startContainer)) return false;
     var node = r.startContainer, off = r.startOffset;
     if (node.nodeType !== 3) return false;
-    var mk = (node.parentNode && node.parentNode.closest) ? node.parentNode.closest('mark.nt-hl, mark.nt-ul, mark.nt-mk') : null;
+    var mk = (node.parentNode && node.parentNode.closest) ? node.parentNode.closest('mark.nt-hl, mark.nt-ul, mark.nt-wv, mark.nt-ds, mark.nt-mk') : null;
     if (!mk || !rt.contains(mk)) return false;
     if (off < len) return false;
     /* 캐럿 뒤(마크 안)에 더 남은 글자가 없어야 마크의 맨 끝으로 봐요 */
@@ -23700,7 +23734,10 @@
       var pwp = Math.round((pwt / pbw) * 1000) / 10;
       var pcol = /^#[0-9a-f]{3,8}$/i.test(String(pt.color || '')) ? pt.color : '#fff3a6';
       var pshape = pt.shape === 'circle' ? 'circle' : 'square';
-      h += '<span class="nt-pi-print nt-pi-' + pshape + '" style="left:' + Number(pt.x).toFixed(1) + '%;top:' + Number(pt.y).toFixed(1) + '%;width:' + pwp + '%;aspect-ratio:' + pwt + ' / ' + pht + ';background:' + pcol + ';transform:translate(-50%,-50%) rotate(' + (Math.round(Number(pt.rot) || 0)) + 'deg)"><div class="nt-pc-t">' + (pt.html || '') + '</div></span>';
+      /* v374 — 포스트잇 회전 삭제(항상 0도) · 굵게/글자색 인쇄 반영 */
+      var ptc = ntHexClean(pt.textColor) || '';
+      var ptStyle = (ptc ? 'color:' + ptc + ';' : '') + (pt.bold ? 'font-weight:900;' : '');
+      h += '<span class="nt-pi-print nt-pi-' + pshape + '" style="left:' + Number(pt.x).toFixed(1) + '%;top:' + Number(pt.y).toFixed(1) + '%;width:' + pwp + '%;aspect-ratio:' + pwt + ' / ' + pht + ';background:' + pcol + ';transform:translate(-50%,-50%)"><div class="nt-pc-t"' + (ptStyle ? ' style="' + ptStyle + '"' : '') + '>' + (pt.html || '') + '</div></span>';
     });
     /* 스탬프(도장) — 위치는 종이 비율 %, 크기는 종이 폭 비율로 */
     (Array.isArray(n.stamps) ? n.stamps : []).forEach(function (st) {
@@ -24177,12 +24214,18 @@
       try { ntApplyHeaderOrder(); } catch (eHo) { /* 무시 */ }
       try { ntResetBodyScroll(); } catch (eNs) { /* 무시 */ }
     }
+    try { ntSyncKeyboardSoon(30); } catch (eKbE) { /* 무시 */ }
   }
   function ntOnLeave() {
     if (!ntDom) return;
     if (ntLoadedId) ntFlushAll();
     if (ntDom.drawer && !ntDom.drawer.hidden) ntCloseDrawer();
     if (ntq.open) ntqClose();
+    /* v374 — 노트 탭을 떠나면 키보드 보정 배치 해제 */
+    try {
+      ntKbOn = false;
+      if (ntDom.wing) { ntDom.wing.classList.remove('nt-kb-on'); ntDom.wing.style.removeProperty('--nt-vv-top'); ntDom.wing.style.removeProperty('--nt-vv-h'); }
+    } catch (eKbL) { /* 무시 */ }
     try { if (ntPhotoSelMid || ntPhotoCrop) ntPhotoDeselect(); } catch (ePd1) { /* 무시 */ }
     /* v371 — 노트 탭을 떠나면 인쇄용 #nt-print는 비워 둠 (다른 탭에서 인쇄해도 옛 노트가 찍히지 않게) */
     try {
@@ -24205,8 +24248,11 @@
     if (!ntDom) return false;
     var ae = document.activeElement;
     if (!ae) return false;
-    var isHost = (ae === ntDom.ed) || (ae.closest && (ae.closest('#nt-ed') || ae.closest('.nt-box')));
+    var isPostit = !!(ae.closest && ae.closest('.nt-pi-text'));
+    var isHost = (ae === ntDom.ed) || !!(ae.closest && (ae.closest('#nt-ed') || ae.closest('.nt-box') || isPostit));
     if (!isHost) return false;
+    /* v374 — 포스트잇 글자 편집 중에 다른 도구를 누르면 편집을 저장하고 키보드를 내려요 */
+    if (isPostit) { try { ntCommitPostitEdit(); } catch (eP0) { /* 무시 */ } }
     try { ae.blur(); } catch (e0) { /* 무시 */ }
     ntBoxJustAt = 0; /* 방금 만든 글자 박스가 제멋대로 포커스를 되찾지 않게 */
     return true;
@@ -24220,19 +24266,24 @@
     if (!ntDom || wingNow() !== 'note') return;
     var ae = document.activeElement;
     if (!ae) return;
-    var host = (ae === ntDom.ed) || (ae.closest && (ae.closest('#nt-ed') || ae.closest('.nt-box')));
+    var inPostit = !!(ae.closest && ae.closest('.nt-pi-text'));
+    var host = (ae === ntDom.ed) || !!(ae.closest && (ae.closest('#nt-ed') || ae.closest('.nt-box') || ae.closest('.nt-pi-text')));
     if (!host) return;
     var t = e.target;
     if (!t || !t.closest) return;
     var ui = ntUi();
-    /* v370 — 텍스트(T) 모드의 [B]·글자색 3킸과 그 색상표는 키보드를 유지한 채 바로 적용해야 해요 (버튼이 포커스를 뺏지 않게만) */
-    if (ui.tool === 'text' && (t.closest('#nt-slide [data-nt="color"]') || t.closest('#nt-pal-pop'))) {
+    /* v374 — 포스트잇 글자 편집 중엔 조절 바(B·글자색·배경색)·색상표를 눌러도 포커스·키보드 유지 */
+    if (inPostit && (t.closest('.nt-postit.editing') || t.closest('.nt-sbar') || t.closest('#nt-pal-pop'))) {
       if (t.closest('input')) return; /* 색상 직접 고르기 입력은 기본 동작 유지 */
       if (e.cancelable) e.preventDefault();
       return;
     }
-    /* v373 — 포스트잇 글자 편집 중엔 포스트잇 안쪽 탭으로 키보드를 닫지 않아요 */
-    if (ntPostitEdit && t.closest && t.closest('.nt-postit.editing')) return;
+    /* v370/v374 — 텍스트(T) 모드의 [B]·글자색 3킸(팝업 #nt-t-pop)과 그 색상표는 키보드를 유지한 채 바로 적용해야 해요 (버튼이 포커스를 뺏지 않게만) */
+    if (ui.tool === 'text' && (t.closest('#nt-t-pop [data-nt="color"]') || t.closest('#nt-slide [data-nt="color"]') || t.closest('#nt-pal-pop'))) {
+      if (t.closest('input')) return; /* 색상 직접 고르기 입력은 기본 동작 유지 */
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
     /* 본문 글자 영역(사진 제외)을 직접 누를 때는 글자 편집 그대로 — 도장 대기 중이거나 글자 도구가 아니면 차단 */
     if (ntIsEditTarget(t) && ui.tool === 'text' && !ui.stampArmed) return;
     /* 제목·검색·링크·뜻 입력칸은 눌러서 바로 입력 — 에디터만 blur하고 입력칸 포커스는 그대로 */
@@ -24396,6 +24447,8 @@
     el.hidden = false;
     var w = el.offsetWidth || 200, h = el.offsetHeight || 100;
     var left = r.left + r.width / 2 - w / 2;
+    /* v374 — 폭이 넓은 팝업(펜 팝업 등)은 좌우 여백이 대칭이 되게 화면 가운데로 */
+    if (w >= window.innerWidth - 56) left = (window.innerWidth - w) / 2;
     left = Math.max(8, Math.min(window.innerWidth - w - 8, left));
     var top = (prefer === 'above') ? (r.top - h - 10) : (r.bottom + 8);
     if (prefer !== 'above' && top + h > window.innerHeight - 10) top = Math.max(8, r.top - h - 8);
@@ -24404,9 +24457,19 @@
     el.style.top = Math.round(top) + 'px';
   }
   function ntHidePenPop() { if (ntDom && ntDom.penPop) ntDom.penPop.hidden = true; }
+  function ntHideTPop() { if (ntDom && ntDom.tPop) ntDom.tPop.hidden = true; }
+  function ntShowTPop() {
+    if (!ntDom || !ntDom.tPop || !ntDom.textBtn) return;
+    if (ntUi().tool !== 'text') return;
+    ntClosePops();
+    ntDom.tPop.hidden = false;
+    ntPlacePop(ntDom.tPop, ntDom.textBtn, 'below');
+    try { ntApplyUi(); } catch (eTp0) { /* 무시 */ }
+  }
   function ntClosePops() {
     if (!ntDom) return;
     ntHidePenPop();
+    if (ntDom.tPop) ntDom.tPop.hidden = true;
     if (ntDom.paperPop) ntDom.paperPop.hidden = true;
     if (ntDom.photoPop) ntDom.photoPop.hidden = true;
     if (ntDom.postitColPop) ntDom.postitColPop.hidden = true;
@@ -24429,6 +24492,7 @@
   }
   function ntShowPenPop() {
     if (!ntDom || !ntDom.penPop || !ntDom.pen) return;
+    if (ntDom.tPop && !ntDom.tPop.hidden) ntDom.tPop.hidden = true;
     var ui = ntUi();
     var cur = ui.tool === 'pen' ? 'pen' : (ui.tool === 'highlighter' ? (ui.penMode || 'mask') : '');
     Array.prototype.forEach.call(ntDom.penPop.querySelectorAll('[data-nt="penmode"]'), function (b) {
@@ -24439,21 +24503,26 @@
     ntPaintPenWidth();
     ntPlacePop(ntDom.penPop, ntDom.pen, 'below');
     try { ntPaintPenPopColors(); } catch (ePpc1) { /* 무시 */ }
+    /* v374 — 내용이 바뀌면 폭이 달라질 수 있어 다시 배치 */
+    ntPlacePop(ntDom.penPop, ntDom.pen, 'below');
   }
-  /* v373 — 펜 팝업 아래쪽 색점 4개: 기본 펜=펜 4색 / 가림·밑줄=파스텔 4색 / 의미=숨김 */
+  /* v373/v374 — 펜 팝업 색점 4개 + 완료 한 줄: 기본 펜=펜 4색 / 가림·밑줄·물결·점선=파스텔 4색 / 의미=숨김 */
   function ntPaintPenPopColors() {
     if (!ntDom || !ntDom.penPop || !ntDom.penColors) return;
     var ui = ntUi();
     var curMode = ui.tool === 'pen' ? 'pen' : (ui.tool === 'highlighter' ? (ui.penMode || 'mask') : '');
-    var show = !ntDom.penPop.hidden && (curMode === 'pen' || curMode === 'mask' || curMode === 'ul');
+    var show = !ntDom.penPop.hidden && (curMode === 'pen' || NT_PEN_COLORED_MODES.indexOf(curMode) >= 0);
     var colBox = document.getElementById('nt-pen-colors');
+    var crow = document.getElementById('nt-pen-crow');
     if (colBox) colBox.hidden = !show;
+    if (crow) crow.hidden = !show;
     if (!show) return;
     var pal = curMode === 'pen' ? 'pen' : 'hl';
     var keys = ntPaletteKeys(pal);
     var cmap = ntPaletteMap(pal);
     var curKey = ntActiveColor(ui);
     var nmMap = { yellow: '노랑', blue: '하늘', lavender: '연보라', pink: '핑크' };
+    var modeNm = curMode === 'ul' ? '밑줄펜' : (curMode === 'wave' ? '물결펜' : (curMode === 'dashed' ? '점선펜' : '가림펜'));
     ntDom.penColors.forEach(function (b, i) {
       var k = keys[i];
       b.setAttribute('data-color', k);
@@ -24461,7 +24530,7 @@
       var on = k === curKey;
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      b.setAttribute('aria-label', pal === 'pen' ? (NT_PEN_LABELS[k] + ' 펜') : (nmMap[k] + (curMode === 'ul' ? ' 밑줄펜' : ' 가림펜')));
+      b.setAttribute('aria-label', pal === 'pen' ? (NT_PEN_LABELS[k] + ' 펜') : (nmMap[k] + ' ' + modeNm));
     });
   }
   function ntPaintPenWidth() {
@@ -24471,7 +24540,7 @@
     if (sl && Number(sl.value) !== w) sl.value = String(w);
     var dot = document.getElementById('nt-pen-wdot');
     if (dot) { var d = Math.max(4, Math.min(15, w + 2)); dot.style.width = d + 'px'; dot.style.height = d + 'px'; dot.style.background = (ntPaletteOf(ui) === 'pen') ? ntPenHex(ui.penColor) : ntHlHex(ui.hlColor); }
-    /* v371 — 기본 펜 전용: 굵기 + 보정(0~100%) 슬라이더. 밑줄·가림·의미는 단어에 적용되므로 숨김 */
+    /* v371/v374 — 기본 펜 전용: 굵기 + 보정(0~100%) 슬라이더. 밑줄·물결·점선·가림·의미는 단어에 적용되므로 숨김 */
     var curMode = ui.tool === 'pen' ? 'pen' : (ui.tool === 'highlighter' ? (ui.penMode || 'mask') : '');
     if (ntDom && ntDom.penSliders) ntDom.penSliders.hidden = (curMode !== 'pen');
     var smv = Math.round(Math.max(0, Math.min(100, Number(ui.smooth))));
@@ -24810,6 +24879,90 @@
     /* 확대 상태는 가로 가운데. 세로는 종이 맨 위 (종이가 화면보다 짧으면 가운데) */
     body.scrollLeft = Math.max(0, Math.round((body.scrollWidth - body.clientWidth) / 2));
     body.scrollTop = ph <= vh ? Math.max(0, Math.round((body.scrollHeight - vh) / 2)) : Math.max(0, Math.round(padY - 8));
+  }
+  /* ---------- v374 — 키보드(visualViewport) 감지: 글자 입력 중 키보드가 올라와도 노트를 키보드 안접고 자유롭게 스크롤 ----------
+     안드로이드 크롬은 키보드가 뜨면 "보이는 영역(visualViewport)"만 줄고 레이아웃(100dvh)은 그대로라
+     노트 카드 아랫쪽이 키보드 뒤에 깔렸어요. → 보이는 영역 높이에 맞춰 노트 화면(.note-wing)을 맞춰 주고
+     커서가 보이게 스크롤을 보정해요. 키보드가 내려가면 원래 배치로 복구. */
+  var ntKbOn = false;
+  var ntKbT = 0;
+  function ntKbEditingNow() {
+    if (!ntDom) return false;
+    var ae = document.activeElement;
+    if (!ae) return false;
+    if (ae === ntDom.ed || ae === ntDom.title || ae === ntDom.findIn) return true;
+    if (ae.closest && (ae.closest('.nt-box') || ae.closest('.nt-pi-text') || ae.closest('.nt-pop'))) return true;
+    return false;
+  }
+  function ntKbScrollCaret() {
+    if (!ntDom || !ntDom.body) return;
+    var body = ntDom.body;
+    var br = body.getBoundingClientRect();
+    if (!br.height) return;
+    var rc = null;
+    try {
+      var sel = window.getSelection();
+      if (sel && sel.rangeCount) {
+        var rg = sel.getRangeAt(0);
+        if (rg.startContainer && body.contains(rg.startContainer)) {
+          var cr = rg.cloneRange();
+          cr.collapse(true);
+          var rr = cr.getBoundingClientRect();
+          if (rr && (rr.height > 0 || rr.width > 0)) rc = rr;
+          else if (rg.startContainer.nodeType === 3 && rg.startOffset < rg.startContainer.nodeValue.length) {
+            var cr2 = document.createRange(); cr2.setStart(rg.startContainer, rg.startOffset); cr2.setEnd(rg.startContainer, rg.startOffset + 1);
+            var rr2 = cr2.getBoundingClientRect(); if (rr2 && rr2.height > 0) rc = rr2;
+          }
+        }
+      }
+    } catch (e0) { rc = null; }
+    if (!rc) {
+      var ae = document.activeElement;
+      if (ae && ae.getBoundingClientRect) { var ar = ae.getBoundingClientRect(); if (ar.height > 0) rc = ar; }
+    }
+    if (!rc) return;
+    var topPad = 16, botPad = 16;
+    if (rc.bottom > br.bottom - botPad) body.scrollTop += (rc.bottom - br.bottom) + 44;
+    else if (rc.top < br.top + topPad) body.scrollTop -= (br.top - rc.top) + 44;
+  }
+  function ntSyncKeyboard() {
+    if (!ntDom || !ntDom.wing) return;
+    if (wingNow() !== 'note') return;
+    var vv = window.visualViewport;
+    if (!vv) return;
+    var ih = window.innerHeight || 0;
+    var vh = Number(vv.height) || ih;
+    var vtop = Math.max(0, Number(vv.offsetTop) || 0);
+    var editing = ntKbEditingNow();
+    /* 레이아웃은 그대로인데 보이는 영역만 줄어든 경우(안드로이드 크롬 기본) = 키보드 */
+    var kbH = ih - vh;
+    var on = !!(editing && (kbH > 110 || vtop > 24));
+    var w = ntDom.wing;
+    ntKbOn = on;
+    if (on) {
+      w.classList.add('nt-kb-on');
+      w.style.setProperty('--nt-vv-top', Math.round(vtop) + 'px');
+      w.style.setProperty('--nt-vv-h', Math.round(vh) + 'px');
+    } else if (w.classList.contains('nt-kb-on')) {
+      w.classList.remove('nt-kb-on');
+      w.style.removeProperty('--nt-vv-top');
+      w.style.removeProperty('--nt-vv-h');
+    } else {
+      return;
+    }
+    var body = ntDom.body;
+    var st0 = body ? body.scrollTop : 0;
+    ntSheetMeasure();
+    ntSheet.noKeep = true;
+    ntSyncStage();
+    ntSheet.noKeep = false;
+    if (body) body.scrollTop = st0;
+    if (on) { try { ntKbScrollCaret(); } catch (eKb1) { /* 무시 */ } }
+    try { if (ntPlainNow() && NT_CELLS[(ntCurrentNote() || {}).paper]) ntCellLayout(); } catch (eKb2) { /* 무시 */ }
+  }
+  function ntSyncKeyboardSoon(ms) {
+    if (ntKbT) window.clearTimeout(ntKbT);
+    ntKbT = window.setTimeout(function () { ntKbT = 0; try { ntSyncKeyboard(); } catch (e0) { /* 무시 */ } }, ms == null ? 50 : ms);
   }
   function ntApplyZoom() {
     if (!ntDom || !ntDom.ed) return;
@@ -26151,6 +26304,16 @@
     }
     return false;
   }
+  /* v374 — 지우개 시작 판정: 글자 위이거나 지우개 반경 안에 손그림 선이 있을 때만 (빈 공간은 스크롤) */
+  function ntEraserStrokeHitAt(clientX, clientY) {
+    var P = (ntDom && ntDom.paper && ntDom.paper.offsetWidth) || 300;
+    var pt = ntDrawPoint({ clientX: clientX, clientY: clientY });
+    var px = pt[0] * P, py = pt[1];
+    var rad = ntEraserRadius();
+    var list = ntCurStrokes();
+    for (var i = 0; i < list.length; i++) if (ntStrokeHitsPoint(list[i], px, py, rad)) return true;
+    return false;
+  }
   /* v368 — 포인터·터치 공용 획 그리기 (한 손가락으로 바로 부드럽게) */
   function ntBeginStroke(clientX, clientY, key) {
     if (!ntDom || !ntDom.draw) return null;
@@ -26213,8 +26376,10 @@
       try { ntDom.draw.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
     } else if (ui.tool === 'eraser') {
       if (ntEraseDrag) return;
-      e.preventDefault();
       var b = ntCaretBoundaryPierce(e.clientX, e.clientY);
+      /* v374 — 빈 공간(글자·손그림 선 위가 아님)에서 시작하면 지우개 대신 스크롤 */
+      if (!ntPointOnText(e.clientX, e.clientY, b) && !ntEraserStrokeHitAt(e.clientX, e.clientY)) return;
+      e.preventDefault();
       ntEraseDrag = { key: key, start: b, cur: null, moved: false, pushed: false, hitAny: false };
       try { ntDom.draw.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
       if (b) { if (ntEraseAtBoundary(b)) { ntEraseDrag.pushed = true; ntEraseDrag.hitAny = true; } }
@@ -26660,21 +26825,21 @@
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
-  /* v373 — 헤더 아래 얇은 소제목 서브바: T 모드일 때만 [B·색1~3], 스탬프/포스트잇 선택 중에만 조절 바.
+  /* v373/v374 — 헤더 아래 얇은 조절 바: 스탬프/포스트잇 선택 중에만.
+     T 모드는 고정 서브바 없이 T 버튼 아래 슬림 팝업(#nt-t-pop)으로 [B·색1~3]을 띄워요.
      펜 모드는 서브바 없이 펜 팝업 안 색점 4개로 (헤더는 순수 1줄 유지). */
   function ntSyncSubbars() {
     if (!ntDom) return;
-    var ui = ntUi();
     var objOn = !!(ntSelectedStamp() || ntSelectedPostit());
-    var slideOn = !objOn && ui.tool === 'text';
+    var slideOn = false;
     if (ntDom.slide) {
       ntDom.slide.classList.toggle('on', slideOn);
       ntDom.slide.setAttribute('aria-hidden', slideOn ? 'false' : 'true');
     }
     var sbarOn = !!(ntDom.stampBar && !ntDom.stampBar.hidden);
     if (ntDom.subbar) {
-      ntDom.subbar.hidden = !(slideOn || sbarOn);
-      ntDom.subbar.classList.toggle('is-slide', slideOn && !sbarOn);
+      ntDom.subbar.hidden = !sbarOn;
+      ntDom.subbar.classList.toggle('is-slide', false);
       ntDom.subbar.classList.toggle('is-sbar', sbarOn);
     }
   }
@@ -26710,6 +26875,13 @@
       ntDom.stampColDot.style.background = dcol;
     }
     if (ntDom.stampRot) ntDom.stampRot.setAttribute('aria-label', '회전 ' + Math.round(Number(tgt.rot) || 0) + '도');
+    /* v374 — 포스트잇 조절 바: [B 굵게] · [글자색] (스탬프일 뗀 숨김) */
+    if (ntDom.postitB) {
+      var pbOn = !!(pi && pi.bold);
+      ntDom.postitB.classList.toggle('on', pbOn);
+      ntDom.postitB.setAttribute('aria-pressed', pbOn ? 'true' : 'false');
+    }
+    if (ntDom.postitTcdot) ntDom.postitTcdot.style.background = (pi && ntHexClean(pi.textColor)) || '#4a3d4c';
     /* v372 — 상단 조절 바 색상 칸 3개: 슬롯 색 배경 + 현재 색과 같으면 링 표시 */
     if (ntDom.objCols) {
       var cols3 = ntObjColors(pi ? 'postit' : 'stamp');
@@ -26913,10 +27085,29 @@
     var shape = p.shape === 'circle' ? 'circle' : 'square';
     var sel = p.id === ntPostitSel;
     var edit = p.id === ntPostitEdit;
-    return '<div class="nt-postit nt-pi-' + shape + (sel ? ' sel' : '') + (edit ? ' editing' : '') + '" data-pid="' + esc(p.id) + '" style="left:' + Number(p.x).toFixed(1) + '%;top:' + Number(p.y).toFixed(1) + '%;width:' + pw + 'px;height:' + ph + 'px;background:' + col + ';transform:translate(-50%,-50%) rotate(' + Math.round(Number(p.rot) || 0) + 'deg)">'
-      + '<div class="nt-pi-text" contenteditable="' + (edit ? 'true' : 'false') + '" spellcheck="false" aria-label="포스트잇 글자">' + (p.html || '') + '</div>'
+    /* v374 — 포스트잇 회전 삭제(항상 0도) · 굵게(bold)·글자색(textColor) 영구 저장 */
+    var tc = ntHexClean(p.textColor) || '';
+    var bold = !!p.bold;
+    return '<div class="nt-postit nt-pi-' + shape + (sel ? ' sel' : '') + (edit ? ' editing' : '') + (bold ? ' nt-pi-bold' : '') + '" data-pid="' + esc(p.id) + '" style="left:' + Number(p.x).toFixed(1) + '%;top:' + Number(p.y).toFixed(1) + '%;width:' + pw + 'px;height:' + ph + 'px;background:' + col + ';transform:translate(-50%,-50%)">'
+      + '<div class="nt-pi-text" contenteditable="' + (edit ? 'true' : 'false') + '" spellcheck="false" aria-label="포스트잇 글자"' + (tc ? ' style="color:' + tc + '"' : '') + '>' + (p.html || '') + '</div>'
       + ntPostitZonesHtml(pw, ph)
       + '</div>';
+  }
+  /* v374 — 포스트잇 굵게·글자색 변경: 편집 중이면 포커스를 잃지 않게 그 자리에서 스타일만 바꾸고,
+     아니면 다시 그려요 */
+  function ntPostitAfterStyle(p) {
+    if (!p) return;
+    var n = ntCurrentNote(); if (n) n.updated = Date.now();
+    if (ntDom && ntDom.postitLayer && ntPostitEdit === p.id) {
+      var el = ntDom.postitLayer.querySelector('.nt-postit[data-pid="' + p.id + '"]');
+      if (el) {
+        el.classList.toggle('nt-pi-bold', !!p.bold);
+        var te = el.querySelector('.nt-pi-text');
+        if (te) te.style.color = ntHexClean(p.textColor) || '';
+        return;
+      }
+    }
+    ntPaintPostits();
   }
   function ntPaintPostits() {
     if (!ntDom || !ntDom.postitLayer) return;
@@ -26946,7 +27137,7 @@
     ntPushUndo();
     var id = 'npi' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
     var col = ntHexClean(ui.postitColor) || (shape === 'circle' ? '#ffd3e2' : '#fff3a6');
-    list.push({ id: id, shape: shape, x: x, y: y, w: 132, h: 132, size: 132, rot: 0, color: col, html: '' });
+    list.push({ id: id, shape: shape, x: x, y: y, w: 132, h: 132, size: 132, rot: 0, color: col, bold: false, textColor: '', html: '' });
     n.updated = Date.now();
     ntStampSel = '';
     ntPostitSel = id; /* 방금 찍은 포스트잇은 선택 상태(조절 바 보임) */
@@ -27193,9 +27384,10 @@
       hmid: document.getElementById('nt-hmid'),
       slide: document.getElementById('nt-slide'),
       subbar: document.getElementById('nt-subbar'),
+      tPop: document.getElementById('nt-t-pop'),
       penIco: document.getElementById('nt-pen-ico'),
       pen: document.getElementById('nt-t-pen'),
-      cols: Array.prototype.slice.call(wing.querySelectorAll('#nt-slide [data-nt="color"]')),
+      cols: Array.prototype.slice.call(document.querySelectorAll('#nt-t-pop [data-nt="color"]')),
       penColors: Array.prototype.slice.call(document.querySelectorAll('#nt-pen-colors .nt-pw-c')),
       white: document.getElementById('nt-t-white'),
       whiteIco: wing.querySelector('#nt-t-white .nt-wt-ico'),
@@ -27255,6 +27447,9 @@
       stampColDot: document.getElementById('nt-stamp-col-dot'),
       stampColPop: document.getElementById('nt-stamp-col-pop'),
       objCols: Array.prototype.slice.call(wing.querySelectorAll('#nt-stamp-bar [data-nt="objcolor"]')),
+      postitB: document.getElementById('nt-postit-b'),
+      postitTc: document.getElementById('nt-postit-tc'),
+      postitTcdot: document.getElementById('nt-postit-tcdot'),
       redo: document.getElementById('nt-redo'),
       palPop: document.getElementById('nt-pal-pop'),
       penSliders: document.getElementById('nt-pen-sliders'),
@@ -27340,14 +27535,15 @@
       ntDom.textBtn.addEventListener('pointermove', function (e) {
         if (!ntTextHold || e.pointerId !== ntTextHold.id) return;
         var tdx = Math.abs(e.clientX - ntTextHold.x), tdy = Math.abs(e.clientY - ntTextHold.y);
-        /* v372 — 위/아래 짧은 슬라이드(16px+)로 글자 크기 팝업 즉시 열기 */
+        /* v374 — 위/아래 짧은 슬라이드(16px+)로 T 글자 팝업([B]·글자색 3칸) 즉시 열기 */
         if (tdy >= NT_SWIPE_PX && tdy >= tdx * 0.7) {
           window.clearTimeout(ntTextHold.t);
           ntTextHold = null;
           ntTextLongAt = Date.now();
           try { ntDom.textBtn.__ntSkip = Date.now(); } catch (eSk2) { /* 무시 */ }
           try { if (e.cancelable) e.preventDefault(); } catch (errTd) { /* 무시 */ }
-          ntFontSizePopOpen();
+          if (ntUi().tool !== 'text') { ntSetTool('text', false); playSfx('softTick'); }
+          ntShowTPop();
           return;
         }
         if (tdx > 14 || tdy > NT_SWIPE_PX + 8) { window.clearTimeout(ntTextHold.t); ntTextHold = null; }
@@ -27357,7 +27553,10 @@
       ntDom.textBtn.addEventListener('pointercancel', ntTextHoldEnd);
       ntDom.textBtn.addEventListener('click', function (e) {
         if (Date.now() - ntTextLongAt < 600) { try { e.preventDefault(); e.stopPropagation(); } catch (eT1) { /* 무시 */ } return; }
+        var wasText = ntUi().tool === 'text';
+        var popOpen = !!(ntDom.tPop && !ntDom.tPop.hidden);
         ntSetTool('text', false);
+        if (wasText && popOpen) ntHideTPop(); else ntShowTPop();
         playSfx('softTick');
       });
       if (ntDom.fsRange) {
@@ -27439,9 +27638,11 @@
     document.addEventListener('pointerdown', function (e) {
       if (!ntDom || wingNow() !== 'note') return;
       if (!ntDom.penPop) return;
-      if (ntDom.penPop.hidden && ntDom.paperPop.hidden && (!ntDom.photoPop || ntDom.photoPop.hidden) && ntDom.glossPop.hidden && ntDom.shapePop.hidden && ntDom.stampPop.hidden && ntDom.erasePop.hidden && (!ntDom.palPop || ntDom.palPop.hidden) && (!ntDom.fsPop || ntDom.fsPop.hidden) && (!ntDom.postitColPop || ntDom.postitColPop.hidden) && (!ntDom.stampColPop || ntDom.stampColPop.hidden) && (!ntDom.addPop || ntDom.addPop.hidden)) return;
+      if (ntDom.penPop.hidden && ntDom.paperPop.hidden && (!ntDom.photoPop || ntDom.photoPop.hidden) && ntDom.glossPop.hidden && ntDom.shapePop.hidden && ntDom.stampPop.hidden && ntDom.erasePop.hidden && (!ntDom.palPop || ntDom.palPop.hidden) && (!ntDom.fsPop || ntDom.fsPop.hidden) && (!ntDom.postitColPop || ntDom.postitColPop.hidden) && (!ntDom.stampColPop || ntDom.stampColPop.hidden) && (!ntDom.addPop || ntDom.addPop.hidden) && (!ntDom.linkPop || ntDom.linkPop.hidden) && (!ntDom.tPop || ntDom.tPop.hidden)) return;
       var t = e.target;
-      if (t && t.closest && (t.closest('.nt-pop') || t.closest('#nt-pen-pop') || t.closest('#nt-paper-btn') || t.closest('#nt-photo-btn') || t.closest('#nt-shape-btn') || t.closest('#nt-stamp-btn') || t.closest('#nt-t-pen') || t.closest('#nt-t-white') || t.closest('#nt-erase-pop') || t.closest('#ntd-add') || t.closest('mark.nt-gl'))) return;
+      if (t && t.closest && (t.closest('.nt-pop') || t.closest('#nt-pen-pop') || t.closest('#nt-paper-btn') || t.closest('#nt-photo-btn') || t.closest('#nt-shape-btn') || t.closest('#nt-stamp-btn') || t.closest('#nt-t-pen') || t.closest('#nt-t-white') || t.closest('#nt-text-btn') || t.closest('#nt-erase-pop') || t.closest('#ntd-add') || t.closest('mark.nt-gl'))) return;
+      /* v374 — T 팝업은 글자 편집·선택 중인 본문을 누를 때는 유지 (B·글자색은 선택 후 적용) */
+      if (ntDom.tPop && !ntDom.tPop.hidden && ntUi().tool === 'text' && ntDom.penPop.hidden && t && t.closest && (t.closest('#nt-ed') || t.closest('.nt-box'))) return;
       ntClosePops();
       if (!ntWhiteHold) ntHideErasePop();
     }, true);
@@ -27524,21 +27725,22 @@
       var rb = ntDom.stampRot;
       function rotEnd() { if (ntStampRotHold) { window.clearTimeout(ntStampRotHold); ntStampRotHold = 0; } }
       function rotStep() {
-        var st = ntSelectedStamp(), pi = st ? null : ntSelectedPostit();
-        if (!st && !pi) return false;
-        var tgt = st || pi;
+        /* v374 — 회전은 스탬프(도장) 전용. 포스트잇은 회전 기능 삭제 */
+        var st = ntSelectedStamp();
+        if (!st) return false;
+        var tgt = st;
         var nr = (Number(tgt.rot) || 0) + 15;
         while (nr > 180) nr -= 360; while (nr <= -180) nr += 360;
         tgt.rot = Math.round(nr);
         var n = ntCurrentNote(); if (n) n.updated = Date.now();
         ntStampRotAt = Date.now();
-        if (pi) ntPaintPostits(); else ntPaintStamps();
+        ntPaintStamps();
         ntStampSaveSoon();
         return true;
       }
       if (rb) {
         rb.addEventListener('pointerdown', function (e) {
-          if (!ntSelectedStamp() && !ntSelectedPostit()) return;
+          if (!ntSelectedStamp()) return;
           if (e.pointerType === 'mouse' && e.button > 0) return;
           e.preventDefault();
           ntPushUndo();
@@ -27555,7 +27757,7 @@
         rb.addEventListener('pointerup', rotEnd);
         rb.addEventListener('pointercancel', rotEnd);
         rb.addEventListener('click', function (e) {
-          if (e.detail === 0 && Date.now() - ntStampRotAt > 80) { if (ntSelectedStamp() || ntSelectedPostit()) { ntPushUndo(); rotStep(); playSfx('softTick'); } }
+          if (e.detail === 0 && Date.now() - ntStampRotAt > 80) { if (ntSelectedStamp()) { ntPushUndo(); rotStep(); playSfx('softTick'); } }
         });
       }
       if (ntDom.stampCol) {
@@ -27760,6 +27962,7 @@
       ntDom.wing.addEventListener('touchcancel', function (e) { if (!e.touches || e.touches.length < 2) ntPinchLeave(); }, { passive: true, capture: true });
       window.addEventListener('resize', function () {
         if (ntDom && wingNow() === 'note') {
+          try { ntSyncKeyboard(); } catch (eKbR) { /* 무시 */ }
           ntSheetMeasure();
           ntSyncStage();
           try { if (ntPlainNow() && NT_CELLS[(ntCurrentNote() || {}).paper]) ntCellLayout(); } catch (eCl5) { /* 무시 */ }
@@ -27769,6 +27972,23 @@
           if (!ntPostitEdit) { try { ntPaintPostits(); } catch (ePpR) { /* 무시 */ } }
           try { if (ntPhotoSelMid || ntPhotoCrop) ntPhotoReposition(); } catch (eRp) { /* 무시 */ }
         }
+      });
+      /* v374 — 키보드(visualViewport) 변화·포커스 이동을 노트 스크롤 영역에 바로 연결 */
+      if (window.visualViewport) {
+        try {
+          window.visualViewport.addEventListener('resize', function () { ntSyncKeyboardSoon(30); });
+          window.visualViewport.addEventListener('scroll', function () { ntSyncKeyboardSoon(30); });
+        } catch (eVv0) { /* 무시 */ }
+      }
+      document.addEventListener('focusin', function (e) {
+        if (!ntDom || wingNow() !== 'note') return;
+        if (!ntKbEditingNow()) return;
+        ntSyncKeyboardSoon(40);
+        window.setTimeout(function () { try { ntSyncKeyboard(); } catch (eKbF) { /* 무시 */ } }, 340);
+      });
+      document.addEventListener('focusout', function (e) {
+        if (!ntDom || wingNow() !== 'note') return;
+        window.setTimeout(function () { try { ntSyncKeyboard(); } catch (eKbO) { /* 무시 */ } }, 140);
       });
     }
 
@@ -28073,6 +28293,10 @@
       ntDom.draw.addEventListener('touchcancel', function (e) {
         if (ntDrawDrag && String(ntDrawDrag.key).charAt(0) === 't') { ntDrawDrag = null; ntDrawRedraw(); }
       });
+      /* v374 — 글자·선 위에서 시작한 지우개 드래그일 때만 스크롤을 막아요. 빈 공간은 그대로 스크롤 */
+      ntDom.draw.addEventListener('touchstart', function (e) {
+        if (ntEraseDrag && e.cancelable) e.preventDefault();
+      }, { passive: false });
     }
     /* 스탬프 레이어 — 선택 · 이동 · 크기 · 회전 · 삭제 */
     if (ntDom.stampLayer) {
@@ -28186,7 +28410,7 @@
           ui.color = ui.hlColor;
           ui.tool = 'highlighter';
           ui.maskPen = (ui.penMode === 'mask');
-          if (ui.penModeColors && (ui.penMode === 'mask' || ui.penMode === 'ul') && NT_COLOR_KEYS.indexOf(ui.hlColor) >= 0) ui.penModeColors[ui.penMode] = ui.hlColor;
+          if (ui.penModeColors && NT_PEN_COLORED_MODES.indexOf(ui.penMode) >= 0 && NT_COLOR_KEYS.indexOf(ui.hlColor) >= 0) ui.penModeColors[ui.penMode] = ui.hlColor;
           if (ntDom) { var aeC = document.activeElement; if (aeC === ntDom.ed || (aeC && aeC.closest && aeC.closest('.nt-box'))) { try { aeC.blur(); } catch (eCb) { /* 무시 */ } } }
         }
         ui.color = ui.hlColor;
@@ -28198,15 +28422,35 @@
       }
       switch (act) {
         case 'penmode': {
-          /* v372 — 밑줄·가림·의미는 고르면 바로 팝업 닫힘 / 기본 펜은 굵기·보정 조절용으로 팝업 유지 */
+          /* v374 — 어떤 펜을 눌러도 팝업은 그대로 유지: 아래 색점 4개 + 완료 줄(또는 기본 펜 굵기·보정)이 바로 갱신돼요.
+             닫기는 완료 버튼 또는 빈 공간 탭 (의미(돋보기)는 색점·완료 줄 숨김) */
           var pmPick = el.getAttribute('data-mode') || 'mask';
           ntSetPenMode(pmPick);
-          if (pmPick === 'pen') ntShowPenPop(); else ntHidePenPop();
+          ntShowPenPop();
           break;
         }
         case 'penmode-done': ntHidePenPop(); break;
         case 'postit-pick': ntArmPostit(el.getAttribute('data-shape') || 'square'); ntClosePops(); break;
         case 'postit-del': ntDeletePostit(ntPostitSel); break;
+        case 'postit-bold': {
+          var pbold = ntSelectedPostit();
+          if (pbold) {
+            ntPushUndo();
+            pbold.bold = !pbold.bold;
+            ntPostitAfterStyle(pbold);
+            try { save(); } catch (ePb0) { /* 무시 */ }
+            try { ntStampBarApply(); } catch (ePb1) { /* 무시 */ }
+            playSfx('softTick');
+          }
+          break;
+        }
+        case 'postit-tcolor': {
+          var ptcol = ntSelectedPostit();
+          if (!ptcol || !ntDom.palPop) break;
+          if (!ntDom.palPop.hidden) { ntClosePops(); break; }
+          ntPalOpen(-3, el, 'ptext');
+          break;
+        }
         case 'objcolor': {
           var oslot = Number(el.getAttribute('data-slot'));
           if (!isFinite(oslot)) oslot = 0;

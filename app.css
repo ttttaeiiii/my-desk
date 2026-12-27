@@ -8308,3 +8308,109 @@ body .nt-add-pop[hidden]{display:none!important}
 /* v373 보정 — 펜 팝업: 내용 폭에 맞춰 모드를 가운데 정렬 (불필요하게 넓게 벌어지지 않게) */
 body .nt-pen-pop{justify-content:center;width:max-content;max-width:min(360px,calc(100vw - 12px))}
 body .nt-pen-pop .nt-pw-wrap,body .nt-pen-pop #nt-pen-colors{width:100%;box-sizing:border-box}
+
+/* =========================================================
+   2026-12-28 v374 — 물결·점선펜 · 펜 팝업 정돈(색점+완료 한 줄) · T 팝업 · 포스트잇 왼쪽 정렬/B·글자색 ·
+   화이트 빈 공간 스크롤 · 키보드(visualViewport) 스크롤 보정
+   ========================================================= */
+/* ---- v374 물결펜(nt-wv) · 점선펜(nt-ds): 정확한 글자 범위 인라인 mark + text-decoration ---- */
+.nt-ed mark.nt-wv,.nt-box mark.nt-wv{
+  background:transparent!important;border-radius:0;padding:0 0 1px;box-shadow:none;
+  text-decoration-line:underline;text-decoration-style:wavy;text-decoration-color:var(--nt-c,#86d9b8);
+  text-decoration-thickness:1.8px;text-underline-offset:3px;
+  -webkit-box-decoration-break:clone;box-decoration-break:clone;
+}
+.nt-ed mark.nt-ds,.nt-box mark.nt-ds{
+  background:transparent!important;border-radius:0;padding:0 0 1px;box-shadow:none;
+  text-decoration-line:underline;text-decoration-style:dashed;text-decoration-color:var(--nt-c,#ff9bb6);
+  text-decoration-thickness:2px;text-underline-offset:3px;
+  -webkit-box-decoration-break:clone;box-decoration-break:clone;
+}
+.nt-ed mark.nt-wv mark,.nt-ed mark.nt-ds mark,.nt-box mark.nt-wv mark,.nt-box mark.nt-ds mark{background:transparent!important}
+@media print{
+  #nt-print mark.nt-wv{
+    background:transparent!important;padding:0;border-radius:0;
+    text-decoration-line:underline;text-decoration-style:wavy;text-decoration-color:var(--nt-c,#86d9b8);
+    text-decoration-thickness:1.6px;text-underline-offset:2.5px;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact;
+  }
+  #nt-print mark.nt-ds{
+    background:transparent!important;padding:0;border-radius:0;
+    text-decoration-line:underline;text-decoration-style:dashed;text-decoration-color:var(--nt-c,#ff9bb6);
+    text-decoration-thickness:1.8px;text-underline-offset:2.5px;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact;
+  }
+}
+
+/* ---- v374 화이트·지우개: 빈 공간 드래그는 스크롤, 글자 위에서 시작할 때만 지우기 ---- */
+.nt-ed.nt-tool-whiteout,.nt-ed.nt-tool-eraser{touch-action:pan-y;cursor:crosshair}
+.nt-paper.nt-erase-on .nt-draw{touch-action:pan-y}
+
+/* ---- v374 펜 팝업: 좌우 대칭 폭 + 펜 5종 균등 한 줄 + 의미 별도 칸 + [색점4][완료] 한 줄 ---- */
+body .nt-pen-pop{
+  width:min(calc(100vw - 24px),356px);max-width:calc(100vw - 24px);min-width:0;box-sizing:border-box;
+  padding:6px;gap:0;border-radius:16px;justify-content:flex-start;flex-wrap:wrap;
+}
+body .nt-pen-pop .nt-pen-row{
+  display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) 1px 52px;align-items:stretch;gap:3px;
+  width:100%;box-sizing:border-box;
+}
+body .nt-pen-pop .nt-pen-row .nt-pm{
+  min-width:0;width:100%;padding:5px 1px 4px;gap:1px;border-radius:10px;border:1px solid #e2d8f2;background:#fffdfb;
+}
+body .nt-pen-pop .nt-pen-row .nt-pm b{font-size:10.5px;line-height:1.1;white-space:nowrap}
+body .nt-pen-pop .nt-pen-row .nt-pm.on{border-color:#8f6ee0;background:#efe7ff;color:#4a3479;box-shadow:0 2px 0 #8f6ee0}
+.nt-pen-sep{display:block;align-self:stretch;width:1px;margin:6px 1px;background:#e6dcf4;border-radius:1px}
+body .nt-pen-pop .nt-pen-crow{
+  display:flex;align-items:center;gap:6px;width:100%;box-sizing:border-box;
+  margin-top:5px;padding:5px 0 0 0;border-top:1px solid #ece4f6;
+}
+body .nt-pen-pop .nt-pen-crow[hidden]{display:none!important}
+body .nt-pen-pop #nt-pen-crow #nt-pen-colors{
+  flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:10px;
+  width:auto;min-width:0;padding:0;border-top:none;
+}
+body .nt-pen-pop #nt-pen-colors[hidden]{display:none!important}
+body .nt-pen-pop #nt-pen-crow .nt-pw-done{
+  flex:none;align-self:center;margin:0;padding:7px 11px;border-radius:10px;line-height:1;
+}
+body .nt-pen-pop #nt-pen-sliders{margin-top:2px}
+body .nt-pen-pop #nt-pen-sliders .nt-pw-row:first-child{border-top:none;margin-top:0;padding-top:5px}
+
+/* ---- v374 T 글자 팝업: [B][색1][색2][색3] 슬림 한 줄 ---- */
+body .nt-t-pop{width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:6px 8px;border-radius:14px}
+.nt-t-pop[hidden]{display:none!important}
+.nt-t-pop .nt-trow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.nt-t-pop .nt-t.nt-col{
+  width:38px;min-width:38px;height:38px;border-radius:12px;border:1.5px solid #d3c5ea;background:#fffdfb;
+  display:grid;place-items:center;padding:0;box-shadow:0 1.5px 0 #d3c5ea;
+}
+.nt-t-pop .nt-t.nt-col i{width:22px;height:22px;border-radius:50%;transform:none;border:1.6px solid rgba(76,67,86,.45);box-shadow:none}
+.nt-t-pop .nt-t.nt-col.on{background:#fff;border-color:#4c4356;box-shadow:0 1.5px 0 rgba(76,67,86,.35)}
+.nt-t-pop .nt-t.nt-col.on i{box-shadow:0 0 0 2px #8f6ee0}
+.nt-t-pop .nt-t.nt-bcol.on{background:#efe7ff;border-color:#8f6ee0;box-shadow:0 1.5px 0 #8f6ee0}
+.nt-t-pop .nt-t.nt-bcol.on .nt-b-ico{background:#efe7ff;border-color:#8f6ee0;color:#4a3479;box-shadow:0 1.5px 0 #8f6ee0}
+
+/* ---- v374 포스트잇: 왼쪽 정렬 + 굵게(bold)·글자색(textColor) · 회전 없음 ---- */
+.nt-postit .nt-pi-text{text-align:left;font-weight:600}
+.nt-postit.nt-pi-bold .nt-pi-text{font-weight:900}
+.nt-postit.nt-pi-circle .nt-pi-text{text-align:left}
+@media print{
+  #nt-print .nt-pi-print .nt-pc-t{text-align:left}
+}
+
+/* ---- v374 포스트잇 조절 바: 크기·회전 없음 → [B][글자색] | 배경색 3칸 · × (스탬프는 기존 그대로) ---- */
+body .nt-sbar .nt-sb-b,body .nt-sbar .nt-sb-tc{display:none}
+body .nt-sbar.nt-postit-mode .nt-sb-b,body .nt-sbar.nt-postit-mode .nt-sb-tc{display:grid;place-items:center}
+body .nt-sbar.nt-postit-mode .nt-sb-size,body .nt-sbar.nt-postit-mode .nt-sb-rot,body .nt-sbar.nt-postit-mode .nt-sb-sep-stamp{display:none!important}
+.nt-sb-b{font-family:Georgia,'Times New Roman',serif;font-size:15px;font-weight:900;line-height:1}
+.nt-sb-tc i{display:block;width:16px;height:16px;border-radius:50%;background:#4a3d4c;border:1.5px solid rgba(76,67,86,.45)}
+body .nt-sbar .nt-sb-b.on{background:#efe7ff;border-color:#8f6ee0;box-shadow:0 1.5px 0 #8f6ee0;color:#4a3479}
+
+/* ---- v374 키보드가 올라왔을 때(visualViewport 축소): 노트 화면을 보이는 영역에 딱 맞춤 ---- */
+body[data-wing="note"] .note-wing.nt-kb-on{
+  position:fixed;left:0;right:0;top:var(--nt-vv-top,0px);height:var(--nt-vv-h,100dvh);
+  z-index:60;padding:0 8px;box-sizing:border-box;
+  background:linear-gradient(180deg,#eef4ff 0%,#f3f0ff 44%,#fdf7f2 100%);
+}
+.note-wing.nt-kb-on .nt-shell{padding:4px 2px 0}

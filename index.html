@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=236">
+<link rel="stylesheet" href="app.css?v=237">
 </head>
 <body data-view="home">
 
@@ -105,10 +105,10 @@
             <button type="button" class="nt-t nt-redo nt-hb" id="nt-redo" aria-label="다시하기" title="다시하기" disabled>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 5.2L16 12l-6.8 6.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
-            <button type="button" class="nt-t nt-t-text nt-hb" id="nt-text-btn" aria-label="글자 입력" aria-pressed="false" title="글자 (위아래로 슬라이드: 글자 크기)">
+            <button type="button" class="nt-t nt-t-text nt-hb" id="nt-text-btn" aria-label="글자 입력" aria-pressed="false" title="글자 (탭·슬라이드: 글자 꾸미기 / 꾹: 글자 크기)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 6.5V4.5h13v2M12 4.5v15M9 19.5h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
-            <button type="button" class="nt-t nt-pen nt-hb" id="nt-t-pen" aria-label="펜" aria-pressed="true" title="펜 (위아래로 슬라이드: 펜 4종)">
+            <button type="button" class="nt-t nt-pen nt-hb" id="nt-t-pen" aria-label="펜" aria-pressed="true" title="펜 (위아래로 슬라이드: 펜 6종)">
               <span class="nt-pen-ico" id="nt-pen-ico" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 19.8l1.1-4.4L15.8 4.9a2 2 0 0 1 2.8 0l.5.5a2 2 0 0 1 0 2.8L8.6 18.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14.2 6.5l3.3 3.3M4.2 19.8l4.4-1.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
             </button>
             <div class="nt-hmid" id="nt-hmid">
@@ -136,19 +136,14 @@
               <span class="nt-wt-ico" aria-hidden="true"></span>
             </button>
           </div>
-          <!-- v373 — 헤더 바로 아래 얇은 소제목 서브바: T·펜 색상 / 스탬프·포스트잇 조절 -->
+          <!-- v373/v374 — 헤더 바로 아래 얇은 조절 바: 스탬프·포스트잇 선택 중에만 (T 서브바는 v374에서 T 팝업으로 이동) -->
           <div class="nt-subbar" id="nt-subbar" hidden>
-            <div class="nt-slide" id="nt-slide" role="group" aria-label="색상" aria-hidden="true">
-              <div class="nt-slide-in">
-                <button type="button" class="nt-t nt-col c-yellow" data-nt="color" data-slot="0" data-color="yellow" aria-label="노랑 형광펜" aria-pressed="false"><i></i></button>
-                <button type="button" class="nt-t nt-col c-blue" data-nt="color" data-slot="1" data-color="blue" aria-label="하늘 형광펜" aria-pressed="false"><i></i></button>
-                <button type="button" class="nt-t nt-col c-lavender" data-nt="color" data-slot="2" data-color="lavender" aria-label="연보라 형광펜" aria-pressed="false"><i></i></button>
-                <button type="button" class="nt-t nt-col c-pink" data-nt="color" data-slot="3" data-color="pink" aria-label="핑크 형광펜" aria-pressed="false"><i></i></button>
-              </div>
-            </div>
             <div class="nt-sbar" id="nt-stamp-bar" role="group" aria-label="스탬프 조절" hidden>
               <input type="range" class="nt-sb-size" id="nt-stamp-size" min="16" max="360" step="1" value="84" aria-label="크기">
               <button type="button" class="nt-sb-btn nt-sb-rot" id="nt-stamp-rot" aria-label="회전">↻</button>
+              <span class="nt-sb-sep nt-sb-sep-stamp" aria-hidden="true"></span>
+              <button type="button" class="nt-sb-btn nt-sb-b" id="nt-postit-b" data-nt="postit-bold" aria-label="굵게" aria-pressed="false">B</button>
+              <button type="button" class="nt-sb-btn nt-sb-tc" id="nt-postit-tc" data-nt="postit-tcolor" aria-label="글자색"><i id="nt-postit-tcdot" aria-hidden="true"></i></button>
               <span class="nt-sb-sep" aria-hidden="true"></span>
               <button type="button" class="nt-sb-c3" data-nt="objcolor" data-slot="0" aria-label="색상 1" aria-pressed="false"><i></i></button>
               <button type="button" class="nt-sb-c3" data-nt="objcolor" data-slot="1" aria-label="색상 2" aria-pressed="false"><i></i></button>
@@ -915,17 +910,26 @@
 </div>
 
 <!-- ============ 노트 서랍 (노트 탭의 ≡) ============ -->
+<!-- v374 — 펜 팝업: 기본·가림·밑줄·물결·점선 한 줄 균등 + 의미 별도 칸 / 아래 한 줄 색점 4개 + 완료 / 기본 펜은 굵기·보정 -->
 <div class="nt-pop nt-pen-pop" id="nt-pen-pop" hidden>
-  <button type="button" class="nt-pm" data-nt="penmode" data-mode="pen"><i class="nt-pm-ico" aria-hidden="true"></i><b>기본</b></button>
-  <button type="button" class="nt-pm" data-nt="penmode" data-mode="mask"><i class="nt-pm-ico" aria-hidden="true"></i><b>가림</b></button>
-  <button type="button" class="nt-pm" data-nt="penmode" data-mode="ul"><i class="nt-pm-ico" aria-hidden="true"></i><b>밑줄</b></button>
-  <button type="button" class="nt-pm" data-nt="penmode" data-mode="gloss"><i class="nt-pm-ico" aria-hidden="true"></i><b>의미</b></button>
-  <!-- v373 — 현재 펜의 색점 4개(펜 팝업 아래쪽): 짧은 탭=색 변경 · 꾹/위아래 슬라이드=2줄 색상표+＋ -->
-  <div class="nt-pw-colors" id="nt-pen-colors" role="group" aria-label="펜 색상" hidden>
-    <button type="button" class="nt-pw-c" data-nt="color" data-slot="0" aria-label="색 1" aria-pressed="false"><i></i></button>
-    <button type="button" class="nt-pw-c" data-nt="color" data-slot="1" aria-label="색 2" aria-pressed="false"><i></i></button>
-    <button type="button" class="nt-pw-c" data-nt="color" data-slot="2" aria-label="색 3" aria-pressed="false"><i></i></button>
-    <button type="button" class="nt-pw-c" data-nt="color" data-slot="3" aria-label="색 4" aria-pressed="false"><i></i></button>
+  <div class="nt-pen-row" role="group" aria-label="펜 종류">
+    <button type="button" class="nt-pm" data-nt="penmode" data-mode="pen"><i class="nt-pm-ico" aria-hidden="true"></i><b>기본</b></button>
+    <button type="button" class="nt-pm" data-nt="penmode" data-mode="mask"><i class="nt-pm-ico" aria-hidden="true"></i><b>가림</b></button>
+    <button type="button" class="nt-pm" data-nt="penmode" data-mode="ul"><i class="nt-pm-ico" aria-hidden="true"></i><b>밑줄</b></button>
+    <button type="button" class="nt-pm" data-nt="penmode" data-mode="wave"><i class="nt-pm-ico" aria-hidden="true"></i><b>물결</b></button>
+    <button type="button" class="nt-pm" data-nt="penmode" data-mode="dashed"><i class="nt-pm-ico" aria-hidden="true"></i><b>점선</b></button>
+    <span class="nt-pen-sep" aria-hidden="true"></span>
+    <button type="button" class="nt-pm nt-pm-gloss" data-nt="penmode" data-mode="gloss"><i class="nt-pm-ico" aria-hidden="true"></i><b>의미</b></button>
+  </div>
+  <!-- v373/v374 — 현재 펜의 색점 4개(오른쪽 옆에 완료 버튼): 짧은 탭=색 변경 · 꾹/위아래 슬라이드=2줄 색상표+＋ -->
+  <div class="nt-pen-crow" id="nt-pen-crow">
+    <div class="nt-pw-colors" id="nt-pen-colors" role="group" aria-label="펜 색상" hidden>
+      <button type="button" class="nt-pw-c" data-nt="color" data-slot="0" aria-label="색 1" aria-pressed="false"><i></i></button>
+      <button type="button" class="nt-pw-c" data-nt="color" data-slot="1" aria-label="색 2" aria-pressed="false"><i></i></button>
+      <button type="button" class="nt-pw-c" data-nt="color" data-slot="2" aria-label="색 3" aria-pressed="false"><i></i></button>
+      <button type="button" class="nt-pw-c" data-nt="color" data-slot="3" aria-label="색 4" aria-pressed="false"><i></i></button>
+    </div>
+    <button type="button" class="nt-pw-done" data-nt="penmode-done">완료</button>
   </div>
   <div class="nt-pw-wrap" id="nt-pen-sliders">
     <div class="nt-pw-row">
@@ -938,7 +942,16 @@
       <input type="range" id="nt-pen-smooth" min="0" max="100" step="5" value="70" aria-label="곡선 보정">
       <i class="nt-pw-val" id="nt-pen-smooth-val" aria-hidden="true">70%</i>
     </div>
-    <button type="button" class="nt-pw-done" data-nt="penmode-done">완료</button>
+  </div>
+</div>
+
+<!-- ============ v374 — 노트 글자(T) 슬림 팝업: [B] · [글자색 3칸] (T 탭/슬라이드로 열림 · 빈 공간 탭으로 닫힘) ============ -->
+<div class="nt-pop nt-t-pop" id="nt-t-pop" hidden>
+  <div class="nt-trow" role="group" aria-label="글자 꾸미기">
+    <button type="button" class="nt-t nt-col c-yellow nt-bcol" data-nt="color" data-slot="0" data-color="yellow" aria-label="굵게" aria-pressed="false"><i></i></button>
+    <button type="button" class="nt-t nt-col c-blue" data-nt="color" data-slot="1" data-color="blue" aria-label="글자색 1" aria-pressed="false"><i></i></button>
+    <button type="button" class="nt-t nt-col c-lavender" data-nt="color" data-slot="2" data-color="lavender" aria-label="글자색 2" aria-pressed="false"><i></i></button>
+    <button type="button" class="nt-t nt-col c-pink" data-nt="color" data-slot="3" data-color="pink" aria-label="글자색 3" aria-pressed="false"><i></i></button>
   </div>
 </div>
 
@@ -1038,7 +1051,7 @@
 <div id="nt-print" aria-hidden="true"></div>
 
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=294"></script>
+<script src="app.js?v=295"></script>
 <script src="holding.js?v=168"></script>
 </body>
 </html>
