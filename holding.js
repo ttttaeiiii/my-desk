@@ -7034,6 +7034,39 @@
     return Math.round(p) + '%';
   }
 
+  /* 2026-12-27 v367 — 0.00 MB 배지 탭: 저장 용량 항목별 KB 내림차순 미니 팝업 */
+  function poStorageOpen() {
+    var host = document.getElementById('kk-store-pop');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'kk-store-pop';
+      host.className = 'kk-store-pop';
+      host.innerHTML = '<div class="kk-store-bg" data-kh="po-storage-close"></div>'
+        + '<div class="kk-store-card" role="dialog" aria-modal="true" aria-label="저장 용량">'
+        + '<div class="kk-store-head"><b id="kk-store-total"></b><button type="button" class="kk-store-x" data-kh="po-storage-close" aria-label="닫기">✕</button></div>'
+        + '<div class="kk-store-list" id="kk-store-list"></div></div>';
+      document.body.appendChild(host);
+    }
+    var list = (K.storageBreakdown ? K.storageBreakdown() : []) || [];
+    var total = K.storageBytes ? K.storageBytes() : 0;
+    var tot = document.getElementById('kk-store-total');
+    if (tot) tot.textContent = (total / 1048576).toFixed(2) + ' MB';
+    var lh = '';
+    list.forEach(function (it) {
+      var kb = it.bytes / 1024;
+      var txt = kb >= 1024 ? (kb / 1024).toFixed(2) + ' MB' : kb.toFixed(1) + ' KB';
+      lh += '<div class="kk-store-row' + (it.child ? ' child' : '') + '"><span class="kk-store-name">' + esc(it.label || it.key) + '</span><b class="kk-store-kb">' + txt + '</b></div>';
+    });
+    if (!lh) lh = '<div class="kk-store-row"><span class="kk-store-name">—</span></div>';
+    var lst = document.getElementById('kk-store-list');
+    if (lst) lst.innerHTML = lh;
+    host.hidden = false;
+    try { if (K.sfx) K.sfx('softTick'); } catch (eS) { /* 무시 */ }
+  }
+  function poStorageClose() {
+    var host = document.getElementById('kk-store-pop');
+    if (host) host.hidden = true;
+  }
   function poTopHtml() {
     var t = K.todayKey();
     var saving = false;
@@ -7044,7 +7077,7 @@
     return '<div class="po-bar">'
       + '<span class="po-use u1" data-use="g1" title="제미나이 사용량1" aria-label="제미나이 사용량1">' + esc(poUsePct('g1')) + '</span>'
       + '<span class="po-use u2" data-use="g2" title="제미나이 사용량2" aria-label="제미나이 사용량2">' + esc(poUsePct('g2')) + '</span>'
-      + '<span class="po-store" id="po-store">' + (K.storageBytes ? (K.storageBytes() / (1024 * 1024)).toFixed(2) : '0.00') + ' MB</span>'
+      + '<button type="button" class="po-store" id="po-store" data-kh="po-storage" aria-label="저장 용량">' + (K.storageBytes ? (K.storageBytes() / (1024 * 1024)).toFixed(2) : '0.00') + ' MB</button>'
       + '<span class="po-date">' + K.md(t) + ' ' + weekdayOf(t) + '</span>'
       + '<button type="button" class="po-pin-btn' + (pinned ? ' is-pinned' : '') + '" data-kh="po-pin" aria-label="화면 고정" title="화면 고정" aria-pressed="' + (pinned ? 'true' : 'false') + '">✓</button>'
       + '<button type="button" class="po-save-btn' + (saving ? ' is-busy' : '') + '" data-kh="po-save" aria-label="지금 저장" title="지금 저장"' + (saving ? ' disabled aria-busy="true"' : '') + '>' + PO_SAVE_SVG + '</button>'
@@ -8796,6 +8829,8 @@
         break;
       case 'po-staff-add': openStaffAdd(); break;
       case 'po-save': if (K.saveNow) K.saveNow(); break;
+      case 'po-storage': poStorageOpen(); break;
+      case 'po-storage-close': poStorageClose(); break;
       case 'po-pin': if (K.togglePin) K.togglePin(); break;
       case 'po-reload': if (K.pullNow) K.pullNow(); break;
       case 'staff-add': openStaffAdd(); break;

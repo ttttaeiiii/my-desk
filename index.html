@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=229">
+<link rel="stylesheet" href="app.css?v=230">
 </head>
 <body data-view="home">
 
@@ -85,52 +85,50 @@
       </div>
     </div>
 
-    <!-- ===== 노트 탭 — 몽실노트 (2026-12-27) ===== -->
+    <!-- ===== 노트 탭 — 몽실노트 (2026-12-27 · v367) ===== -->
     <div class="note-wing" id="note-wing">
       <div class="nt-shell">
-        <section class="nt-card" id="nt-card" aria-label="노트">
+        <section class="nt-card nt-pc-cream" id="nt-card" aria-label="노트">
           <svg class="nt-cloud" viewBox="0 0 72 44" aria-hidden="true">
             <path d="M14 36c-6 0-10-4.2-10-9.6C4 20.8 8 16.8 13.6 16.6 15.3 9.8 21.2 5 28.4 5c6.6 0 12 3.8 14.4 9.2 1.3-.6 2.8-1 4.4-1 5.6 0 10.2 4.2 10.2 9.6 0 .4 0 .8-.1 1.2 3.4 1.3 5.8 4.4 5.8 8.1 0 4.8-4.1 8.8-9.2 8.8H14z" fill="#fff" stroke="#c9bfe3" stroke-width="2.1" stroke-linejoin="round"/>
             <circle cx="26.5" cy="24.5" r="1.7" fill="#8b7fa6"/><circle cx="39.5" cy="24.5" r="1.7" fill="#8b7fa6"/>
             <path d="M29.5 29.5c2.2 2 5.8 2 8 0" fill="none" stroke="#8b7fa6" stroke-width="1.8" stroke-linecap="round"/>
           </svg>
           <span class="nt-spark" aria-hidden="true">✦</span>
-          <div class="nt-recb" id="nt-recb">
-            <button type="button" class="nt-play" id="nt-play" aria-label="재생" disabled>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
-            </button>
-            <div class="nt-wav" id="nt-wav" aria-hidden="true"></div>
-            <span class="nt-time" id="nt-time">00:00</span>
-            <button type="button" class="nt-dl" id="nt-dl" aria-label="음성 저장" hidden>↓</button>
-            <button type="button" class="nt-mic" id="nt-mic" aria-label="녹음" aria-pressed="false">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.5" width="6" height="11" rx="3" fill="#fff" stroke="currentColor" stroke-width="1.9"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
-            </button>
-            <button type="button" class="nt-sum-btn" id="nt-sum-btn">요약</button>
-          </div>
-          <details class="nt-sum" id="nt-sum" hidden>
-            <summary>요약</summary>
-            <div class="nt-sum-body" id="nt-sum-body"></div>
-          </details>
           <div class="nt-title-row">
             <input type="text" class="nt-title" id="nt-title" placeholder="제목" maxlength="80" autocomplete="off" enterkeyhint="done">
-            <button type="button" class="nt-undo" id="nt-undo" aria-label="되돌리기" title="되돌리기" disabled>↶</button>
+            <button type="button" class="nt-sum-btn" id="nt-sum-btn" aria-label="요약">요약</button>
+            <button type="button" class="nt-star" id="nt-star" aria-label="별표" aria-pressed="false">★</button>
+          </div>
+          <div class="nt-hrow" id="nt-hrow" role="toolbar" aria-label="노트 머리 도구">
+            <button type="button" class="nt-ico-btn nt-undo" id="nt-undo" aria-label="되돌리기" title="되돌리기" disabled>↶</button>
+            <button type="button" class="nt-ico-btn nt-text-btn" id="nt-text-btn" aria-label="글자 입력" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 6.5V4.5h13v2M12 4.5v15M9 19.5h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" class="nt-ico-btn" id="nt-shape-btn" aria-label="표 도형" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.4" fill="#fffdfb" stroke="currentColor" stroke-width="1.8"/><path d="M4 10h16M4 14.2h16M10 5v14" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            </button>
             <button type="button" class="nt-ico-btn" id="nt-toc-btn" aria-label="목차" aria-pressed="false">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h10M5 17h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             </button>
-            <button type="button" class="nt-ico-btn" id="nt-paper-btn" aria-label="속지" aria-pressed="false">
+            <button type="button" class="nt-ico-btn" id="nt-paper-btn" aria-label="템플릿" aria-pressed="false">
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="16" rx="2.5" fill="#fffdf3" stroke="currentColor" stroke-width="1.8"/><path d="M8.2 9h7.6M8.2 12.5h7.6M8.2 16h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             </button>
             <button type="button" class="nt-ico-btn" id="nt-photo-btn" aria-label="사진 첨부">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="13" rx="2.5" fill="#fffdfb" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M5.5 16l4.2-4.2 3.1 3.1 2.1-2.1 3.6 3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="13" rx="2.5" fill="#fffdfb" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M5.5 16l4.2-4.2 3.1 3.1 2.1-2.1 3.6 3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <input type="file" id="nt-photo-input" accept="image/*" hidden>
             <button type="button" class="nt-ico-btn" id="nt-link-btn" aria-label="레퍼런스 링크">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 13.5a4 4 0 0 0 5.7 0l2.6-2.6a4 4 0 0 0-5.7-5.7l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M13.5 10.5a4 4 0 0 0-5.7 0l-2.6 2.6a4 4 0 0 0 5.7 5.7l1.4-1.4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
             </button>
-            <button type="button" class="nt-find-btn" id="nt-find-btn" aria-label="노트 안 검색" aria-pressed="false">
+            <button type="button" class="nt-find-btn nt-ico-btn" id="nt-find-btn" aria-label="노트 안 검색" aria-pressed="false">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 15l4.6 4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             </button>
-            <button type="button" class="nt-star" id="nt-star" aria-label="별표" aria-pressed="false">★</button>
+          </div>
+          <div class="nt-align-bar" id="nt-align-bar" role="group" aria-label="글자 정렬">
+            <button type="button" class="nt-al-b on" data-nt="box-align" data-align="left" aria-label="왼쪽 정렬" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 11h10M4 16h13M4 20h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <button type="button" class="nt-al-b" data-nt="box-align" data-align="center" aria-label="가운데 정렬" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 11h10M6 16h12M8 20h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <button type="button" class="nt-al-b" data-nt="box-align" data-align="right" aria-label="오른쪽 정렬" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M10 11h10M7 16h13M12 20h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
           </div>
           <div class="nt-find" id="nt-find" hidden>
             <input type="search" class="nt-find-in" id="nt-find-input" placeholder="검색" aria-label="노트 안 검색어" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
@@ -139,8 +137,29 @@
             <button type="button" class="nt-find-b" id="nt-find-next" aria-label="다음">↓</button>
             <button type="button" class="nt-find-b nt-find-x" id="nt-find-close" aria-label="검색 닫기">×</button>
           </div>
-          <div class="nt-ed" id="nt-ed" contenteditable="true" spellcheck="false" autocorrect="off" autocapitalize="off" role="textbox" aria-multiline="true" aria-label="노트 본문"></div>
-          <div class="nt-link-layer" id="nt-link-layer"></div>
+          <details class="nt-sum" id="nt-sum" hidden>
+            <summary>요약</summary>
+            <div class="nt-sum-body" id="nt-sum-body"></div>
+          </details>
+          <div class="nt-body" id="nt-body">
+            <div class="nt-stage" id="nt-stage">
+              <div class="nt-paper nt-paper-lined nt-pc-cream" id="nt-paper">
+                <div class="nt-ed nt-tool-text nt-paper-lined nt-pc-cream" id="nt-ed" contenteditable="true" spellcheck="false" autocorrect="off" autocapitalize="off" role="textbox" aria-multiline="true" aria-label="노트 본문"></div>
+                <div class="nt-boxes" id="nt-boxes"></div>
+                <canvas class="nt-draw" id="nt-draw" aria-hidden="true"></canvas>
+                <div class="nt-link-layer" id="nt-link-layer"></div>
+                <div class="nt-find-layer" id="nt-find-layer" aria-hidden="true"></div>
+              </div>
+            </div>
+          </div>
+          <section class="ntq-inline" id="nt-quiz-inline" hidden aria-label="문제풀기">
+            <header class="ntq-inline-head">
+              <b class="ntq-title" id="ntq-title">문제풀기</b>
+              <button type="button" class="ntq-back-note" id="ntq-close" data-ntq="close" aria-label="노트로 돌아가기">노트로</button>
+            </header>
+            <div class="ntq-body" id="ntq-body"></div>
+            <footer class="ntq-foot" id="ntq-foot"></footer>
+          </section>
         </section>
       </div>
       <div class="nt-tools" id="nt-tools" role="toolbar" aria-label="노트 도구">
@@ -154,17 +173,17 @@
         <button type="button" class="nt-t nt-col c-lavender" data-nt="color" data-color="lavender" aria-label="연보라 형광펜" aria-pressed="false"><i></i></button>
         <button type="button" class="nt-t nt-col c-pink" data-nt="color" data-color="pink" aria-label="핑크 형광펜" aria-pressed="false"><i></i></button>
         <span class="nt-sep" aria-hidden="true"></span>
-        <button type="button" class="nt-t nt-wt" id="nt-t-white" aria-label="화이트" aria-pressed="false">
-          <span class="nt-wt-ico" aria-hidden="true"></span><b id="nt-white-lbl">화이트</b>
+        <button type="button" class="nt-t nt-wt" id="nt-t-white" aria-label="화이트 펜" aria-pressed="false">
+          <span class="nt-wt-ico" aria-hidden="true"></span>
         </button>
         <span class="nt-sep" aria-hidden="true"></span>
         <button type="button" class="nt-t nt-hide" id="nt-mask-toggle" aria-label="가리기" aria-pressed="false">가리기</button>
-        <div class="nt-erase-pop" id="nt-erase-pop" hidden><span class="nt-erase-ico" aria-hidden="true"></span><b id="nt-erase-lbl">지우개</b></div>
+        <div class="nt-erase-pop" id="nt-erase-pop" hidden role="button" aria-label="지우개"><span class="nt-erase-ico" aria-hidden="true"></span><b id="nt-erase-lbl">지우개</b></div>
       </div>
       <div class="nt-sel" id="nt-sel" aria-hidden="true"></div>
       <div class="nt-zoom" id="nt-zoom" role="group" aria-label="확대">
         <button type="button" class="nt-zb" data-nt="zoom-out" aria-label="축소">−</button>
-        <button type="button" class="nt-zv" id="nt-zoom-val" data-nt="zoom-reset" aria-label="100%로">100%</button>
+        <button type="button" class="nt-zv" id="nt-zoom-val" data-nt="zoom-reset" aria-label="80%로">80%</button>
         <button type="button" class="nt-zb" data-nt="zoom-in" aria-label="확대">+</button>
       </div>
     </div>
@@ -827,25 +846,32 @@
   </aside>
 </div>
 
-<!-- ============ 노트 문제풀기 (선택 노트 퀴즈) ============ -->
-<div id="nt-quiz" class="ntq" hidden>
-  <div class="ntq-bg" data-ntq="close"></div>
-  <section class="ntq-card" role="dialog" aria-modal="true" aria-label="문제풀기">
-    <header class="ntq-head">
-      <b class="ntq-title" id="ntq-title">문제풀기</b>
-      <button type="button" class="ntq-x" data-ntq="close" aria-label="닫기">×</button>
-    </header>
-    <div class="ntq-body" id="ntq-body"></div>
-    <footer class="ntq-foot" id="ntq-foot"></footer>
-  </section>
+<!-- ============ 노트 표 · 도형 · 화살표 ============ -->
+<div class="nt-pop nt-shape-pop" id="nt-shape-pop" hidden>
+  <div class="nt-pop-row nt-sp-row" role="group" aria-label="표">
+    <button type="button" class="nt-sh-b" data-nt="insert-table"><i class="nt-si i-table" aria-hidden="true"></i><b>표</b></button>
+    <button type="button" class="nt-sh-b" data-nt="table-row"><i class="nt-si i-row" aria-hidden="true"></i><b>+행</b></button>
+    <button type="button" class="nt-sh-b" data-nt="table-col"><i class="nt-si i-col" aria-hidden="true"></i><b>+열</b></button>
+  </div>
+  <div class="nt-pop-row nt-sp-row" role="group" aria-label="도형">
+    <button type="button" class="nt-sh-b" data-nt="insert-shape" data-shape="rect"><i class="nt-si i-rect" aria-hidden="true"></i><b>네모</b></button>
+    <button type="button" class="nt-sh-b" data-nt="insert-shape" data-shape="circle"><i class="nt-si i-circle" aria-hidden="true"></i><b>동그라미</b></button>
+    <button type="button" class="nt-sh-b" data-nt="insert-shape" data-shape="arrow-r"><i class="nt-si i-arrow-r" aria-hidden="true"></i><b>화살표</b></button>
+  </div>
+  <div class="nt-pop-row nt-sp-row nt-sp-arrows" role="group" aria-label="화살표 방향">
+    <button type="button" class="nt-sh-b nt-sh-arrow" data-nt="insert-shape" data-shape="arrow-l" aria-label="왼쪽 화살표">←</button>
+    <button type="button" class="nt-sh-b nt-sh-arrow" data-nt="insert-shape" data-shape="arrow-u" aria-label="위 화살표">↑</button>
+    <button type="button" class="nt-sh-b nt-sh-arrow" data-nt="insert-shape" data-shape="arrow-d" aria-label="아래 화살표">↓</button>
+    <button type="button" class="nt-sh-b nt-sh-arrow" data-nt="insert-shape" data-shape="line" aria-label="밑줄·선">━</button>
+  </div>
 </div>
 
 <!-- ============ 노트 서랍 (노트 탭의 ≡) ============ -->
 <div class="nt-pop nt-pen-pop" id="nt-pen-pop" hidden>
   <button type="button" class="nt-pm" data-nt="penmode" data-mode="hl"><i class="nt-pm-ico i-hl" aria-hidden="true"></i><b>형광펜</b></button>
   <button type="button" class="nt-pm" data-nt="penmode" data-mode="mask"><i class="nt-pm-ico i-mk" aria-hidden="true"></i><b>가림펜</b></button>
-  <button type="button" class="nt-pm" data-nt="penmode" data-mode="ul"><i class="nt-pm-ico i-ul" aria-hidden="true"></i><b>얇은 밑줄</b></button>
-  <button type="button" class="nt-pm" data-nt="penmode" data-mode="gloss"><i class="nt-pm-ico i-gl" aria-hidden="true"></i><b>단어 돋보기</b></button>
+  <button type="button" class="nt-pm" data-nt="penmode" data-mode="ul"><i class="nt-pm-ico i-ul" aria-hidden="true"></i><b>밑줄펜</b></button>
+  <button type="button" class="nt-pm" data-nt="penmode" data-mode="gloss"><i class="nt-pm-ico i-gl" aria-hidden="true"></i><b>의미</b></button>
   <div class="nt-pw-row">
     <span class="nt-pw-lbl" aria-hidden="true">굵기</span>
     <input type="range" id="nt-pen-width" min="1" max="12" step="1" value="3" aria-label="펜 굵기">
@@ -903,6 +929,7 @@
       </div>
       <div class="ntd-filters" id="ntd-filters" role="group" aria-label="필터">
         <button type="button" class="ntd-f on" data-nt="filter" data-filter="all">전체</button>
+        <button type="button" class="ntd-quizmini" id="ntd-quiz" data-nt="quiz-open">문제풀기</button>
         <button type="button" class="ntd-f ntd-fstar" data-nt="filter" data-filter="star" aria-label="별표만">★</button>
         <button type="button" class="ntd-dot c-yellow" data-nt="filter" data-filter="yellow" aria-label="노랑"></button>
         <button type="button" class="ntd-dot c-blue" data-nt="filter" data-filter="blue" aria-label="하늘"></button>
@@ -910,7 +937,6 @@
         <button type="button" class="ntd-dot c-pink" data-nt="filter" data-filter="pink" aria-label="핑크"></button>
         <button type="button" class="ntd-board-add" id="ntd-board-add" data-nt="board-add">＋ 게시판</button>
       </div>
-      <div class="ntd-quizrow"><button type="button" class="ntd-quiz" id="ntd-quiz" data-nt="quiz-open">문제풀기</button></div>
     </div>
     <div class="ntd-list" id="ntd-list"></div>
   </aside>
@@ -926,7 +952,7 @@
 </div>
 
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=287"></script>
-<script src="holding.js?v=161"></script>
+<script src="app.js?v=288"></script>
+<script src="holding.js?v=162"></script>
 </body>
 </html>
