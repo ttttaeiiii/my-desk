@@ -7160,7 +7160,7 @@ body[data-wing="note"] .office-wing{display:none !important}
 body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:1 1 auto;min-height:0;width:100%;flex-direction:column}
 .nt-shell{
   flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;
-  padding:6px 10px 94px;display:block;
+  padding:6px 10px calc(env(safe-area-inset-bottom,0px) + 8px);display:block;
   scrollbar-width:none;
 }
 .nt-shell::-webkit-scrollbar{width:0;height:0}
@@ -7169,7 +7169,7 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
   display:flex;flex-direction:column;gap:8px;padding:12px 10px 10px;border-radius:24px;
   background:linear-gradient(180deg,var(--nt-bg,#fffdf4) 0%,var(--nt-bg2,#fffcee) 60%,var(--nt-bg,#fffaf0) 100%);
   border:2.5px solid var(--nt-bd,#d9cfe9);box-shadow:0 5px 0 var(--nt-sh,#d9cfe9),0 16px 30px rgba(120,100,150,.14);
-  height:calc(100dvh - 200px);
+  height:calc(100dvh - 118px);
 }
 /* 2026-12-27 v367 — 템플릿(종이색)은 노트 카드 전체에 적용 */
 .nt-card.nt-pc-cream,.nt-paper.nt-pc-cream{--nt-bg:#fffdf3;--nt-bg2:#fffcee;--nt-line:#efe6f4;--nt-dot:#ddd2e8;--nt-bd:#d9cfe9;--nt-sh:#d9cfe9;--nt-cell:#e3d7ef;--nt-cell-t:#b4a2ca}
@@ -7404,7 +7404,7 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
 .ntm-order{flex:1 1 0;padding:9px 8px;border-radius:12px;border:1.6px solid #dcd0ee;background:#fffdfb;font-size:12.5px;font-weight:900;color:#4c4356}
 .ntm-order:disabled{opacity:.4}
 @media (min-width:760px){
-  .nt-shell{padding:10px 24px 98px}
+  .nt-shell{padding:10px 24px calc(env(safe-area-inset-bottom,0px) + 12px)}
   .nt-card{padding:16px 18px 12px}
   .nt-ed,.nt-box{font-size:16px}
   .nt-tools{bottom:calc(env(safe-area-inset-bottom,0px) + 18px);gap:6px;padding:8px 10px}
@@ -8033,3 +8033,158 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
   #nt-print table.nt-table th{font-weight:800;background:#f3f0fa !important}
   #nt-print tr,#nt-print img,#nt-print .nt-print-block,#nt-print .nt-table,#nt-print span.nt-photo,#nt-print .nt-stamp{break-inside:avoid;page-break-inside:avoid}
 }
+
+/* =========================================================
+   2026-12-27 v372 — 상단 통합 도구바(T·펜·지우개·<) · 슬라이드 색상 확장 · 포스트잇
+   ========================================================= */
+/* ---- 헤더 도구바: 모바일 2줄(위: T·펜 [슬라이드] … 지우개 · <  / 아래: 가운데 도구 7개) ---- */
+.nt-hrow{
+  position:relative;z-index:2;display:grid;align-items:center;
+  grid-template-columns:auto 1fr auto;grid-template-areas:"l r" "m m";gap:5px 6px;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+}
+.nt-hg{display:flex;align-items:center;gap:3px;min-width:0}
+.nt-hl{grid-area:l;justify-self:start}
+.nt-hr{grid-area:r;justify-self:end}
+.nt-hm{grid-area:m;justify-self:center;gap:3px}
+.nt-hrow .nt-ico-btn{width:31px;height:31px;border-radius:10px;touch-action:none}
+.nt-hrow .nt-ico-btn svg{width:17px;height:17px}
+.nt-hrow .nt-t{min-width:33px;height:32px;padding:0 5px;border-radius:11px;border:1.6px solid #d3c5ea;background:#fffdfb;color:#4c4356;box-shadow:0 1.5px 0 #d3c5ea;touch-action:none}
+.nt-hrow .nt-t:active{transform:translateY(1px);box-shadow:none}
+.nt-hrow .nt-t.nt-t-text svg{width:18px;height:18px;display:block}
+.nt-hrow .nt-t.nt-t-text.on{background:#efe9ff;border-color:#a78fd8;box-shadow:0 1.5px 0 #a78fd8}
+.nt-hrow .nt-pen svg{width:20px;height:20px;display:block}
+.nt-hrow .nt-pen.on{background:#efe9ff;border-color:#a78fd8;box-shadow:0 1.5px 0 #a78fd8}
+.nt-hrow .nt-pen.ul-on,.nt-hrow .nt-pen.gl-on{background:linear-gradient(180deg,#ece3ff,#dcd0ff);border-color:#8f6ee0;box-shadow:0 0 0 2px rgba(143,110,224,.25)}
+.nt-hrow .nt-pen.mask-on{background:linear-gradient(180deg,#ece3ff,#dcd0ff);border-color:#8f6ee0;box-shadow:0 0 0 2px rgba(143,110,224,.25)}
+.nt-hrow .nt-wt{min-width:39px;padding:0 5px}
+.nt-hrow .nt-wt .nt-wt-ico svg{width:21px;height:21px;display:block}
+.nt-hrow .nt-wt.on{background:#eaf4ff;border-color:#8fb2e6;box-shadow:0 1.5px 0 #8fb2e6}
+.nt-hrow .nt-wt.on.eraser{background:#ffeef5;border-color:#e58db0;box-shadow:0 1.5px 0 #e58db0}
+.nt-hrow .nt-undo,.nt-hrow .nt-redo{min-width:33px;width:33px;height:32px;padding:0;display:grid;place-items:center;border-radius:11px;background:#fffdfb;border:1.6px solid #d3c5ea;box-shadow:0 1.5px 0 #d3c5ea;font-size:15px;font-weight:900;color:#6d5a8a}
+.nt-hrow .nt-undo svg,.nt-hrow .nt-redo svg{width:17px;height:17px;display:block}
+.nt-hrow .nt-undo:disabled,.nt-hrow .nt-redo:disabled{opacity:.35}
+/* ---- T·펜 오른쪽으로 부드럽게 슬라이드되는 색상 칸 ---- */
+.nt-slide{display:flex;align-items:center;overflow:hidden;max-width:0;opacity:0;margin-left:0;visibility:hidden;pointer-events:none;transition:max-width .2s ease,opacity .16s ease,margin-left .2s ease,visibility 0s linear .2s}
+.nt-slide.on{max-width:150px;opacity:1;margin-left:2px;visibility:visible;pointer-events:auto;transition:max-width .2s ease,opacity .16s ease,margin-left .2s ease,visibility 0s}
+.nt-slide-in{display:flex;align-items:center;gap:2px;padding:2px;border-radius:12px;background:#f6f1ff;border:1.5px solid #d9cdea;flex:none}
+.nt-hrow .nt-slide .nt-t{min-width:29px;width:29px;height:29px;padding:0;border-radius:9px;background:transparent;border-color:transparent;box-shadow:none}
+.nt-hrow .nt-slide .nt-col i{width:19px;height:19px}
+.nt-hrow .nt-slide .nt-col.on{background:#fff;border-color:#4c4356;box-shadow:0 1.5px 0 rgba(76,67,86,.35)}
+.nt-hrow .nt-slide .nt-col.on i{box-shadow:0 0 0 2px #8f6ee0}
+.nt-hrow .nt-slide .nt-t.nt-bcol.on{background:#efe7ff;border-color:#8f6ee0;box-shadow:0 1.5px 0 #8f6ee0}
+.nt-hrow .nt-slide .nt-b-ico{width:20px;height:20px;font-size:13px}
+.nt-hm.nt-hdrag{cursor:grabbing}
+.nt-hm .nt-ico-btn.nt-hlift{transform:translateY(-3px) scale(1.12);background:#efe7ff;border-color:#8f6ee0;box-shadow:0 4px 10px rgba(110,80,170,.35),0 1.5px 0 #8f6ee0;position:relative;z-index:5}
+@media (min-width:760px){
+  .nt-hrow{display:flex;flex-wrap:nowrap;gap:5px}
+  .nt-hl,.nt-hr{flex:1 1 0}
+  .nt-hr{justify-content:flex-end}
+  .nt-hm{flex:0 1 auto;justify-content:center;margin:0 6px}
+  .nt-hrow .nt-ico-btn{width:32px;height:32px}
+}
+/* ---- 스탬프·포스트잇 선택 중에만 뜨는 하단 조절 바 ---- */
+/* v372(정리) — 스탬프·포스트잇 조절 바는 상단 헤더 바로 아래 슬림 바 (하단 UI 0개) */
+.nt-sbar{
+  position:relative;z-index:2;display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:14px;
+  background:linear-gradient(180deg,#faf7ff,#f2ecfd);border:1.6px solid #d3c5ea;box-shadow:0 1.5px 0 #e3d9f4;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;
+}
+.nt-sbar[hidden]{display:none !important}
+.nt-sbar .nt-sb-size{flex:1 1 auto;min-width:70px;height:26px;margin:0 2px}
+.nt-sbar .nt-sb-btn{width:30px;height:30px;border-radius:10px;font-size:16px}
+.nt-sb-sep{flex:none;width:1px;height:18px;background:rgba(160,140,180,.3)}
+.nt-sb-c3{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #cdbde6;padding:0;background:transparent;display:grid;place-items:center;touch-action:none}
+.nt-sb-c3 i{display:block;width:19px;height:19px;border-radius:50%;border:1.4px solid rgba(76,67,86,.35)}
+.nt-sb-c3.on{box-shadow:0 0 0 2.4px #8f6ee0}
+.nt-sb-c3:active{transform:scale(.94)}
+.nt-sbar .nt-sb-del{display:none;color:#b04a6a;background:#fff1f6;border-color:#e58db0;box-shadow:0 1.5px 0 #e58db0;font-size:19px}
+.nt-sbar.nt-postit-mode .nt-sb-del{display:grid}
+/* ---- 지우개↔화이트 팝업: 이제 상단 버튼 아래에 뜸 ---- */
+.nt-erase-pop{position:fixed;left:0;top:0;z-index:12200;transform:none;pointer-events:auto;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 8px 4px;border-radius:14px;background:#fffdfb;border:2px solid #8f6ee0;
+  box-shadow:0 4px 0 #8f6ee0,0 8px 18px rgba(110,80,170,.25);font-size:10px;font-weight:900;color:#5a4585;white-space:nowrap;-webkit-user-select:none;user-select:none}
+.nt-erase-pop.hot{background:#f1eaff;transform:scale(1.1);box-shadow:0 4px 0 #6f4fd0,0 10px 22px rgba(110,80,170,.35)}
+.nt-erase-pop:after{content:"";position:absolute;left:50%;top:-7px;width:10px;height:10px;background:inherit;border-left:2px solid #8f6ee0;border-top:2px solid #8f6ee0;transform:translateX(-50%) rotate(45deg)}
+/* ---- 펜 팝업 완료 버튼 ---- */
+.nt-pw-done{align-self:flex-end;margin-top:6px;padding:6px 12px;border-radius:10px;border:1.6px solid #8f6ee0;background:#efe7ff;color:#4a3479;font:inherit;font-size:11.5px;font-weight:900;line-height:1;box-shadow:0 1.5px 0 #8f6ee0}
+.nt-pw-done:active{transform:translateY(1px);box-shadow:none}
+/* ---- 스탬프 팝오버: 위 포스트잇 · 구분선 · 아래 스탬프 ---- */
+.nt-st-pi{display:flex;gap:6px}
+.nt-st-pib{flex:1 1 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 6px 5px;border-radius:12px;border:1.6px solid #e6c7d4;background:linear-gradient(180deg,#fffdfb,#fff4f8);color:#6a4a5c;font-size:10.5px;font-weight:900}
+.nt-st-pib svg{width:30px;height:30px;display:block}
+.nt-st-pib:active{transform:scale(.96);background:#fff0f6}
+.nt-st-pib.on{border-color:#8f6ee0;background:#efe7ff;box-shadow:0 2px 0 #8f6ee0}
+.nt-st-pi .nt-st-pib[data-shape="square"]{border-color:#e2d08a;color:#7a6a2c;background:linear-gradient(180deg,#fffef5,#fff8cf)}
+.nt-st-div{height:1px;margin:8px 2px 7px;background:linear-gradient(90deg,transparent,#d9cdea 18%,#d9cdea 82%,transparent)}
+/* ---- 포스트잇 색상 팝업 ---- */
+.nt-postit-col-pop{padding:7px 8px}
+.nt-pc-row{display:flex;align-items:center;gap:6px}
+.nt-pc-c{width:34px;height:34px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #d3c5ea;padding:0}
+.nt-pc-c.on{box-shadow:0 0 0 2.6px #8f6ee0}
+.nt-pc-c:active{transform:scale(.94)}
+/* ---- 포스트잇 레이어(종이 안 — 확대·축소와 함께) ---- */
+.nt-postit-layer{position:absolute;left:0;top:0;right:0;bottom:0;z-index:10;pointer-events:none}
+.nt-postit{position:absolute;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:8px 9px;pointer-events:auto;touch-action:none;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;
+  box-shadow:0 2px 5px rgba(120,100,140,.22),0 1px 0 rgba(255,255,255,.6) inset;border:1.6px solid rgba(120,100,100,.14);color:#4a3d4c;line-height:1.35;overflow:hidden}
+.nt-postit.nt-pi-square{border-radius:9px 9px 14px 9px}
+.nt-postit.nt-pi-circle{border-radius:50%;padding:18% 18%}
+.nt-postit .nt-pi-text{width:100%;max-height:100%;outline:none;font-size:15.5px;font-weight:800;text-align:center;white-space:pre-wrap;word-break:break-word;pointer-events:none;overflow:hidden}
+.nt-postit.sel{outline:1.8px dashed #8f6ee0;outline-offset:3px}
+.nt-postit.editing{cursor:text}
+.nt-postit.editing .nt-pi-text{pointer-events:auto;user-select:text;-webkit-user-select:text;cursor:text;overflow:auto}
+.nt-pi-x{position:absolute;right:-7px;top:-7px;width:21px;height:21px;border-radius:50%;background:#fff1f6;border:1.7px solid #e58db0;box-shadow:0 1.3px 0 #e58db0;color:#b04a6a;font-size:12px;font-weight:900;line-height:1;padding:0;pointer-events:auto;touch-action:none;cursor:pointer}
+.nt-paper.nt-stamp-arm .nt-postit{pointer-events:none}
+
+/* =========================================================
+   2026-12-27 v372 — 인쇄: 손그림 SVG(벡터) · 칸 속지 자동 높이 · 포스트잇
+   ========================================================= */
+@media print{
+  #nt-print .nt-print-draw{position:absolute;left:0;top:0;width:100%;height:100%;display:block;pointer-events:none;overflow:visible}
+  #nt-print .nt-print-paper.is-cells{height:auto !important;min-height:0 !important;overflow:visible !important}
+  #nt-print .nt-pcg-wrap{display:grid;width:100%;border-top:1px solid #c9c2d8;border-left:1px solid #c9c2d8}
+  #nt-print .nt-pcg-wrap > .nt-pcg{position:relative;box-sizing:border-box;border-right:1px solid #c9c2d8;border-bottom:1px solid #c9c2d8;padding:6mm 2.5mm 2mm;min-height:var(--pcg-h,30mm);break-inside:auto;page-break-inside:auto}
+  #nt-print .nt-pcg > b{position:absolute;left:2.2mm;top:1.6mm;font-size:8.5pt;font-weight:800;line-height:1;color:#8b83a0;white-space:nowrap}
+  #nt-print .nt-pcg.nt-pcg-num > b{left:1.6mm;top:1.2mm;width:4.6mm;height:4.6mm;border-radius:50%;display:grid;place-items:center;font-size:7.5pt;background:#e7e2f0;color:#5d5672}
+  #nt-print .nt-pcg-t{font-size:10.5pt;line-height:1.6;white-space:pre-wrap;word-break:break-word;color:#1b1826}
+  #nt-print .nt-pcg-t div,#nt-print .nt-pcg-t p{font-size:10.5pt;line-height:1.6;margin:0}
+  #nt-print .nt-pcg-cornell{grid-template-columns:30fr 70fr;grid-template-areas:"t t" "c n" "s s"}
+  #nt-print .nt-pcg-cornell .pcg-0{grid-area:t;min-height:26mm}
+  #nt-print .nt-pcg-cornell .pcg-1{grid-area:c;min-height:112mm}
+  #nt-print .nt-pcg-cornell .pcg-2{grid-area:n;min-height:112mm}
+  #nt-print .nt-pcg-cornell .pcg-3{grid-area:s;min-height:52mm}
+  #nt-print .nt-pcg-grid4{grid-template-columns:1fr 1fr;grid-template-areas:"a b" "c d"}
+  #nt-print .nt-pcg-grid4 .nt-pcg{min-height:104mm}
+  #nt-print .nt-pcg-grid4 .pcg-0{grid-area:a}#nt-print .nt-pcg-grid4 .pcg-1{grid-area:b}#nt-print .nt-pcg-grid4 .pcg-2{grid-area:c}#nt-print .nt-pcg-grid4 .pcg-3{grid-area:d}
+  #nt-print .nt-pcg-grid6{grid-template-columns:1fr 1fr;grid-template-areas:"a b" "c d" "e f"}
+  #nt-print .nt-pcg-grid6 .nt-pcg{min-height:68mm}
+  #nt-print .nt-pcg-grid6 .pcg-0{grid-area:a}#nt-print .nt-pcg-grid6 .pcg-1{grid-area:b}#nt-print .nt-pcg-grid6 .pcg-2{grid-area:c}#nt-print .nt-pcg-grid6 .pcg-3{grid-area:d}#nt-print .nt-pcg-grid6 .pcg-4{grid-area:e}#nt-print .nt-pcg-grid6 .pcg-5{grid-area:f}
+  #nt-print .nt-pi-print{position:absolute;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:1.5mm 2mm;font-size:9.5pt;font-weight:700;line-height:1.4;color:#4a3d4c;overflow:hidden;break-inside:avoid;page-break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact;box-shadow:0 0.4mm 1mm rgba(120,100,140,.2);border:0.3mm solid rgba(120,100,100,.16)}
+  #nt-print .nt-pi-print.nt-pi-square{border-radius:1.6mm 1.6mm 2.6mm 1.6mm}
+  #nt-print .nt-pi-print.nt-pi-circle{border-radius:50%;padding:4mm}
+  #nt-print .nt-pi-print .nt-pc-t{width:100%;text-align:center;white-space:pre-wrap;word-break:break-word}
+  #nt-print .nt-pi-print div,#nt-print .nt-pi-print p{margin:0;font-size:9.5pt;line-height:1.4}
+}
+
+/* 2026-12-27 v372 — 사진 붙여넣기/업로드 미니 팝오버 · 펜 5종 컬러 SVG 아이콘 */
+.nt-photo-pop{padding:6px;display:flex;gap:5px}
+.nt-pp-b{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:66px;padding:6px 8px 5px;border-radius:12px;border:1.5px solid #d9cdea;background:#fffdfb;color:#533d84;font-size:11px;font-weight:900;line-height:1.1}
+.nt-pp-b svg{width:22px;height:22px;display:block;color:#6d5a8a}
+.nt-pp-b b{font-weight:900;white-space:nowrap}
+.nt-pp-b:active{transform:scale(.95);background:#efe7ff}
+.nt-pen-ico{display:inline-grid;place-items:center;width:21px;height:21px}
+.nt-pen-ico svg{width:21px;height:21px;display:block}
+.nt-hrow .nt-pen svg{width:21px;height:21px}
+.nt-pen-pop .nt-pm-ico{width:24px;height:24px;border:none;background:none;border-radius:0;display:grid;place-items:center}
+.nt-pen-pop .nt-pm-ico svg{width:24px;height:24px;display:block}
+.nt-pen-pop .nt-pm{min-width:52px;padding:6px 5px}
+
+/* 2026-12-27 v372 — 문제풀기: ★ 별표 필터 · 흰 배경 고정 · 기본 접힘 트리 */
+.ntq-star{flex:none;width:34px;height:32px;border-radius:999px;border:1.6px solid #d3c5ea;background:#fffdfb;font-size:17px;font-weight:900;line-height:1;color:#c9bcd8;padding:0;box-shadow:0 1.5px 0 #d3c5ea}
+.ntq-star:active{transform:translateY(1px);box-shadow:none}
+.ntq-star.on{color:#ffb52e;background:#fff6d9;border-color:#f0cf72;box-shadow:0 1.5px 0 #f0cf72;text-shadow:0 1px 0 #fff}
+.note-wing.nt-quizzing .nt-card{background:#ffffff !important;border-color:#dcd2ee;box-shadow:0 5px 0 #dcd2ee,0 16px 30px rgba(120,100,150,.14)}
+.note-wing.nt-quizzing .nt-card:before{border-color:#dcd2ee}
+.note-wing.nt-quizzing .ntq-inline{background:#ffffff;border-radius:16px}
+.ntq-nostar{font-size:26px;color:#f0cf72;padding:26px 0}
