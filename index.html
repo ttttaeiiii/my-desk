@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=237">
+<link rel="stylesheet" href="app.css?v=238">
 </head>
 <body data-view="home">
 
@@ -945,13 +945,14 @@
   </div>
 </div>
 
-<!-- ============ v374 — 노트 글자(T) 슬림 팝업: [B] · [글자색 3칸] (T 탭/슬라이드로 열림 · 빈 공간 탭으로 닫힘) ============ -->
+<!-- ============ v374/v375 — 노트 글자(T) 슬림 팝업: [B] · [글자색 3칸] · [완료] (T 탭/슬라이드로 열림 · 완료/빈 공간 탭으로 닫힘) ============ -->
 <div class="nt-pop nt-t-pop" id="nt-t-pop" hidden>
   <div class="nt-trow" role="group" aria-label="글자 꾸미기">
     <button type="button" class="nt-t nt-col c-yellow nt-bcol" data-nt="color" data-slot="0" data-color="yellow" aria-label="굵게" aria-pressed="false"><i></i></button>
     <button type="button" class="nt-t nt-col c-blue" data-nt="color" data-slot="1" data-color="blue" aria-label="글자색 1" aria-pressed="false"><i></i></button>
     <button type="button" class="nt-t nt-col c-lavender" data-nt="color" data-slot="2" data-color="lavender" aria-label="글자색 2" aria-pressed="false"><i></i></button>
     <button type="button" class="nt-t nt-col c-pink" data-nt="color" data-slot="3" data-color="pink" aria-label="글자색 3" aria-pressed="false"><i></i></button>
+    <button type="button" class="nt-t-pop-done" data-nt="tpop-done" aria-label="완료">완료</button>
   </div>
 </div>
 
@@ -969,6 +970,7 @@
 <div class="nt-pop nt-pal-pop" id="nt-pal-pop" hidden>
   <div class="nt-pal-row" id="nt-pal-row1" role="group" aria-label="연한 색"></div>
   <div class="nt-pal-row" id="nt-pal-row2" role="group" aria-label="진한 색"></div>
+  <button type="button" class="nt-pal-done" id="nt-pal-done" data-nt="pal-done" aria-label="완료" hidden>완료</button>
 </div>
 <div id="nt-photo-box" class="nt-photo-box" hidden>
   <div class="nt-pb-bg" data-nt="photo-close"></div>
@@ -1051,7 +1053,7 @@
 <div id="nt-print" aria-hidden="true"></div>
 
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=295"></script>
+<script src="app.js?v=296"></script>
 <script src="holding.js?v=168"></script>
 </body>
 </html>

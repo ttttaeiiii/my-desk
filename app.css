@@ -8414,3 +8414,24 @@ body[data-wing="note"] .note-wing.nt-kb-on{
   background:linear-gradient(180deg,#eef4ff 0%,#f3f0ff 44%,#fdf7f2 100%);
 }
 .note-wing.nt-kb-on .nt-shell{padding:4px 2px 0}
+
+/* =========================================================
+   2026-12-28 v375 — 가림펜 빈 공간 드래그 차단 강화 · T 팝업 [B][색1~3][완료] 들썩임 제거 ·
+   T 글자색 적용(선택 백업 복원 + 활성 글자색) · 펜 색상표 완료 시 펜 팝업과 함께 닫기
+   ========================================================= */
+/* ---- v375 T 글자 팝업: [B][색1][색2][색3][완료] 한 줄 ---- */
+body .nt-t-pop{width:max-content;max-width:calc(100vw - 24px);box-sizing:border-box;padding:6px 8px;border-radius:14px}
+.nt-t-pop .nt-trow{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.nt-t-pop .nt-t-pop-done{
+  flex:none;height:38px;padding:0 11px;border-radius:12px;border:1.6px solid #8f6ee0;background:#efe7ff;color:#4a3479;
+  font-family:inherit;font-size:11.5px;font-weight:900;line-height:1;white-space:nowrap;box-shadow:0 1.5px 0 #8f6ee0;
+}
+.nt-t-pop .nt-t-pop-done:active{transform:translateY(1px);box-shadow:none}
+
+/* ---- v375 펜 색상표(서브 팝오버)의 완료 버튼: 색상표 + 펜 팝업 함께 닫기 ---- */
+body .nt-pop.nt-pal-pop .nt-pal-done{
+  align-self:flex-end;margin-top:2px;padding:6px 12px;border-radius:10px;border:1.6px solid #8f6ee0;background:#efe7ff;color:#4a3479;
+  font-family:inherit;font-size:11.5px;font-weight:900;line-height:1;box-shadow:0 1.5px 0 #8f6ee0;
+}
+body .nt-pop.nt-pal-pop .nt-pal-done[hidden]{display:none!important}
+body .nt-pop.nt-pal-pop .nt-pal-done:active{transform:translateY(1px);box-shadow:none}
