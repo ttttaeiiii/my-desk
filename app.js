@@ -1699,7 +1699,7 @@
      · 예전 저장본 · Gist에 notes 키가 없어도 빈 값으로 안전하게 시작해요
   --------------------------------------------------------- */
   /* v368 — 밝고 투명한 형광 톤 (파랑은 진한 블루 대신 형광 하늘/시안) */
-  var NT_COLORS = { yellow: '#fff36b', blue: '#66e0ff', lavender: '#d9c2ff', pink: '#ffb3d1' };
+  var NT_COLORS = { yellow: '#fff36b', blue: '#b8e4ff', lavender: '#d9c2ff', pink: '#ffb3d1' };
   var NT_COLOR_KEYS = ['yellow', 'blue', 'lavender', 'pink'];
   /* 2026-12-27 — 펜(글쓰기)·얇은 밑줄은 선명한 필기 4색, 형광펜·가림펜은 파스텔 4색 */
   var NT_PEN_COLORS = { red: '#dc2626', blue: '#2563eb', green: '#16a34a', black: '#1f2937' };
@@ -1714,6 +1714,8 @@
   /* 2026-12-27 v367 — 노트 기본 확대 배율 80% (사용자가 직접 바꿔 저장한 값이 있을 때만 그 값을 써요) */
   var NT_ZOOM_DEFAULT = 0.8;
   var NT_ZOOM_MIN = 0.8, NT_ZOOM_MAX = 3;
+  /* v369 — 80% 이하(기본 배율)에서는 가로 패닝 잠금, 81% 이상부터 4방향 자유 패닝 */
+  var NT_ZOOM_LOCK_MAX = 0.805;
   function ntDefaultUi() {
     return { v: 2, tool: 'text', maskPen: false, penMode: 'hl', color: 'yellow', hlColor: 'yellow', penColor: 'black', penWidth: 3, masked: false, zoom: NT_ZOOM_DEFAULT, zoomUser: false, noteId: '', boardId: '', filter: 'all', query: '' };
   }
@@ -1822,6 +1824,13 @@
             tb.style.marginLeft = ml + '%';
           }
           var maxCols = 0;
+          /* v369 — 표 세로(행) 높이도 저장·복원해요 (data-rh = 행 높이 logical px 목록) */
+          var rhArr = [];
+          String(c.getAttribute('data-rh') || '').split(',').slice(0, 40).forEach(function (x) {
+            var hv = Math.round(Number(x));
+            if (isFinite(hv) && hv >= 20 && hv <= 800) rhArr.push(hv);
+          });
+          var builtRows = 0;
           Array.prototype.slice.call(c.querySelectorAll('tr')).slice(0, 40).forEach(function (tr) {
             var row = document.createElement('tr');
             Array.prototype.slice.call(tr.children).slice(0, 12).forEach(function (cell) {
@@ -1832,8 +1841,14 @@
               if (!td.childNodes.length) td.appendChild(document.createElement('br'));
               row.appendChild(td);
             });
-            if (row.children.length) { maxCols = Math.max(maxCols, row.children.length); tb.appendChild(row); }
+            if (row.children.length) {
+              maxCols = Math.max(maxCols, row.children.length);
+              if (rhArr[builtRows]) row.style.height = rhArr[builtRows] + 'px';
+              builtRows++;
+              tb.appendChild(row);
+            }
           });
+          if (rhArr.length && builtRows) tb.setAttribute('data-rh', rhArr.slice(0, builtRows).join(','));
           if (maxCols && hasW) {
             var cg = document.createElement('colgroup');
             var cw = Math.round((100 / maxCols) * 100) / 100;
@@ -15670,8 +15685,29 @@
       gist.at = window.localStorage.getItem(GIST_AT_KEY) || '';
       gist.base = window.localStorage.getItem(GIST_BASE_KEY) || '';
       gist.baseSig = window.localStorage.getItem(GIST_SIG_KEY) || '';
+      /* v369 — 예전에는 통짜 JSON(수백 KB)을 저장했는데, 짧은 해시(h:길이:hex)로 1회 자동 변환해 용량을 회수 */
+      if (gist.baseSig && gist.baseSig.charAt(0) !== 'h' && (gist.baseSig.charAt(0) === '{' || gist.baseSig.length > 200)) {
+        gist.baseSig = gistSig(gist.baseSig);
+        try { window.localStorage.setItem(GIST_SIG_KEY, gist.baseSig); } catch (eMig) { /* 무시 */ }
+      }
       gist.keepLocalUntil = Number(window.localStorage.getItem(GIST_KEEP_KEY)) || 0;
     } catch (e) { /* 무시 */ }
+  }
+  /* 데이터 지문 — 같은 내용이면 항상 같은 짧은 문자열(h:글자수:16hex) */
+  function gistSig(str) {
+    var s = String(str || '');
+    var h1 = 0xdeadbeef ^ s.length, h2 = 0x41c6ce57 ^ s.length;
+    for (var i = 0; i < s.length; i++) {
+      var ch = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    var a = (h2 >>> 0).toString(16), b = (h1 >>> 0).toString(16);
+    while (a.length < 8) a = '0' + a;
+    while (b.length < 8) b = '0' + b;
+    return 'h:' + s.length + ':' + a + b;
   }
   function gistSaveCfg() {
     try {
@@ -15766,6 +15802,11 @@
   function gistDataJson() {
     try { return gistDataSigOf(gistPayload('').data || {}); } catch (e) { return ''; }
   }
+  /* 현재 데이터의 짧은 지문 */
+  function gistSigNow() {
+    var cur = gistDataJson();
+    return cur ? gistSig(cur) : '';
+  }
   function gistDataSigOf(data) {
     try {
       var d = data || {};
@@ -15782,7 +15823,7 @@
   /* 정말로 바뀐 게 있는가 — 읽음 표시·날짜 넘김 같은 곁저장으로만 "내가 고쳤다"가 되지 않게 */
   function gistLocalUnchanged() {
     if (!gist.baseSig) return false;
-    var cur = gistDataJson();
+    var cur = gistSigNow();
     return !!cur && cur === gist.baseSig;
   }
 
@@ -15826,7 +15867,7 @@
     gist.dirty = false;
     var rs = String((payload && payload.updatedAt) || '');
     if (rs) { gist.at = rs; gist.stamp = rs; }
-    gist.baseSig = gistDataJson();
+    gist.baseSig = gistSigNow();
     gist.graceUntil = Date.now() + 6000;
     gist.bootNoiseSig = '';
     gistSaveCfg();
@@ -15905,7 +15946,7 @@
       try {
         var sentPayload = gistPayload(stamp);
         sentContent = JSON.stringify(sentPayload);
-        sentSig = gistDataSigOf(sentPayload.data);
+        sentSig = gistSig(gistDataSigOf(sentPayload.data));
       } catch (e0) { sentContent = ''; sentSig = ''; }
       body.files[GIST_FILE] = { content: sentContent };
       return gistApi('/gists/' + gist.id, { method: 'PATCH', body: body }).then(function (g) {
@@ -15917,7 +15958,7 @@
       var rev = gistStampOf(g);
       if (rev) gist.base = rev;
       /* 방금 올린 내용을 기준으로 적어 둬요 — 올리는 사이 더 고쳤으면 다시 dirty */
-      try { gist.baseSig = sentSig || gistDataJson(); } catch (e9) { /* 무시 */ }
+      try { gist.baseSig = sentSig || gistSigNow(); } catch (e9) { /* 무시 */ }
       gist.checkedAt = Date.now();
       gist.dirty = false;
       /* 방금 저장한 내용은 10분 동안 이 기기가 우선이에요 — 원격의 엇갈린 내용으로 덮어쓰지 않아요 */
@@ -16035,8 +16076,10 @@
   }
   /* 지금 내용과 마지막으로 맞춘 내용을 비교해 dirty를 정해요 */
   function gistSigCheck() {
-    var cur = gistDataJson();
-    if (!cur) return false;
+    var curRaw = gistDataJson();
+    if (!curRaw) return false;
+    /* v369 — 지문은 짧은 해시로만 비교해요 */
+    var cur = gistSig(curRaw);
     /* 앱을 열거나 Gist 내용을 받은 직후 — 화면을 그리며 채우는 기본값(오늘 칸·부서 이름 등)은
        '내가 고친 것'이 아니에요. 처음 한 번은 지금 상태를 기준으로 적어 두고,
        그 뒤에 바뀐 게 있으면 내가 고친 것으로 봐요 (접속 직후 수정이 묻히지 않게). */
@@ -16285,6 +16328,9 @@
      · 그래서 2장으로 줄이고, 두 장을 합친 크기에도 선을 둬요
   --------------------------------------------------------- */
   var KK_AUTO_KEY = 'kk-auto-backups';
+  /* v369 — 자동 백업은 localStorage(5MB) 대신 IndexedDB로 옮겨요. 화면은 메모리 캐시로 그대로 동기로 그려요 */
+  var AUTO_BK_DB = 'kerokingdom-backups';
+  var AUTO_BK_STORE = 'items';
   var MAX_AUTO_BK = 2;
   /* 이 기기에 남기는 자동 백업은 이틀까지만 — 그보다 오래된 건 지워요 */
   var KK_AUTO_KEEP_MS = 48 * 3600 * 1000;
@@ -16293,12 +16339,19 @@
   var autoBkTimer = null;
   var autoBkGuardOk = false;   /* 이번 판에서 이미 정리했나 — 저장할 때마다 다시 읽지 않게 */
   var autoBkPruneT = 0;
+  var autoBkCache = [];
+  var autoBkReady = false;
+  var autoBkIdbOk = false;
+  var autoBkDb = null;
+  var autoBkBootP = null;
 
+  function autoBkValid(x) { return !!(x && x.json && typeof x.json === 'string'); }
   function autoBkList() {
+    if (autoBkReady) return autoBkCache.filter(autoBkValid);
     try {
       var arr = JSON.parse(window.localStorage.getItem(KK_AUTO_KEY) || '[]');
       if (!Array.isArray(arr)) return [];
-      return arr.filter(function (x) { return x && x.json && typeof x.json === 'string'; });
+      return arr.filter(autoBkValid);
     } catch (e) { return []; }
   }
   function autoBkBytes(s) {
@@ -16308,11 +16361,11 @@
   function autoBkTrim(list) {
     var now = Date.now();
     var out = (list || []).filter(function (x) {
-      if (!x || !x.json || typeof x.json !== 'string') return false;
+      if (!autoBkValid(x)) return false;
       var at = Number(x.at);
       if (!isFinite(at) || !at) return false;
       return (now - at) <= KK_AUTO_KEEP_MS;
-    }).slice(0, MAX_AUTO_BK);
+    }).sort(function (a, b) { return (Number(b.at) || 0) - (Number(a.at) || 0); }).slice(0, MAX_AUTO_BK);
     var total = out.reduce(function (a, x) { return a + String((x && x.json) || '').length; }, 0);
     while (out.length > 1 && total > KK_AUTO_BUDGET) {
       var gone = out.pop();
@@ -16320,26 +16373,146 @@
     }
     return out;
   }
+  function autoBkListEqual(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (String(a[i].at) !== String(b[i].at) || String(a[i].json) !== String(b[i].json)) return false;
+    }
+    return true;
+  }
+  /* ---- IndexedDB 저장소 ---- */
+  function autoBkIdbOpen() {
+    return new Promise(function (resolve, reject) {
+      try {
+        if (!window.indexedDB) { reject(new Error('no-idb')); return; }
+        var rq = window.indexedDB.open(AUTO_BK_DB, 1);
+        rq.onupgradeneeded = function () {
+          var db = rq.result;
+          if (!db.objectStoreNames.contains(AUTO_BK_STORE)) db.createObjectStore(AUTO_BK_STORE, { keyPath: 'at' });
+        };
+        rq.onsuccess = function () { resolve(rq.result); };
+        rq.onerror = function () { reject(rq.error || new Error('idb')); };
+        rq.onblocked = function () { reject(new Error('blocked')); };
+      } catch (e) { reject(e); }
+    });
+  }
+  function autoBkIdbRead(db) {
+    return new Promise(function (resolve, reject) {
+      try {
+        var tx = db.transaction(AUTO_BK_STORE, 'readonly');
+        var rq = tx.objectStore(AUTO_BK_STORE).getAll();
+        rq.onsuccess = function () { resolve(Array.isArray(rq.result) ? rq.result : []); };
+        rq.onerror = function () { reject(rq.error || new Error('read')); };
+      } catch (e) { reject(e); }
+    });
+  }
+  function autoBkIdbWrite(db, list) {
+    return new Promise(function (resolve, reject) {
+      try {
+        var tx = db.transaction(AUTO_BK_STORE, 'readwrite');
+        var st = tx.objectStore(AUTO_BK_STORE);
+        st.clear();
+        (list || []).forEach(function (x) {
+          st.put({ at: Number(x.at) || Date.now(), day: String(x.day || ''), size: Number(x.size) || autoBkBytes(x.json), json: String(x.json || '') });
+        });
+        tx.oncomplete = function () { resolve(true); };
+        tx.onerror = function () { reject(tx.error || new Error('write')); };
+        tx.onabort = function () { reject(tx.error || new Error('abort')); };
+      } catch (e) { reject(e); }
+    });
+  }
+  /* ---- 폴백(localStorage) · 저장 ---- */
+  function autoBkLsWrite(list) {
+    try {
+      if (list.length) window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(list));
+      else window.localStorage.removeItem(KK_AUTO_KEY);
+      return true;
+    } catch (e) {
+      /* 자리가 없어 못 쓰면 가장 최근 한 장만 남겨 보고, 그것도 안 되면 비워요 */
+      try {
+        if (list.length) window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(list.slice(0, 1)));
+        else window.localStorage.removeItem(KK_AUTO_KEY);
+      } catch (e2) { try { window.localStorage.removeItem(KK_AUTO_KEY); } catch (e3) { /* 무시 */ } }
+      return false;
+    }
+  }
+  function autoBkPersist() {
+    if (!autoBkReady) return;
+    var snapshot = autoBkCache.slice();
+    if (autoBkIdbOk && autoBkDb) {
+      autoBkIdbWrite(autoBkDb, snapshot).catch(function () {
+        /* IndexedDB 오류 시 예전처럼 localStorage로 안전하게 폴백 */
+        autoBkIdbOk = false;
+        autoBkLsWrite(snapshot);
+        try { kkStorageMeterSoon(); } catch (e0) { /* 무시 */ }
+      });
+      return;
+    }
+    autoBkLsWrite(snapshot);
+    try { kkStorageMeterSoon(); } catch (e1) { /* 무시 */ }
+  }
+  function autoBkAfterBoot() {
+    try { autoBkRun(false); } catch (e0) { /* 무시 */ }
+    try { if (typeof kkStorageMeterPaint === 'function') kkStorageMeterPaint(); } catch (e1) { /* 무시 */ }
+    try { if (window.KH && KH.paintTopBar) KH.paintTopBar(); } catch (e2) { /* 무시 */ }
+    try { if (gist.panelOpen) renderGistPanel(); } catch (e3) { /* 무시 */ }
+  }
+  /* 앱을 열 때 — ① localStorage의 옛 백업을 읽어 ② IndexedDB에 합쳐 쓰고 ③ 다시 읽어 완전히 같은지 확인한 뒤에만 ④ localStorage에서 지워요 */
+  function autoBkBoot() {
+    if (autoBkBootP) return autoBkBootP;
+    var legacyRaw = null;
+    try { legacyRaw = window.localStorage.getItem(KK_AUTO_KEY); } catch (e0) { legacyRaw = null; }
+    var legacy = [];
+    if (legacyRaw) {
+      try {
+        var arr = JSON.parse(legacyRaw);
+        if (Array.isArray(arr)) legacy = autoBkTrim(arr);
+      } catch (e1) { legacy = []; }
+    }
+    autoBkBootP = autoBkIdbOpen().then(function (db) {
+      autoBkDb = db;
+      return autoBkIdbRead(db).then(function (idbList) {
+        var merged = autoBkTrim(legacy.concat(idbList));
+        return autoBkIdbWrite(db, merged).then(function () {
+          return autoBkIdbRead(db);
+        }).then(function (check) {
+          var ok = autoBkListEqual(merged, autoBkTrim(check));
+          if (!ok) throw new Error('verify-failed');
+          autoBkCache = merged;
+          autoBkIdbOk = true;
+          autoBkReady = true;
+          if (legacyRaw != null) {
+            try { window.localStorage.removeItem(KK_AUTO_KEY); } catch (eRm) { /* 무시 */ }
+          }
+          autoBkAfterBoot();
+          return true;
+        });
+      });
+    }).catch(function () {
+      /* IndexedDB를 못 쓰면 예전처럼 localStorage로 폴백 (데이터 그대로) */
+      autoBkDb = null;
+      autoBkIdbOk = false;
+      autoBkReady = true;
+      autoBkCache = legacy;
+      try { if (legacyRaw != null) window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(legacy)); } catch (e2) { /* 무시 */ }
+      autoBkAfterBoot();
+      return false;
+    });
+    return autoBkBootP;
+  }
   /* 이미 쌓여 있던 백업을 2장으로 줄여요 — 앱을 열 때·저장할 때 한 번씩 */
   function autoBkPrune() {
     autoBkGuardOk = true;
-    var raw = null;
-    try { raw = window.localStorage.getItem(KK_AUTO_KEY); } catch (e) { return 0; }
-    if (!raw) return 0;
+    if (!autoBkReady) return 0;
     var list = autoBkList();
     var kept = autoBkTrim(list);
     if (kept.length === list.length) return 0;
-    try {
-      window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(kept));
-    } catch (e2) {
-      /* 자리가 없어 못 줄이면 가장 최근 한 장만 남겨 보고, 그것도 안 되면 비워요 */
-      try { window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(kept.slice(0, 1))); }
-      catch (e3) { try { window.localStorage.removeItem(KK_AUTO_KEY); } catch (e4) { /* 무시 */ } }
-    }
+    autoBkCache = kept;
+    autoBkPersist();
     return list.length - kept.length;
   }
   function autoBkPruneSoon() {
-    if (autoBkGuardOk || autoBkPruneT) return;
+    if (!autoBkReady || autoBkGuardOk || autoBkPruneT) return;
     autoBkPruneT = window.setTimeout(function () {
       autoBkPruneT = 0;
       try { autoBkPrune(); } catch (e) { /* 무시 */ }
@@ -16352,17 +16525,14 @@
     var keep = keepNewest ? list.slice(0, 1) : [];
     var freed = 0;
     for (var i = keep.length; i < list.length; i++) {
-      freed += String((list[i] && list[i].json) || '').length * 2;   /* 기기 저장은 글자당 2바이트 */
+      freed += autoBkBytes(String((list[i] && list[i].json) || ''));
     }
-    try {
-      if (keep.length) window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(keep));
-      else window.localStorage.removeItem(KK_AUTO_KEY);
-    } catch (e) {
-      try { window.localStorage.removeItem(KK_AUTO_KEY); } catch (e2) { /* 무시 */ }
-    }
+    autoBkCache = keep;
+    autoBkPersist();
     return { removed: list.length - keep.length, freed: freed };
   }
   function autoBkRun(force) {
+    if (!autoBkReady) return false;
     var list = autoBkList();
     var t = todayKey();
     if (!force && list.length && String(list[0].day) === t) return false;
@@ -16379,14 +16549,12 @@
     }
     list = autoBkTrim(list);
     autoBkGuardOk = false;   /* 새로 한 장 남겼으니 다음 저장 때 한 번 더 확인 */
-    while (list.length) {
-      try { window.localStorage.setItem(KK_AUTO_KEY, JSON.stringify(list)); return true; }
-      catch (e) { list.pop(); }
-    }
-    return false;
+    autoBkCache = list;
+    autoBkPersist();
+    return true;
   }
   function autoBkSoon() {
-    if (autoBkTimer) return;
+    if (!autoBkReady || autoBkTimer) return;
     var list = autoBkList();
     if (list.length && String(list[0].day) === todayKey()) return;
     autoBkTimer = window.setTimeout(function () { autoBkTimer = null; autoBkRun(false); }, 90000);
@@ -16431,8 +16599,6 @@
     try { if (window.KH && KH.rerender) KH.rerender(); } catch (e) { /* 무시 */ }
     toast('자동 백업으로 되돌렸어요');
   }
-  /* 앱을 열 때 — 예전에 5장까지 쌓인 백업이 있으면 바로 2장으로 줄여요 */
-  try { autoBkPrune(); } catch (e0) { /* 무시 */ }
 
   function gistClock(stamp) {
     var d = new Date(stamp);
@@ -21523,6 +21689,8 @@
   var ntPinchActive = false;
   var ntStampSel = '';
   var ntStampDrag = null;
+  var ntStampSaveT = 0;
+  var ntStampRotHold = 0, ntStampRotAt = 0;
   var ntTbDrag = null;
   var ntTbSyncT = 0;
   var ntPtrDownAt = 0;
@@ -21849,6 +22017,7 @@
       mt.classList.toggle('on', !!ui.masked);
     }
     ntApplyZoom();
+    try { ntStampBarApply(); } catch (eSb) { /* 무시 */ }
     try { if (ntDom.penPop && !ntDom.penPop.hidden) ntPaintPenWidth(); } catch (ePw) { /* 무시 */ }
   }
   function ntSetTool(tool, maskPen) {
@@ -23180,6 +23349,7 @@
     if (ntDom.linkPop) ntDom.linkPop.hidden = true;
     if (ntDom.shapePop) ntDom.shapePop.hidden = true;
     if (ntDom.stampPop) ntDom.stampPop.hidden = true;
+    if (ntDom.stampColPop) ntDom.stampColPop.hidden = true;
     if (ntDom.erasePop && !ntWhiteHold) ntDom.erasePop.hidden = true;
     ntLinkSt = { id: '' };
     ntGlossClose();
@@ -23349,15 +23519,19 @@
     ntGlossSt = { mode: '', mark: null, range: null, word: '' };
   }
 
-  /* ---------- 노트 확대·축소 + 상·하·좌·우 자유 패닝 — 종이 전체를 transform: scale (2026-12-27 v368) ---------- */
+  /* ---------- 노트 확대·축소 + 상·하·좌·우 자유 패닝 — 종이 전체를 transform: scale (2026-12-27 v369) ---------- */
   function ntZoomGet() {
     var z = Number(ntUi().zoom);
     return (isFinite(z) && z >= NT_ZOOM_MIN && z <= NT_ZOOM_MAX) ? z : NT_ZOOM_DEFAULT;
   }
+  function ntZoomLocked(z) {
+    if (typeof z !== 'number' || !isFinite(z)) z = ntZoomGet();
+    return z <= NT_ZOOM_LOCK_MAX;
+  }
   function ntBodyPad() {
     var body = ntDom && ntDom.body;
     var vw = body ? (body.clientWidth || 360) : 360, vh = body ? (body.clientHeight || 520) : 520;
-    /* 어떤 배율에서도 종이를 사방으로 자유롭게 끌고 다닐 수 있게 넉넉한 여백을 둬요 */
+    /* 확대 상태(>80%)에서는 종이를 사방으로 자유롭게 끌고 다닐 수 있게 넉넉한 여백을 둬요 */
     return [Math.max(80, Math.round(vw * 0.55)), Math.max(80, Math.round(vh * 0.55))];
   }
   function ntSheetMeasure() {
@@ -23373,10 +23547,15 @@
       }
     }
     var body = ntDom.body;
-    var vw = body.clientWidth || 360, vh = body.clientHeight || 520;
-    if (vw < 80 || vh < 80) return;
-    ntSheet.baseW = Math.max(320, Math.round(vw / NT_ZOOM_DEFAULT));
-    ntSheet.baseH = Math.max(360, Math.round(vh / NT_ZOOM_DEFAULT));
+    var rawW = body.clientWidth, rawH = body.clientHeight;
+    /* 숨겨진(0×0) 상태에서는 실제 크기를 알 수 없으니 기존 값을 유지해요 */
+    if (rawW < 1 && rawH < 1) return;
+    var vw = rawW || 360, vh = rawH || 520;
+    /* v369 — 80%일 때 종이 가로폭이 뷰포트 안에 쏙 들어오도록 내림(floor)으로 맞춰요 */
+    var bw = Math.floor(vw / NT_ZOOM_DEFAULT);
+    if (bw < 320 && vw >= 320 * NT_ZOOM_DEFAULT) bw = 320;
+    ntSheet.baseW = Math.max(200, bw);
+    ntSheet.baseH = Math.max(360, Math.round(Math.max(vh, 200) / NT_ZOOM_DEFAULT));
   }
   function ntSyncStageSoon() {
     if (ntDrawSyncT) window.clearTimeout(ntDrawSyncT);
@@ -23386,10 +23565,12 @@
     if (!ntDom || !ntDom.paper || !ntDom.stage) return;
     var paper = ntDom.paper, stage = ntDom.stage, body = ntDom.body;
     var z = ntZoomGet();
+    var locked = ntZoomLocked(z);
     if (!ntSheet.baseW) ntSheetMeasure();
     if (!ntSheet.baseW) return;
     var old = ntSheet.geom;
     var vwBody = body ? body.clientWidth : 360, vhBody = body ? body.clientHeight : 520;
+    if (body && vwBody < 1) return; /* 숨겨진 동안에는 계산하지 않아요 */
     var cx = 0, cy = 0, keep = false;
     if (old && body && !ntSheet.noKeep && old.pw > 0 && old.ph > 0) {
       cx = (body.scrollLeft + vwBody / 2 - old.padX) / old.pw;
@@ -23403,18 +23584,44 @@
     var pw = ntSheet.baseW * z, ph = h * z;
     var pad = ntBodyPad();
     var padX = pad[0], padY = pad[1];
-    stage.style.width = Math.ceil(pw + padX * 2) + 'px';
+    var stageW, paperLeft;
+    if (locked) {
+      /* v369 — 80%: 좌우 여분 여백 0, 종이 가로 정중앙 고정 (종이가 뷰포트보다 크면 100% fit 보정) */
+      padX = 0;
+      if (pw > vwBody + 0.01) {
+        var fitW = Math.max(200, Math.floor(vwBody / z));
+        if (fitW !== ntSheet.baseW) {
+          ntSheet.baseW = fitW;
+          paper.style.width = fitW + 'px';
+          h = paper.offsetHeight || ntSheet.baseH;
+          pw = fitW * z; ph = h * z;
+        }
+      }
+      stageW = Math.max(vwBody, Math.ceil(pw));
+      paperLeft = Math.max(0, (stageW - pw) / 2);
+    } else {
+      stageW = Math.ceil(pw + padX * 2);
+      paperLeft = padX;
+    }
+    if (body) body.classList.toggle('nt-lock-x', locked);
+    stage.style.width = stageW + 'px';
     stage.style.height = Math.ceil(ph + padY * 2) + 'px';
     stage.style.marginLeft = '0px';
     stage.style.marginTop = '0px';
-    paper.style.left = padX + 'px';
+    paper.style.left = paperLeft + 'px';
     paper.style.top = padY + 'px';
     ntSheet.padX = padX; ntSheet.padY = padY; ntSheet.pw = pw; ntSheet.ph = ph;
-    ntSheet.geom = { padX: padX, padY: padY, pw: pw, ph: ph, z: z };
-    if (keep && body) {
-      /* 크기·배율이 바뀌어도 보고 있던 가운데 지점을 그대로 유지해요 */
-      body.scrollLeft = Math.max(0, Math.round(padX + cx * pw - vwBody / 2));
-      body.scrollTop = Math.max(0, Math.round(padY + cy * ph - vhBody / 2));
+    ntSheet.geom = { padX: padX, padY: padY, pw: pw, ph: ph, z: z, locked: locked };
+    if (body) {
+      if (locked) {
+        /* 가로는 무조건 0 고정, 세로만 보던 위치 유지 */
+        body.scrollLeft = 0;
+        if (keep) body.scrollTop = Math.max(0, Math.round(padY + cy * ph - vhBody / 2));
+      } else if (keep) {
+        /* 크기·배율이 바뀌어도 보고 있던 가운데 지점을 그대로 유지해요 */
+        body.scrollLeft = Math.max(0, Math.round(padX + cx * pw - vwBody / 2));
+        body.scrollTop = Math.max(0, Math.round(padY + cy * ph - vhBody / 2));
+      }
     }
     ntDrawSync();
     ntPaintTableHandlesSoon();
@@ -23424,8 +23631,9 @@
     var body = ntDom.body;
     var padY = ntSheet.padY || 0, ph = ntSheet.ph || 0;
     var vh = body.clientHeight || 1;
-    /* 가로는 가운데, 세로는 종이 맨 위 (종이가 화면보다 짧으면 가운데) */
-    body.scrollLeft = Math.max(0, Math.round((body.scrollWidth - body.clientWidth) / 2));
+    /* 80%는 가로 0 고정(정중앙), 확대 상태는 가로 가운데. 세로는 종이 맨 위 (종이가 화면보다 짧으면 가운데) */
+    if (ntZoomLocked()) body.scrollLeft = 0;
+    else body.scrollLeft = Math.max(0, Math.round((body.scrollWidth - body.clientWidth) / 2));
     body.scrollTop = ph <= vh ? Math.max(0, Math.round((body.scrollHeight - vh) / 2)) : Math.max(0, Math.round(padY - 8));
   }
   function ntApplyZoom() {
@@ -23433,6 +23641,7 @@
     var z = ntZoomGet();
     if (ntDom.zoomVal) ntDom.zoomVal.textContent = Math.round(z * 100) + '%';
     if (ntDom.zoomVal) ntDom.zoomVal.setAttribute('aria-label', Math.round(z * 100) + '%로');
+    if (ntDom.body) ntDom.body.classList.toggle('nt-lock-x', ntZoomLocked(z));
     ntSheetMeasure();
     ntSyncStage();
   }
@@ -23453,8 +23662,14 @@
     ntSheet.noKeep = false;
     if (body && ntSheet.geom) {
       var g = ntSheet.geom;
-      body.scrollLeft = Math.max(0, Math.round(g.padX + cx * g.pw - body.clientWidth / 2));
-      body.scrollTop = Math.max(0, Math.round(g.padY + cy * g.ph - body.clientHeight / 2));
+      if (g.locked) {
+        /* 확대 → 80% 복귀: 가로 스크롤을 즉시 0으로 정리(가로 중앙 고정) */
+        body.scrollLeft = 0;
+        body.scrollTop = Math.max(0, Math.round(g.padY + cy * g.ph - body.clientHeight / 2));
+      } else {
+        body.scrollLeft = Math.max(0, Math.round(g.padX + cx * g.pw - body.clientWidth / 2));
+        body.scrollTop = Math.max(0, Math.round(g.padY + cy * g.ph - body.clientHeight / 2));
+      }
     }
     if (soon) ntSaveUiSoon(120); else { try { save(); } catch (e) { /* 무시 */ } }
   }
@@ -24349,6 +24564,16 @@
     tb.style.width = wp + '%';
     tb.style.marginLeft = ml + '%';
     tb.style.tableLayout = 'fixed';
+    ntApplyTableRows(tb);
+  }
+  function ntApplyTableRows(tb) {
+    if (!tb) return;
+    var hs = String(tb.getAttribute('data-rh') || '').split(',');
+    var rows = tb.rows;
+    for (var i = 0; i < rows.length; i++) {
+      var h = Math.round(Number(hs[i]));
+      if (isFinite(h) && h >= 20 && h <= 800) rows[i].style.height = h + 'px';
+    }
   }
   function ntSyncTableCols(tb) {
     if (!tb) return;
@@ -24471,7 +24696,7 @@
     playSfx('memo');
   }
 
-  /* ---- 표 양끝·모서리 리사이즈 핸들 (종이 안 레이어, 줌과 함께 커지고 작아져요) ---- */
+  /* ---- 표 투명 히트존 (v369 — 보이는 핸들 없음 · 좌우 너비 + 위아래 행 높이 조절) ---- */
   function ntPaintTableHandlesSoon() {
     if (ntTbSyncT) window.clearTimeout(ntTbSyncT);
     ntTbSyncT = window.setTimeout(function () { ntTbSyncT = 0; try { ntPaintTableHandles(); } catch (e0) { /* 무시 */ } }, 70);
@@ -24485,6 +24710,7 @@
     var sc = (pr.width / (ntDom.paper.offsetWidth || 1)) || 1;
     if (!(sc > 0.01)) { layer.innerHTML = ''; return; }
     var html = '';
+    var EDGE = 14;
     var tbs = root.querySelectorAll('table.nt-table');
     for (var i = 0; i < tbs.length; i++) {
       var tb = tbs[i];
@@ -24492,9 +24718,19 @@
       if (r.width < 4 || r.height < 4) continue;
       var left = (r.left - pr.left) / sc, top = (r.top - pr.top) / sc;
       var w = r.width / sc, h = r.height / sc;
-      html += '<div class="nt-tb-h nt-tb-hl" data-tbi="' + i + '" data-tbh="left" style="left:' + (left - 11).toFixed(1) + 'px;top:' + (top + h / 2).toFixed(1) + 'px"></div>';
-      html += '<div class="nt-tb-h nt-tb-hr" data-tbi="' + i + '" data-tbh="right" style="left:' + (left + w + 11).toFixed(1) + 'px;top:' + (top + h / 2).toFixed(1) + 'px"></div>';
-      html += '<div class="nt-tb-h nt-tb-hc" data-tbi="' + i + '" data-tbh="corner" style="left:' + (left + w - 2).toFixed(1) + 'px;top:' + (top + h - 2).toFixed(1) + 'px"></div>';
+      var rows = tb.rows;
+      if (!rows.length) continue;
+      var midL = left + EDGE / 2, midW = Math.max(4, w - EDGE);
+      /* 가로 행 경계존: k=0 위 테두리(첫 행), k=1..n-1 행 사이 경계, k=n 아래 테두리(마지막 행) */
+      var acc = 0;
+      for (var k = 0; k < rows.length; k++) {
+        html += '<div class="nt-tbz nt-tbz-row" data-tbi="' + i + '" data-tbh="row" data-tbk="' + k + '" style="left:' + midL.toFixed(1) + 'px;top:' + (top + acc - EDGE / 2).toFixed(1) + 'px;width:' + midW.toFixed(1) + 'px;height:' + EDGE + 'px"></div>';
+        acc += rows[k].getBoundingClientRect().height / sc;
+      }
+      html += '<div class="nt-tbz nt-tbz-row nt-tbz-bottom" data-tbi="' + i + '" data-tbh="row" data-tbk="' + rows.length + '" style="left:' + midL.toFixed(1) + 'px;top:' + (top + h - EDGE / 2).toFixed(1) + 'px;width:' + midW.toFixed(1) + 'px;height:' + EDGE + 'px"></div>';
+      /* 세로 좌우 테두리존: 왼쪽은 너비+위치, 오른쪽은 너비 */
+      html += '<div class="nt-tbz nt-tbz-left" data-tbi="' + i + '" data-tbh="left" style="left:' + (left - EDGE / 2).toFixed(1) + 'px;top:' + top.toFixed(1) + 'px;width:' + EDGE + 'px;height:' + h.toFixed(1) + 'px"></div>';
+      html += '<div class="nt-tbz nt-tbz-right" data-tbi="' + i + '" data-tbh="right" style="left:' + (left + w - EDGE / 2).toFixed(1) + 'px;top:' + top.toFixed(1) + 'px;width:' + EDGE + 'px;height:' + h.toFixed(1) + 'px"></div>';
     }
     layer.innerHTML = html;
   }
@@ -24502,7 +24738,7 @@
     if (!ntDom || !ntDom.tableLayer) return;
     if (ntPinchActive) return;
     if (e.pointerType === 'mouse' && e.button > 0) return;
-    var hEl = e.target && e.target.closest ? e.target.closest('.nt-tb-h') : null;
+    var hEl = e.target && e.target.closest ? e.target.closest('.nt-tbz') : null;
     if (!hEl) return;
     var root = ntTextRoot(); if (!root) return;
     var idx = Number(hEl.getAttribute('data-tbi')) || 0;
@@ -24510,22 +24746,45 @@
     if (!tb) return;
     e.preventDefault();
     e.stopPropagation();
-    if (tb.getAttribute('data-wp') === null) { tb.setAttribute('data-wp', '92'); tb.setAttribute('data-ml', '0'); }
-    ntSyncTableCols(tb);
     var paper = ntDom.paper; var pr = paper.getBoundingClientRect();
     var sc = (pr.width / (paper.offsetWidth || 1)) || 1;
-    var r = tb.getBoundingClientRect();
-    var edW = ntEdContentW();
+    var side = hEl.getAttribute('data-tbh') || 'right';
     ntPushUndo();
-    ntTbDrag = {
-      key: 'p' + e.pointerId, tb: tb, side: hEl.getAttribute('data-tbh') || 'right',
-      x0: e.clientX, sc: sc, edW: edW, w0: r.width / sc, ml0: (parseFloat(tb.style.marginLeft) || 0) / 100 * edW
-    };
+    if (side === 'row') {
+      var rows = tb.rows;
+      if (!rows.length) return;
+      var kk = Math.max(0, Math.min(rows.length, Number(hEl.getAttribute('data-tbk')) || 0));
+      var hs = [];
+      for (var ri = 0; ri < rows.length; ri++) hs.push(Math.max(24, Math.min(800, Math.round(rows[ri].getBoundingClientRect().height / sc))));
+      ntTbDrag = {
+        mode: 'row', key: 'p' + e.pointerId, tb: tb, k: kk,
+        target: kk === 0 ? 0 : kk - 1, dir: kk === 0 ? -1 : 1,
+        hs: hs, y0: e.clientY, sc: sc || 1
+      };
+    } else {
+      if (tb.getAttribute('data-wp') === null) { tb.setAttribute('data-wp', '92'); tb.setAttribute('data-ml', '0'); }
+      ntSyncTableCols(tb);
+      var r = tb.getBoundingClientRect();
+      var edW = ntEdContentW();
+      ntTbDrag = {
+        mode: 'col', key: 'p' + e.pointerId, tb: tb, side: side,
+        x0: e.clientX, sc: sc || 1, edW: edW, w0: r.width / (sc || 1), ml0: (parseFloat(tb.style.marginLeft) || 0) / 100 * edW
+      };
+    }
     try { ntDom.tableLayer.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
   }
   function ntTableHandleMove(e) {
     var d = ntTbDrag; if (!d || d.key !== 'p' + e.pointerId) return;
     if (e.cancelable) e.preventDefault();
+    if (d.mode === 'row') {
+      var dy = (e.clientY - d.y0) / d.sc;
+      var hs = d.hs.slice();
+      hs[d.target] = Math.max(24, Math.min(800, Math.round(d.hs[d.target] + d.dir * dy)));
+      d.tb.setAttribute('data-rh', hs.join(','));
+      ntApplyTableRows(d.tb);
+      ntPaintTableHandles();
+      return;
+    }
     var dx = (e.clientX - d.x0) / d.sc;
     var w = d.w0, ml = d.ml0;
     if (d.side === 'left') { w = d.w0 - dx; ml = d.ml0 + dx; }
@@ -24600,6 +24859,44 @@
     var path = NT_STAMP_PATHS[st.shape] || NT_STAMP_PATHS.rect;
     return '<svg class="nt-st-svg" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="' + col + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">' + path + '</g></svg>';
   }
+  function ntSelectedStamp() {
+    var n = ntCurrentNote();
+    var list = (n && Array.isArray(n.stamps)) ? n.stamps : [];
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === ntStampSel) return list[i];
+    return null;
+  }
+  function ntStampSaveSoon() {
+    if (ntStampSaveT) window.clearTimeout(ntStampSaveT);
+    ntStampSaveT = window.setTimeout(function () { ntStampSaveT = 0; try { save(); } catch (e0) { /* 무시 */ } }, 180);
+  }
+  function ntPaintStampColorPop() {
+    if (!ntDom || !ntDom.stampColPop) return;
+    var st = ntSelectedStamp();
+    var cur = st ? String(st.color || '').toLowerCase() : '';
+    Array.prototype.forEach.call(ntDom.stampColPop.querySelectorAll('[data-nt="stamp-color"]'), function (b) {
+      var k = b.getAttribute('data-color') || '';
+      var on = !!cur && String(NT_PEN_COLORS[k] || '').toLowerCase() === cur;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function ntStampBarApply() {
+    if (!ntDom || !ntDom.tools) return;
+    var st = ntSelectedStamp();
+    var on = !!st;
+    if (!on) ntStampSel = '';
+    ntDom.tools.classList.toggle('nt-stamp-mode', on);
+    if (ntDom.stampBar) ntDom.stampBar.hidden = !on;
+    if (!on) { if (ntDom.stampColPop) ntDom.stampColPop.hidden = true; return; }
+    var sz = Math.max(16, Math.min(360, Math.round(Number(st.size) || 84)));
+    if (ntDom.stampSize && Number(ntDom.stampSize.value) !== sz) ntDom.stampSize.value = String(sz);
+    if (ntDom.stampColDot) {
+      var col = /^#[0-9a-f]{3,8}$/i.test(String(st.color || '')) ? st.color : '#1f2937';
+      ntDom.stampColDot.style.background = col;
+    }
+    if (ntDom.stampRot) ntDom.stampRot.setAttribute('aria-label', '회전 ' + Math.round(Number(st.rot) || 0) + '도');
+    ntPaintStampColorPop();
+  }
   function ntPaintStamps() {
     if (!ntDom || !ntDom.stampLayer) return;
     var layer = ntDom.stampLayer;
@@ -24613,11 +24910,12 @@
       var sz = Math.max(16, Math.min(360, Math.round(Number(st.size) || 84)));
       html += '<div class="nt-stamp' + (sel ? ' sel' : '') + '" data-sid="' + esc(st.id) + '" style="left:' + Number(st.x).toFixed(1) + '%;top:' + Number(st.y).toFixed(1) + '%;width:' + sz + 'px;height:' + sz + 'px;transform:translate(-50%,-50%) rotate(' + (Math.round(Number(st.rot) || 0)) + 'deg)">'
         + ntStampSvg(st)
-        + (sel ? '<span class="nt-st-hd" data-sth="hd" aria-hidden="true"></span><span class="nt-st-rot" data-sth="rot" aria-hidden="true">↻</span><button type="button" class="nt-st-x" data-sth="x" aria-label="스탬프 삭제">×</button>' : '')
+        + (sel ? '<button type="button" class="nt-st-x" data-sth="x" aria-label="스탬프 삭제">×</button>' : '')
         + '</div>';
     });
     if (!alive) ntStampSel = '';
     layer.innerHTML = html;
+    try { ntStampBarApply(); } catch (eSb) { /* 무시 */ }
   }
   function ntPlaceStamp(clientX, clientY) {
     var ui = ntUi();
@@ -24667,19 +24965,9 @@
     var paper = ntDom.paper; var pr = paper.getBoundingClientRect();
     var sc = (pr.width / (paper.offsetWidth || 1)) || 1;
     var lw = paper.offsetWidth || 1, lh = paper.offsetHeight || 1;
-    var rect = stEl.getBoundingClientRect();
-    var cxp = rect.left + rect.width / 2, cyp = rect.top + rect.height / 2;
     if (ntStampSel !== sid) { ntStampSel = sid; ntPaintStamps(); }
     ntPushUndo();
-    if (act === 'hd') {
-      var r0 = Math.max(10, Math.hypot(e.clientX - cxp, e.clientY - cyp));
-      ntStampDrag = { mode: 'size', key: 'p' + e.pointerId, st: st, size0: st.size || 84, r0: r0, cx: cxp, cy: cyp };
-    } else if (act === 'rot') {
-      var a0 = Math.atan2(e.clientY - cyp, e.clientX - cxp) * 180 / Math.PI;
-      ntStampDrag = { mode: 'rot', key: 'p' + e.pointerId, st: st, a0: a0, rot0: Number(st.rot) || 0, cx: cxp, cy: cyp };
-    } else {
-      ntStampDrag = { mode: 'move', key: 'p' + e.pointerId, st: st, x0: e.clientX, y0: e.clientY, sx: Number(st.x) || 0, sy: Number(st.y) || 0, lw: lw, lh: lh, sc: sc || 1 };
-    }
+    ntStampDrag = { mode: 'move', key: 'p' + e.pointerId, st: st, x0: e.clientX, y0: e.clientY, sx: Number(st.x) || 0, sy: Number(st.y) || 0, lw: lw, lh: lh, sc: sc || 1 };
     try { ntDom.stampLayer.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
   }
   function ntStampPointerMove(e) {
@@ -24781,6 +25069,12 @@
       stampBtn: document.getElementById('nt-stamp-btn'),
       stampPop: document.getElementById('nt-stamp-pop'),
       stampLayer: document.getElementById('nt-stamp-layer'),
+      stampBar: document.getElementById('nt-stamp-bar'),
+      stampSize: document.getElementById('nt-stamp-size'),
+      stampRot: document.getElementById('nt-stamp-rot'),
+      stampCol: document.getElementById('nt-stamp-col'),
+      stampColDot: document.getElementById('nt-stamp-col-dot'),
+      stampColPop: document.getElementById('nt-stamp-col-pop'),
       tableLayer: document.getElementById('nt-table-layer'),
       alignBar: document.getElementById('nt-align-bar'),
       quizInline: document.getElementById('nt-quiz-inline'),
@@ -24845,6 +25139,14 @@
       ntClosePops();
       if (!ntWhiteHold) ntHideErasePop();
     }, true);
+    /* v369 — 스탬프 선택 중 바깥(스탬프·하단 조절바·색상팔레트 밖)을 누르면 선택 해제 → 원래 펜 툴바 복귀 */
+    document.addEventListener('pointerdown', function (e) {
+      if (!ntDom || wingNow() !== 'note' || !ntStampSel) return;
+      var t = e.target;
+      if (t && t.closest && (t.closest('.nt-stamp') || t.closest('.nt-sbar') || t.closest('#nt-stamp-col') || t.closest('.nt-stamp-col-pop'))) return;
+      ntStampSel = '';
+      try { ntPaintStamps(); } catch (eDs) { /* 무시 */ }
+    }, true);
     (function () {
       var sl = document.getElementById('nt-pen-width');
       if (sl) sl.addEventListener('input', function () {
@@ -24855,6 +25157,74 @@
         ntSaveUiSoon(120);
       });
       if (sl) sl.addEventListener('change', function () { try { save(); } catch (eSl) { /* 무시 */ } playSfx('softTick'); });
+    })();
+    /* v369 — 스탬프 조절 바: 크기 슬라이더(연속) · 회전 ↻(탭/길게 반복) · 색상(위쪽 팔레트) */
+    (function () {
+      var ss = ntDom.stampSize;
+      if (ss) {
+        var szUndo = false;
+        ss.addEventListener('pointerdown', function () { szUndo = false; });
+        ss.addEventListener('input', function () {
+          var st = ntSelectedStamp(); if (!st) return;
+          if (!szUndo) { ntPushUndo(); szUndo = true; }
+          st.size = Math.max(16, Math.min(360, Math.round(Number(ss.value) || 84)));
+          var ns = ntCurrentNote(); if (ns) ns.updated = Date.now();
+          ntPaintStamps();
+          ntStampSaveSoon();
+        });
+        ss.addEventListener('change', function () {
+          szUndo = false;
+          if (ntStampSaveT) { window.clearTimeout(ntStampSaveT); ntStampSaveT = 0; }
+          try { save(); } catch (e0) { /* 무시 */ }
+          playSfx('softTick');
+        });
+      }
+      var rb = ntDom.stampRot;
+      function rotEnd() { if (ntStampRotHold) { window.clearTimeout(ntStampRotHold); ntStampRotHold = 0; } }
+      function rotStep() {
+        var st = ntSelectedStamp(); if (!st) return false;
+        var nr = (Number(st.rot) || 0) + 15;
+        while (nr > 180) nr -= 360; while (nr <= -180) nr += 360;
+        st.rot = Math.round(nr);
+        var n = ntCurrentNote(); if (n) n.updated = Date.now();
+        ntStampRotAt = Date.now();
+        ntPaintStamps();
+        ntStampSaveSoon();
+        return true;
+      }
+      if (rb) {
+        rb.addEventListener('pointerdown', function (e) {
+          if (!ntSelectedStamp()) return;
+          if (e.pointerType === 'mouse' && e.button > 0) return;
+          e.preventDefault();
+          ntPushUndo();
+          rotStep();
+          playSfx('softTick');
+          rotEnd();
+          function repeat() {
+            if (!rotStep()) { ntStampRotHold = 0; return; }
+            ntStampRotHold = window.setTimeout(repeat, 150);
+          }
+          ntStampRotHold = window.setTimeout(repeat, 420);
+          try { rb.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
+        });
+        rb.addEventListener('pointerup', rotEnd);
+        rb.addEventListener('pointercancel', rotEnd);
+        rb.addEventListener('click', function (e) {
+          if (e.detail === 0 && Date.now() - ntStampRotAt > 80) { if (ntSelectedStamp()) { ntPushUndo(); rotStep(); playSfx('softTick'); } }
+        });
+      }
+      if (ntDom.stampCol) {
+        ntDom.stampCol.addEventListener('click', function (e) {
+          e.stopPropagation();
+          if (!ntSelectedStamp() || !ntDom.stampColPop) return;
+          if (!ntDom.stampColPop.hidden) { ntDom.stampColPop.hidden = true; return; }
+          ntClosePops();
+          ntPaintStampColorPop();
+          ntPlacePop(ntDom.stampColPop, ntDom.stampCol, 'above');
+          playSfx('softTick');
+        });
+      }
     })();
     if (ntDom.glossIn) ntDom.glossIn.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); ntGlossSave(); }
@@ -24969,7 +25339,8 @@
           if (body) {
             var dx = mx - nzMidX, dy = my - nzMidY;
             if (Math.abs(dx) + Math.abs(dy) > 0.5) {
-              body.scrollLeft -= dx; body.scrollTop -= dy;
+              if (!ntZoomLocked()) body.scrollLeft -= dx; /* 80% 가로 고정 */
+              body.scrollTop -= dy;
               nzMidX = mx; nzMidY = my;
             }
           }
@@ -25075,7 +25446,7 @@
         if (ui.stampArmed) {
           if (e.pointerType === 'mouse' && e.button > 0) return;
           var ts0 = e.target;
-          if (ts0 && ts0.closest && (ts0.closest('.nt-tb-h') || ts0.closest('.nt-stamp'))) return;
+          if (ts0 && ts0.closest && (ts0.closest('.nt-tbz') || ts0.closest('.nt-stamp'))) return;
           if (e.cancelable) e.preventDefault();
           e.stopPropagation();
           ntPlaceStamp(e.clientX, e.clientY);
@@ -25091,7 +25462,7 @@
         if (!ntPlainNow() || ntUi().tool !== 'text') return;
         if (e.pointerType === 'mouse' && e.button > 0) return;
         var t = e.target;
-        if (t && t.closest && (t.closest('.nt-box') || t.closest('.nt-link-pin') || t.closest('span.nt-photo') || t.closest('.nt-stamp') || t.closest('.nt-tb-h'))) return;
+        if (t && t.closest && (t.closest('.nt-box') || t.closest('.nt-link-pin') || t.closest('span.nt-photo') || t.closest('.nt-stamp') || t.closest('.nt-tbz'))) return;
         if (t && t.closest && t.closest('.nt-link-layer')) return;
         /* v368 — 톡 누른 자리(움직이지 않은 탭)에만 글자 박스. 끌면 그대로 자유 패닝 */
         ntPlainTap = { key: 'p' + e.pointerId, x: e.clientX, y: e.clientY };
@@ -25228,6 +25599,23 @@
         case 'table-col': ntTableOp('col'); ntClosePops(); break;
         case 'table-del': ntTableOp('del'); ntClosePops(); break;
         case 'stamp-pick': ntArmStamp(el.getAttribute('data-shape') || ''); ntClosePops(); break;
+        case 'stamp-color': {
+          var stc = ntSelectedStamp();
+          if (stc) {
+            var ck = el.getAttribute('data-color') || '';
+            if (NT_PEN_COLORS[ck]) {
+              if (String(stc.color || '').toLowerCase() !== String(NT_PEN_COLORS[ck]).toLowerCase()) {
+                ntPushUndo();
+                stc.color = NT_PEN_COLORS[ck];
+                var ncst = ntCurrentNote(); if (ncst) ncst.updated = Date.now();
+                ntPaintStamps();
+                try { save(); } catch (eSc) { /* 무시 */ }
+              }
+              playSfx('softTick');
+            }
+          }
+          break;
+        }
         case 'gloss-edit': ntGlossEditMode(); break;
         case 'gloss-save': ntGlossSave(); break;
         case 'gloss-cancel': ntGlossClose(); break;
@@ -26077,7 +26465,7 @@
     try { kkDeadKeysPrune(); } catch (eDk) { /* 무시 */ }
     gistLoadCfg();
     day();
-    autoBkRun(false);
+    try { autoBkBoot(); } catch (eBk) { /* 무시 */ }
     officeTabMigrate();
     renderHome();
     try { if (window.KK_NOTE && KK_NOTE.init) KK_NOTE.init(); } catch (eN0) { /* 무시 */ }

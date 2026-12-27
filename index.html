@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=231">
+<link rel="stylesheet" href="app.css?v=232">
 </head>
 <body data-view="home">
 
@@ -85,7 +85,7 @@
       </div>
     </div>
 
-    <!-- ===== 노트 탭 — 몽실노트 (2026-12-27 · v368) ===== -->
+    <!-- ===== 노트 탭 — 몽실노트 (2026-12-27 · v369) ===== -->
     <div class="note-wing" id="note-wing">
       <div class="nt-shell">
         <section class="nt-card nt-pc-cream" id="nt-card" aria-label="노트">
@@ -171,6 +171,11 @@
         </button>
         <button type="button" class="nt-t nt-undo" id="nt-undo" aria-label="되돌리기" title="되돌리기" disabled>↶</button>
         <div class="nt-erase-pop" id="nt-erase-pop" hidden role="button" aria-label="지우개"><span class="nt-erase-ico" aria-hidden="true"></span><b id="nt-erase-lbl">지우개</b></div>
+        <div class="nt-sbar" id="nt-stamp-bar" role="group" aria-label="스탬프 조절" hidden>
+          <input type="range" class="nt-sb-size" id="nt-stamp-size" min="16" max="360" step="1" value="84" aria-label="스탬프 크기">
+          <button type="button" class="nt-sb-btn nt-sb-rot" id="nt-stamp-rot" aria-label="회전">↻</button>
+          <button type="button" class="nt-sb-btn nt-sb-col" id="nt-stamp-col" aria-label="스탬프 색상"><i id="nt-stamp-col-dot"></i></button>
+        </div>
       </div>
       <div class="nt-sel" id="nt-sel" aria-hidden="true"></div>
       <div class="nt-zoom" id="nt-zoom" role="group" aria-label="확대">
@@ -864,6 +869,16 @@
   </div>
 </div>
 
+<!-- ============ 노트 스탬프 색상 팔레트 (하단 조절 바 위쪽) ============ -->
+<div class="nt-pop nt-stamp-col-pop" id="nt-stamp-col-pop" hidden>
+  <div class="nt-sc-row" role="group" aria-label="스탬프 색">
+    <button type="button" class="nt-sc-c" data-nt="stamp-color" data-color="red" aria-label="빨강"><i></i></button>
+    <button type="button" class="nt-sc-c" data-nt="stamp-color" data-color="blue" aria-label="파랑"><i></i></button>
+    <button type="button" class="nt-sc-c" data-nt="stamp-color" data-color="green" aria-label="초록"><i></i></button>
+    <button type="button" class="nt-sc-c" data-nt="stamp-color" data-color="black" aria-label="검정"><i></i></button>
+  </div>
+</div>
+
 <!-- ============ 노트 서랍 (노트 탭의 ≡) ============ -->
 <div class="nt-pop nt-pen-pop" id="nt-pen-pop" hidden>
   <button type="button" class="nt-pm" data-nt="penmode" data-mode="pen"><i class="nt-pm-ico i-pen" aria-hidden="true"></i><b>기본</b></button>
@@ -950,7 +965,7 @@
 </div>
 
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=289"></script>
-<script src="holding.js?v=163"></script>
+<script src="app.js?v=290"></script>
+<script src="holding.js?v=164"></script>
 </body>
 </html>
