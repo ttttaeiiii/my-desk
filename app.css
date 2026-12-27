@@ -8188,3 +8188,123 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
 .note-wing.nt-quizzing .nt-card:before{border-color:#dcd2ee}
 .note-wing.nt-quizzing .ntq-inline{background:#ffffff;border-radius:16px}
 .ntq-nostar{font-size:26px;color:#f0cf72;padding:26px 0}
+
+/* =========================================================
+   2026-12-28 v373 — 상단 1줄 헤더 · 소제목 서브바(T만) · 포스트잇 투명 8방향 리사이즈 ·
+   펜 팝업 안 색점 4개 · 펜 4종(가림=형광 겸용) · 심플 팝업 · 서랍 + 선택 팝업
+   ========================================================= */
+/* ---- 제목 줄 오른쪽: 80% · [템플릿] · ★ ---- */
+.nt-title-row .nt-ico-btn{flex:none;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;padding:0;border:1.6px solid #d3c5ea;background:#fffdfb;color:#7a6a8a}
+.nt-title-row .nt-ico-btn svg{width:16px;height:16px;display:block}
+.nt-title-row .nt-ico-btn.on{color:#533d84;background:#efe7ff;border-color:#a78fd8;box-shadow:0 1.5px 0 #a78fd8}
+.nt-title-row .nt-paper-tbtn{margin:0 1px}
+
+/* ---- 상단 도구: 딱 1줄 (< · > · T · 펜 · 표 · 스티커 · 사진 · 링크 · 보기 · 검색 · 지우개) ---- */
+.nt-hrow{
+  position:relative;z-index:2;display:flex;align-items:center;flex-wrap:nowrap;gap:2px;
+  width:100%;min-width:0;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+}
+.nt-hrow > .nt-t,.nt-hrow > .nt-ico-btn{flex:1 1 0;min-width:0;width:auto;height:30px;padding:0;border-radius:9px;display:grid;place-items:center;touch-action:none}
+.nt-hrow > .nt-t svg,.nt-hrow > .nt-ico-btn svg{width:16px;height:16px;display:block}
+.nt-hrow > #nt-t-pen .nt-pen-ico,.nt-hrow > #nt-t-pen .nt-pen-ico svg{width:18px;height:18px}
+.nt-hrow > #nt-t-white .nt-wt-ico svg{width:18px;height:18px}
+.nt-hmid{display:flex;align-items:center;gap:2px;flex:6 1 0;min-width:0}
+.nt-hmid .nt-ico-btn{flex:1 1 0;min-width:0;width:auto;height:30px;border-radius:9px;padding:0;display:grid;place-items:center;touch-action:none}
+.nt-hmid .nt-ico-btn svg{width:16px;height:16px}
+@media (min-width:760px){
+  .nt-hrow{gap:4px;justify-content:flex-start}
+  .nt-hrow > .nt-t,.nt-hrow > .nt-ico-btn{flex:0 0 32px;width:32px;height:32px;border-radius:10px}
+  .nt-hrow > #nt-t-pen .nt-pen-ico,.nt-hrow > #nt-t-pen .nt-pen-ico svg,.nt-hrow > #nt-t-white .nt-wt-ico svg{width:19px;height:19px}
+  .nt-hmid{flex:0 1 auto;gap:4px}
+  .nt-hmid .nt-ico-btn{flex:0 0 32px;width:32px;height:32px}
+}
+
+/* ---- 헤더 아래 얇은 소제목 서브바: T 모드 색 [B·색1~3] / 스탬프·포스트잇 선택 조절 바 ---- */
+.nt-subbar{
+  position:relative;z-index:2;display:flex;align-items:center;gap:6px;min-height:34px;padding:3px 7px;border-radius:12px;
+  background:linear-gradient(180deg,#fbf9ff,#f4effc);border:1px solid #e1d8f0;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+}
+.nt-subbar[hidden]{display:none!important}
+.nt-subbar .nt-slide{display:none;align-items:center;flex:0 0 auto;overflow:visible;max-width:none;opacity:1;visibility:visible;margin-left:0;pointer-events:auto;transition:none}
+.nt-subbar .nt-slide.on{display:flex}
+.nt-subbar .nt-slide-in{background:transparent;border:none;padding:0;gap:4px;border-radius:0}
+.nt-subbar .nt-slide .nt-t{min-width:26px;width:26px;height:26px;padding:0;border-radius:8px;background:transparent;border-color:transparent;box-shadow:none;display:grid;place-items:center}
+.nt-subbar .nt-slide .nt-col i{width:19px;height:19px}
+.nt-subbar .nt-slide .nt-col.on{background:#fff;border-color:#4c4356;box-shadow:0 1px 0 rgba(76,67,86,.35)}
+.nt-subbar .nt-slide .nt-col.on i{box-shadow:0 0 0 2px #8f6ee0}
+.nt-subbar .nt-slide .nt-t.nt-bcol.on{background:#efe7ff;border-color:#8f6ee0;box-shadow:0 1px 0 #8f6ee0}
+.nt-subbar .nt-slide .nt-b-ico{width:20px;height:20px;font-size:13px;display:grid;place-items:center}
+.nt-subbar .nt-sbar{flex:1 1 auto;min-width:0;padding:0;border:none;background:transparent;box-shadow:none;gap:5px}
+.nt-subbar .nt-sbar .nt-sb-size{flex:1 1 auto;min-width:60px;height:26px;margin:0 2px}
+.nt-subbar .nt-sbar .nt-sb-btn{width:28px;height:28px;border-radius:9px;font-size:15px}
+.nt-subbar .nt-sbar .nt-sb-c3{width:25px;height:25px}
+.nt-subbar .nt-sbar .nt-sb-c3 i{width:17px;height:17px}
+
+/* ---- 펜 팝업 아래쪽 색점 4개 (기본·가림·밑줄은 4색, 의미는 숨김) ---- */
+#nt-pen-colors{flex:1 0 100%;display:flex;align-items:center;justify-content:center;gap:9px;padding:5px 4px 3px;border-top:1px solid #ece4f6}
+#nt-pen-colors[hidden]{display:none!important}
+.nt-pw-c{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.4px #cfc2e6;padding:0;background:transparent;display:grid;place-items:center;touch-action:none}
+.nt-pw-c i{display:block;width:20px;height:20px;border-radius:50%;border:1px solid rgba(76,67,86,.32)}
+.nt-pw-c.on{box-shadow:0 0 0 2.4px #8f6ee0}
+.nt-pw-c:active{transform:scale(.94)}
+
+/* ---- 포스트잇: 보이는 핸들·테두리 점 0개 + 투명 8방향(4면·4모서리) 히트존 ---- */
+.nt-postit.sel{outline:none!important}
+.nt-phz{position:absolute;background:transparent;pointer-events:auto;touch-action:none;z-index:6;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.nt-phz-n,.nt-phz-s{cursor:ns-resize}
+.nt-phz-e,.nt-phz-w{cursor:ew-resize}
+.nt-phz-ne,.nt-phz-sw{cursor:nesw-resize}
+.nt-phz-nw,.nt-phz-se{cursor:nwse-resize}
+.nt-paper.nt-stamp-arm .nt-phz,.note-wing.nt-pinching .nt-phz{pointer-events:none!important}
+
+/* ---- v373: 형광펜 제거 — 전체 보기 상태에선 가림펜(nt-mk)이 기존 형광펜과 똑같이 보이고,
+     전체 가림/개별 톡 열기 상태에선 가려져요. 예전 노트의 nt-hl 마크도 그대로 표시. ---- */
+.nt-ed:not(.nt-masked) mark.nt-mk.nt-c-yellow{background:linear-gradient(180deg,transparent 16%,var(--nt-c,#fff36b) 16%,var(--nt-c,#fff36b) 88%,transparent 88%)}
+.nt-ed:not(.nt-masked) mark.nt-mk.nt-c-blue{background:linear-gradient(180deg,transparent 16%,var(--nt-c,#b8e4ff) 16%,var(--nt-c,#b8e4ff) 88%,transparent 88%)}
+.nt-ed:not(.nt-masked) mark.nt-mk.nt-c-lavender{background:linear-gradient(180deg,transparent 16%,var(--nt-c,#d9c2ff) 16%,var(--nt-c,#d9c2ff) 88%,transparent 88%)}
+.nt-ed:not(.nt-masked) mark.nt-mk.nt-c-pink{background:linear-gradient(180deg,transparent 16%,var(--nt-c,#ffb3d1) 16%,var(--nt-c,#ffb3d1) 88%,transparent 88%)}
+.nt-paper:not(.nt-masked) .nt-box mark.nt-mk{background:linear-gradient(180deg,transparent 16%,var(--nt-c,#fff36b) 16%,var(--nt-c,#fff36b) 88%,transparent 88%)}
+
+/* ---- 팝업 전반: 얇은 1px 은은한 선 + 가벼운 그림자 + 슬림 패딩 ---- */
+body .nt-pop{padding:6px 7px;border-radius:14px;border:1px solid #d8cdea;background:linear-gradient(180deg,#fffefc,#faf7ff);box-shadow:0 6px 16px rgba(90,70,130,.12)}
+body .nt-pen-pop{padding:5px;border:1px solid #cdbde8;border-radius:14px;gap:3px;box-shadow:0 6px 16px rgba(90,70,130,.12)}
+body .nt-pen-pop .nt-pm{min-width:50px;padding:5px 4px;border-radius:10px;border:1px solid #e2d8f2}
+body .nt-stamp-pop{padding:6px}
+body .nt-st-pib{padding:5px 5px 4px;border:1px solid #e8d3dc;border-radius:11px}
+body .nt-st-grid{gap:4px}
+body .nt-st-b{padding:4px 3px 3px;border:1px solid #e2d8f2;border-radius:10px}
+body .nt-st-div{margin:6px 2px 5px}
+body .nt-fs-pop{padding:6px 9px 7px}
+body .nt-shape-pop{padding:5px;gap:4px}
+body .nt-sh-b{border:1px solid #e2d8f2;border-radius:10px;padding:4px 5px 3px}
+body .nt-photo-pop{padding:4px;gap:3px}
+body .nt-pp-b{border:1px solid #e2d8f2;border-radius:10px;padding:5px 7px 4px;min-width:62px}
+body .nt-link-pop{padding:7px 8px;gap:5px}
+body .nt-gloss-pop{padding:8px 9px}
+body .nt-pop.nt-pal-pop{padding:6px 7px;gap:5px}
+body .nt-stamp-col-pop,body .nt-postit-col-pop{padding:5px 6px}
+body .nt-photo-menu{padding:2px;border-radius:12px;border:1px solid #d8cdea;box-shadow:0 5px 14px rgba(90,70,130,.14)}
+body .nt-photo-menu .nt-pm-b{padding:5px 9px;border-radius:9px}
+body .nt-crop-bar{padding:2px;border-radius:12px;border:1px solid #b7a5d8;box-shadow:0 4px 12px rgba(80,60,120,.14)}
+
+/* ---- ≡ 서랍 검색창 옆 + 버튼: 카테고리 만들기 · 노트 만들기 선택 팝업 ---- */
+#nt-add-pop{z-index:14600;display:flex;flex-direction:column;gap:4px;min-width:168px;padding:5px}
+body .nt-add-pop[hidden]{display:none!important}
+.nt-ap-b{display:flex;align-items:center;width:100%;padding:9px 11px;border-radius:10px;border:1px solid #e2d8f2;background:#fffdfb;font:inherit;font-size:12.5px;font-weight:900;color:#4c3d68;text-align:left;line-height:1.2}
+.nt-ap-b:active{transform:scale(.98);background:#efe7ff}
+.ntd-add.on{background:#efe7ff;border-color:#8f6ee0}
+
+.note-wing.nt-quizzing .nt-subbar{display:none!important}
+@media print{
+  #nt-paper-btn,.nt-subbar,.nt-phz{display:none!important}
+}
+
+/* v373 보정 — 원형 포스트잇: % 패딩이 종이 폭 기준이라 글자 영역이 0이 되던 것 수정 */
+.nt-postit.nt-pi-circle{padding:6px 10px}
+.nt-postit.nt-pi-circle .nt-pi-text{width:78%;max-height:100%}
+
+/* v373 보정 — 펜 팝업: 내용 폭에 맞춰 모드를 가운데 정렬 (불필요하게 넓게 벌어지지 않게) */
+body .nt-pen-pop{justify-content:center;width:max-content;max-width:min(360px,calc(100vw - 12px))}
+body .nt-pen-pop .nt-pw-wrap,body .nt-pen-pop #nt-pen-colors{width:100%;box-sizing:border-box}
