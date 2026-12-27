@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=232">
+<link rel="stylesheet" href="app.css?v=233">
 </head>
 <body data-view="home">
 
@@ -85,12 +85,13 @@
       </div>
     </div>
 
-    <!-- ===== 노트 탭 — 몽실노트 (2026-12-27 · v369) ===== -->
+    <!-- ===== 노트 탭 — 몽실노트 (2026-12-27 · v370) ===== -->
     <div class="note-wing" id="note-wing">
       <div class="nt-shell">
         <section class="nt-card nt-pc-cream" id="nt-card" aria-label="노트">
           <div class="nt-title-row">
             <input type="text" class="nt-title" id="nt-title" placeholder="제목" maxlength="80" autocomplete="off" enterkeyhint="done">
+            <button type="button" class="nt-zoomval" id="nt-zoom-val" data-nt="zoom-reset" aria-label="80%로" title="눌러서 80%로">80%</button>
             <button type="button" class="nt-star" id="nt-star" aria-label="별표" aria-pressed="false">★</button>
           </div>
           <div class="nt-hrow" id="nt-hrow" role="toolbar" aria-label="노트 머리 도구">
@@ -133,6 +134,7 @@
             <div class="nt-stage" id="nt-stage">
               <div class="nt-paper nt-paper-lined nt-pc-cream" id="nt-paper">
                 <div class="nt-ed nt-tool-text nt-paper-lined nt-pc-cream" id="nt-ed" contenteditable="true" spellcheck="false" autocorrect="off" autocapitalize="off" role="textbox" aria-multiline="true" aria-label="노트 본문"></div>
+                <div class="nt-guide" id="nt-guide" aria-hidden="true"></div>
                 <div class="nt-boxes" id="nt-boxes"></div>
                 <canvas class="nt-draw" id="nt-draw" aria-hidden="true"></canvas>
                 <div class="nt-stamp-layer" id="nt-stamp-layer"></div>
@@ -161,10 +163,10 @@
           <i class="nt-mask-badge" aria-hidden="true">가림</i>
         </button>
         <span class="nt-sep" aria-hidden="true"></span>
-        <button type="button" class="nt-t nt-col c-yellow" data-nt="color" data-color="yellow" aria-label="노랑 형광펜" aria-pressed="false"><i></i></button>
-        <button type="button" class="nt-t nt-col c-blue" data-nt="color" data-color="blue" aria-label="하늘 형광펜" aria-pressed="false"><i></i></button>
-        <button type="button" class="nt-t nt-col c-lavender" data-nt="color" data-color="lavender" aria-label="연보라 형광펜" aria-pressed="false"><i></i></button>
-        <button type="button" class="nt-t nt-col c-pink" data-nt="color" data-color="pink" aria-label="핑크 형광펜" aria-pressed="false"><i></i></button>
+        <button type="button" class="nt-t nt-col c-yellow" data-nt="color" data-slot="0" data-color="yellow" aria-label="노랑 형광펜" aria-pressed="false"><i></i></button>
+        <button type="button" class="nt-t nt-col c-blue" data-nt="color" data-slot="1" data-color="blue" aria-label="하늘 형광펜" aria-pressed="false"><i></i></button>
+        <button type="button" class="nt-t nt-col c-lavender" data-nt="color" data-slot="2" data-color="lavender" aria-label="연보라 형광펜" aria-pressed="false"><i></i></button>
+        <button type="button" class="nt-t nt-col c-pink" data-nt="color" data-slot="3" data-color="pink" aria-label="핑크 형광펜" aria-pressed="false"><i></i></button>
         <span class="nt-sep" aria-hidden="true"></span>
         <button type="button" class="nt-t nt-wt" id="nt-t-white" aria-label="화이트 펜" aria-pressed="false">
           <span class="nt-wt-ico" aria-hidden="true"></span>
@@ -178,11 +180,6 @@
         </div>
       </div>
       <div class="nt-sel" id="nt-sel" aria-hidden="true"></div>
-      <div class="nt-zoom" id="nt-zoom" role="group" aria-label="확대">
-        <button type="button" class="nt-zb" data-nt="zoom-out" aria-label="축소">−</button>
-        <button type="button" class="nt-zv" id="nt-zoom-val" data-nt="zoom-reset" aria-label="80%로">80%</button>
-        <button type="button" class="nt-zb" data-nt="zoom-in" aria-label="확대">+</button>
-      </div>
     </div>
 
     <div class="sky-art" aria-hidden="true">
@@ -892,6 +889,12 @@
     <i class="nt-pw-dot" id="nt-pen-wdot" aria-hidden="true"></i>
   </div>
 </div>
+
+<!-- ============ 노트 색상 꾹 누르기 팔레트 (2줄 + ＋ 직접 고르기) ============ -->
+<div class="nt-pop nt-pal-pop" id="nt-pal-pop" hidden>
+  <div class="nt-pal-row" id="nt-pal-row1" role="group" aria-label="연한 색"></div>
+  <div class="nt-pal-row" id="nt-pal-row2" role="group" aria-label="진한 색"></div>
+</div>
 <div id="nt-photo-box" class="nt-photo-box" hidden>
   <div class="nt-pb-bg" data-nt="photo-close"></div>
   <div class="nt-pb-card" role="dialog" aria-modal="true" aria-label="사진">
@@ -906,17 +909,21 @@
   <div class="nt-lp-acts"><button type="button" class="nt-glp-b del" id="nt-link-del" data-nt="link-del" hidden>삭제</button><button type="button" class="nt-glp-b" data-nt="link-cancel">취소</button><button type="button" class="nt-glp-b ok" data-nt="link-save">저장</button></div>
 </div>
 <div id="nt-paper-pop" class="nt-pop" hidden>
-  <div class="nt-pop-row" role="group" aria-label="속지">
+  <div class="nt-pop-row nt-pp-row" role="group" aria-label="속지">
     <button type="button" class="nt-pp-t" data-nt="paper" data-paper="lined" aria-label="줄공책"><i class="nt-pp-ico p-lined" aria-hidden="true"></i><b>줄</b></button>
     <button type="button" class="nt-pp-t" data-nt="paper" data-paper="dot" aria-label="도트"><i class="nt-pp-ico p-dot" aria-hidden="true"></i><b>도트</b></button>
     <button type="button" class="nt-pp-t" data-nt="paper" data-paper="grid" aria-label="모눈"><i class="nt-pp-ico p-grid" aria-hidden="true"></i><b>모눈</b></button>
     <button type="button" class="nt-pp-t" data-nt="paper" data-paper="plain" aria-label="무지"><i class="nt-pp-ico p-plain" aria-hidden="true"></i><b>무지</b></button>
+    <button type="button" class="nt-pp-t" data-nt="paper" data-paper="cornell" aria-label="코넬식"><i class="nt-pp-ico p-cornell" aria-hidden="true"></i><b>코넬식</b></button>
+    <button type="button" class="nt-pp-t" data-nt="paper" data-paper="grid4" aria-label="4칸"><i class="nt-pp-ico p-grid4" aria-hidden="true"></i><b>4칸</b></button>
+    <button type="button" class="nt-pp-t" data-nt="paper" data-paper="grid6" aria-label="6칸"><i class="nt-pp-ico p-grid6" aria-hidden="true"></i><b>6칸</b></button>
   </div>
   <div class="nt-pop-row nt-pop-colors" role="group" aria-label="종이색">
     <button type="button" class="nt-pp-c c-cream" data-nt="paper-color" data-pc="cream" aria-label="크림"></button>
     <button type="button" class="nt-pp-c c-sky" data-nt="paper-color" data-pc="sky" aria-label="연하늘"></button>
     <button type="button" class="nt-pp-c c-lavender" data-nt="paper-color" data-pc="lavender" aria-label="연보라"></button>
     <button type="button" class="nt-pp-c c-pink" data-nt="paper-color" data-pc="pink" aria-label="연핑크"></button>
+    <button type="button" class="nt-pp-c c-white" data-nt="paper-color" data-pc="white" aria-label="화이트"></button>
   </div>
 </div>
 <div id="nt-gloss-pop" class="nt-pop nt-gloss-pop" hidden>
@@ -942,12 +949,9 @@
       </div>
       <div class="ntd-filters" id="ntd-filters" role="group" aria-label="필터">
         <button type="button" class="ntd-f on" data-nt="filter" data-filter="all">전체</button>
-        <button type="button" class="ntd-quizmini" id="ntd-quiz" data-nt="quiz-open">문제풀기</button>
+        <button type="button" class="ntd-f ntd-quizmini" id="ntd-quiz" data-nt="quiz-open">문제</button>
+        <button type="button" class="ntd-f ntd-pdfmini" id="ntd-pdf" data-nt="pdf-open">PDF</button>
         <button type="button" class="ntd-f ntd-fstar" data-nt="filter" data-filter="star" aria-label="별표만">★</button>
-        <button type="button" class="ntd-dot c-yellow" data-nt="filter" data-filter="yellow" aria-label="노랑"></button>
-        <button type="button" class="ntd-dot c-blue" data-nt="filter" data-filter="blue" aria-label="하늘"></button>
-        <button type="button" class="ntd-dot c-lavender" data-nt="filter" data-filter="lavender" aria-label="연보라"></button>
-        <button type="button" class="ntd-dot c-pink" data-nt="filter" data-filter="pink" aria-label="핑크"></button>
         <button type="button" class="ntd-board-add" id="ntd-board-add" data-nt="board-add">＋ 게시판</button>
       </div>
     </div>
@@ -964,8 +968,10 @@
   </div>
 </div>
 
+<div id="nt-print" aria-hidden="true"></div>
+
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=290"></script>
-<script src="holding.js?v=164"></script>
+<script src="app.js?v=291"></script>
+<script src="holding.js?v=165"></script>
 </body>
 </html>
