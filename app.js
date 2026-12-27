@@ -24494,7 +24494,8 @@
     if (!ntDom || !ntDom.penPop || !ntDom.pen) return;
     if (ntDom.tPop && !ntDom.tPop.hidden) ntDom.tPop.hidden = true;
     var ui = ntUi();
-    var cur = ui.tool === 'pen' ? 'pen' : (ui.tool === 'highlighter' ? (ui.penMode || 'mask') : '');
+    /* v374 — 펜 도구가 아닌 상태에서 열면 마지막으로 쓰던 펜을 보여줘 색점 4개와 완료가 바로 보이게 */
+    var cur = ui.tool === 'pen' ? 'pen' : (ui.tool === 'highlighter' ? (ui.penMode || 'mask') : ((ui.lastPen && NT_PEN_ICONS[ui.lastPen]) ? ui.lastPen : 'mask'));
     Array.prototype.forEach.call(ntDom.penPop.querySelectorAll('[data-nt="penmode"]'), function (b) {
       var on = b.getAttribute('data-mode') === cur;
       b.classList.toggle('on', on);
@@ -24510,7 +24511,7 @@
   function ntPaintPenPopColors() {
     if (!ntDom || !ntDom.penPop || !ntDom.penColors) return;
     var ui = ntUi();
-    var curMode = ui.tool === 'pen' ? 'pen' : (ui.tool === 'highlighter' ? (ui.penMode || 'mask') : '');
+    var curMode = ui.tool === 'pen' ? 'pen' : (ui.tool === 'highlighter' ? (ui.penMode || 'mask') : ((ui.lastPen && NT_PEN_ICONS[ui.lastPen]) ? ui.lastPen : 'mask'));
     var show = !ntDom.penPop.hidden && (curMode === 'pen' || NT_PEN_COLORED_MODES.indexOf(curMode) >= 0);
     var colBox = document.getElementById('nt-pen-colors');
     var crow = document.getElementById('nt-pen-crow');
@@ -24520,7 +24521,10 @@
     var pal = curMode === 'pen' ? 'pen' : 'hl';
     var keys = ntPaletteKeys(pal);
     var cmap = ntPaletteMap(pal);
-    var curKey = ntActiveColor(ui);
+    var curKey;
+    if (ui.tool === 'pen' || ui.tool === 'highlighter') curKey = ntActiveColor(ui);
+    else if (curMode === 'pen') curKey = NT_PEN_COLOR_KEYS.indexOf(ui.penColor) >= 0 ? ui.penColor : 'black';
+    else curKey = (ui.penModeColors && NT_COLOR_KEYS.indexOf(ui.penModeColors[curMode]) >= 0) ? ui.penModeColors[curMode] : 'yellow';
     var nmMap = { yellow: '노랑', blue: '하늘', lavender: '연보라', pink: '핑크' };
     var modeNm = curMode === 'ul' ? '밑줄펜' : (curMode === 'wave' ? '물결펜' : (curMode === 'dashed' ? '점선펜' : '가림펜'));
     ntDom.penColors.forEach(function (b, i) {
@@ -24541,7 +24545,7 @@
     var dot = document.getElementById('nt-pen-wdot');
     if (dot) { var d = Math.max(4, Math.min(15, w + 2)); dot.style.width = d + 'px'; dot.style.height = d + 'px'; dot.style.background = (ntPaletteOf(ui) === 'pen') ? ntPenHex(ui.penColor) : ntHlHex(ui.hlColor); }
     /* v371/v374 — 기본 펜 전용: 굵기 + 보정(0~100%) 슬라이더. 밑줄·물결·점선·가림·의미는 단어에 적용되므로 숨김 */
-    var curMode = ui.tool === 'pen' ? 'pen' : (ui.tool === 'highlighter' ? (ui.penMode || 'mask') : '');
+    var curMode = ui.tool === 'pen' ? 'pen' : (ui.tool === 'highlighter' ? (ui.penMode || 'mask') : ((ui.lastPen && NT_PEN_ICONS[ui.lastPen]) ? ui.lastPen : 'pen'));
     if (ntDom && ntDom.penSliders) ntDom.penSliders.hidden = (curMode !== 'pen');
     var smv = Math.round(Math.max(0, Math.min(100, Number(ui.smooth))));
     if (!isFinite(smv)) smv = 70;
