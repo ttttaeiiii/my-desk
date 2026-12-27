@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=233">
+<link rel="stylesheet" href="app.css?v=234">
 </head>
 <body data-view="home">
 
@@ -85,7 +85,7 @@
       </div>
     </div>
 
-    <!-- ===== 노트 탭 — 몽실노트 (2026-12-27 · v370) ===== -->
+    <!-- ===== 노트 탭 — 몽실노트 (2026-12-27 · v371) ===== -->
     <div class="note-wing" id="note-wing">
       <div class="nt-shell">
         <section class="nt-card nt-pc-cream" id="nt-card" aria-label="노트">
@@ -180,6 +180,27 @@
         </div>
       </div>
       <div class="nt-sel" id="nt-sel" aria-hidden="true"></div>
+      <!-- v371 — 사진 선택 미니메뉴(자르기·정렬·삭제) · 8점 사각 크롭 오버레이 -->
+      <div class="nt-photo-menu" id="nt-photo-menu" hidden role="toolbar" aria-label="사진 도구">
+        <button type="button" class="nt-pm-b" data-nt="photo-crop" aria-label="자르기">자르기</button>
+        <button type="button" class="nt-pm-b nt-pm-alignbtn" data-nt="photo-align" aria-label="정렬"><span class="nt-pm-al" aria-hidden="true"></span>정렬</button>
+        <button type="button" class="nt-pm-b del" data-nt="photo-del-sel" aria-label="삭제">삭제</button>
+      </div>
+      <div class="nt-crop-layer" id="nt-crop-layer" hidden aria-hidden="true">
+        <div class="nt-crop-dim" id="nt-crop-dim">
+          <div class="nt-crop-sh" data-sh="t"></div>
+          <div class="nt-crop-sh" data-sh="b"></div>
+          <div class="nt-crop-sh" data-sh="l"></div>
+          <div class="nt-crop-sh" data-sh="r"></div>
+        </div>
+        <div class="nt-crop-rect" id="nt-crop-rect">
+          <i class="nt-crop-h" data-h="nw"></i><i class="nt-crop-h" data-h="n"></i><i class="nt-crop-h" data-h="ne"></i><i class="nt-crop-h" data-h="e"></i><i class="nt-crop-h" data-h="se"></i><i class="nt-crop-h" data-h="s"></i><i class="nt-crop-h" data-h="sw"></i><i class="nt-crop-h" data-h="w"></i>
+        </div>
+        <div class="nt-crop-bar" id="nt-crop-bar">
+          <button type="button" class="nt-crop-b" data-nt="crop-cancel">취소</button>
+          <button type="button" class="nt-crop-b ok" data-nt="crop-ok">완료</button>
+        </div>
+      </div>
     </div>
 
     <div class="sky-art" aria-hidden="true">
@@ -883,10 +904,27 @@
   <button type="button" class="nt-pm" data-nt="penmode" data-mode="ul"><i class="nt-pm-ico i-ul" aria-hidden="true"></i><b>밑줄</b></button>
   <button type="button" class="nt-pm" data-nt="penmode" data-mode="mask"><i class="nt-pm-ico i-mk" aria-hidden="true"></i><b>가림</b></button>
   <button type="button" class="nt-pm" data-nt="penmode" data-mode="gloss"><i class="nt-pm-ico i-gl" aria-hidden="true"></i><b>의미</b></button>
-  <div class="nt-pw-row">
-    <span class="nt-pw-lbl" aria-hidden="true">굵기</span>
-    <input type="range" id="nt-pen-width" min="1" max="12" step="1" value="3" aria-label="펜 굵기">
-    <i class="nt-pw-dot" id="nt-pen-wdot" aria-hidden="true"></i>
+  <div class="nt-pw-wrap" id="nt-pen-sliders">
+    <div class="nt-pw-row">
+      <span class="nt-pw-lbl" aria-hidden="true">굵기</span>
+      <input type="range" id="nt-pen-width" min="1" max="12" step="1" value="3" aria-label="펜 굵기">
+      <i class="nt-pw-dot" id="nt-pen-wdot" aria-hidden="true"></i>
+    </div>
+    <div class="nt-pw-row">
+      <span class="nt-pw-lbl" aria-hidden="true">보정</span>
+      <input type="range" id="nt-pen-smooth" min="0" max="100" step="5" value="70" aria-label="곡선 보정">
+      <i class="nt-pw-val" id="nt-pen-smooth-val" aria-hidden="true">70%</i>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 노트 글자 크기 팝업 (v371 · T 꾹 누르기) ============ -->
+<div class="nt-pop nt-fs-pop" id="nt-fs-pop" hidden>
+  <div class="nt-fs-head"><b class="nt-fs-val" id="nt-fs-val">15.5px</b></div>
+  <div class="nt-fs-row">
+    <button type="button" class="nt-fs-b" data-nt="fs-step" data-step="-1" aria-label="작게">−</button>
+    <input type="range" id="nt-fs-range" min="11" max="28" step="0.5" value="15.5" aria-label="글자 크기">
+    <button type="button" class="nt-fs-b" data-nt="fs-step" data-step="1" aria-label="크게">＋</button>
   </div>
 </div>
 
@@ -971,7 +1009,7 @@
 <div id="nt-print" aria-hidden="true"></div>
 
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=291"></script>
-<script src="holding.js?v=165"></script>
+<script src="app.js?v=292"></script>
+<script src="holding.js?v=166"></script>
 </body>
 </html>

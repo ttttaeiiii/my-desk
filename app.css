@@ -7239,12 +7239,13 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
 .nt-find-b:active{transform:scale(.94)}
 .nt-find-x{color:#c07a94}
 .nt-ed{
-  position:relative;flex:1 1 auto;min-height:280px;outline:none;font-size:15.5px;line-height:var(--nt-line-h,34px);
+  position:relative;flex:1 1 auto;min-height:280px;outline:none;font-size:var(--nt-fs,15.5px);line-height:var(--nt-line-h,34px);
   color:#3f364d;padding:10px 14px 30px;white-space:pre-wrap;word-break:break-word;
   background:transparent;
   user-select:text;-webkit-user-select:text;caret-color:#6d5a8a;
 }
-.nt-ed.nt-tool-highlighter,.nt-ed.nt-tool-whiteout,.nt-ed.nt-tool-eraser{user-select:none;-webkit-user-select:none;touch-action:none;cursor:crosshair}
+.nt-ed.nt-tool-highlighter{user-select:none;-webkit-user-select:none;touch-action:pan-y;cursor:crosshair}
+.nt-ed.nt-tool-whiteout,.nt-ed.nt-tool-eraser{user-select:none;-webkit-user-select:none;touch-action:none;cursor:crosshair}
 .nt-ed mark{border-radius:4px;padding:1px 0;color:inherit;background:transparent}
 .nt-ed mark.nt-hl{-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .nt-ed mark.nt-hl.nt-c-yellow{background:linear-gradient(180deg,transparent 16%,var(--nt-c,#fff36b) 16%,var(--nt-c,#fff36b) 88%,transparent 88%)}
@@ -7547,6 +7548,16 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
 .nt-ed mark.nt-gl{position:relative;background:transparent;color:inherit;border-bottom:1.6px dotted #e8708a;padding:0 1px 0 0;cursor:pointer}
 .nt-ed mark.nt-gl::after{content:'+';position:absolute;top:-.62em;right:-.42em;font-size:.62em;font-weight:900;color:#e2465f;line-height:1;pointer-events:none;background:rgba(255,255,255,.92);border-radius:50%;padding:0 .12em;box-shadow:0 0 0 1px rgba(226,70,95,.28)}
 .nt-ed mark.nt-gl mark{background:inherit}
+/* v371 — 무지·칸 속지(코넬식·4칸·6칸) 글자 박스 안에서도 형광·밑줄·가림·의미 색이 그대로 보이게 (기존엔 .nt-ed 전용이라 색이 안 먹혔음) */
+.nt-box mark{border-radius:4px;padding:1px 0;color:inherit;background:transparent}
+.nt-box mark.nt-hl{-webkit-box-decoration-break:clone;box-decoration-break:clone;background:linear-gradient(180deg,transparent 16%,var(--nt-c,#fff36b) 16%,var(--nt-c,#fff36b) 88%,transparent 88%)}
+.nt-box mark.nt-ul{-webkit-box-decoration-break:clone;box-decoration-break:clone;border-radius:0;background:linear-gradient(180deg,transparent calc(100% - 6px),var(--nt-c,#ffe93d) calc(100% - 6px),var(--nt-c,#ffe93d) calc(100% - 1px),transparent calc(100% - 1px))}
+.nt-box mark.nt-mk{border-radius:5px;padding:1px 1px;box-shadow:inset 0 0 0 1px rgba(76,67,86,.07);background:var(--nt-c,#fff36b)}
+.nt-box mark.nt-gl{position:relative;background:transparent;color:inherit;border-bottom:1.6px dotted #e8708a;padding:0 1px 0 0;cursor:pointer}
+.nt-box mark.nt-gl::after{content:'+';position:absolute;top:-.62em;right:-.42em;font-size:.62em;font-weight:900;color:#e2465f;line-height:1;pointer-events:none;background:rgba(255,255,255,.92);border-radius:50%;padding:0 .12em;box-shadow:0 0 0 1px rgba(226,70,95,.28)}
+.nt-box mark.nt-gl mark{background:inherit}
+.nt-paper.nt-masked .nt-box mark.nt-mk{color:transparent !important;-webkit-text-fill-color:transparent;text-shadow:none !important}
+.nt-paper.nt-masked .nt-box mark.nt-mk.nt-peek{color:inherit !important;-webkit-text-fill-color:initial}
 .nt-pen ul-on,.nt-pen.ul-on,.nt-pen.gl-on{background:linear-gradient(180deg,#ece3ff,#dcd0ff);border-color:#8f6ee0;box-shadow:0 0 0 2px rgba(143,110,224,.25)}
 .nt-pen.ul-on .nt-mask-badge,.nt-pen.gl-on .nt-mask-badge{display:block}
 .nt-pen.gl-on .nt-mask-badge{background:#ffe1e7;color:#c22c4a}
@@ -7600,7 +7611,12 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
 /* v370 — 하단 − 80% + 플로팅 컨트롤 삭제 → 제목 줄 ★ 옆 미니멀 80% 글자 (테두리·배경 없음, 톡 누르면 80% 초기화) */
 .nt-zoomval{flex:none;border:none;background:transparent;padding:3px 2px;min-width:32px;text-align:center;font:inherit;font-size:11.5px;font-weight:900;color:#a08fa8;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums;border-radius:8px;-webkit-tap-highlight-color:transparent}
 .nt-zoomval:active{background:#efe7ff;color:#6d5a8a}
-.nt-ed span.nt-photo,.nt-box span.nt-photo{display:block;position:relative;z-index:5;margin:8px 0;border-radius:14px;border:1.6px dashed #c9b8e8;background:#faf6ff center/cover no-repeat;min-height:70px;overflow:hidden;cursor:pointer;vertical-align:top}
+.nt-ed span.nt-photo,.nt-box span.nt-photo{display:block;position:relative;z-index:5;margin:8px 0;border-radius:14px;border:1.6px solid transparent;background:#faf6ff center/cover no-repeat;min-height:70px;overflow:hidden;cursor:pointer;vertical-align:top}
+.nt-ed span.nt-photo.nt-photo-sel,.nt-box span.nt-photo.nt-photo-sel{border:1.6px dashed #7c63d6;box-shadow:0 0 0 3px rgba(124,99,214,.14)}
+.note-wing.nt-cropping .nt-ed span.nt-photo.nt-photo-sel,.note-wing.nt-cropping .nt-box span.nt-photo.nt-photo-sel{border-color:transparent;box-shadow:none}
+.nt-ed span.nt-photo[data-al="center"],.nt-box span.nt-photo[data-al="center"]{margin-left:auto;margin-right:auto}
+.nt-ed span.nt-photo[data-al="right"],.nt-box span.nt-photo[data-al="right"]{margin-left:auto;margin-right:0}
+.nt-ed span.nt-photo[data-al="left"],.nt-box span.nt-photo[data-al="left"]{margin-left:0;margin-right:auto}
 .nt-ed span.nt-photo img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;border-radius:12px}
 .nt-ed span.nt-photo.ph-miss::before{content:'🖼';position:absolute;inset:0;display:grid;place-items:center;font-size:22px;color:#b9a7c9;background:repeating-linear-gradient(135deg,#faf6ff 0 10px,#f3edfc 10px 20px)}
 .nt-ed.nt-tool-highlighter span.nt-photo,.nt-ed.nt-tool-whiteout span.nt-photo,.nt-ed.nt-tool-eraser span.nt-photo{cursor:pointer;pointer-events:auto}
@@ -7646,16 +7662,58 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
 /* =========================================================
    2026-12-27 — 사진 크기 조절 핸들 · 사진 위 낙서 캔버스 · 펜 굵기
    ========================================================= */
-.nt-ed span.nt-photo{padding:0;background-color:#f7f2ff}
-.nt-ed span.nt-photo .nt-photo-cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;z-index:2}
-.nt-ed span.nt-photo .nt-photo-hd{position:absolute;right:4px;bottom:4px;width:22px;height:22px;border-radius:8px;background:rgba(255,253,251,.95);border:1.8px solid #7a5fd0;box-shadow:0 1.5px 0 #7a5fd0;z-index:3;touch-action:none;cursor:nwse-resize}
-.nt-ed span.nt-photo .nt-photo-hd::before{content:'';position:absolute;inset:5px;border-right:2px solid #7a5fd0;border-bottom:2px solid #7a5fd0;border-radius:0 0 3px 0}
+.nt-ed span.nt-photo,.nt-box span.nt-photo{padding:0;background-color:#f7f2ff}
+.nt-ed span.nt-photo .nt-photo-cv,.nt-box span.nt-photo .nt-photo-cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;z-index:2}
+.nt-ed span.nt-photo .nt-photo-hd,.nt-box span.nt-photo .nt-photo-hd{position:absolute;right:4px;bottom:4px;width:22px;height:22px;border-radius:8px;background:rgba(255,253,251,.95);border:1.8px solid #7a5fd0;box-shadow:0 1.5px 0 #7a5fd0;z-index:3;touch-action:none;cursor:nwse-resize;display:none}
+.nt-ed span.nt-photo.nt-photo-sel .nt-photo-hd,.nt-box span.nt-photo.nt-photo-sel .nt-photo-hd{display:block}
+.note-wing.nt-cropping .nt-photo-hd{display:none!important}
+.nt-ed span.nt-photo .nt-photo-hd::before,.nt-box span.nt-photo .nt-photo-hd::before{content:'';position:absolute;inset:5px;border-right:2px solid #7a5fd0;border-bottom:2px solid #7a5fd0;border-radius:0 0 3px 0}
 .nt-ed.nt-tool-whiteout span.nt-photo .nt-photo-cv,.nt-ed.nt-tool-highlighter.nt-pen-gloss span.nt-photo .nt-photo-cv,.nt-ed.nt-tool-highlighter.nt-pen-ul span.nt-photo .nt-photo-cv{pointer-events:none}
 .nt-ed.nt-tool-eraser span.nt-photo .nt-photo-cv{pointer-events:auto}
+/* v371 — 사진 선택 미니메뉴(자르기·정렬·삭제) · 8점 사각 크롭 오버레이 */
+.nt-photo-menu{position:fixed;z-index:12350;display:flex;align-items:center;gap:1px;padding:3px;border-radius:14px;background:linear-gradient(180deg,#fffdfb,#f6f1ff);border:2px solid #b7a5d8;box-shadow:0 3px 0 #b7a5d8,0 10px 24px rgba(80,60,120,.22);white-space:nowrap}
+.nt-photo-menu[hidden]{display:none}
+.nt-pm-b{display:inline-flex;align-items:center;gap:3px;height:32px;padding:0 11px;border:none;border-radius:10px;background:transparent;font:inherit;font-size:12.5px;font-weight:900;color:#4c4356;line-height:1;-webkit-tap-highlight-color:transparent;cursor:pointer}
+.nt-pm-b:active{background:#efe7ff}
+.nt-pm-b.del{color:#c2476b}
+.nt-pm-al{display:inline-flex;width:15px;height:15px}
+.nt-pm-al svg{width:15px;height:15px;display:block}
+.nt-crop-layer{position:fixed;inset:0;z-index:12400;pointer-events:none}
+.nt-crop-layer[hidden]{display:none}
+.nt-crop-dim{position:absolute;overflow:hidden;border-radius:12px;pointer-events:auto;touch-action:none}
+.nt-crop-sh{position:absolute;display:block;background:rgba(32,24,50,.5);pointer-events:auto}
+.nt-crop-rect{position:absolute;border:1.8px solid #fff;border-radius:2px;box-shadow:0 0 0 1px rgba(30,40,90,.28);pointer-events:none;touch-action:none}
+.nt-crop-h{position:absolute;display:block;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:transparent;pointer-events:auto;touch-action:none}
+.nt-crop-h::after{content:'';position:absolute;left:50%;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:#4a7be0;border:2px solid #fff;box-shadow:0 1px 3px rgba(20,30,80,.4)}
+.nt-crop-h[data-h="nw"]{left:0;top:0}
+.nt-crop-h[data-h="n"]{left:50%;top:0}
+.nt-crop-h[data-h="ne"]{left:100%;top:0}
+.nt-crop-h[data-h="e"]{left:100%;top:50%}
+.nt-crop-h[data-h="se"]{left:100%;top:100%}
+.nt-crop-h[data-h="s"]{left:50%;top:100%}
+.nt-crop-h[data-h="sw"]{left:0;top:100%}
+.nt-crop-h[data-h="w"]{left:0;top:50%}
+.nt-crop-bar{position:absolute;display:flex;gap:5px;padding:3px;border-radius:14px;background:linear-gradient(180deg,#fffdfb,#f6f1ff);border:2px solid #b7a5d8;box-shadow:0 3px 0 #b7a5d8,0 8px 20px rgba(80,60,120,.22);pointer-events:auto;white-space:nowrap}
+.nt-crop-b{height:30px;padding:0 14px;border:none;border-radius:10px;background:transparent;font:inherit;font-size:12.5px;font-weight:900;color:#5a4d6b;line-height:1;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.nt-crop-b.ok{background:#7c63d6;color:#fff;box-shadow:0 2px 0 #5b46a8}
+.nt-crop-b:active{transform:translateY(1px)}
+/* v371 — T 꾹 누르기 글자 크기 팝업 */
+.nt-fs-pop{padding:9px 11px 10px;min-width:236px}
+.nt-fs-head{display:flex;justify-content:center;margin-bottom:3px}
+.nt-fs-val{font-size:12.5px;font-weight:900;color:#533d84;font-variant-numeric:tabular-nums}
+.nt-fs-row{display:flex;align-items:center;gap:7px}
+.nt-fs-b{flex:none;width:30px;height:30px;border-radius:10px;border:1.6px solid #d3c5ea;background:#fffdfb;box-shadow:0 1.5px 0 #d3c5ea;font-size:16px;font-weight:900;color:#5a4585;line-height:1;padding:0}
+.nt-fs-b:active{transform:translateY(1px);box-shadow:none}
+#nt-fs-range{flex:1 1 auto;min-width:120px;accent-color:#8f6ee0;height:22px}
+.nt-ed span.nt-fs,.nt-box span.nt-fs{display:inline}
 .nt-pen-pop{flex-wrap:wrap;max-width:min(340px,calc(100vw - 16px))}
-.nt-pw-row{flex:1 0 100%;display:flex;align-items:center;gap:7px;padding:6px 6px 2px;margin-top:2px;border-top:1px solid #ece4f6}
+.nt-pw-wrap{flex:1 0 100%;display:flex;flex-direction:column;width:100%}
+.nt-pw-wrap[hidden]{display:none}
+.nt-pw-row{flex:0 0 auto;width:100%;box-sizing:border-box;display:flex;align-items:center;gap:7px;padding:6px 6px 2px;margin-top:2px;border-top:1px solid #ece4f6}
 .nt-pw-lbl{font-size:10.5px;font-weight:900;color:#7a6a8a;flex:none}
 #nt-pen-width{flex:1 1 auto;min-width:80px;accent-color:#8f6ee0;height:18px}
+#nt-pen-smooth{flex:1 1 auto;min-width:80px;accent-color:#8f6ee0;height:18px}
+.nt-pw-val{flex:none;min-width:32px;text-align:right;font-size:10.5px;font-weight:900;color:#7a6a8a;font-variant-numeric:tabular-nums}
 .nt-pw-dot{flex:none;width:6px;height:6px;border-radius:50%;background:#4c4356;display:block}
 
 /* =========================================================
@@ -7705,7 +7763,7 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
 .nt-box.nt-cbox:focus{background:rgba(255,255,255,.34);box-shadow:inset 0 0 0 1.6px rgba(143,110,224,.42)}
 .nt-paper.nt-paper-cornell .nt-box.nt-cbox[data-cell="0"]{font-size:17px;font-weight:800}
 .nt-card.nt-cellpaper .nt-align-bar{display:none!important}
-.nt-box{position:absolute;max-width:86%;min-width:30px;min-height:34px;line-height:var(--nt-line-h,34px);font-size:15.5px;color:#3f364d;padding:0 4px;white-space:pre-wrap;word-break:break-word;outline:none;border-radius:8px}
+.nt-box{position:absolute;max-width:86%;min-width:30px;min-height:34px;line-height:var(--nt-line-h,34px);font-size:var(--nt-fs,15.5px);color:#3f364d;padding:0 4px;white-space:pre-wrap;word-break:break-word;outline:none;border-radius:8px}
 .nt-box[contenteditable="true"]{pointer-events:auto}
 .nt-paper.nt-tool-highlighter .nt-box,.nt-paper.nt-tool-whiteout .nt-box{pointer-events:auto}
 .nt-box:focus{background:rgba(255,255,255,.38);box-shadow:0 0 0 1.5px rgba(143,110,224,.34)}
@@ -7901,10 +7959,30 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
 
 @media print{
   @page{size:A4 portrait;margin:14mm 14mm}
-  html,body{background:#ffffff !important;margin:0 !important;padding:0 !important;height:auto !important;overflow:visible !important}
-  body.nt-printing > *:not(#nt-print){display:none !important}
-  body.nt-printing #nt-print{display:block !important;width:100%;max-width:none;margin:0 auto;background:#ffffff !important;color:#1b1826 !important;font-size:10.5pt;line-height:1.6}
-  #nt-print .nt-print-page{page-break-before:always;break-before:page;background:#ffffff !important;margin:0;padding:0}
+  html,body{background:#ffffff !important;margin:0 !important;padding:0 !important;height:auto !important;overflow:visible !important;width:auto !important;min-width:0 !important}
+  /* v371 — 안드로이드 크롬/삼성 인터넷 인쇄 스풀러는 nt-printing 클래스 없이/비동기로 찍기도 해서
+     #nt-print 내용이 있으면 클래스와 무관하게 앱 전체를 무조건 숨기고 #nt-print만 보여요 */
+  body.nt-printing > *:not(#nt-print),
+  body.nt-has-print > *:not(#nt-print){display:none !important}
+  body:has(> #nt-print:not(:empty)) > *:not(#nt-print){display:none !important}
+  #nt-print{display:block !important;width:100%;max-width:none;margin:0 auto;background:#ffffff !important;color:#1b1826 !important;font-size:10.5pt;line-height:1.6}
+  /* 앱 껍데기·상단탭·상태바·헤더 도구·정렬바·하단 펜바·팝업·스크롤/핸들은 일반 Ctrl+P 인쇄에서도 항상 숨김 */
+  #kk-topbar,.kk-topbar,.top-menu-btn,.ow-ctrls,.wing-bar,
+  #kk-lock,.kk-lock,.sheet-wrap,.kk-drawer,.kk-pop,.nt-pop,.nt-photo-menu,.nt-crop-layer,.nt-photo-box,
+  #nt-tools,.nt-tools,.nt-hrow,.nt-align-bar,.nt-find,.nt-title-row .nt-zoomval,#nt-star,.nt-sel,
+  #toast,.toast,.kk-confirm,.gsearch,.trend-pop,.ch-pop,.clk-alarm,.tme-pop,.kk-store-pop,
+  .sky-art,.sky,.office-wing,.nt-erase-pop,.nt-stamp-bar,.nt-photo-hd,.nt-guide{display:none !important}
+  /* 일반 인쇄 대비: 노트 카드 틀만 남기고 스크롤·스케일·그림자를 벗겨 순수 종이로 */
+  .note-wing{display:block !important;position:static !important;height:auto !important;min-height:0 !important;padding:0 !important}
+  .nt-shell{display:block !important;overflow:visible !important;padding:0 !important;height:auto !important;max-height:none !important}
+  .nt-card{display:block !important;max-width:none !important;height:auto !important;overflow:visible !important;box-shadow:none !important;border:none !important;background:#fff !important;padding:5mm 4mm !important;backdrop-filter:none !important}
+  .nt-title-row{display:block !important;border:none !important;padding:0 !important;margin:0 !important}
+  .nt-title{border:none !important;background:transparent !important;font-size:15pt !important;font-weight:800 !important;color:#1b1826 !important;padding:0 0 2mm !important;border-bottom:1px solid #cfc6e0 !important;height:auto !important;width:100% !important;box-sizing:border-box !important}
+  .nt-body{display:block !important;overflow:visible !important;height:auto !important;max-height:none !important;touch-action:auto !important;padding:0 !important;position:static !important}
+  .nt-stage{display:block !important;width:auto !important;height:auto !important;margin:0 !important;overflow:visible !important;position:static !important}
+  .nt-paper{position:relative !important;transform:none !important;left:0 !important;top:0 !important;width:auto !important;min-height:0 !important;border:none !important;border-radius:0 !important;box-shadow:none !important;background:#fff !important;background-image:none !important}
+  .nt-ed span.nt-photo,.nt-box span.nt-photo{border-color:transparent !important;box-shadow:none !important}
+  #nt-print .nt-print-page{page-break-before:always;break-before:page;background:#ffffff !important;margin:0 auto;padding:5mm 6mm;width:100%;box-sizing:border-box;border:1px solid #dcd5ea;border-radius:3mm}
   #nt-print .nt-print-page:first-child{page-break-before:auto;break-before:auto}
   #nt-print .nt-print-title{font-size:15pt;font-weight:800;line-height:1.3;margin:0 0 4mm;padding:0 0 2mm;border-bottom:1px solid #cfc6e0;color:#1b1826;break-after:avoid;page-break-after:avoid}
   #nt-print .nt-print-paper{position:relative;width:100%;max-width:none;margin:0 auto;background:#ffffff !important;background-image:none !important;border:none !important;box-shadow:none !important;min-height:0;color:#1b1826}
@@ -7942,6 +8020,9 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
   #nt-print span.nt-ink.nt-i-green{color:var(--nt-c,#16a34a)}
   #nt-print span.nt-ink.nt-i-black{color:var(--nt-c,#1f2937)}
   #nt-print span.nt-photo{display:block;position:relative;margin:2.5mm 0;border:1px solid #d9d3e8;border-radius:2mm;overflow:hidden;break-inside:avoid;page-break-inside:avoid;background:#fff}
+  #nt-print span.nt-photo[data-al="center"]{margin-left:auto;margin-right:auto}
+  #nt-print span.nt-photo[data-al="right"]{margin-left:auto;margin-right:0}
+  #nt-print span.nt-photo[data-al="left"]{margin-left:0;margin-right:auto}
   #nt-print span.nt-photo img{display:block;width:100%;height:100%;object-fit:cover}
   #nt-print .nt-stamp{position:absolute;display:block;pointer-events:none;break-inside:avoid;page-break-inside:avoid}
   #nt-print .nt-stamp svg{display:block;width:100%;height:100%;overflow:visible}
