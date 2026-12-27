@@ -2314,8 +2314,9 @@
   }
 
   /* =========================================================
-     2026-12-23 — 하우스 > 데일리 > 목표(구슬) · 운세(사주·뽑기)
-     · state.bucketGoals : 목표 구슬 목록 (제목·아이콘·목표치·모은 별·구슬 위치)
+     2026-12-23 — 하우스 > 데일리 > 버킷리스트(구 목표) · 운세(사주·뽑기)
+     · 2026-12-28 v376 — 목표 구슬 → 버킷리스트 체크리스트 (state.bucketGoals 키·기존 항목 보존)
+     · state.bucketGoals : 버킷리스트 (제목·완료 done·접힘 doneOpen · 예전 필드도 보존)
      · state.fortuneDraw : 오늘의 운세 뽑기 카드 4장 (날짜별 캐시 · 좋은 2 / 주의 2)
      ========================================================= */
   var GOAL_ICON_COLORS = { k: '#4c4356', w: '#ffffff', Y: '#ffd65c', P: '#ff9dbb', r: '#ef6f96', G: '#8ed6a6', g: '#5aa974' };
@@ -2485,11 +2486,6 @@
     if (Object.prototype.hasOwnProperty.call(GOAL_ICON_ALIAS, k)) return GOAL_ICON_ALIAS[k];
     return '';
   }
-  var goalSelId = '';
-  var goalPhys = null;
-  var goalMotionPerm = '';
-  var goalMotionBound = false;
-  var goalLastShakeAt = 0;
   var bucketMigratedNow = false;
 
   function goalPixelSvg(icon) {
@@ -2535,16 +2531,30 @@
     return 'bg-' + nowMs().toString(36) + '-' + Math.floor(Math.random() * 46656).toString(36);
   }
   function defaultBucketGoals() {
-    return { v: 1, seeded: false, items: [] };
+    return { v: 2, seeded: false, doneOpen: true, items: [] };
+  }
+  /* 예전 구슬 목표의 완료 여부(모은 별 = 목표치)와 새 체크(done)를 함께 읽어요 */
+  function bklDoneOf(it) {
+    if (!it || typeof it !== 'object') return false;
+    if (typeof it.done === 'boolean') return it.done;
+    if (it.done === 1 || it.done === '1' || it.done === 'true') return true;
+    var target = Math.max(1, Number(it.target) || 1);
+    var current = Number(it.current) || 0;
+    return current >= target && current > 0;
+  }
+  function bklNormTitle(s) {
+    return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 60);
   }
   function normalizeBucketGoals(src) {
     var out = defaultBucketGoals();
     if (!src || typeof src !== 'object') return out;
     out.seeded = !!src.seeded;
-    var arr = Array.isArray(src.items) ? src.items : [];
-    arr.forEach(function (it, i) {
+    out.doneOpen = src.doneOpen !== false;
+    var arr = Array.isArray(src.items) ? src.items : (Array.isArray(src) ? src : []);
+    arr.forEach(function (raw, i) {
+      var it = (typeof raw === 'string') ? { title: raw } : raw;
       if (!it || typeof it !== 'object') return;
-      var title = String(it.title || '').replace(/\s+/g, ' ').trim().slice(0, 32);
+      var title = bklNormTitle(it.title || it.text || it.name || '');
       if (!title) return;
       var target = Math.round(Number(it.target));
       if (!isFinite(target) || target < 1) target = 1;
@@ -2552,25 +2562,27 @@
       var current = Math.round(Number(it.current));
       if (!isFinite(current) || current < 0) current = 0;
       if (current > target) current = target;
-      /* 예전 별똥별(shoot)·해(sun) 아이콘도 새 아이콘(왕관·꽃)으로 바꿔 저장해요 */
-      var icon = goalIconKey(it.icon) || goalIconAuto(title);
+      var done = bklDoneOf(it);
+      if (done) current = target;
       out.items.push({
         id: (typeof it.id === 'string' && it.id) ? it.id : ('bg-' + i + '-' + nowMs().toString(36)),
         title: title,
+        done: done,
         note: typeof it.note === 'string' ? it.note.replace(/\s+/g, ' ').trim().slice(0, 120) : '',
-        icon: icon,
+        icon: typeof it.icon === 'string' ? (goalIconKey(it.icon) || it.icon) : '',
         target: target,
         current: current,
         jx: Math.round(goalClamp(it.jx, -160, 160)),
         jy: Math.round(goalClamp(it.jy, -90, 90)),
         rot: Math.round(goalClamp(it.rot, -24, 24) * 10) / 10,
-        created: Number(it.created) || 0
+        created: Number(it.created) || 0,
+        doneAt: Number(it.doneAt) || 0
       });
     });
-    if (out.items.length > 40) out.items = out.items.slice(0, 40);
+    if (out.items.length > 500) out.items = out.items.slice(0, 500);
     return out;
   }
-  /* 예전 '목표' 칸(목표 여섯 칸 · 100일 타임라인)을 구슬 목표로 한 번만 옮겨요.
+  /* 예전 '목표' 칸(목표 여섯 칸 · 100일 타임라인)을 버킷리스트로 한 번만 옮겨요.
      state.challenge 원본은 그대로 두어 기록을 잃지 않아요. */
   function migrateChallengeToBucket(base) {
     var ch = base.challenge;
@@ -2580,17 +2592,18 @@
     var have = {};
     bg.items.forEach(function (it) { have[String(it.title || '').replace(/\s+/g, '').toLowerCase()] = true; });
     function pushGoal(title, note, target, current) {
-      title = String(title || '').replace(/\s+/g, ' ').trim().slice(0, 32);
+      title = bklNormTitle(title);
       if (!title) return;
       var key = title.replace(/\s+/g, '').toLowerCase();
       if (have[key]) return;
-      if (bg.items.length >= 40) return;
+      if (bg.items.length >= 200) return;
       have[key] = true;
+      var done = current >= target && current > 0;
       bg.items.push({
-        id: goalNewId(), title: title, note: String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120),
-        icon: goalIconAuto(title), target: target, current: current,
-        jx: Math.round((Math.random() * 2 - 1) * 12), jy: Math.round((Math.random() * 2 - 1) * 8),
-        rot: Math.round((Math.random() * 2 - 1) * 4 * 10) / 10, created: nowMs()
+        id: goalNewId(), title: title, done: done,
+        note: String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+        icon: goalIconAuto(title), target: target, current: done ? target : current,
+        jx: 0, jy: 0, rot: 0, created: nowMs(), doneAt: 0
       });
     }
     (Array.isArray(ch.goals) ? ch.goals : []).forEach(function (g) {
@@ -2614,354 +2627,210 @@
     });
   }
 
-  function goalPctOf(it) {
-    var t = Math.max(1, Number(it.target) || 1);
-    var c = Math.max(0, Math.min(t, Number(it.current) || 0));
-    return Math.round(c / t * 100);
+  /* ---- 버킷리스트 (2026-12-28 v376): 입력창 → 검색창 → 미완료 목록 → 맨 아래 완료 접이식 ---- */
+  var BKL_MAX = 200;
+  var bklQuery = '';
+  var bklEditId = '';
+
+  function bklItems() {
+    if (!state.bucketGoals || !Array.isArray(state.bucketGoals.items)) state.bucketGoals = defaultBucketGoals();
+    return state.bucketGoals.items;
   }
-  function goalOverallPct(items) {
-    if (!items.length) return 0;
-    var sum = 0;
-    items.forEach(function (it) { sum += goalPctOf(it); });
-    return Math.round(sum / items.length);
+  function bklFind(id) {
+    var it = null;
+    bklItems().forEach(function (x) { if (x && x.id === id) it = x; });
+    return it;
+  }
+  function bklQText(t) {
+    return String(t == null ? '' : t).toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+  function bklRowHtml(it, isDone) {
+    var editing = !!(bklEditId && bklEditId === it.id);
+    var h = '<div class="bkl-row' + (isDone ? ' done' : '') + '" data-goal-id="' + esc(it.id) + '" data-q="' + esc(bklQText(it.title)) + '">';
+    h += '<label class="bkl-chkwrap">'
+      + '<input type="checkbox" class="bkl-chk" data-id="' + esc(it.id) + '"' + (isDone ? ' checked' : '') + ' aria-label="' + esc(it.title) + ' 완료">'
+      + '<span class="bkl-box" aria-hidden="true"></span></label>';
+    if (editing) {
+      h += '<input type="text" class="bkl-editin" data-id="' + esc(it.id) + '" maxlength="60" value="' + esc(it.title) + '" aria-label="버킷리스트 고치기" autocomplete="off" spellcheck="false">';
+    } else {
+      h += '<button type="button" class="bkl-text" data-act="goal-edit" data-id="' + esc(it.id) + '">' + esc(it.title) + '</button>'
+        + '<span class="bkl-acts">'
+        + '<button type="button" class="bkl-ic bkl-edit" data-act="goal-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.title) + ' 고치기">✎</button>'
+        + '<button type="button" class="bkl-ic bkl-del" data-act="goal-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.title) + ' 지우기">×</button>'
+        + '</span>';
+    }
+    h += '</div>';
+    return h;
   }
   function goalTabInnerHtml() {
-    var bg = state.bucketGoals;
-    if (!bg || !Array.isArray(bg.items)) bg = state.bucketGoals = defaultBucketGoals();
-    var items = bg.items;
-    var ov = goalOverallPct(items);
-    var sumCur = 0, sumTar = 0;
-    items.forEach(function (it) { sumCur += Number(it.current) || 0; sumTar += Math.max(1, Number(it.target) || 1); });
-    var html = '';
-    html += '<div class="goal-top">';
-    html += '<div class="goal-ov"><span class="goal-ov-pill">전체 <b>' + ov + '%</b></span>'
-      + '<div class="goal-ov-bar" role="progressbar" aria-label="전체 목표 달성" aria-valuenow="' + ov + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + ov + '%"></i></div></div>';
-    html += '<button type="button" class="goal-shake-btn" data-act="goal-shake" aria-label="구슬 흔들기">'
-      + '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true" focusable="false">'
-      + '<rect x="2" y="5" width="2" height="7" fill="#4c4356"/><rect x="12" y="4" width="2" height="7" fill="#4c4356"/>'
-      + '<rect x="5" y="2" width="2" height="2" fill="#8a6fb8"/><rect x="9" y="11" width="2" height="2" fill="#8a6fb8"/>'
-      + '<rect x="6" y="6" width="4" height="4" fill="#ff8fb3"/><rect x="5" y="7" width="6" height="2" fill="#ffb3cd"/>'
-      + '</svg><b>흔들기</b></button>';
-    html += '</div>';
-
-    html += '<section class="goal-jar' + (items.length ? '' : ' empty') + '" id="goal-jar" aria-label="목표 구슬">';
-    if (!items.length) {
-      html += '<div class="goal-jar-empty"><span class="goal-jar-circle" aria-hidden="true">＋</span><b>아직 구슬이 없어요</b></div>';
+    var items = bklItems();
+    var pending = [], done = [];
+    items.forEach(function (it) { if (bklDoneOf(it)) done.push(it); else pending.push(it); });
+    var open = state.bucketGoals.doneOpen !== false;
+    var html = '<div class="bkl-wrap">';
+    html += '<div class="bkl-addrow">'
+      + '<input type="text" id="goal-input" class="bkl-input" maxlength="60" placeholder="2027년 버킷리스트" aria-label="버킷리스트 항목" autocomplete="off" spellcheck="false">'
+      + '<button type="button" class="bkl-add" data-act="goal-add">추가</button></div>';
+    html += '<div class="bkl-searchrow">'
+      + '<input type="text" id="goal-search" class="bkl-search" maxlength="40" placeholder="검색" aria-label="버킷리스트 검색" autocomplete="off" spellcheck="false" value="' + esc(bklQuery) + '">'
+      + '<button type="button" class="bkl-clear' + (bklQuery ? ' show' : '') + '" data-act="goal-search-clear" aria-label="검색어 지우기">×</button></div>';
+    if (pending.length) {
+      html += '<section class="bkl-list" id="goal-pending" aria-label="버킷리스트">';
+      pending.forEach(function (it) { html += bklRowHtml(it, false); });
+      html += '</section>';
     }
-    items.forEach(function (it) {
-      var def = GOAL_ICON_DEFS[it.icon] || GOAL_ICON_DEFS.star;
-      var sel = (it.id === goalSelId) ? ' sel' : '';
-      html += '<button type="button" class="goal-marble' + sel + '" data-act="goal-pick" data-id="' + esc(it.id) + '"'
-        + ' style="--orb-a:' + def.a + ';--orb-b:' + def.b + ';--jx:' + (Number(it.jx) || 0) + 'px;--jy:' + (Number(it.jy) || 0) + 'px;--rot:' + (Number(it.rot) || 0) + 'deg"'
-        + ' aria-label="' + esc(it.title) + ' 목표 구슬">'
-        + '<span class="gm-orb"><span class="gm-icon">' + goalPixelSvg(it.icon) + '</span></span>'
-        + '<span class="gm-pill">' + esc(it.title) + '</span></button>';
-    });
-    html += '</section>';
-
-    html += '<div class="goal-addrow">'
-      + '<input type="text" id="goal-input" class="goal-input" maxlength="30" placeholder="이루고 싶은 꿈 / 목표" aria-label="이루고 싶은 꿈 목표" autocomplete="off" spellcheck="false">'
-      + '<button type="button" class="goal-drop" data-act="goal-add">퐁당</button></div>';
-
-    if (items.length) {
-      html += '<section class="goal-stars" aria-label="목표">';
-      html += '<div class="goal-stars-head"><h3>목표</h3><span class="goal-stars-sum">별 <b>' + sumCur + '</b>/' + sumTar + '</span></div>';
-      html += '<div class="goal-rows" id="goal-rows">';
-      items.forEach(function (it) {
-        var pct = goalPctOf(it);
-        var done = pct >= 100;
-        var def = GOAL_ICON_DEFS[it.icon] || GOAL_ICON_DEFS.star;
-        html += '<article class="goal-row' + (done ? ' done' : '') + (it.id === goalSelId ? ' sel' : '') + '" data-goal-row="' + esc(it.id) + '">';
-        /* 2026-12-23 — 제목 줄 오른쪽에 ✓·✎·✕ 버튼, 진행바 옆에는 % 표시 */
-        html += '<div class="gr-top"><span class="gr-ico" style="--orb-a:' + def.a + ';--orb-b:' + def.b + '">' + goalPixelSvg(it.icon) + '</span>'
-          + '<b class="gr-title">' + esc(it.title) + '</b>'
-          + '<span class="gr-acts">'
-          + (it.target > 1
-            ? '<button type="button" class="gr-plus' + (done ? ' done' : '') + '" data-act="goal-inc" data-id="' + esc(it.id) + '" aria-label="' + esc(it.title) + ' 별 하나 더">' + (done ? '✓' : '+1') + '</button>'
-            : '<button type="button" class="gr-plus chk' + (done ? ' done' : '') + '" data-act="goal-inc" data-id="' + esc(it.id) + '" aria-pressed="' + (done ? 'true' : 'false') + '" aria-label="' + esc(it.title) + ' 달성 체크">✓</button>')
-          + '<button type="button" class="gr-edit" data-act="goal-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.title) + ' 고치기">✎</button>'
-          + '<button type="button" class="gr-del" data-act="goal-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.title) + ' 지우기">✕</button>'
-          + '</span></div>';
-        html += '<div class="gr-mid"><div class="gr-bar" role="progressbar" aria-label="' + esc(it.title) + ' 달성률" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><i style="width:' + pct + '%"></i></div>'
-          + '<span class="gr-count gr-pctnum' + (done ? ' full' : '') + '">' + pct + '%</span></div>';
-        html += '</article>';
-      });
+    if (done.length) {
+      html += '<section class="bkl-done-sec' + (open ? '' : ' closed') + '" id="goal-done-sec">';
+      html += '<button type="button" class="bkl-done-head" data-act="goal-done-toggle" aria-expanded="' + (open ? 'true' : 'false') + '">'
+        + '<span class="bkl-done-t">완료 <b>' + done.length + '</b></span>'
+        + '<span class="bkl-chev" aria-hidden="true">▾</span></button>';
+      html += '<div class="bkl-done-body">';
+      done.forEach(function (it) { html += bklRowHtml(it, true); });
       html += '</div></section>';
     }
+    html += '<div class="bkl-none" id="goal-none" hidden>검색 결과가 없어요</div>';
+    html += '</div>';
     return html;
   }
 
-  function goalAfterRender() {
-    goalMotionInit();
-  }
-  function goalMotionInit() {
-    if (goalMotionBound) return;
-    goalMotionBound = true;
-    try {
-      window.addEventListener('devicemotion', function (e) {
-        if (kkPopKind !== 'goal') return;
-        var acc = e && e.accelerationIncludingGravity;
-        if (!acc) return;
-        var x = Number(acc.x) || 0, y = Number(acc.y) || 0, z = Number(acc.z) || 0;
-        var mag = Math.sqrt(x * x + y * y + z * z);
-        if (mag < 20) return;
-        var now = nowMs();
-        if (now - goalLastShakeAt < 1400) return;
-        goalLastShakeAt = now;
-        goalShake();
-      });
-    } catch (e) { /* 무시 */ }
-  }
-  function goalRequestMotion() {
-    try {
-      if (window.DeviceMotionEvent && typeof window.DeviceMotionEvent.requestPermission === 'function' && goalMotionPerm !== 'granted') {
-        window.DeviceMotionEvent.requestPermission().then(function (res) {
-          goalMotionPerm = res === 'granted' ? 'granted' : 'denied';
-        }).catch(function () { goalMotionPerm = 'denied'; });
+  function bklApplyFilter() {
+    var wrap = document.querySelector('.bkl-wrap');
+    if (!wrap) return;
+    var q = bklQText(bklQuery);
+    var rows = Array.prototype.slice.call(wrap.querySelectorAll('.bkl-row'));
+    var shown = 0, shownDone = 0, shownPend = 0;
+    rows.forEach(function (r) {
+      var hit = !q || String(r.getAttribute('data-q') || '').indexOf(q) !== -1;
+      if (hit) {
+        r.removeAttribute('hidden');
+        shown++;
+        if (r.classList.contains('done')) shownDone++; else shownPend++;
+      } else {
+        r.setAttribute('hidden', '');
       }
-    } catch (e) { /* 무시 */ }
+    });
+    if (q) wrap.classList.add('bkl-searching'); else wrap.classList.remove('bkl-searching');
+    var sec = wrap.querySelector('#goal-done-sec');
+    if (sec) sec.style.display = (q && !shownDone) ? 'none' : '';
+    var pend = wrap.querySelector('#goal-pending');
+    if (pend) pend.style.display = (q && !shownPend) ? 'none' : '';
+    var none = wrap.querySelector('#goal-none');
+    if (none) { if (q && !shown) none.removeAttribute('hidden'); else none.setAttribute('hidden', ''); }
+    var clr = wrap.querySelector('.bkl-clear');
+    if (clr) { if (bklQuery) clr.classList.add('show'); else clr.classList.remove('show'); }
   }
-
-  function goalPick(id) {
-    if (!id) return;
-    goalSelId = id;
-    playSfx('softTick');
-    Array.prototype.forEach.call(document.querySelectorAll('.goal-marble'), function (m) {
-      m.classList.toggle('sel', m.getAttribute('data-id') === id);
-    });
-    var hit = null;
-    Array.prototype.forEach.call(document.querySelectorAll('.goal-row'), function (r) {
-      var on = r.getAttribute('data-goal-row') === id;
-      r.classList.toggle('sel', on);
-      if (on) hit = r;
-    });
-    if (hit) {
-      try { hit.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { try { hit.scrollIntoView(); } catch (e2) { /* 무시 */ } }
-      hit.classList.remove('bump');
-      void hit.offsetWidth;
-      hit.classList.add('bump');
-      window.setTimeout(function () { hit.classList.remove('bump'); }, 620);
+  function goalAfterRender() {
+    bklApplyFilter();
+    if (bklEditId) {
+      window.setTimeout(function () {
+        var ed = document.querySelector('.bkl-editin');
+        if (ed) { try { ed.focus(); ed.select(); } catch (eEd) { /* 무시 */ } }
+      }, 30);
     }
   }
 
   function goalAddFromInput() {
     var inp = document.getElementById('goal-input');
     if (!inp) return;
-    var title = String(inp.value || '').replace(/\s+/g, ' ').trim().slice(0, 30);
-    if (!title) { try { inp.focus(); } catch (e0) { /* 무시 */ } toast('목표를 적어 주세요'); return; }
+    var title = bklNormTitle(inp.value);
+    if (!title) { try { inp.focus(); } catch (e0) { /* 무시 */ } toast('버킷리스트를 적어 주세요'); return; }
     var bg = state.bucketGoals;
     if (!bg || !Array.isArray(bg.items)) bg = state.bucketGoals = defaultBucketGoals();
-    if (bg.items.length >= 40) { toast('구슬은 40개까지 담을 수 있어요'); return; }
+    if (bg.items.length >= BKL_MAX) { toast('버킷리스트는 ' + BKL_MAX + '개까지 담을 수 있어요'); return; }
     var it = {
-      id: goalNewId(), title: title, note: '', icon: goalIconAuto(title), target: 1, current: 0,
-      jx: Math.round((Math.random() * 2 - 1) * 12), jy: Math.round((Math.random() * 2 - 1) * 8),
-      rot: Math.round((Math.random() * 2 - 1) * 4 * 10) / 10, created: nowMs()
+      id: goalNewId(), title: title, done: false,
+      note: '', icon: '', target: 1, current: 0,
+      jx: 0, jy: 0, rot: 0, created: nowMs(), doneAt: 0
     };
     bg.items.push(it);
-    goalSelId = it.id;
+    bklQuery = '';
     save();
     paintGoalTab();
-    window.setTimeout(function () {
-      var m = document.querySelector('.goal-marble[data-id="' + it.id + '"]');
-      if (m) {
-        m.classList.add('dropin');
-        try { m.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { /* 무시 */ }
-      }
-    }, 40);
     playSfx('goal');
-    toast('구슬을 담았어요');
+    var ni = document.getElementById('goal-input');
+    if (ni) { ni.value = ''; try { ni.focus(); } catch (e1) { /* 무시 */ } }
   }
 
-  function goalInc(id) {
-    var bg = state.bucketGoals;
-    if (!bg || !Array.isArray(bg.items)) return;
-    var it = null;
-    bg.items.forEach(function (x) { if (x.id === id) it = x; });
+  function bklToggle(id, checked) {
+    var it = bklFind(id);
     if (!it) return;
-    var target = Math.max(1, Number(it.target) || 1);
-    if (target === 1) {
-      it.current = (Number(it.current) || 0) > 0 ? 0 : 1;
-    } else {
-      if ((Number(it.current) || 0) >= target) { toast('별을 다 모았어요'); return; }
-      it.current = Math.min(target, (Number(it.current) || 0) + 1);
-    }
-    var doneNow = (Number(it.current) || 0) >= target;
+    var was = bklDoneOf(it);
+    if (was === !!checked) return;
+    it.done = !!checked;
+    it.doneAt = checked ? nowMs() : 0;
+    it.current = checked ? Math.max(1, Number(it.target) || 1) : 0;
     save();
     paintGoalTab();
-    playSfx(doneNow ? 'done' : 'goal');
-    if (doneNow) toast(target === 1 ? '목표 달성! 별을 모았어요' : '별을 다 모았어요! ' + it.current + '/' + it.target);
-    window.setTimeout(function () {
-      var row = document.querySelector('.goal-row[data-goal-row="' + id + '"]');
-      if (row) { row.classList.add('bump'); window.setTimeout(function () { row.classList.remove('bump'); }, 440); }
-    }, 30);
+    playSfx(checked ? 'done' : 'softTick');
+    if (checked) toast('완료! 해냈어요');
+  }
+
+  function bklApplyEditValue(id, raw) {
+    var it = bklFind(id);
+    if (!it) return false;
+    var title = bklNormTitle(raw);
+    if (!title || title === it.title) return false;
+    it.title = title;
+    save();
+    return true;
+  }
+  function bklCommitEdit(id, raw) {
+    if (!bklEditId || bklEditId !== id) return;
+    bklEditId = '';
+    var changed = bklApplyEditValue(id, raw);
+    paintGoalTab();
+    if (changed) { playSfx('softTick'); toast('고쳤어요'); }
+  }
+  function goalStartEdit(id) {
+    var it = bklFind(id);
+    if (!it) return;
+    bklEditId = id;
+    paintGoalTab();
+  }
+  /* 수정칸만 일반 줄로 되돌려요 — 검색창·입력창으로 바로 옮겨갈 때 화면 전체를 다시 그리지 않게 */
+  function bklRefreshRow(id) {
+    var row = document.querySelector('.bkl-row[data-goal-id="' + id + '"]');
+    var it = bklFind(id);
+    if (!row || !it || !row.parentNode) return false;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = bklRowHtml(it, bklDoneOf(it));
+    if (!tmp.firstChild) return false;
+    row.parentNode.replaceChild(tmp.firstChild, row);
+    return true;
+  }
+  function bklEditCancel() {
+    if (!bklEditId) return;
+    bklEditId = '';
+    paintGoalTab();
+  }
+  function bklToggleDoneSec() {
+    var bg = state.bucketGoals;
+    if (!bg) return;
+    bg.doneOpen = (bg.doneOpen === false);
+    save();
+    paintGoalTab();
+    playSfx('softTick');
+  }
+  function bklSetQuery(v) {
+    bklQuery = String(v == null ? '' : v).slice(0, 40);
+    bklApplyFilter();
+  }
+  function bklClearQuery() {
+    bklQuery = '';
+    var si = document.getElementById('goal-search');
+    if (si) { si.value = ''; try { si.focus(); } catch (eSi) { /* 무시 */ } }
+    bklApplyFilter();
   }
 
   function removeGoal(id) {
-    var bg = state.bucketGoals;
-    if (!bg || !Array.isArray(bg.items)) return;
-    var it = null;
-    bg.items.forEach(function (x) { if (x.id === id) it = x; });
-    bg.items = bg.items.filter(function (x) { return x.id !== id; });
-    if (goalSelId === id) goalSelId = '';
+    if (!state.bucketGoals || !Array.isArray(state.bucketGoals.items)) return;
+    var it = bklFind(id);
+    state.bucketGoals.items = state.bucketGoals.items.filter(function (x) { return x.id !== id; });
+    if (bklEditId === id) bklEditId = '';
     save();
     paintGoalTab();
     playSfx('delete');
-    toast(it ? ('"' + it.title + '" 구슬을 지웠어요') : '구슬을 지웠어요');
-  }
-
-  function openGoalSheet(id) {
-    var bg = state.bucketGoals;
-    if (!bg || !Array.isArray(bg.items)) return;
-    var it = null;
-    bg.items.forEach(function (x) { if (x.id === id) it = x; });
-    if (!it) return;
-    var curIcon = it.icon;
-    var body = '<div class="field"><label>목표 이름</label><input type="text" name="title" maxlength="30" value="' + esc(it.title) + '" placeholder="예) 책 12권 읽기"></div>'
-      + '<div class="goal-numrow">'
-      + '<div class="field"><label>목표치</label><input type="number" name="target" min="1" max="999" inputmode="numeric" value="' + (Number(it.target) || 1) + '"></div>'
-      + '<div class="field"><label>모은 별</label><input type="number" name="current" min="0" max="999" inputmode="numeric" value="' + (Number(it.current) || 0) + '"></div>'
-      + '</div>'
-      + '<div class="field"><label>아이콘</label><div class="goal-ico-grid">'
-      + GOAL_ICON_KEYS.map(function (k) {
-        var d = GOAL_ICON_DEFS[k];
-        return '<button type="button" class="goal-ico-pick' + (k === curIcon ? ' on' : '') + '" data-act="goal-icon-pick" data-icon="' + k + '" style="--orb-a:' + d.a + ';--orb-b:' + d.b + '" aria-label="' + d.label + ' 아이콘">'
-          + '<span>' + goalPixelSvg(k) + '</span><b>' + d.label + '</b></button>';
-      }).join('')
-      + '</div><input type="hidden" name="icon" value="' + esc(curIcon) + '"></div>'
-      + '<div class="field"><label>메모 (선택)</label><input type="text" name="note" maxlength="120" value="' + esc(it.note || '') + '" placeholder="한 줄 메모"></div>';
-    openSheet({
-      title: '목표 고치기',
-      body: body,
-      onSubmit: function (v) {
-        var cur = null;
-        var list = (state.bucketGoals && state.bucketGoals.items) || [];
-        list.forEach(function (x) { if (x.id === id) cur = x; });
-        if (!cur) return;
-        var title = String(v.title || '').replace(/\s+/g, ' ').trim().slice(0, 30) || cur.title;
-        var target = Math.round(Number(v.target));
-        if (!isFinite(target) || target < 1) target = 1;
-        if (target > 999) target = 999;
-        var current = Math.round(Number(v.current));
-        if (!isFinite(current) || current < 0) current = 0;
-        if (current > target) current = target;
-        cur.title = title;
-        cur.target = target;
-        cur.current = current;
-        cur.note = String(v.note || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-        if (v.icon && Object.prototype.hasOwnProperty.call(GOAL_ICON_DEFS, v.icon)) cur.icon = v.icon;
-        save();
-        paintGoalTab();
-        toast('목표를 고쳤어요');
-      },
-      onDelete: function () { removeGoal(id); },
-      deleteLabel: '지우기',
-      deleteText: '"' + (it.title || '목표') + '" 구슬을 지울까요?'
-    });
-  }
-
-  function goalShake() {
-    if (kkPopKind !== 'goal') return;
-    var jar = document.getElementById('goal-jar');
-    if (!jar) return;
-    var marbles = Array.prototype.slice.call(jar.querySelectorAll('.goal-marble'));
-    if (!marbles.length) { toast('흔들 구슬이 없어요'); return; }
-    goalRequestMotion();
-    if (goalPhys && goalPhys.raf) { window.cancelAnimationFrame(goalPhys.raf); goalPhys = null; }
-    var bg = state.bucketGoals;
-    if (!bg || !Array.isArray(bg.items)) return;
-    var jw = jar.clientWidth, jh = jar.clientHeight;
-    var pad = 2;
-    var bodies = [];
-    marbles.forEach(function (el) {
-      var id = el.getAttribute('data-id');
-      var it = null;
-      bg.items.forEach(function (x) { if (x.id === id) it = x; });
-      if (!it) return;
-      var w = el.offsetWidth, h = el.offsetHeight;
-      bodies.push({
-        el: el, item: it, w: w, h: h, r: w * 0.44,
-        hx: el.offsetLeft, hy: el.offsetTop,
-        homeCx: el.offsetLeft + w / 2, homeCy: el.offsetTop + w / 2,
-        dx: Number(it.jx) || 0, dy: Number(it.jy) || 0,
-        vx: (Math.random() * 2 - 1) * (7 + Math.random() * 5),
-        vy: -(5 + Math.random() * 6),
-        rot: Number(it.rot) || 0,
-        vr: (Math.random() * 2 - 1) * 3
-      });
-    });
-    if (!bodies.length) return;
-    jar.classList.add('shaking');
-    var start = 0, prev = 0;
-    var DUR = 1250;
-    function step(ts) {
-      if (!start) { start = ts; prev = ts; }
-      var dt = Math.min(32, ts - prev) / 16.667;
-      prev = ts;
-      if (!(dt > 0)) dt = 1;
-      var i, j;
-      for (i = 0; i < bodies.length; i++) {
-        var b = bodies[i];
-        b.vy += 0.55 * dt;
-        b.vx *= Math.pow(0.995, dt);
-        b.dx += b.vx * dt;
-        b.dy += b.vy * dt;
-        b.rot += b.vr * dt;
-        /* 라벨이 뒤집히지 않게 기울기는 ±12도로 묶고 천천히 제자리로 */
-        b.vr += (-b.rot) * 0.012 * dt;
-        b.vr *= 0.985;
-        if (b.rot > 12) { b.rot = 12; b.vr = -Math.abs(b.vr) * 0.5; }
-        if (b.rot < -12) { b.rot = -12; b.vr = Math.abs(b.vr) * 0.5; }
-        var minDx = pad - b.hx;
-        var maxDx = jw - pad - (b.hx + b.w);
-        var minDy = pad - b.hy;
-        var maxDy = jh - pad - (b.hy + b.h);
-        if (b.dx < minDx) { b.dx = minDx; b.vx = Math.abs(b.vx) * 0.62; b.vr = -Math.abs(b.vr) * 0.5; }
-        if (b.dx > maxDx) { b.dx = maxDx; b.vx = -Math.abs(b.vx) * 0.62; b.vr = Math.abs(b.vr) * 0.5; }
-        if (b.dy < minDy) { b.dy = minDy; b.vy = Math.abs(b.vy) * 0.6; }
-        if (b.dy > maxDy) { b.dy = maxDy; b.vy = -Math.abs(b.vy) * 0.68; b.vr *= 0.9; if (Math.abs(b.vy) < 0.35) b.vy = 0; b.vx *= 0.985; }
-      }
-      for (i = 0; i < bodies.length; i++) {
-        for (j = i + 1; j < bodies.length; j++) {
-          var a = bodies[i], c = bodies[j];
-          var ax = a.homeCx + a.dx, ay = a.homeCy + a.dy;
-          var cx = c.homeCx + c.dx, cy = c.homeCy + c.dy;
-          var ddx = cx - ax, ddy = cy - ay;
-          var dist = Math.sqrt(ddx * ddx + ddy * ddy) || 0.01;
-          var minD = a.r + c.r;
-          if (dist < minD) {
-            var nx = ddx / dist, ny = ddy / dist;
-            var push = (minD - dist) / 2;
-            a.dx -= nx * push; a.dy -= ny * push;
-            c.dx += nx * push; c.dy += ny * push;
-            var rel = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;
-            if (rel < 0) {
-              var imp = -(1 + 0.72) * rel / 2;
-              a.vx -= imp * nx; a.vy -= imp * ny;
-              c.vx += imp * nx; c.vy += imp * ny;
-            }
-          }
-        }
-      }
-      for (i = 0; i < bodies.length; i++) {
-        var b3 = bodies[i];
-        b3.el.style.setProperty('--jx', b3.dx.toFixed(1) + 'px');
-        b3.el.style.setProperty('--jy', b3.dy.toFixed(1) + 'px');
-        b3.el.style.setProperty('--rot', b3.rot.toFixed(1) + 'deg');
-      }
-      if (ts - start < DUR) {
-        if (goalPhys) goalPhys.raf = window.requestAnimationFrame(step);
-      } else {
-        jar.classList.remove('shaking');
-        bodies.forEach(function (b4) {
-          b4.item.jx = Math.round(b4.dx * 10) / 10;
-          b4.item.jy = Math.round(b4.dy * 10) / 10;
-          b4.item.rot = Math.round(goalClamp(b4.rot, -12, 12) * 10) / 10;
-        });
-        goalPhys = null;
-        save();
-      }
-    }
-    goalPhys = { raf: window.requestAnimationFrame(step), bodies: bodies };
+    toast(it ? ('"' + it.title + '" 지웠어요') : '지웠어요');
   }
 
   /* ---- 운세: 사주(사용자가 직접 입력한 state.saju) · 오늘의 일진(간지) ---- */
@@ -3968,6 +3837,23 @@
     try { kkPopRender(); } catch (e) { /* 무시 */ }
   }
   document.addEventListener('keydown', function (e) {
+    var tk = e.target;
+    /* 2026-12-28 v376 — 버킷리스트 인라인 수정: Enter 저장 · Esc 취소 */
+    if (tk && tk.classList && tk.classList.contains('bkl-editin')) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        bklCommitEdit(tk.getAttribute('data-id'), tk.value);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        /* 다른 Esc 핸들러(팝업 닫기)까지 닫히지 않게 여기서 멈춰요 */
+        if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+        bklEditCancel();
+        return;
+      }
+      return;
+    }
     if (e.key !== 'Enter') return;
     var t = e.target;
     if (!t) return;
@@ -3987,9 +3873,42 @@
   });
   document.addEventListener('change', function (e) {
     var t = e.target;
-    if (!t || !t.classList || !t.classList.contains('fs-sf-in')) return;
+    if (!t || !t.classList) return;
+    /* 2026-12-28 v376 — 버킷리스트 체크박스 */
+    if (t.classList.contains('bkl-chk')) {
+      bklToggle(t.getAttribute('data-id'), !!t.checked);
+      return;
+    }
+    if (!t.classList.contains('fs-sf-in')) return;
     var p = sajuParsePillar(t.value);
     if (p) { t.value = p.han; t.classList.remove('bad'); }
+  });
+  /* 2026-12-28 v376 — 버킷리스트 검색창 실시간 필터 */
+  document.addEventListener('input', function (e) {
+    var t = e.target;
+    if (t && t.id === 'goal-search') bklSetQuery(t.value);
+  });
+  /* 2026-12-28 v376 — 버킷리스트 인라인 수정칸을 벗어나면 저장 */
+  document.addEventListener('focusout', function (e) {
+    var t = e.target;
+    if (!t || !t.classList || !t.classList.contains('bkl-editin')) return;
+    var id = t.getAttribute('data-id');
+    if (!bklEditId || bklEditId !== id) return;
+    var rt = e.relatedTarget;
+    if (rt && rt.id && (rt.id === 'goal-search' || rt.id === 'goal-input')) {
+      /* 검색창·입력창으로 바로 옮기면 그 칸의 포커스를 지키게 줄만 바꿔요 */
+      bklEditId = '';
+      bklApplyEditValue(id, t.value);
+      if (bklRefreshRow(id)) bklApplyFilter(); else paintGoalTab();
+      return;
+    }
+    if (rt && rt.closest && rt.closest('[data-act="goal-edit"], .bkl-chk, [data-act="goal-del"], [data-act="goal-done-toggle"], [data-act="goal-search-clear"]')) {
+      /* 다른 동작을 누르면 편집값을 저장해 두고 그 동작이 다시 그리게 해요 */
+      bklEditId = '';
+      bklApplyEditValue(id, t.value);
+      return;
+    }
+    bklCommitEdit(id, t.value);
   });
 
   function loadState() {
@@ -13731,21 +13650,12 @@
       case 'ch-pop-close':
         closeChPop();
         break;
-      /* ---- 데일리 > 목표(구슬) · 운세(사주·뽑기) (2026-12-23) ---- */
+      /* ---- 데일리 > 버킷리스트 · 운세(사주·뽑기) (2026-12-23 / 버킷리스트 2026-12-28 v376) ---- */
       case 'goal-add':
         goalAddFromInput();
         break;
-      case 'goal-shake':
-        goalShake();
-        break;
-      case 'goal-pick':
-        goalPick(el.getAttribute('data-id'));
-        break;
-      case 'goal-inc':
-        goalInc(el.getAttribute('data-id'));
-        break;
       case 'goal-edit':
-        openGoalSheet(el.getAttribute('data-id'));
+        goalStartEdit(el.getAttribute('data-id'));
         break;
       case 'goal-del': {
         var gdelId = el.getAttribute('data-id');
@@ -13753,21 +13663,18 @@
         ((state.bucketGoals && state.bucketGoals.items) || []).forEach(function (x) { if (x.id === gdelId) gdel = x; });
         if (!gdel) break;
         askConfirm({
-          text: '"' + gdel.title + '" 구슬을 지울까요?',
+          text: '"' + gdel.title + '" 버킷리스트에서 지울까요?',
           ok: '지우기', tone: 'danger', ico: '🗑',
           onOk: function () { removeGoal(gdel.id); }
         });
         break;
       }
-      case 'goal-icon-pick': {
-        var gip = el.getAttribute('data-icon') || '';
-        var ghid = sheetForm ? sheetForm.querySelector('input[name="icon"]') : null;
-        if (ghid) ghid.value = gip;
-        if (el.parentNode) {
-          Array.prototype.forEach.call(el.parentNode.querySelectorAll('.goal-ico-pick'), function (b) { b.classList.toggle('on', b === el); });
-        }
+      case 'goal-done-toggle':
+        bklToggleDoneSec();
         break;
-      }
+      case 'goal-search-clear':
+        bklClearQuery();
+        break;
       case 'fortune-card':
         fortuneCardTap(el.getAttribute('data-i'));
         break;
@@ -20482,7 +20389,7 @@
     'daily-cal': '달력', 'daily-list': '리스트',
     ledger: '가계부', 'shop-want': '살 것', 'shop-bought': '산 것', 'shop-cons': '소모품',
     pt: 'PT', beauty: '뷰티', challenge: '챌린지', routine: '루틴', passport: '댕댕이수첩',
-    goal: '목표', fortune: '운세'
+    goal: '버킷리스트', fortune: '운세'
   };
 
   /* ≡ 메뉴 — 오피스와 하우스가 서로 다른 차례를 써요 */
@@ -20510,7 +20417,7 @@
       { id: 'daily', label: '데일리', subs: [
         /* 2026-12-22 — 루틴 서브탭을 없애고 모닝·나이트·샤워 카드를 DAILY의 '이번 주 루틴' 바로 아래로 옮겼어요 */
         /* 2026-12-23 — 챌린지의 목표를 데일리 > 목표 서브탭으로 옮기고, 운세 서브탭을 새로 넣었어요 */
-        { k: 'room:1', t: 'DAILY' }, { k: 'challenge', t: '챌린지' }, { k: 'goal', t: '목표' }, { k: 'fortune', t: '운세' }
+        { k: 'room:1', t: 'DAILY' }, { k: 'challenge', t: '챌린지' }, { k: 'goal', t: '버킷리스트' }, { k: 'fortune', t: '운세' }
       ] },
       { id: 'ledger', label: '가계부', kind: 'ledger', subs: [
         { k: 'shop-want', t: '살 것' }, { k: 'shop-bought', t: '산 것' }, { k: 'shop-cons', t: '소모품' }
