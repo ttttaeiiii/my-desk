@@ -1,0 +1,121 @@
+{
+ "date": "2026.12.27",
+ "updated": "2026-12-27",
+ "title": "부산·근교 축제·박람회·행사",
+ "items": [
+  {
+   "id": "f1",
+   "title": "2026 서면 빛 축제",
+   "category": "축제",
+   "start": "2026-10-29",
+   "end": "2027-02-14",
+   "period": "2026.10.29 ~ 2027.02.14",
+   "place": "부산진구 서면 일원",
+   "link": "https://search.naver.com/search.naver?query=2026%2B%EC%84%9C%EB%A9%B4%2B%EB%B9%9B%2B%EC%B6%95%EC%A0%9C",
+   "free": true,
+   "price": "무료"
+  },
+  {
+   "id": "f2",
+   "title": "제13회 해운대 빛축제",
+   "category": "축제",
+   "start": "2026-11-28",
+   "end": "2027-01-10",
+   "period": "2026.11.28 ~ 2027.01.10",
+   "place": "해운대구 구남로·해운대해수욕장",
+   "link": "https://search.naver.com/search.naver?query=%EC%A0%9C13%ED%9A%8C%2B%ED%95%B4%EC%9A%B4%EB%8C%80%2B%EB%B9%9B%EC%B6%95%EC%A0%9C",
+   "time": "18:00~23:00",
+   "free": true,
+   "price": "무료"
+  },
+  {
+   "id": "f3",
+   "title": "2026 광복로 겨울빛 트리축제",
+   "category": "축제",
+   "start": "2026-12-04",
+   "end": "2027-01-31",
+   "period": "2026.12.04 ~ 2027.01.31",
+   "place": "중구 광복로 일원",
+   "link": "https://search.naver.com/search.naver?query=2026%2B%EA%B4%91%EB%B3%B5%EB%A1%9C%2B%EA%B2%A8%EC%9A%B8%EB%B9%9B%2B%ED%8A%B8%EB%A6%AC%EC%B6%95%EC%A0%9C",
+   "time": "17:30~22:30",
+   "free": true,
+   "price": "무료"
+  },
+  {
+   "id": "f4",
+   "title": "제4회 온천천 빛 축제",
+   "category": "축제",
+   "start": "2026-12-18",
+   "end": "2027-02-10",
+   "period": "2026.12.18 ~ 2027.02.10",
+   "place": "동래구 온천천(동래역~수안초)",
+   "link": "https://search.naver.com/search.naver?query=%EC%A0%9C4%ED%9A%8C%2B%EC%98%A8%EC%B2%9C%EC%B2%9C%2B%EB%B9%9B%2B%EC%B6%95%EC%A0%9C",
+   "time": "17:00~23:00",
+   "free": true,
+   "price": "무료"
+  },
+  {
+   "id": "f5",
+   "title": "제3회 밀락 루체 페스타 동백 개화전",
+   "category": "축제",
+   "start": "2026-11-14",
+   "end": "2027-01-10",
+   "period": "2026.11.14 ~ 2027.01.10",
+   "place": "수영구 민락 일원",
+   "link": "https://search.naver.com/search.naver?query=%EC%A0%9C3%ED%9A%8C%2B%EB%B0%80%EB%9D%BD%2B%EB%A3%A8%EC%B2%B4%2B%ED%8E%98%EC%8A%A4%ED%83%80%2B%EB%8F%99%EB%B0%B1%2B%EA%B0%9C%ED%99%94%EC%A0%84"
+  },
+  {
+   "id": "f6",
+   "title": "광안리 M 드론×레이저쇼 2027 카운트다운",
+   "category": "축제",
+   "start": "2026-12-31",
+   "end": "2027-01-01",
+   "period": "2026.12.31 ~ 2027.01.01",
+   "place": "광안리해수욕장",
+   "link": "https://search.naver.com/search.naver?query=%EA%B4%91%EC%95%88%EB%A6%AC%2BM%2B%EB%93%9C%EB%A1%A0%C3%97%EB%A0%88%EC%9D%B4%EC%A0%80%EC%87%BC%2B2027%2B%EC%B9%B4%EC%9A%B4%ED%8A%B8%EB%8B%A4%EC%9A%B4",
+   "time": "23:50~ · 드론 3,000대",
+   "free": true,
+   "price": "무료"
+  },
+  {
+   "id": "f7",
+   "title": "2027 부산 시민의 종 타종행사",
+   "category": "행사",
+   "start": "2026-12-31",
+   "end": "2027-01-01",
+   "period": "2026.12.31 ~ 2027.01.01",
+   "place": "부산 시민의 종 일원",
+   "link": "https://search.naver.com/search.naver?query=2027%2B%EB%B6%80%EC%82%B0%2B%EC%8B%9C%EB%AF%BC%EC%9D%98%2B%EC%A2%85%2B%ED%83%80%EC%A2%85%ED%96%89%EC%82%AC"
+  },
+  {
+   "id": "f8",
+   "title": "간절곶 해맞이",
+   "category": "행사",
+   "start": "2026-12-31",
+   "end": "2027-01-01",
+   "period": "2026.12.31 ~ 2027.01.01",
+   "place": "울산 울주군 간절곶",
+   "link": "https://search.naver.com/search.naver?query=%EA%B0%84%EC%A0%88%EA%B3%B6%2B%ED%95%B4%EB%A7%9E%EC%9D%B4"
+  },
+  {
+   "id": "f9",
+   "title": "거제 K-푸드로드 92데이 - 삶겹로드",
+   "category": "축제",
+   "start": "2026-12-23",
+   "end": "2026-12-28",
+   "period": "2026.12.23 ~ 2026.12.28",
+   "place": "경남 거제시 옥포",
+   "link": "https://search.naver.com/search.naver?query=%EA%B1%B0%EC%A0%9C%2BK-%ED%91%B8%EB%93%9C%EB%A1%9C%EB%93%9C%2B92%EB%8D%B0%EC%9D%B4%2B-%2B%EC%82%B6%EA%B2%B9%EB%A1%9C%EB%93%9C"
+  },
+  {
+   "id": "f10",
+   "title": "제40회 해운대 북극곰축제",
+   "category": "축제",
+   "start": "2027-01-16",
+   "end": "2027-01-17",
+   "period": "2027.01.16 ~ 2027.01.17",
+   "place": "해운대해수욕장",
+   "link": "https://search.naver.com/search.naver?query=%EC%A0%9C40%ED%9A%8C%2B%ED%95%B4%EC%9A%B4%EB%8C%80%2B%EB%B6%81%EA%B7%B9%EA%B3%B0%EC%B6%95%EC%A0%9C"
+  }
+ ]
+}

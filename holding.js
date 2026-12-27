@@ -622,8 +622,6 @@
       + K.avatar(bot, 'kh' + code + s) + '</span>';
   }
 
-  function deptOfName(key) { return H().depts[key].name; }
-
   /* ---------------------------------------------------------
      3. 일간 보고서
   --------------------------------------------------------- */
@@ -714,108 +712,21 @@
     return null;
   }
 
-  /* 비서실장 종합 감사 — 결재·연동·미완료를 한 번에 훑어요 */
+  /* 버그봇 일일 보고 — 저장 동기화 · 오류 감시 · 저장 상태 세 줄만 (2026-12-27 정리) */
   function auditLines() {
-    var t = K.todayKey();
-    var h = H();
     var out = [];
-    var reps = h.reports[t] || {};
-    var depts = ['finance', 'beauty', 'intern', 'dog', 'work'];
-    var ok = 0, wait = 0, redo = 0, miss = [];
-    depts.forEach(function (d) {
-      var r = reps[d];
-      if (!r) { miss.push(deptName(d)); return; }
-      if (r.status === 'ok') ok++;
-      else { wait++; if (num(r.v) > 1) redo++; }
-    });
-    out.push('결재 ' + ok + '/' + depts.length + ' 승인 · 대기 ' + wait + (redo ? ' · 재보고 ' + redo : ''));
-    if (miss.length) out.push('보고 누락: ' + miss.join(', '));
-
-    var tasks = K.state().tasks || [];
-    var dd = (K.state().days || {})[t] || {};
-    var done = tasks.filter(function (x) { return dd.tasks && dd.tasks[x.id]; }).length;
-    var diary = h.diary.some(function (e) { return e.date === t; });
-    var ib = latestInbody();
-    out.push('연동 점검 — 할 일 ' + done + '/' + tasks.length
-      + ' · 일기 ' + (diary ? 'O' : 'X')
-      + ' · 인바디 ' + (ib ? 'O' : 'X')
-      + ' · 식단 ' + (h.meals.some(function (m) { return m.date === t; }) ? 'O' : 'X')
-      + ' · 건강 체크 ' + (h.dog.checks.some(function (c) { return c.date === t; }) ? 'O' : 'X'));
-
-    /* 챌린지 목표 달성률 — 팀장들이 같은 숫자를 보고 움직이게 */
-    var chn = challengeSnapshot();
-    if (chn.has) {
-      var missCh = chn.items.filter(function (x) { return x.state !== 'ok'; }).length;
-      out.push('챌린지 오늘 ' + chn.todayOk + '/' + (chn.todayAll || chn.items.length) + ' 성공 · 이번 주 ' + (chn.weekPct || 0) + '%'
-        + (missCh ? ' · 아직 안 한 목표 ' + missCh + '개' : ' · 오늘 목표는 다 채웠어요'));
-    } else {
-      out.push('챌린지 목표가 아직 없어요 — 챌린지 방에 목표를 적으면 여기서 같이 보겠습니다');
-    }
-    /* 목표 체중 진행률 */
-    var cw = curWeightKg(), gw = goalWeightKg();
-    if (gw && cw) {
-      var leftKg = Math.round((cw.kg - gw) * 10) / 10;
-      out.push(leftKg > 0
-        ? ('목표 체중 ' + f1(gw) + 'kg까지 ' + f1(leftKg) + 'kg 남았어요 (현재 ' + f1(cw.kg) + 'kg)')
-        : ('목표 체중 ' + f1(gw) + 'kg 달성 (현재 ' + f1(cw.kg) + 'kg) — 이제 유지 단계예요'));
-    } else if (gw) {
-      out.push('목표 체중 ' + f1(gw) + 'kg · 2번 방에 오늘 체중을 적으면 진행률을 계산해 드려요');
-    } else {
-      out.push('목표 체중이 비어 있어요 — 2번 방 체중 칸에서 정해 주세요');
-    }
-    /* 부서별 기록 여부 + 저장·동기화 */
-    out.push('부서 기록 — ' + deptDataText());
     var gs = null;
     try { gs = K.gistStatus ? K.gistStatus() : null; } catch (e) { gs = null; }
     var gAt = (gs && gs.at) ? new Date(gs.at).getTime() : 0;
     out.push('저장·동기화 — ' + (gs && gs.on
       ? ('Gist 연결됨' + (gAt ? ' · 마지막 ' + hm(gAt) : '') + (gs.state === 'fail' ? ' · 마지막 시도 실패' : ''))
       : '이 기기에만 저장 중 (Gist 미연결)'));
-    /* 오류 감시 인턴 보고 */
     var bt = bugTodayCount();
     out.push('오류 감시 — ' + (bt ? ('오늘 ' + bt + '건 보고됨 · ' + botName('BUG') + ' 개인톡 확인') : '오늘 0건 · 이상 없음'));
-
-    var todo = [];
-    if (!K.ledgerBudgetOf()) todo.push('이번 달 예산 미설정');
-    var want = h.shop.want.length;
-    if (want) todo.push('살 것 ' + want + '개 주문 전');
-    var dw = K.dewormNextKey();
-    if (dw && K.diffDays(t, dw) >= 0 && K.diffDays(t, dw) <= 3) todo.push('구충 ' + ddayText(dw));
-    if (miss.length) todo.push('보고 누락 ' + miss.length + '건');
-    out.push(todo.length ? '확인 필요: ' + todo.join(' · ') : '확인할 미완료 항목은 없어요');
-
     var size = 0;
-    try { size = JSON.stringify(K.state()).length; } catch (e) { size = 0; }
+    try { size = JSON.stringify(K.state()).length; } catch (e2) { size = 0; }
     out.push('저장 상태 ' + Math.round(size / 1024) + 'KB · AI ' + (K.aiOn() ? '연결됨' : '미연결'));
-    out.push('부서 한 줄 — ' + teamLeadNotes());
-    out.push(wait ? '총평: 결재 대기 ' + wait + '건부터 확인하겠습니다' : '총평: 오늘 결재는 모두 끝났습니다');
     return out;
-  }
-
-  /* 부서별로 오늘 기록이 있는지 한 줄로 */
-  function deptDataText() {
-    var t = K.todayKey(), h = H();
-    var ym = t.slice(0, 7);
-    var fin = K.ledgerItemsOf(ym).some(function (it) { return it.date === t; });
-    return [
-      '재무 ' + (fin ? 'O' : 'X'),
-      '뷰티 ' + (h.meals.some(function (m) { return m.date === t; }) ? 'O' : 'X'),
-      '데일리 ' + (h.diary.some(function (e) { return e.date === t; }) ? 'O' : 'X'),
-      '펫케어 ' + (h.dog.checks.some(function (c) { return c.date === t; }) || h.dog.weights.some(function (w) { return w.date === t; }) ? 'O' : 'X'),
-      '워크 ' + ((K.state().workList || []).some(function (it) { return it && it.due === t; }) ? 'O' : 'X')
-    ].join(' · ');
-  }
-
-  /* 비서실장이 각 팀장에게 넘기는 한 줄 */
-  function teamLeadNotes() {
-    var d = dietToday();
-    var notes = [];
-    notes.push('재무는 남은 예산부터');
-    notes.push('뷰티는 ' + (d.n ? ('오늘 ' + kcalText(d.kcal) + 'kcal 기준으로 식단·운동 맞추기') : '식단 기록부터 채우기'));
-    notes.push('데일리는 남은 할 일');
-    notes.push('펫케어는 케로·베로 체중');
-    notes.push('워크는 오늘 기한 리스트');
-    return notes.join(' · ');
   }
 
   /* 부서 보고서 맨 위에 붙는 전체 점검 한 줄 */
@@ -2151,11 +2062,6 @@
     return K.dayKey(dt);
   }
 
-  function dogNextWeight() {
-    var ws = H().dog.weights.slice().sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); });
-    return ws.length ? ws[ws.length - 1] : null;
-  }
-
   /* --- 댕댕이 체중 — 케로 · 베로 두 마리를 따로 봐요 --- */
   var DOG_KEYS = [{ key: 'kero', name: '케로', emoji: '🐕' }, { key: 'bero', name: '베로', emoji: '🐶' }];
   function dogWeightOf(key) {
@@ -2233,8 +2139,13 @@
       }
     } catch (e) { /* 무시 */ }
     if (!quiet) saveH();
+    if (msg && msg.who !== 'me' && !quiet && !khBootQuiet()) { try { if (K.sfx) K.sfx('chatIn'); } catch (eSnd) { /* 무시 */ } }
     return msg;
   }
+  var _khShiftBoot = false;
+  function khBootQuiet() { return Date.now() < khBootReadyAt; }
+  var khBootReadyAt = 0;
+  window.setTimeout(function () { khBootReadyAt = Date.now(); }, 1800);
 
   /* 읽음 표시 — '언제까지 읽었는지'(readAt)만 남기고 안 읽은 수는 그때그때 세어요.
      · 같은 메시지를 다시 그리거나 늦게 도착한 옛 표시로는 안 읽음이 되살아나지 않아요.
@@ -3443,10 +3354,6 @@
       if (tasks.length && done < tasks.length && new Date().getHours() >= 17) {
         list.push({ code: who('intern', ['데일리', '할 일', '총괄']), text: '오늘 할 일이 ' + (tasks.length - done) + '개 남았어요. 하나만 더 해 볼까요?' });
       }
-      var lastIb = latestInbody();
-      if (lastIb && lastIb.verdicts && lastIb.verdicts.bodyFat) {
-        list.push({ code: who('beauty', ['건강', '인바디', '체크']), text: '최근 체지방률 ' + f1(lastIb.bodyFat) + '%예요. 오늘 물은 충분히 마셨나요?' });
-      }
       if (!H().diary.filter(function (e) { return e.date === t; }).length && new Date().getHours() >= 20) {
         list.push({ code: who('intern', ['일기', '기록']), text: '오늘 있었던 일, 한 줄만 적어 두실래요? 밤 브리핑으로 정리해 둘게요.' });
       }
@@ -3741,23 +3648,6 @@
     return [(q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4];
   }
 
-  function floorHitHtml() {
-    return DEPT_ORDER.map(function (key) {
-      var q = ZONE[key];
-      var pts = q.map(function (p) { return p[0].toFixed(2) + '% ' + p[1].toFixed(2) + '%'; }).join(',');
-      return '<div class="kh-zone" data-dept-hit="' + key + '" style="clip-path:polygon(' + pts + ')"'
-        + ' role="button" tabindex="0" aria-label="' + esc(deptName(key)) + ' 직원 보기"></div>';
-    }).join('');
-  }
-
-  function deptLabelsHtml() {
-    return DEPT_ORDER.map(function (key) {
-      var c = zoneCenter(key);
-      return '<span class="kh-dept-label" style="left:' + c[0].toFixed(2) + '%;top:' + c[1].toFixed(2) + '%">'
-        + esc(deptName(key)) + '</span>';
-    }).join('');
-  }
-
   /* ---- 직원 자리 · 이동 ---- */
   var pos = {};
   var nextMove = {};
@@ -3768,26 +3658,6 @@
       u: 0.15 + ((hashStr(key + 'u') % 1000) / 1000) * 0.7,
       v: 0.15 + ((hashStr(key + 'v') % 1000) / 1000) * 0.7
     };
-  }
-
-  function initPositions() {
-    allCodes().forEach(function (code) {
-      if (!pos[code]) pos[code] = seedPos(botDept(code));
-    });
-  }
-
-  function botHtml(code) {
-    var d0 = pos[code].dept || botDept(code);
-    var p = uvPoint(d0, pos[code].u, pos[code].v);
-    var bot = K.mbtiBot(code);
-    var t = K.tone(bot);
-    return '<button type="button" class="kh-bot" data-bot="' + code + '"'
-      + ' style="left:' + p[0].toFixed(2) + '%;top:' + p[1].toFixed(2) + '%;--b:' + bot.base + ';--bd:' + t.deep + '"'
-      + ' title="' + esc(botName(code) + ' · ' + botRoleText(code)) + '" aria-label="' + esc(botName(code) + ' · ' + botRoleText(code)) + '">'
-      + '<span class="kh-bub" aria-hidden="true"></span>'
-      + '<span class="kh-bot-shadow"></span>'
-      + '<span class="kh-bot-body"><i class="kh-eye e1"></i><i class="kh-eye e2"></i><i class="kh-mouth"></i></span>'
-      + '</button>';
   }
 
   var BUBBLES = {
@@ -3887,11 +3757,6 @@
         if (mates.length) window.setTimeout(function () { showBubble(mates[hashStr('m' + nowMs()) % mates.length]); }, 950);
       }
     }
-  }
-
-  function ensureFloorTimer() {
-    if (floorTimer) return;
-    floorTimer = window.setInterval(floorTick, 1800);
   }
 
   /* ---------------------------------------------------------
@@ -6000,17 +5865,6 @@
     return '';
   }
 
-  function weekWeights() {
-    var h = H();
-    var out = [];
-    for (var i = 6; i >= 0; i--) {
-      var k = K.dayKey(K.addDays(new Date(), -i));
-      var rec = h.dog.weights.filter(function (w) { return w.date === k; })[0];
-      out.push({ date: k, kg: rec ? num(rec.kg) : null });
-    }
-    return out;
-  }
-
   function dogDrawer() {
     var h = H();
     var t = K.todayKey();
@@ -6134,6 +5988,7 @@
     workEntryDrop(id);
     if (wkSel === id) wkSel = '';
     wkRender();
+    try { if (K.sfx) K.sfx('delete'); } catch (eS9) { /* 무시 */ }
     K.toast('리스트와 워크집계에서 지웠어요');
   }
 
@@ -6458,9 +6313,6 @@
     var extra = poDefaultFurn('house').filter(function (f) { return f.type !== 'desk'; });
     o.furn = o.furn.concat(extra);
   }
-
-  function officeStore() { return poRawStore('office'); }
-  function houseStore() { return poRawStore('house'); }
 
   /* 하우스 픽셀룸이 처음 열릴 때 — 오피스에 있던 재무·뷰티 책상·지정석을 그대로 옮겨 와요 */
   function poMigrateHouse(h) {
@@ -7123,22 +6975,6 @@
     return html;
   }
 
-  function poTrayHtml() {
-    var html = '<div class="po-tray" id="po-tray"' + ((poEdit && poTrayOn) ? '' : ' hidden') + '>';
-    if (poEdit) {
-      html += '<button type="button" class="po-add po-add-zone" data-kh="po-box-add">'
-        + '<span class="po-add-art">＋</span><b>부서 박스</b></button>';
-      html += '<button type="button" class="po-add po-add-zone del" data-kh="po-box-del"' + (poSelZone ? '' : ' disabled') + '>'
-        + '<span class="po-add-art">🗑</span><b>박스 지우기</b></button>';
-    }
-    Object.keys(PO_TYPES).forEach(function (t) {
-      html += '<button type="button" class="po-add" data-kh="po-add" data-type="' + t + '">'
-        + '<span class="po-add-art">' + poFurnSvg(t) + '</span><b>' + esc(PO_TYPES[t].label) + '</b></button>';
-    });
-    html += '</div>';
-    return html;
-  }
-
   /* 꾸미기 아이콘 바 — 꾸미기 중에는 상단 복도 띠 자리에 떠요 */
   var poDecorScroll = 0;
   function poDecorBarHtml() {
@@ -7208,6 +7044,7 @@
     return '<div class="po-bar">'
       + '<span class="po-use u1" data-use="g1" title="제미나이 사용량1" aria-label="제미나이 사용량1">' + esc(poUsePct('g1')) + '</span>'
       + '<span class="po-use u2" data-use="g2" title="제미나이 사용량2" aria-label="제미나이 사용량2">' + esc(poUsePct('g2')) + '</span>'
+      + '<span class="po-store" id="po-store">' + (K.storageBytes ? (K.storageBytes() / (1024 * 1024)).toFixed(2) : '0.00') + ' MB</span>'
       + '<span class="po-date">' + K.md(t) + ' ' + weekdayOf(t) + '</span>'
       + '<button type="button" class="po-pin-btn' + (pinned ? ' is-pinned' : '') + '" data-kh="po-pin" aria-label="화면 고정" title="화면 고정" aria-pressed="' + (pinned ? 'true' : 'false') + '">✓</button>'
       + '<button type="button" class="po-save-btn' + (saving ? ' is-busy' : '') + '" data-kh="po-save" aria-label="지금 저장" title="지금 저장"' + (saving ? ' disabled aria-busy="true"' : '') + '>' + PO_SAVE_SVG + '</button>'
@@ -7856,17 +7693,10 @@
     return document.getElementById('briefing-body');
   }
   var talkTab = 'chats';
-  var talkScreen = 'friends';
   var chatFilter = 'dm';
   var openKey = '';
   var drafts = {};
   var chatListScroll = 0;
-
-  function dmKeys() { return allCodes().map(function (c) { return 'b:' + c; }); }
-  function groupKeyByName(name) {
-    for (var i = 0; i < GROUPS.length; i++) if (GROUPS[i].name === name) return GROUPS[i].key;
-    return '';
-  }
 
   function friendsHtml() {
     ensureDeptMembers();
@@ -8041,12 +7871,6 @@
     return html;
   }
 
-  function chatsHtml() {
-    var html = '<div class="kh-talk-head"><b>채팅</b><span>' + unreadTotal() + '</span></div>';
-    html += chatRowsHtml();
-    return html;
-  }
-
   function voteHtml() {
     var h = H();
     var v = h.votes;
@@ -8170,27 +7994,9 @@
       + '<div class="kh-mb bot">' + linkify(briefHeadless(m.text)) + '</div>' + acts + '</div>' + timeTag + '</div>';
   }
 
-  function talkFolderTabsHtml() {
-    var onF = talkScreen !== 'titles';
-    return '<div class="kh-ftabs" role="tablist" aria-label="케톡">'
-      + '<button type="button" class="kh-ftab' + (onF ? ' on' : '') + '" data-kh="talk-tab" data-tab="friends" role="tab" aria-selected="' + (onF ? 'true' : 'false') + '">친구</button>'
-      + '<button type="button" class="kh-ftab' + (!onF ? ' on' : '') + '" data-kh="talk-tab" data-tab="titles" role="tab" aria-selected="' + (!onF ? 'true' : 'false') + '">칭호</button>'
-      + '</div>';
-  }
-
   function talkHtml() {
     if (openKey) return chatScreenHtml(openKey);
-    /* 상단 폴더형 친구 | 칭호 탭 — 친구창은 그대로, 칭호는 진열장으로 교체 */
-    if (talkScreen === 'titles') {
-      return talkFolderTabsHtml() + '<div class="kh-titles">' + (K.titlesHtml ? K.titlesHtml() : '') + '</div>';
-    }
-    return talkFolderTabsHtml() + friendsHtml();
-  }
-
-  function scrollMsgs() {
-    var el = document.getElementById('kh-msgs');
-    if (!el) return;
-    el.scrollTop = el.scrollHeight;
+    return friendsHtml();
   }
 
   /* 케톡 스크롤 — 화면을 다시 그려도 보던 자리를 그대로 (맨 위로 튀지 않게) */
@@ -8199,14 +8005,13 @@
     var body = talkBodyEl();
     if (!body) return null;
     if (openKey) return body.querySelector('.kh-msgs');
-    return body.querySelector('.kh-friends') || body.querySelector('.kh-chat-list') || body.querySelector('.kh-titles');
+    return body.querySelector('.kh-friends') || body.querySelector('.kh-chat-list');
   }
   function talkScrollKind(el) {
     if (!el || !el.classList) return '';
     if (el.classList.contains('kh-msgs')) return 'msg';
     if (el.classList.contains('kh-friends')) return 'friends';
     if (el.classList.contains('kh-chat-list')) return 'chats';
-    if (el.classList.contains('kh-titles')) return 'titles';
     return '';
   }
 
@@ -9099,19 +8904,6 @@
         }
         talkTab = tb; setOpenKey(''); renderTalk(); break;
       }
-      case 'talk-tab': {
-        talkScreen = el.getAttribute('data-tab') === 'titles' ? 'titles' : 'friends';
-        setOpenKey('');
-        renderTalk();
-        break;
-      }
-      case 'tt-rep': {
-        if (Date.now() - ttLongFired < 900) break;
-        var ttId = el.getAttribute('data-id') || '';
-        if (K.titleSetRep) K.titleSetRep(ttId);
-        renderTalk();
-        break;
-      }
       case 'filter': chatFilter = el.getAttribute('data-v') === 'group' ? 'group' : 'dm'; renderTalk(); break;
       case 'open-chat':
         if (Date.now() - chatLongFired < 800) break;
@@ -9762,57 +9554,6 @@
     if (e.target.closest && e.target.closest('.kh-frow[data-bot]')) e.preventDefault();
   });
 
-  /* 케톡 > 칭호 진열장 — 카드를 470ms 꾹 누르면(또는 우클릭) 조건·단계 상세 팝업
-     · 짧게 누르면 기존처럼 대표칭호 지정/해제 (ttLongFired 로 바로 뒤따라오는 누르기를 삼켜요)
-     · 손가락이 10px 넘게 움직이면(스크롤) 롱프레스를 취소해요 */
-  var ttPress = null;
-  var ttLongFired = 0;
-  function ttPressCancel() {
-    if (!ttPress) return;
-    window.clearTimeout(ttPress.timer);
-    if (ttPress.el) ttPress.el.classList.remove('pressing');
-    ttPress = null;
-  }
-  function openTitleDetail(id) {
-    if (!id || !K.titleDetailHtml) return;
-    var html = K.titleDetailHtml(id);
-    if (!html) return;
-    sheetOpen(html, true);
-  }
-  document.addEventListener('pointerdown', function (e) {
-    var card = e.target.closest ? e.target.closest('.tt-card[data-id]') : null;
-    if (!card) return;
-    if (e.pointerType === 'mouse' && e.button > 0) return;
-    ttPressCancel();
-    ttPress = {
-      el: card, x: e.clientX, y: e.clientY,
-      timer: window.setTimeout(function () {
-        var p = ttPress;
-        ttPress = null;
-        if (!p) return;
-        p.el.classList.remove('pressing');
-        ttLongFired = Date.now();
-        try { if (navigator.vibrate) navigator.vibrate(10); } catch (err) { /* 무시 */ }
-        openTitleDetail(p.el.getAttribute('data-id'));
-      }, 470)
-    };
-    card.classList.add('pressing');
-  });
-  document.addEventListener('pointermove', function (e) {
-    if (!ttPress) return;
-    if (Math.abs(e.clientX - ttPress.x) > 10 || Math.abs(e.clientY - ttPress.y) > 10) ttPressCancel();
-  }, { passive: true });
-  document.addEventListener('pointerup', ttPressCancel);
-  document.addEventListener('pointercancel', ttPressCancel);
-  document.addEventListener('contextmenu', function (e) {
-    var card = e.target.closest ? e.target.closest('.tt-card[data-id]') : null;
-    if (!card) return;
-    e.preventDefault();
-    ttPressCancel();
-    ttLongFired = Date.now();
-    openTitleDetail(card.getAttribute('data-id'));
-  });
-
   /* 외형 그리드 — 마음에 안 드는 외형을 500ms 꾹 누르면 숨기기 */
   var lookPress = null;
   function lookPressCancel() {
@@ -10131,15 +9872,6 @@
      19. 시작
   --------------------------------------------------------- */
   K.renderTalk = renderTalk;
-  /* 2026-12-20 — 칭호 축하 배너를 누르면 케톡 > 칭호 진열장으로 바로 열어요 */
-  K.showTitles = function () {
-    talkScreen = 'titles';
-    talkTab = 'friends';
-    chatFilter = 'dm';
-    openKey = '';
-    if (K.openBriefing) K.openBriefing();
-    renderTalk();
-  };
   K.renderHoldingRoom = renderHoldingRoom;
   /* 통합 검색에서 케로홀딩스 기록을 누르면 그 서랍·칸을 바로 펼쳐요 */
   /* x게시판 등에서 '재무 부서 서랍을 펼쳐 줘' 하고 부를 때 — 그 방으로 가서 서랍을 편다 */
@@ -10390,7 +10122,6 @@
     var pick = wkPickStaff();
     return pick.length ? pick[0] : '';
   }
-  function wkBossCode() { return wkBossStaff(); }
   var wkPhoto = null;     /* 지금 첨부한 사진 — { data, mime, thumb, name } (사진 원본은 이 화면에만) */
   var wkSel = '';
   var wkQuery = '';       /* 리스트 검색어 — 다시 그려도 남아 있게 */
@@ -10410,27 +10141,6 @@
     };
   }
   /* 자세히 — 기획서 전체 내용을 한눈에 */
-  function wkFullHtml(it, parts) {
-    var rows = [];
-    function add(label, v) { var t = String(v == null ? '' : v).replace(/\r/g, '').trim(); if (t) rows.push('<p><b>' + label + '</b>' + esc(t) + '</p>'); }
-    add('제품', parts.title || it.title || '');
-    add('제품 카테고리', it.category);
-    add('브랜드', it.brand);
-    add('메인 키워드', it.kwMain);
-    add('서브 키워드', it.kwSub);
-    add('콘텐츠 유형', it.ctype);
-    add('말투', it.tone);
-    add('분량', it.length);
-    add('가이드라인', it.guideline);
-    add('대표님 실후기', it.realReview);
-    add('플랫폼', parts.platform);
-    add('금액', parts.amount ? K.wonText(parts.amount) : '');
-    add('기간', it.due ? K.md(it.due) : '');
-    if (it.insta) add('인스타', '표시');
-    if (it.blog) add('블로그', '표시');
-    if (!rows.length) rows.push('<p>아직 적은 내용이 없어요</p>');
-    return rows.join('');
-  }
   var wkBusy = false;
   var wkRunId = '';
   var wkPasting = false;
@@ -10566,47 +10276,6 @@
   K.poSay = poSayText;
 
   /* 사진 — 브라우저에서 자동 압축 (긴 쪽 1,100px · JPEG) */
-  function wkCompressImage(file, cb) {
-    if (!file || !/^image\//.test(String(file.type || ''))) { K.toast('사진 파일만 올릴 수 있어요'); return; }
-    var url = URL.createObjectURL(file);
-    var img = new Image();
-    img.onload = function () {
-      try {
-        var max = 1100;
-        var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-        if (w > max || h > max) {
-          var k = Math.min(max / w, max / h);
-          w = Math.max(1, Math.round(w * k));
-          h = Math.max(1, Math.round(h * k));
-        }
-        var c = document.createElement('canvas');
-        c.width = w; c.height = h;
-        c.getContext('2d').drawImage(img, 0, 0, w, h);
-        var dataUrl = c.toDataURL('image/jpeg', 0.72);
-        var tw = 320, th = Math.max(1, Math.round(h * (tw / w)));
-        var c2 = document.createElement('canvas');
-        c2.width = tw; c2.height = th;
-        c2.getContext('2d').drawImage(img, 0, 0, tw, th);
-        var thumb = c2.toDataURL('image/jpeg', 0.6);
-        URL.revokeObjectURL(url);
-        var b64 = String(dataUrl.split(',')[1] || '');
-        if (!b64) { K.toast('사진을 읽지 못했어요'); return; }
-        wkPhoto = { data: b64, mime: 'image/jpeg', thumb: thumb, name: String(file.name || '사진').slice(0, 40) };
-        wkRender();
-        K.toast('사진을 첨부했어요');
-      } catch (e) {
-        try { URL.revokeObjectURL(url); } catch (e2) { /* 무시 */ }
-        K.toast('사진을 읽지 못했어요');
-      }
-    };
-    img.onerror = function () {
-      try { URL.revokeObjectURL(url); } catch (e) { /* 무시 */ }
-      K.toast('사진을 읽지 못했어요');
-    };
-    img.src = url;
-  }
-
-
   function wkRender() {
     try { if (K.refreshPop) K.refreshPop(); } catch (e) { /* 무시 */ }
     try {
@@ -11464,6 +11133,7 @@
     srcOpen = '';
     srcSave();
     srcRepaint();
+    try { if (K.sfx) K.sfx('list'); } catch (eS15) { /* 무시 */ }
   }
   function srcDelTopic(noteId, itemId) {
     var note = srcNote(noteId);
@@ -11473,6 +11143,7 @@
     if (srcOpen === itemId) srcOpen = '';
     srcSave();
     srcRepaint();
+    try { if (K.sfx) K.sfx('delete'); } catch (eS16) { /* 무시 */ }
   }
   function srcToggleDone(noteId, itemId) {
     var note = srcNote(noteId);
@@ -11480,6 +11151,7 @@
     note.items.forEach(function (x) { if (x && x.id === itemId) x.done = !x.done; });
     srcSave();
     srcRepaint();
+    try { if (K.sfx) K.sfx('check'); } catch (eS17) { /* 무시 */ }
   }
   /* 추천 글감을 주제로 넣기 — 목록에서 바로 빼고 이력에도 남겨 다시 안 나오게 */
   function ideaAdd(i) {
@@ -12018,6 +11690,7 @@
     wkAnalyses();
     saveH();
     wkRender();
+    try { if (K.sfx) K.sfx('approve'); } catch (eS5) { /* 무시 */ }
     K.toast('승인건에 넣었어요');
   }
   function wkCardReject(id) {
@@ -12034,6 +11707,7 @@
         if (wkCardNoteOpen === id) wkCardNoteOpen = '';
         saveH();
         wkRender();
+        try { if (K.sfx) K.sfx('reject'); } catch (eS6) { /* 무시 */ }
         K.toast('결과를 지웠어요');
       }
     });
@@ -12231,6 +11905,7 @@
         }
         saveH();
         wkRender();
+        try { if (K.sfx) K.sfx('list'); } catch (eS13) { /* 무시 */ }
         K.toast(cur ? '예시글을 고쳤어요' : '예시글을 넣었어요');
       }
     });
@@ -12248,6 +11923,7 @@
         w.styleExamples = wkExamples().filter(function (x) { return x.id !== id; });
         saveH();
         wkRender();
+        try { if (K.sfx) K.sfx('delete'); } catch (eS14) { /* 무시 */ }
         K.toast('예시글을 지웠어요');
       }
     });
@@ -13175,6 +12851,7 @@
       }
     } catch (e) { wkAbort = null; }
     var run = null;
+    try { if (K.sfx) K.sfx('start'); } catch (eS0) { /* 무시 */ }
     try {
       run = K.callGemini(wkSystemPrompt(st), [], st.stage === 'review' ? wkReviewPrompt(order) : wkUserPrompt(st, order), opts);
     } catch (e) {
@@ -13215,6 +12892,7 @@
           wkCountMistake(rev.stage);
           var again = wkQueueRework(order, rev);
           saveH();
+          try { if (K.sfx) K.sfx('reject'); } catch (eS4) { /* 무시 */ }
           poSayText(st.code, again ? '돌려보낼게요' : '문제가 남았어요', 2800);
           wkRender();
           after(900);
@@ -13225,6 +12903,7 @@
         if (!st.text) { st.status = 'fail'; st.err = '최종 본문이 비었어요'; }
         else wkCountDone(st.code);
         saveH();
+        try { if (K.sfx) K.sfx('done'); } catch (eS1) { /* 무시 */ }
         poSayText(st.code, '검수 끝냈습니다!', 2800);
         wkRender();
         after(900);
@@ -13243,11 +12922,13 @@
         }
       }
       saveH();
+      try { if (K.sfx) K.sfx(st.status === 'done' ? 'done' : 'error'); } catch (eS2) { /* 무시 */ }
       poSayText(st.code, '완료했습니다!', 2800);
       wkRender();
       after(900);
     }).catch(function (err) {
       wkAbort = null;
+      try { if (K.sfx) K.sfx('error'); } catch (eS3) { /* 무시 */ }
       if (!alive()) return;
       st.status = 'fail';
       st.err = K.geminiErrorText ? K.geminiErrorText(err) : String((err && err.message) || err);
@@ -13307,21 +12988,6 @@
   }
 
   /* 남은 문제 — 기안서에 빨간 글씨로 보여요 */
-  function wkIssueList(order) {
-    var out = [];
-    (order.steps || []).forEach(function (s) {
-      if (!s || s.stage !== 'review' || !s.review || s.review.pass) return;
-      var key = s.review.stage || 'draft';
-      var stg = wkWantedStage(key) || { label: '본문구성 및 초안 작성' };
-      out.push({
-        stage: key, label: stg.label,
-        reason: s.review.reason || '기획서와 맞지 않는 부분이 있어요',
-        round: s.round || 1
-      });
-    });
-    return out;
-  }
-
   function wkFinishOrder(order, done) {
     var okSteps = order.steps.filter(function (s) { return s.status === 'done' && s.text; });
     var stages = order.steps.filter(function (s) { return s.stage === 'product' || s.stage === 'seo' || s.stage === 'idea'; });
@@ -13340,37 +13006,6 @@
   }
 
   /* 검수를 마친 결과를 기안서로 — 제출 실장이 결재받는 사람에게 올려요 */
-  function wkMakeDraft(order) {
-    var w = workDesk();
-    var it = wkItemAny(order.listId);
-    var parts = (it && K.workItemParts) ? K.workItemParts(it) : { title: (it && it.title) || order.title || '' };
-    var owner = wkSubmitCode();
-    var d = {
-      id: K.uid('gd-'), at: Date.now(), orderId: order.id, listId: (it && it.id) || '',
-      title: parts.title || order.title || '제목 없음',
-      category: (it && it.category) || '',
-      brand: (it && it.brand) || '',
-      final: order.final || '',
-      issues: (order.issues || []).slice(),
-      rounds: order.reworkUsed ? 2 : 1,
-      status: 'pending', owner: owner, reworkNote: '', asked: String(order.reworkNote || ''),
-      quality: null, qualityAt: 0
-    };
-    var rv0 = wkLatestReview(order);
-    if (rv0 && rv0.quality) { d.quality = rv0.quality; d.qualityAt = Date.now(); }
-    w.drafts.unshift(d);
-    if (w.drafts.length > 30) w.drafts.length = 30;
-    if (owner) {
-      pushMsg('b:' + owner, {
-        who: 'bot', code: owner,
-        text: '[기안서] ' + d.title + '\n검수를 마쳤어요. ≡ 메뉴의 WORK › 기안서에서 결재해 주세요.'
-          + (d.issues.length ? '\n남은 문제 ' + d.issues.length + '건은 빨간 글씨로 표시해 두었어요.' : '')
-      }, true);
-      bumpUnread('b:' + owner);
-    }
-    return d;
-  }
-
   /* ---- 기안서 화면 — 결재대기건 · 원고 검수 결과 · 완료건 ---- */
   var giNoteOpen = '';
   /* 사용자가 펼쳐 둔 기안서 카드 — 다시 그려도 접히지 않게 기억해요 */
@@ -13621,6 +13256,7 @@
     delete giOpenIds[id];
     saveH();
     wkRender();
+    try { if (K.sfx) K.sfx('approve'); } catch (eS7) { /* 무시 */ }
     K.toast('기안서를 수락했어요');
   }
   /* 거절 — 이 기안서는 안 쓰겠다는 뜻이라 목록에서 바로 지워요 */
@@ -13636,6 +13272,7 @@
     delete giOpenIds[id];
     saveH();
     wkRender();
+    try { if (K.sfx) K.sfx('reject'); } catch (eS8) { /* 무시 */ }
     K.toast('🗑️ 기안서를 거절(삭제)했어요');
   }
   /* 보완요청 — 워크부장에게 전하고, 그 지시로 파이프라인을 다시 돌려요 */
@@ -13691,6 +13328,7 @@
         it.text = K.workTextOf ? K.workTextOf(it) : t;
         wkSel = it.id;
         K.save();
+        try { if (K.sfx) K.sfx('list'); } catch (eS10) { /* 무시 */ }
         if (K.openWorkEdit) K.openWorkEdit(it.id);
         wkRender();
       }
@@ -13715,6 +13353,7 @@
         if (cur) { cur.text = t; }
         else arr.push({ id: K.uid('wn-'), text: t, at: Date.now() });
         saveH();
+        try { if (K.sfx) K.sfx('list'); } catch (eS11) { /* 무시 */ }
         wkRender();
       }
     });
@@ -13725,6 +13364,7 @@
     else if (kind === 'boss') desk.bossNotes = desk.bossNotes.filter(function (n) { return !n || n.id !== id; });
     else desk.stageNotes[kind] = wkStageNotes(kind).filter(function (n) { return !n || n.id !== id; });
     saveH();
+    try { if (K.sfx) K.sfx('delete'); } catch (eS12) { /* 무시 */ }
     wkRender();
   }
 
