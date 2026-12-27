@@ -28301,7 +28301,7 @@
       /* v372 — ★ 별표 필터: 별표 찍힌 노트만 표시 */
       if (ntq.starOnly) all = all.filter(function (n) { return !!n.starred; });
       if (ntq.starOnly && !all.length) return;
-      var collapsed = ntqBoardCollapsed(b.id);
+      var collapsed = ntq.starOnly ? false : ntqBoardCollapsed(b.id); /* ★ 필터일 땐 별표 노트가 바로 보이게 펼침 */
       var hasText = all.filter(function (n) { return ntHtmlText(ntNoteAllHtml(n)).trim(); });
       var selCount = hasText.filter(function (n) { return ntq.checked[n.id]; }).length;
       var allOn = hasText.length > 0 && selCount === hasText.length;
