@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=239">
+<link rel="stylesheet" href="app.css?v=240">
 </head>
 <body data-view="home">
 
@@ -169,6 +169,7 @@
                 <div class="nt-ed nt-tool-text nt-paper-lined nt-pc-cream" id="nt-ed" contenteditable="true" spellcheck="false" autocorrect="off" autocapitalize="off" role="textbox" aria-multiline="true" aria-label="노트 본문"></div>
                 <div class="nt-guide" id="nt-guide" aria-hidden="true"></div>
                 <div class="nt-boxes" id="nt-boxes"></div>
+                <div class="nt-photo-layer" id="nt-photo-layer"></div>
                 <canvas class="nt-draw" id="nt-draw" aria-hidden="true"></canvas>
                 <div class="nt-stamp-layer" id="nt-stamp-layer"></div>
                 <div class="nt-postit-layer" id="nt-postit-layer"></div>
@@ -178,6 +179,7 @@
               </div>
             </div>
           </div>
+          <div class="nt-mini-sb" id="nt-mini-sb" hidden aria-hidden="true"><i id="nt-mini-sb-th"></i></div>
           <section class="ntq-inline" id="nt-quiz-inline" hidden aria-label="문제풀기">
             <header class="ntq-inline-head">
               <b class="ntq-title" id="ntq-title">문제풀기</b>
@@ -1053,7 +1055,7 @@
 <div id="nt-print" aria-hidden="true"></div>
 
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=297"></script>
+<script src="app.js?v=298"></script>
 <script src="holding.js?v=168"></script>
 </body>
 </html>

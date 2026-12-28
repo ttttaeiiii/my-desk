@@ -1707,8 +1707,10 @@
   var NT_PEN_LABELS = { red: '빨강', blue: '파랑', green: '초록', black: '검정' };
   var NT_TOOLS = ['text', 'pen', 'highlighter', 'whiteout', 'eraser'];
   var NT_PAPERS = ['lined', 'dot', 'grid', 'plain', 'cornell', 'grid4', 'grid6'];
-  /* v370 — 글자 박스로 쓰는 속지(무지 자유 배치 + 칸 속지 3종) */
-  var NT_BOX_PAPERS = ['plain', 'cornell', 'grid4', 'grid6'];
+  /* v377 — 도트·모눈·무지 3종 모두 자유 배치 글자 박스(흐름 편집기 대신 .nt-boxes 레이어) */
+  var NT_FREE_PAPERS = ['plain', 'dot', 'grid'];
+  /* v370/v377 — 글자 박스로 쓰는 속지(자유 배치 3종 + 칸 속지 3종) */
+  var NT_BOX_PAPERS = ['plain', 'dot', 'grid', 'cornell', 'grid4', 'grid6'];
   /* v370 — 인스타 @memonavi_ 스타일 공부용 칸 속지 3종: 칸마다 독립 글자 박스, 얇은 파스텔 구분선 */
   var NT_CELLS = {
     cornell: [
@@ -2162,6 +2164,11 @@
         align: (b.align === 'center' || b.align === 'right') ? b.align : 'left',
         html: typeof b.html === 'string' ? ntCleanHtml(b.html) : ''
       };
+      /* v377 — 핀치로 조절한 글자 박스 폭(로지컬 px) */
+      var bwv = Number(b.w);
+      if (isFinite(bwv) && bwv >= 40 && bwv <= 2000) boxRec.w = Math.round(bwv);
+      /* v377 — 직접 옮겨 둔 빈 박스는 리로드해도 지워지지 않게 유지 */
+      if (b.keep) boxRec.keep = true;
       var bc = Number(b.cell);
       if (typeof b.cell === 'number' && isFinite(bc) && bc >= 0 && bc <= 11) boxRec.cell = Math.round(bc);
       out.push(boxRec);
@@ -2225,6 +2232,27 @@
     });
     return out.slice(0, 100);
   }
+  /* v377 — 자유 배치 사진 목록: x·y = 종이 비율 %(왼쪽·위), wp = 종이 폭 대비 %, w·h = 원본 비율 */
+  function ntNormPhotos(list) {
+    if (!Array.isArray(list)) return [];
+    var out = [], seen = {};
+    list.forEach(function (p, i) {
+      if (!p || typeof p !== 'object') return;
+      var id = String(p.id || '').replace(/[^a-z0-9_-]/gi, '').slice(0, 40);
+      if (!id) return;
+      if (seen[id]) return; seen[id] = 1;
+      var x = Number(p.x), y = Number(p.y), wp = Number(p.wp), w = Number(p.w), h = Number(p.h);
+      out.push({
+        id: id,
+        x: isFinite(x) ? Math.max(0, Math.min(100, Math.round(x * 10) / 10)) : 8,
+        y: isFinite(y) ? Math.max(0, Math.min(100, Math.round(y * 10) / 10)) : 8,
+        wp: isFinite(wp) ? Math.max(4, Math.min(100, Math.round(wp * 10) / 10)) : 80,
+        w: isFinite(w) && w >= 1 ? Math.max(1, Math.min(4000, Math.round(w))) : 4,
+        h: isFinite(h) && h >= 1 ? Math.max(1, Math.min(4000, Math.round(h))) : 3
+      });
+    });
+    return out.slice(0, 120);
+  }
   function ntNormNote(n, i, boards) {
     n = (n && typeof n === 'object') ? n : {};
     var boardIds = (boards || []).map(function (b) { return b.id; });
@@ -2247,6 +2275,7 @@
       boxes: ntNormBoxes(n.boxes),
       stamps: ntNormStamps(n.stamps),
       postits: ntNormPostits(n.postits),
+      photos: ntNormPhotos(n.photos),
       parentId: (typeof n.parentId === 'string' && /^[a-z0-9_-]{1,48}$/i.test(n.parentId) && n.parentId !== id) ? n.parentId : '',
       collapsed: n.collapsed !== false,
       paperAlign: (n.paperAlign === 'center' || n.paperAlign === 'right') ? n.paperAlign : 'left',
@@ -2644,6 +2673,10 @@
   function bklQText(t) {
     return String(t == null ? '' : t).toLowerCase().replace(/\s+/g, ' ').trim();
   }
+  function bklPlaceholder() {
+    /* v377 — 지금 등록된 전체 개수(미완료+완료 합계)를 입력창 placeholder에 바로 보여줘요 */
+    return 'Bucket list (' + bklItems().length + ')';
+  }
   function bklRowHtml(it, isDone) {
     var editing = !!(bklEditId && bklEditId === it.id);
     var h = '<div class="bkl-row' + (isDone ? ' done' : '') + '" data-goal-id="' + esc(it.id) + '" data-q="' + esc(bklQText(it.title)) + '">';
@@ -2655,7 +2688,6 @@
     } else {
       h += '<button type="button" class="bkl-text" data-act="goal-edit" data-id="' + esc(it.id) + '">' + esc(it.title) + '</button>'
         + '<span class="bkl-acts">'
-        + '<button type="button" class="bkl-ic bkl-edit" data-act="goal-edit" data-id="' + esc(it.id) + '" aria-label="' + esc(it.title) + ' 고치기">✎</button>'
         + '<button type="button" class="bkl-ic bkl-del" data-act="goal-del" data-id="' + esc(it.id) + '" aria-label="' + esc(it.title) + ' 지우기">×</button>'
         + '</span>';
     }
@@ -2669,7 +2701,7 @@
     var open = state.bucketGoals.doneOpen !== false;
     var html = '<div class="bkl-wrap">';
     html += '<div class="bkl-addrow">'
-      + '<input type="text" id="goal-input" class="bkl-input" maxlength="60" placeholder="2027년 버킷리스트" aria-label="버킷리스트 항목" autocomplete="off" spellcheck="false">'
+      + '<input type="text" id="goal-input" class="bkl-input" maxlength="60" placeholder="' + esc(bklPlaceholder()) + '" aria-label="버킷리스트 항목" autocomplete="off" spellcheck="false">'
       + '<button type="button" class="bkl-add" data-act="goal-add">추가</button></div>';
     html += '<div class="bkl-searchrow">'
       + '<input type="text" id="goal-search" class="bkl-search" maxlength="40" placeholder="검색" aria-label="버킷리스트 검색" autocomplete="off" spellcheck="false" value="' + esc(bklQuery) + '">'
@@ -2721,12 +2753,8 @@
   }
   function goalAfterRender() {
     bklApplyFilter();
-    if (bklEditId) {
-      window.setTimeout(function () {
-        var ed = document.querySelector('.bkl-editin');
-        if (ed) { try { ed.focus(); ed.select(); } catch (eEd) { /* 무시 */ } }
-      }, 30);
-    }
+    /* v377 — 항목 1회 탭으로 수정칸이 나타나도 자동 포커스를 하지 않아요 (키패드가 바로 뜨지 않게).
+       사용자가 수정칸을 한 번 더 직접 탭할 때만 브라우저 기본 포커스로 키패드가 열려요. */
   }
 
   function goalAddFromInput() {
@@ -2784,6 +2812,11 @@
   function goalStartEdit(id) {
     var it = bklFind(id);
     if (!it) return;
+    /* 다른 행을 편집하던 중이면 그 값을 먼저 저장 */
+    if (bklEditId && bklEditId !== id) {
+      var prevIn = document.querySelector('.bkl-editin');
+      if (prevIn) bklApplyEditValue(prevIn.getAttribute('data-id'), prevIn.value);
+    }
     bklEditId = id;
     paintGoalTab();
   }
@@ -3910,6 +3943,23 @@
     }
     bklCommitEdit(id, t.value);
   });
+  /* 2026-12-28 v377 — 버킷리스트 수정칸은 포커스 없이 나타나므로(키패드 X) 바깥을 탭했을 때도 저장하고 닫아요 */
+  document.addEventListener('pointerdown', function (e) {
+    if (!bklEditId) return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('.bkl-editin') || t.closest('#goal-search') || t.closest('#goal-input')) return;
+    var inp = document.querySelector('.bkl-editin');
+    var val = inp ? inp.value : '';
+    var id = inp ? inp.getAttribute('data-id') : bklEditId;
+    if (t.closest('[data-act], .bkl-chk')) {
+      /* 버튼·체크박스 동작이 자기 일을 다시 그리게 값만 저장하고 넘겨요 */
+      bklEditId = '';
+      if (inp) bklApplyEditValue(id, val);
+      return;
+    }
+    bklCommitEdit(id, val);
+  }, true);
 
   function loadState() {
     var base = defaultState();
@@ -21857,6 +21907,21 @@
   var ntPtrDownAt = 0;
   var ntPlainTap = null;
   var ntBoxSeq = 0;
+  /* v377 — 자유 글자 박스 선택/편집/이동 · 사진 자유 이동 · 개체 핀치 크기 조절 */
+  var ntBoxSelId = '';
+  var ntBoxEditId = '';
+  var ntBoxPress = null;
+  var ntBoxDrag = null;
+  var ntPhotoPress = null;
+  var ntPhotoDrag = null;
+  var ntMediaCache = {};
+  var ntExpanding = false;
+  var ntPinchObj = null;
+  var ntMiniT = 0;
+  var ntPinchEndAt = 0;
+  var ntFreshLoad = false;
+  function ntFreePaperOf(n) { return !!(n && NT_FREE_PAPERS.indexOf(n.paper) >= 0); }
+  function ntFreeNow() { return ntFreePaperOf(ntCurrentNote()); }
 
   function ntUi() {
     if (!state.noteUi || typeof state.noteUi !== 'object') state.noteUi = ntDefaultUi();
@@ -21970,7 +22035,7 @@
     if (pid) { var pn = ntNoteById(pid); if (pn && ntBoardById(pn.boardId)) bid = pn.boardId; else pid = ''; }
     var order = 0;
     notes.forEach(function (x) { if (x.boardId === bid && (x.parentId || '') === pid && Number(x.order) >= order) order = Number(x.order) + 1; });
-    var n = { id: 'nt' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36), title: '', html: '', summary: '', starred: false, paper: 'lined', paperColor: 'cream', links: [], strokes: [], boxes: [], stamps: [], postits: [], paperAlign: 'left', parentId: pid, collapsed: true, boardId: bid, order: order, created: Date.now(), updated: Date.now() };
+    var n = { id: 'nt' + Date.now().toString(36) + Math.floor(Math.random() * 46656).toString(36), title: '', html: '', summary: '', starred: false, paper: 'lined', paperColor: 'cream', links: [], strokes: [], boxes: [], stamps: [], postits: [], photos: [], paperAlign: 'left', parentId: pid, collapsed: true, boardId: bid, order: order, created: Date.now(), updated: Date.now() };
     notes.push(n);
     ntUi().noteId = n.id;
     ntUi().boardId = bid;
@@ -22048,19 +22113,20 @@
     var sj = JSON.stringify((n && Array.isArray(n.strokes)) ? n.strokes : []);
     var stj = JSON.stringify((n && Array.isArray(n.stamps)) ? n.stamps : []);
     var pj = JSON.stringify((n && Array.isArray(n.postits)) ? n.postits : []);
+    var phj = JSON.stringify((n && Array.isArray(n.photos)) ? n.photos : []);
     if (ntPlainNow()) {
       if (doSync) { try { ntSyncBoxesFromDom(false); } catch (e0) { /* 무시 */ } }
       var bj = JSON.stringify((n && n.boxes) || []);
-      return { plain: true, bj: bj, sj: sj, stj: stj, pj: pj };
+      return { plain: true, bj: bj, sj: sj, stj: stj, pj: pj, phj: phj };
     }
     if (!ntDom || !ntDom.ed) return null;
-    return { html: ntGetEditorHtml(), sj: sj, stj: stj, pj: pj };
+    return { html: ntGetEditorHtml(), sj: sj, stj: stj, pj: pj, phj: phj };
   }
   function ntSameSnap(a, b) {
     if (!a || !b) return false;
     if (!!a.plain !== !!b.plain) return false;
-    if (a.plain) return a.bj === b.bj && a.sj === b.sj && a.stj === b.stj && a.pj === b.pj;
-    return a.html === b.html && a.sj === b.sj && a.stj === b.stj && a.pj === b.pj;
+    if (a.plain) return a.bj === b.bj && a.sj === b.sj && a.stj === b.stj && a.pj === b.pj && a.phj === b.phj;
+    return a.html === b.html && a.sj === b.sj && a.stj === b.stj && a.pj === b.pj && a.phj === b.phj;
   }
   function ntPushUndo() {
     var snap = ntSnapNow(true);
@@ -22087,9 +22153,12 @@
       try { n.strokes = JSON.parse(snap.sj || '[]'); } catch (e1) { n.strokes = []; }
       try { n.stamps = JSON.parse(snap.stj || '[]'); } catch (e5) { n.stamps = []; }
       try { n.postits = JSON.parse(snap.pj || '[]'); } catch (e9) { n.postits = []; }
+      try { n.photos = ntNormPhotos(JSON.parse(snap.phj || '[]')); } catch (ePh) { n.photos = []; }
       n.updated = Date.now();
       ntStrokesDirty = true;
+      ntBoxEditId = ''; ntBoxSelId = '';
       ntPaintBoxes();
+      try { ntPaintPhotos(); } catch (ePh1) { /* 무시 */ }
       try { ntDrawSync(); } catch (e2) { /* 무시 */ }
       try { ntPaintStamps(); } catch (e6) { /* 무시 */ }
       try { ntPaintPostits(); } catch (e10) { /* 무시 */ }
@@ -22098,6 +22167,8 @@
       try { n.strokes = JSON.parse(snap.sj || '[]'); } catch (e3) { n.strokes = []; }
       try { n.stamps = JSON.parse(snap.stj || '[]'); } catch (e7) { n.stamps = []; }
       try { n.postits = JSON.parse(snap.pj || '[]'); } catch (e11) { n.postits = []; }
+      try { n.photos = ntNormPhotos(JSON.parse(snap.phj || '[]')); } catch (ePh2) { n.photos = []; }
+      try { ntPaintPhotos(); } catch (ePh3) { /* 무시 */ }
       n.updated = Date.now();
       ntStrokesDirty = true;
       try { ntDrawSync(); } catch (e4) { /* 무시 */ }
@@ -22191,7 +22262,7 @@
     var textOn = ui.tool === 'text';
     var drawMode = ui.tool === 'pen';
     var erasing = ui.tool === 'eraser';
-    var plain = paper === 'plain';
+    var plain = NT_FREE_PAPERS.indexOf(paper) >= 0;
     var boxMode = NT_BOX_PAPERS.indexOf(paper) >= 0;
     var cellMode = !!NT_CELLS[paper];
     /* 템플릿(속지·종이색)은 노트 카드 전체에 적용해요 (v367) */
@@ -22200,7 +22271,11 @@
     if (ntDom.card) ntDom.card.className = 'nt-card nt-paper-' + paper + ' nt-pc-' + pcol + (plain ? ' nt-plain' : '') + (boxMode ? ' nt-boxmode' : '') + (cellMode ? ' nt-cellpaper' : '') + (drawMode ? ' nt-drawmode' : '') + (erasing ? ' nt-erasing' : '') + (textOn ? ' nt-texton' : '');
     if (ntDom.paper) ntDom.paper.className = 'nt-paper nt-paper-' + paper + ' nt-pc-' + pcol + (plain ? ' nt-plain' : '') + (boxMode ? ' nt-boxmode' : '') + (cellMode ? ' nt-cellpaper' : '') + ' nt-tool-' + ui.tool + (textOn ? ' nt-text-on' : '') + (drawMode ? ' nt-draw-on' : '') + (erasing ? ' nt-erase-on' : '') + (ui.masked ? ' nt-masked' : '');
     if (ntDom.boxes) {
-      Array.prototype.forEach.call(ntDom.boxes.querySelectorAll('.nt-box'), function (b) { b.setAttribute('contenteditable', textOn ? 'true' : 'false'); });
+      var isFreeUi = !!plain && !cellMode;
+      Array.prototype.forEach.call(ntDom.boxes.querySelectorAll('.nt-box'), function (b) {
+        var bid = b.getAttribute('data-id') || '';
+        b.setAttribute('contenteditable', (isFreeUi ? (textOn && bid === ntBoxEditId) : textOn) ? 'true' : 'false');
+      });
     }
     try { ntPaintAlignBar(); } catch (eAb) { /* 무시 */ }
     var pen = ntDom.pen;
@@ -22283,7 +22358,11 @@
       ntDom.textBtn.setAttribute('aria-pressed', textOn ? 'true' : 'false');
     }
     if (ntDom.boxes) {
-      Array.prototype.forEach.call(ntDom.boxes.querySelectorAll('.nt-box'), function (b) { b.setAttribute('contenteditable', textOn ? 'true' : 'false'); });
+      var isFreeUi2 = !!plain && !cellMode;
+      Array.prototype.forEach.call(ntDom.boxes.querySelectorAll('.nt-box'), function (b) {
+        var bid2 = b.getAttribute('data-id') || '';
+        b.setAttribute('contenteditable', (isFreeUi2 ? (textOn && bid2 === ntBoxEditId) : textOn) ? 'true' : 'false');
+      });
     }
     var mt = ntDom.maskToggle;
     if (mt) {
@@ -22314,6 +22393,7 @@
     if (ui.tool !== 'text' && ntDom) {
       var ae = document.activeElement;
       if (ae === ntDom.ed || (ae && ae.closest && ae.closest('.nt-box'))) { try { ae.blur(); } catch (e) { /* 무시 */ } }
+      try { if (ntBoxEditId) ntBoxEditEnd(); } catch (eBt0) { /* 무시 */ }
     }
     ntHideErasePop();
     ntApplyUi();
@@ -23527,6 +23607,7 @@
     }
     /* v371 — 칸 속지: 글자가 길어지면 칸·행·종이가 세로로 함께 늘어요 */
     try { if (ntPlainNow() && NT_CELLS[(ntCurrentNote() || {}).paper]) ntCellLayout(); } catch (eCl2) { /* 무시 */ }
+    try { if (ntFreeNow()) ntSyncStageSoon(); } catch (eCl2f) { /* 무시 */ }
     ntClearRedo(); /* v372 — 새 글 입력이 들어오면 다시하기 스택 비우기 */
     ntDebouncedSave();
     if (ntFind.open) ntFindRun();
@@ -23950,6 +24031,13 @@
         h += '<div class="nt-print-box" data-align="' + al + '" style="left:' + Number(b.x || 0).toFixed(1) + '%;top:' + Number(b.y || 0).toFixed(1) + '%">' + (b.html || '') + '</div>';
       });
     }
+    /* v377 — 자유 배치 사진(레이어) */
+    (Array.isArray(n.photos) ? n.photos : []).forEach(function (ph) {
+      if (!ph || !ph.id) return;
+      var pw0 = Math.max(1, Math.round(Number(ph.w) || 4)), ph0 = Math.max(1, Math.round(Number(ph.h) || 3));
+      var wp0 = Math.max(4, Math.min(100, Number(ph.wp) || 80));
+      h += '<span class="nt-photo nt-pf" data-mid="' + esc(ph.id) + '" data-w="' + pw0 + '" data-h="' + ph0 + '" data-wp="' + wp0 + '" style="position:absolute;margin:0;left:' + Number(ph.x || 0).toFixed(1) + '%;top:' + Number(ph.y || 0).toFixed(1) + '%;width:' + wp0 + '%;aspect-ratio:' + pw0 + ' / ' + ph0 + '"></span>';
+    });
     /* 포스트잇 — 위치는 종이 비율 %, 크기는 종이 폭 비율 */
     var pbw = (ntSheet && ntSheet.baseW) || 431;
     (Array.isArray(n.postits) ? n.postits : []).forEach(function (pt) {
@@ -24397,6 +24485,19 @@
     ntDom.star.classList.toggle('on', !!(n && n.starred));
     ntDom.star.setAttribute('aria-pressed', n && n.starred ? 'true' : 'false');
   }
+  /* v377 — 예전 도트·모눈 노트의 흐름 글(html)을 자유 글자 박스로 안전하게 옮겨요 (내용·마크·사진 그대로) */
+  function ntMigrateFreeNote(n) {
+    if (!n || NT_FREE_PAPERS.indexOf(n.paper) < 0) return false;
+    var html = n.html || '';
+    if (!html) return false;
+    if (!ntBoxEmpty(html)) {
+      var al = (n.paperAlign === 'center' || n.paperAlign === 'right') ? n.paperAlign : 'left';
+      ntBoxesOf(n).push({ id: ntNewBoxId(), x: 4, y: 2, align: al, html: ntCleanHtml(html) });
+    }
+    n.html = '';
+    n.updated = Date.now();
+    return true;
+  }
   function ntLoadCurrent() {
     if (!ntDom || !ntDom.ed) return;
     ntFindClose();
@@ -24404,13 +24505,19 @@
     try { if (ntPhotoSelMid || ntPhotoCrop) ntPhotoDeselect(); } catch (ePd0) { /* 무시 */ }
     var n = ntCurrentNote();
     ntLoadedId = n.id;
+    ntFreshLoad = true;
+    try { if (ntDom.paper && !NT_CELLS[n.paper]) ntDom.paper.style.height = ''; } catch (ePh0x) { /* 무시 */ }
     ntUndo = [];
     ntRedo = [];
     ntPaintUndo();
+    ntBoxSelId = ''; ntBoxEditId = ''; ntBlankCreateAt = null;
+    ntBoxPressCancel(); ntCancelPhotoPress();
+    try { if (ntMigrateFreeNote(n)) { try { save(); } catch (eMg0) { /* 무시 */ } } } catch (eMg) { /* 무시 */ }
     if (ntDom.title) ntDom.title.value = n.title || '';
     ntTextSelBak = null;
     ntDom.ed.innerHTML = ntCleanHtml(n.html || '');
     ntPaintBoxes();
+    try { ntPaintPhotos(); } catch (ePhL) { /* 무시 */ }
     ntPaintStar();
     ntSheet.geom = null;
     ntApplyUi();
@@ -24419,10 +24526,15 @@
     ntPaintStamps();
     try { ntPaintPostits(); } catch (ePp0) { /* 무시 */ }
     ntDrawSync();
+    try { ntExpandFreePaper(true); } catch (eExL) { /* 무시 */ }
+    try { ntSyncStage(); } catch (eStL) { /* 무시 */ }
+    try { ntUpdateMiniSb(); } catch (eMSL) { /* 무시 */ }
     try { ntMediaPruneSoon(); } catch (ePr0) { /* 무시 */ }
     ntStampSel = '';
     ntPostitSel = '';
     ntPostitEdit = '';
+    ntFreshLoad = false;
+    try { ntSyncStage(); } catch (eStL2) { /* 무시 */ }
     if (ntDom.shell) ntDom.shell.scrollTop = 0;
     try { ntResetBodyScroll(); } catch (eScr) { /* 무시 */ }
   }
@@ -24479,6 +24591,8 @@
     var isPostit = !!(ae.closest && ae.closest('.nt-pi-text'));
     var isHost = (ae === ntDom.ed) || !!(ae.closest && (ae.closest('#nt-ed') || ae.closest('.nt-box') || isPostit));
     if (!isHost) return false;
+    /* v377 — 자유 글자 박스 편집 중이면 편집 상태까지 정리해서 키보드를 내려요 */
+    if (ntBoxEditId && ae.closest && ae.closest('.nt-box')) { try { ntBoxEditEnd(); } catch (eBe0) { /* 무시 */ } return true; }
     /* v374 — 포스트잇 글자 편집 중에 다른 도구를 누르면 편집을 저장하고 키보드를 내려요 */
     if (isPostit) { try { ntCommitPostitEdit(); } catch (eP0) { /* 무시 */ } }
     try { ae.blur(); } catch (e0) { /* 무시 */ }
@@ -24859,9 +24973,9 @@
         n.boxes = boxes;
         n.paper = paper;
         ntPaintBoxes();
-      } else if (paper === 'plain') {
+      } else if (NT_FREE_PAPERS.indexOf(paper) >= 0) {
         if (oldCells) {
-          /* 칸 속지 → 무지: 각 칸 글을 원래 칸 자리쯤의 자유 박스로 */
+          /* 칸 속지 → 자유 배치(도트·모눈·무지): 각 칸 글을 원래 칸 자리쯤의 자유 박스로 */
           var nb = [], maxC = oldCells.length;
           for (var c = 0; c < maxC; c++) {
             var cb = null;
@@ -24871,17 +24985,21 @@
             nb.push({ id: ntNewBoxId(), x: Math.min(94, Math.round((cc.x + 2) * 10) / 10), y: Math.min(96, Math.round((cc.y + 1) * 10) / 10), align: 'left', html: cb.html });
           }
           n.boxes = nb;
-          n.paper = 'plain';
+          n.paper = paper;
+          ntPaintBoxes();
+        } else if (wasBox) {
+          /* 자유 배치 속지끼리(무지·도트·모눈) 이동: 박스·좌표 그대로 */
+          n.paper = paper;
           ntPaintBoxes();
         } else {
-          /* 흐름 글 → 무지 자유 배치 박스로 옮겨요 (내용·마크 그대로) */
+          /* 흐름 글 → 자유 배치 박스로 옮겨요 (내용·마크 그대로) */
           var html = n.html || '';
           n.boxes = [];
           if (!ntBoxEmpty(html)) {
             n.boxes.push({ id: ntNewBoxId(), x: 5, y: 2, align: n.paperAlign || 'left', html: ntCleanHtml(html) });
           }
           n.html = '';
-          n.paper = 'plain';
+          n.paper = paper;
           ntDom.ed.innerHTML = '';
           ntPaintBoxes();
         }
@@ -24913,9 +25031,12 @@
     if (pc && NT_PAPER_COLORS.indexOf(pc) >= 0) n.paperColor = pc;
     n.updated = Date.now();
     ntPaintPaperPop();
+    ntFreshLoad = true;
     ntApplyUi();
     ntDrawSync();
     try { ntSyncStage(); } catch (eSt) { /* 무시 */ }
+    ntFreshLoad = false;
+    try { ntSyncStage(); } catch (eSt2) { /* 무시 */ }
     save();
     playSfx('softTick');
   }
@@ -25058,6 +25179,8 @@
     paper.style.width = ntSheet.baseW + 'px';
     paper.style.minHeight = ntSheet.baseH + 'px';
     paper.style.transform = 'scale(' + z + ')';
+    /* v377 — 폭·최소 높이가 잡힌 뒤에 자유 배치 글자박스·사진 높이에 맞춰 종이를 늘려요 */
+    if (!ntExpanding) { try { ntExpandFreePaper(true); } catch (eExp0) { /* 무시 */ } }
     var h = paper.offsetHeight || ntSheet.baseH;
     var pw = ntSheet.baseW * z, ph = h * z;
     var pad = ntBodyPad();
@@ -25105,6 +25228,7 @@
     }
     ntDrawSync();
     ntPaintTableHandlesSoon();
+    if (!ntExpanding) ntScheduleMiniSb();
   }
   function ntResetBodyScroll() {
     if (!ntDom || !ntDom.body) return;
@@ -25378,10 +25502,12 @@
         if (!n) return;
         scan(n.html);
         (Array.isArray(n.boxes) ? n.boxes : []).forEach(function (b) { if (b) scan(b.html); });
+        (Array.isArray(n.photos) ? n.photos : []).forEach(function (p) { if (p && p.id) refs[p.id] = 1; });
       });
-      ntUndo.forEach(function (u) { if (u) { scan(u.html); scan(u.bj); } });
+      ntUndo.forEach(function (u) { if (u) { scan(u.html); scan(u.bj); try { (JSON.parse(u.phj || '[]') || []).forEach(function (p) { if (p && p.id) refs[p.id] = 1; }); } catch (ePhu) { /* 무시 */ } } });
       var root = ntTextRoot();
       if (root) Array.prototype.forEach.call(root.querySelectorAll('span.nt-photo'), function (sp) { var id = sp.getAttribute('data-mid'); if (id) refs[id] = 1; });
+      if (ntDom && ntDom.photoLayer) Array.prototype.forEach.call(ntDom.photoLayer.querySelectorAll('span.nt-photo'), function (sp) { var id = sp.getAttribute('data-mid'); if (id) refs[id] = 1; });
       if (ntPhotoCrop && ntPhotoCrop.sp) { var cm = ntPhotoCrop.sp.getAttribute('data-mid'); if (cm) refs[cm] = 1; }
     } catch (e) { /* 무시 */ }
     return refs;
@@ -25474,11 +25600,11 @@
       img.src = url;
     });
   }
-  function ntPhotoInsert(w, h) {
-    /* v370 — 사진을 넣을 때도 에디터 포커스·키보드 없이 커서 자리에만 들어가요 */
+  function ntPhotoInsert(w, h, mid) {
+    /* v370 — 사진을 넣을 때도 에디터 포커스·키보드 없이 커서 자리에만 들어가요 (줄노트 흐름 삽입) */
     var host0 = ntTextHost(true);
     if (!host0) return null;
-    var id = 'nm' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+    var id = (typeof mid === 'string' && mid) ? mid : ('nm' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36));
     var sp = document.createElement('span');
     sp.className = 'nt-photo';
     sp.setAttribute('contenteditable', 'false');
@@ -25505,8 +25631,51 @@
     }
     return sp;
   }
+  /* v377 — 자유 배치 사진(종이 위 레이어): x·y = 종이 비율 %, wp = 종이 폭 대비 % */
+  function ntPhotoLayerHtml(p) {
+    var w = Math.max(1, Math.round(Number(p.w) || 4)), h = Math.max(1, Math.round(Number(p.h) || 3));
+    var wp = ntR1(ntClip(Number(p.wp) || 80, 4, 100));
+    return '<span class="nt-photo nt-fphoto" contenteditable="false" data-mid="' + esc(p.id) + '" data-w="' + w + '" data-h="' + h + '" data-wp="' + wp + '" style="left:' + Number(p.x || 0).toFixed(1) + '%;top:' + Number(p.y || 0).toFixed(1) + '%;width:' + wp + '%;aspect-ratio:' + w + ' / ' + h + '"></span>';
+  }
+  function ntPaintPhotos() {
+    if (!ntDom || !ntDom.photoLayer) return;
+    var n = ntCurrentNote();
+    var list = n ? ntPhotosOf(n) : [];
+    ntDom.photoLayer.innerHTML = list.map(ntPhotoLayerHtml).join('');
+    Array.prototype.forEach.call(ntDom.photoLayer.querySelectorAll('span.nt-photo'), function (sp) {
+      var mid = sp.getAttribute('data-mid') || '';
+      var rec = ntMediaCache[mid];
+      if (rec && rec.blob) { sp.setAttribute('data-hyd', mid); ntPhotoBuildInner(sp, rec); }
+    });
+    try { ntHydratePhotos(); } catch (ePh0) { /* 무시 */ }
+  }
+  function ntPhotoAddLayer(mid, w, h) {
+    var n = ntCurrentNote();
+    if (!n || !ntDom || !ntDom.paper) return null;
+    var list = ntPhotosOf(n);
+    var wp = 80;
+    var x = 8, y = 8;
+    var cnt = list.length;
+    /* 지금 보고 있는 화면 가운데 쯨에 놓아요 */
+    try {
+      var pr = ntDom.paper.getBoundingClientRect(), br = ntDom.body.getBoundingClientRect();
+      if (pr.height > 0) {
+        var cy = (br.top + br.height / 2 - pr.top) / pr.height * 100;
+        y = ntClip(cy - 16, 0, 96);
+      }
+    } catch (e0) { /* 무시 */ }
+    x = ntClip(x + (cnt % 3) * 5, 0, 100 - wp);
+    y = ntClip(y + (cnt % 4) * 4, 0, 96);
+    var rec = { id: mid, x: ntR1(x), y: ntR1(y), wp: wp, w: Math.max(1, Math.round(w) || 4), h: Math.max(1, Math.round(h) || 3) };
+    list.push(rec);
+    n.updated = Date.now();
+    ntPaintPhotos();
+    return rec;
+  }
   function ntPhotoWp(sp) {
     var v = Math.round(Number(sp.getAttribute('data-wp')));
+    /* v377 — 레이어 사진은 종이 폭 대비 4~100% (최소 60px 보장) */
+    if (sp.classList && (sp.classList.contains('nt-fphoto') || sp.classList.contains('nt-pf'))) return (isFinite(v) && v >= 4 && v <= 100) ? v : 80;
     return (isFinite(v) && v >= 20 && v <= 100) ? v : 100;
   }
   function ntPhotoSizeCanvas(sp) {
@@ -25568,6 +25737,113 @@
     if (ui.tool === 'eraser') return 'erase';
     return '';
   }
+  /* ---------- v377 — 사진 꾹 눌러 자유 이동(레이어 좌표 %, 종이 자동 확장) ---------- */
+  function ntCancelPhotoPress() {
+    if (ntPhotoPress) {
+      if (ntPhotoPress.timer) window.clearTimeout(ntPhotoPress.timer);
+      ntPhotoPress = null;
+    }
+  }
+  function ntPhotoDetachToLayer(sp) {
+    var n = ntCurrentNote();
+    if (!n || !ntDom || !ntDom.paper || !sp) return null;
+    var mid = sp.getAttribute('data-mid') || '';
+    if (!mid) return null;
+    if (ntDom.photoLayer && ntDom.photoLayer.contains(sp)) return sp;
+    var pr = ntDom.paper.getBoundingClientRect();
+    var z = ntZoomGet() || 1;
+    var rr = sp.getBoundingClientRect();
+    var W = ntDom.paper.offsetWidth || 431, H = ntDom.paper.offsetHeight || 640;
+    var lx = (rr.left - pr.left) / z, ly = (rr.top - pr.top) / z;
+    var wp = ntR1(ntClip((rr.width / z) / W * 100, 4, 100));
+    var rec = {
+      id: mid, x: ntR1(ntClip(lx / W * 100, 0, 100 - wp)), y: ntR1(ntClip(ly / H * 100, 0, 98)), wp: wp,
+      w: Math.max(1, Math.round(Number(sp.getAttribute('data-w')) || 4)), h: Math.max(1, Math.round(Number(sp.getAttribute('data-h')) || 3))
+    };
+    var oldRec = sp.__ntRec || null;
+    var plist = ntPhotosOf(n);
+    var found = false;
+    plist.forEach(function (p) { if (p && p.id === mid) { found = true; p.x = rec.x; p.y = rec.y; p.wp = rec.wp; p.w = rec.w; p.h = rec.h; } });
+    if (!found) plist.push(rec);
+    if (oldRec) ntMediaCache[mid] = oldRec;
+    if (sp === ntPhotoCrop || (ntPhotoCrop && ntPhotoCrop.sp === sp)) ntPhotoCrop = null;
+    if (sp.parentNode) sp.parentNode.removeChild(sp);
+    ntPaintPhotos();
+    var nsp = ntDom.photoLayer ? ntDom.photoLayer.querySelector('span.nt-photo[data-mid="' + mid + '"]') : null;
+    if (nsp && oldRec) { nsp.setAttribute('data-hyd', mid); ntPhotoBuildInner(nsp, oldRec); }
+    return nsp;
+  }
+  function ntPhotoDragStart(p) {
+    var sp = p && p.sp;
+    if (!sp || !sp.isConnected || !ntDom || !ntDom.paper) return;
+    var n = ntCurrentNote();
+    if (!n) return;
+    try { ntPushUndo(); } catch (eU0) { /* 무시 */ }
+    var lsp = ntPhotoDetachToLayer(sp);
+    if (!lsp) return;
+    sp = lsp;
+    var mid = sp.getAttribute('data-mid') || '';
+    var rec = ntPhotoRecOf(mid);
+    if (!rec) return;
+    var W = ntDom.paper.offsetWidth || 431;
+    var d = {
+      sp: sp, rec: rec, id: p.id, x0: p.x, y0: p.y, z: ntZoomGet() || 1, W: W,
+      startLX: sp.offsetLeft, startLY: sp.offsetTop,
+      sw: sp.offsetWidth || (W * rec.wp / 100), sh: sp.offsetHeight || (W * rec.wp / 100),
+      moved: false
+    };
+    ntPhotoDrag = d;
+    p.drag = d;
+    ntPhotoPress = null;
+    try { sp.classList.add('nt-photo-lift'); } catch (eL0) { /* 무시 */ }
+    try { if (navigator.vibrate) navigator.vibrate(10); } catch (eV0) { /* 무시 */ }
+    /* 드래그 중에는 화면에서 고르기만 해 둬요 (메니메뉴는 숨김) */
+    try { ntPhotoSelect(sp); ntPhotoMenuHide(); } catch (eS0) { /* 무시 */ }
+    window.addEventListener('pointermove', ntPhotoDragMoveW, { passive: false });
+    window.addEventListener('pointerup', ntPhotoDragEndW);
+    window.addEventListener('pointercancel', ntPhotoDragEndW);
+  }
+  function ntPhotoDragMoveW(e) {
+    var d = ntPhotoDrag;
+    if (!d || e.pointerId !== d.id) return;
+    if (e.cancelable) e.preventDefault();
+    var dx = (e.clientX - d.x0) / d.z, dy = (e.clientY - d.y0) / d.z;
+    if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) d.moved = true;
+    var W = d.W, paper = ntDom.paper, sp = d.sp;
+    var maxLX = Math.max(0, W - d.sw);
+    var curLX = ntClip(d.startLX + dx, 0, maxLX);
+    var curLY = Math.max(0, d.startLY + dy);
+    var H = paper.offsetHeight || ntSheet.baseH || 640;
+    d.rec.x = ntR1(ntClip(curLX / W * 100, 0, 100 - d.rec.wp));
+    d.rec.y = ntR1(ntClip(curLY / H * 100, 0, 100));
+    sp.style.left = d.rec.x + '%';
+    sp.style.top = d.rec.y + '%';
+    if (curLY + d.sh + 8 > H) {
+      try { ntExpandFreePaper(false); } catch (eE1) { /* 무시 */ }
+      H = paper.offsetHeight || H;
+      d.rec.y = ntR1(ntClip(curLY / H * 100, 0, 100));
+      sp.style.top = d.rec.y + '%';
+    }
+    ntPhotoMenuHide();
+  }
+  function ntPhotoDragEndW(e) {
+    var d = ntPhotoDrag;
+    if (!d || e.pointerId !== d.id) return;
+    ntPhotoDrag = null;
+    window.removeEventListener('pointermove', ntPhotoDragMoveW);
+    window.removeEventListener('pointerup', ntPhotoDragEndW);
+    window.removeEventListener('pointercancel', ntPhotoDragEndW);
+    try { d.sp.classList.remove('nt-photo-lift'); } catch (eL1) { /* 무시 */ }
+    d.sp.__ntClickSkip = Date.now();
+    if (ntPhotoPress && ntPhotoPress.drag === d) ntPhotoPress = null;
+    var n = ntCurrentNote();
+    if (n) n.updated = Date.now();
+    try { ntExpandFreePaper(true); } catch (eE2) { /* 무시 */ }
+    try { save(); } catch (eS2) { /* 무시 */ }
+    try { ntAfterEdit(); } catch (eA2) { /* 무시 */ }
+    try { ntPhotoMenuShow(d.sp, true); } catch (eM2) { /* 무시 */ }
+    if (d.moved) playSfx('softTick');
+  }
   function ntPhotoBind(sp) {
     if (sp.__ntBound) return;
     sp.__ntBound = true;
@@ -25582,9 +25858,28 @@
       cv.addEventListener('pointerdown', function (e) {
         e.stopPropagation();
         if (ntPhotoCrop) return; /* 크롭 중에는 사진 위에 낙서하지 않아요 */
-        var mode = ntPhotoToolOnPhoto();
-        if (!mode) return; /* 글자(T) 모드에서 톡 탭 = 사진 선택 (click에서 처리) */
         if (e.pointerType === 'mouse' && e.button > 0) return;
+        var mode = ntPhotoToolOnPhoto();
+        var mid = sp.getAttribute('data-mid') || '';
+        /* v377 — 글자(T)·기타 모드 또는 사진이 선택된 상태에서 꾹 누르면 이동 모드 */
+        var canHold = (mode === '') || (ntPhotoSelMid === mid);
+        if (canHold) {
+          ntCancelPhotoPress();
+          var press = { id: e.pointerId, sp: sp, x: e.clientX, y: e.clientY, long: false, timer: 0, drag: null };
+          press.timer = window.setTimeout(function () {
+            if (ntPhotoPress !== press) return;
+            press.timer = 0;
+            if (drag) {
+              if (drag.mode === 'draw' && !drag.moved) { try { sp.__ntStrokes.splice(drag.idx, 1); ntPhotoRedraw(sp); } catch (eD0) { /* 무시 */ } drag = null; }
+              else if (drag.mode === 'erase' && !drag.changed) drag = null;
+              else return; /* 이미 그리고 있어요 */
+            }
+            press.long = true;
+            try { ntPhotoDragStart(press); } catch (eL2) { /* 무시 */ }
+          }, 300);
+          ntPhotoPress = press;
+        }
+        if (!mode) return; /* 글자(T) 모드에서 톡 탭 = 사진 선택 (click에서 처리) */
         e.preventDefault();
         var ui = ntUi();
         var pt = localPt(e);
@@ -25604,6 +25899,10 @@
         try { cv.setPointerCapture(e.pointerId); } catch (eC) { /* 무시 */ }
       });
       cv.addEventListener('pointermove', function (e) {
+        if (ntPhotoPress && ntPhotoPress.id === e.pointerId) {
+          if (ntPhotoPress.long) return; /* 이동은 window에서 처리 */
+          if (Math.abs(e.clientX - ntPhotoPress.x) > 8 || Math.abs(e.clientY - ntPhotoPress.y) > 8) ntCancelPhotoPress();
+        }
         if (!drag || e.pointerId !== drag.id) return;
         e.preventDefault(); e.stopPropagation();
         var pt = localPt(e);
@@ -25643,8 +25942,16 @@
         ntPhotoSaveStrokesSoon(sp);
         playSfx('marker');
       }
-      cv.addEventListener('pointerup', endDrag);
+      cv.addEventListener('pointerup', function (e) {
+        if (ntPhotoPress && ntPhotoPress.id === e.pointerId) {
+          if (ntPhotoPress.timer) window.clearTimeout(ntPhotoPress.timer);
+          if (ntPhotoPress.long) return; /* window의 ntPhotoDragEndW가 마무리 */
+          ntPhotoPress = null;
+        }
+        endDrag(e);
+      });
       cv.addEventListener('pointercancel', function (e) {
+        if (ntPhotoPress && ntPhotoPress.id === e.pointerId) ntCancelPhotoPress();
         if (!drag || e.pointerId !== drag.id) return;
         if (drag.mode === 'draw' && !drag.moved) { sp.__ntStrokes.splice(drag.idx, 1); ntPhotoRedraw(sp); }
         drag = null;
@@ -25652,7 +25959,8 @@
       cv.addEventListener('click', function (e) {
         e.stopPropagation(); e.preventDefault();
         if (ntPhotoCrop) return;
-        if (Date.now() - (sp.__ntClickSkip || 0) < 600) return; /* 펜 모드 톡 탭은 pointerup에서 이미 처리 */
+        if (Date.now() - ntPinchEndAt < 500) return;
+        if (Date.now() - (sp.__ntClickSkip || 0) < 600) return; /* 펜·이동 모드 톡 탭은 이미 처리 */
         ntPhotoTap(sp);
       });
     }
@@ -25666,12 +25974,14 @@
         try { hd.setPointerCapture(e.pointerId); } catch (eH) { /* 무시 */ }
       });
       hd.addEventListener('pointermove', function (e) {
-        if (!rd || e.pointerId !== rd.id || !ntDom || !ntDom.ed) return;
+        if (!rd || e.pointerId !== rd.id || !ntDom || !ntDom.paper) return;
         e.stopPropagation(); e.preventDefault();
         var pwrap = sp.parentElement || ntDom.ed;
         var er = pwrap.getBoundingClientRect();
-        var wp = Math.round((e.clientX - er.left) / Math.max(1, er.width) * 100);
-        wp = Math.max(20, Math.min(100, wp));
+        var isF = sp.classList && sp.classList.contains('nt-fphoto');
+        var minWp = isF ? Math.max(4, Math.round(60 / (ntDom.paper.offsetWidth || 431) * 1000) / 10) : 20;
+        var wp = Math.round((e.clientX - er.left) / Math.max(1, er.width) * 1000) / 10;
+        wp = Math.max(minWp, Math.min(100, wp));
         sp.setAttribute('data-wp', String(wp));
         sp.style.width = wp + '%';
         ntPhotoSizeCanvas(sp);
@@ -25682,6 +25992,16 @@
         e.stopPropagation();
         rd = null;
         ntPhotoSizeCanvas(sp);
+        if (sp.classList && sp.classList.contains('nt-fphoto')) {
+          var rec = ntPhotoRecOf(sp.getAttribute('data-mid') || '');
+          if (rec) {
+            rec.wp = ntR1(ntClip(Number(sp.getAttribute('data-wp')) || rec.wp, 4, 100));
+            rec.x = ntR1(ntClip(rec.x, 0, 100 - rec.wp));
+            sp.style.left = rec.x + '%';
+          }
+          try { ntExpandFreePaper(false); } catch (eEr) { /* 무시 */ }
+          try { save(); } catch (eSr) { /* 무시 */ }
+        }
         try { ntAfterEdit(); } catch (eH2) { /* 무시 */ }
         if (ntPhotoSelMid === (sp.getAttribute('data-mid') || '')) ntPhotoMenuShow(sp, true);
         playSfx('softTick');
@@ -25721,20 +26041,24 @@
     ntPhotoSizeCanvas(sp);
   }
   function ntHydratePhotos() {
-    var rph = ntTextRoot();
-    if (!rph) return;
+    if (!ntDom || !ntDom.paper) return;
+    var rph = ntDom.paper;
     var list = Array.prototype.slice.call(rph.querySelectorAll('span.nt-photo'));
     list.forEach(function (sp) {
       var mid = sp.getAttribute('data-mid') || '';
       if (!mid) return;
       var w = Number(sp.getAttribute('data-w')) || 4, h = Number(sp.getAttribute('data-h')) || 3;
       sp.style.aspectRatio = w + ' / ' + h;
-      sp.style.width = ntPhotoWp(sp) + '%';
+      if (!(sp.classList && sp.classList.contains('nt-fphoto'))) sp.style.width = ntPhotoWp(sp) + '%';
       if (sp.getAttribute('data-hyd') === mid) { ntPhotoSizeCanvas(sp); return; }
+      var rec0 = ntMediaCache[mid];
+      if (rec0 && rec0.blob) { sp.setAttribute('data-hyd', mid); ntPhotoBuildInner(sp, rec0); return; }
       sp.setAttribute('data-hyd', mid);
       ntMediaGet(mid).then(function (rec) {
+        if (rec) ntMediaCache[mid] = rec;
         if (sp.getAttribute('data-mid') !== mid) return;
         ntPhotoBuildInner(sp, rec);
+        try { ntExpandFreePaper(false); } catch (eEx) { /* 무시 */ }
       }).catch(function () {
         ntPhotoBuildInner(sp, null);
       });
@@ -25745,12 +26069,22 @@
     playSfx('start');
     ntPhotoDeselect();
     ntCompressImage(file).then(function (c) {
-      var sp = ntPhotoInsert(c.w, c.h);
-      var mid = sp && sp.getAttribute('data-mid');
-      if (!mid) throw new Error('no-mid');
-      return ntMediaPut({ id: mid, blob: c.blob, type: c.type, w: c.w, h: c.h, created: Date.now() }).then(function () {
-        ntHydratePhotos();
-        ntAfterEdit();
+      var mid = 'nm' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+      var rec = { id: mid, blob: c.blob, type: c.type, w: c.w, h: c.h, created: Date.now() };
+      return ntMediaPut(rec).then(function () {
+        ntMediaCache[mid] = rec;
+        var n = ntCurrentNote();
+        if (!n) throw new Error('no-note');
+        ntPushUndo();
+        if (ntPhotoLayerPaper(n)) {
+          ntPhotoAddLayer(mid, c.w, c.h);
+        } else {
+          var sp = ntPhotoInsert(c.w, c.h, mid);
+          if (sp) ntHydratePhotos();
+        }
+        try { ntAfterEdit(); } catch (eA0) { /* 무시 */ }
+        try { ntExpandFreePaper(false); } catch (eE0) { /* 무시 */ }
+        try { save(); } catch (eS0) { /* 무시 */ }
         playSfx('done');
       });
     }).catch(function () { playSfx('error'); });
@@ -25808,7 +26142,7 @@
   }
   function ntPhotoSelSpan() {
     if (!ntPhotoSelMid) return null;
-    var root = ntTextRoot();
+    var root = (ntDom && ntDom.paper) ? ntDom.paper : ntTextRoot();
     if (!root) return null;
     var list = root.querySelectorAll('span.nt-photo');
     for (var i = 0; i < list.length; i++) if (list[i].getAttribute('data-mid') === ntPhotoSelMid) return list[i];
@@ -25820,7 +26154,7 @@
     if (ntDom && ntDom.wing) { try { ntDom.wing.classList.remove('nt-cropping'); } catch (e0) { /* 무시 */ } }
     ntPhotoSelMid = '';
     if (ntDom && ntDom.photoMenu) { ntDom.photoMenu.hidden = true; ntDom.photoMenu.removeAttribute('data-mid'); }
-    var root = ntTextRoot();
+    var root = (ntDom && ntDom.paper) ? ntDom.paper : ntTextRoot();
     if (root) Array.prototype.forEach.call(root.querySelectorAll('span.nt-photo.nt-photo-sel'), function (x) { x.classList.remove('nt-photo-sel'); });
   }
   function ntPhotoMenuPaint(sp) {
@@ -25861,6 +26195,8 @@
     var prev = ntPhotoSelSpan();
     if (prev && prev !== sp) prev.classList.remove('nt-photo-sel');
     try { if (ntStampSel) { ntStampSel = ''; try { ntPaintStamps(); } catch (eSt) { /* 무시 */ } } } catch (e1) { /* 무시 */ }
+    try { if (ntSelectedPostit()) { ntCommitPostitEdit(); ntPostitSel = ''; ntPaintPostits(); } } catch (ePi1) { /* 무시 */ }
+    try { if (ntBoxSelId || ntBoxEditId) { ntBoxDeselectAll(false); } } catch (eBx1) { /* 무시 */ }
     ntPhotoSelMid = mid;
     sp.classList.add('nt-photo-sel');
     try { ntBlurEditing(); } catch (e2) { /* 무시 */ }
@@ -25891,10 +26227,18 @@
     if (!sp && ntPhotoCrop && ntPhotoCrop.sp) sp = ntPhotoCrop.sp;
     if (!sp || !sp.parentNode) { ntPhotoDeselect(); return; }
     try { ntPushUndo(); } catch (e0) { /* 무시 */ }
+    var wasLayer = !!(ntDom && ntDom.photoLayer && ntDom.photoLayer.contains(sp));
+    var mid = sp.getAttribute('data-mid') || '';
     try { sp.parentNode.removeChild(sp); } catch (e1) { /* 무시 */ }
+    if (wasLayer && mid) {
+      var nn = ntCurrentNote();
+      if (nn) nn.photos = ntPhotosOf(nn).filter(function (p) { return p && p.id !== mid; });
+      try { ntPaintPhotos(); } catch (ePl1) { /* 무시 */ }
+    }
     try { ntCleanMarks(); } catch (e2) { /* 무시 */ }
     ntPhotoDeselect();
     try { ntAfterEdit(); } catch (e3) { /* 무시 */ }
+    try { ntExpandFreePaper(true); } catch (eEx1) { /* 무시 */ }
     playSfx('delete');
     ntMediaPruneSoon();
   }
@@ -26015,8 +26359,15 @@
         var newStrokes = ntPhotoCropStrokes(sp.__ntStrokes || [], x0, y0, x1, y1);
         var nr = { id: newId, blob: blob, type: blob.type || 'image/webp', w: sw, h: sh, strokes: newStrokes, created: Date.now() };
         return ntMediaPut(nr).then(function () {
+          ntMediaCache[newId] = nr;
           /* undo 스낵샷은 사진을 바꾸기 전에 (옛 mid를 가리켜서 undo하면 원본 복원) */
           try { ntPushUndo(); } catch (e1) { /* 무시 */ }
+          var isFL = !!(ntDom && ntDom.photoLayer && ntDom.photoLayer.contains(sp));
+          if (isFL) {
+            var pn = ntCurrentNote();
+            var oldMid0 = sp.getAttribute('data-mid') || '';
+            if (pn) ntPhotosOf(pn).forEach(function (p) { if (p && p.id === oldMid0) { p.id = newId; p.w = sw; p.h = sh; p.wp = Math.min(100, ntR1((sp.offsetWidth || 200) / (ntDom.paper.offsetWidth || 431) * 100)); } });
+          }
           var oldUrl = '';
           var oimg = sp.querySelector('img');
           if (oimg && String(oimg.src || '').indexOf('blob:') === 0) oldUrl = oimg.src;
@@ -26078,7 +26429,159 @@
   }
   function ntFreeBoxNow() {
     var n = ntCurrentNote();
-    return !!(n && n.paper === 'plain');
+    return !!(n && NT_FREE_PAPERS.indexOf(n.paper) >= 0);
+  }
+  /* v377 — 자유 배치 사진 목록 (도트·모눈·무지·칸 속지는 사진 레이어, 줄노트는 흐름 안에 넣고 꾹 누르면 레이어로 꺼내요) */
+  function ntPhotosOf(n) {
+    if (!n) return [];
+    if (!Array.isArray(n.photos)) n.photos = [];
+    return n.photos;
+  }
+  function ntPhotoRecOf(mid) {
+    var n = ntCurrentNote();
+    if (!n || !mid) return null;
+    var out = null;
+    ntPhotosOf(n).forEach(function (p) { if (p && p.id === mid) out = p; });
+    return out;
+  }
+  function ntPhotoLayerPaper(n) { return !!(n && (NT_FREE_PAPERS.indexOf(n.paper) >= 0 || NT_CELLS[n.paper])); }
+  function ntClip(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function ntR1(v) { return Math.round(v * 10) / 10; }
+  /* v377 — 자유 배치 요소(글자박스·사진·포스트잇·스탬프·링크)가 종이 밖으로 잘리지 않게 종이 세로 길이를 자동으로 늘려요.
+     종이가 늘거나 줄어도 다른 요소는 화면상 같은 px 자리를 지키도록 y%를 다시 계산해요. */
+  function ntExpandFreePaper(allowShrink) {
+    if (ntExpanding || !ntDom || !ntDom.paper) return;
+    var n = ntCurrentNote();
+    if (!n || NT_CELLS[n.paper]) return;
+    var paper = ntDom.paper;
+    var free = NT_FREE_PAPERS.indexOf(n.paper) >= 0;
+    if (!free && !ntDom.ed) return;
+    var baseH0 = ntSheet.baseH || 0;
+    if (!baseH0) return;
+    var actualH0 = paper.offsetHeight || 0;
+    if (!actualH0) return;
+    var boxes = [], photos = [], postits = [], stamps = [], links = [];
+    var maxB = 0, H = 0, k = 1;
+    function measure() {
+      var actualH = paper.offsetHeight || 0;
+      var baseH = ntSheet.baseH || baseH0;
+      H = Math.max(actualH, baseH);
+      k = (actualH > 0) ? (H / actualH) : 1;
+      maxB = 0;
+      boxes.length = 0; photos.length = 0; postits.length = 0; stamps.length = 0; links.length = 0;
+      if (free && ntDom.boxes) {
+        Array.prototype.forEach.call(ntDom.boxes.querySelectorAll('.nt-box'), function (el) {
+          var top = el.offsetTop * k;
+          boxes.push({ el: el, top: top, h: el.offsetHeight, id: el.getAttribute('data-id') || '' });
+          maxB = Math.max(maxB, top + el.offsetHeight);
+        });
+      }
+      var ly = ntDom.photoLayer;
+      if (ly) {
+        Array.prototype.forEach.call(ly.querySelectorAll('span.nt-photo'), function (el) {
+          var mid = el.getAttribute('data-mid') || '';
+          var rec = ntPhotoRecOf(mid);
+          if (!rec) return;
+          var top = el.offsetTop * k;
+          photos.push({ el: el, rec: rec, top: top, h: el.offsetHeight });
+          maxB = Math.max(maxB, top + el.offsetHeight);
+        });
+      }
+      function scanCentered(layer, sel, attr, list, src) {
+        if (!layer) return;
+        Array.prototype.forEach.call(layer.querySelectorAll(sel), function (el) {
+          var id = el.getAttribute(attr) || '';
+          var rec = null;
+          list.forEach(function (x) { if (x && x.id === id) rec = x; });
+          if (!rec) return;
+          var cy = el.offsetTop * k, hh = el.offsetHeight;
+          src.push({ el: el, rec: rec, top: cy, isCenter: true });
+          maxB = Math.max(maxB, cy + hh / 2);
+        });
+      }
+      scanCentered(ntDom.postitLayer, '.nt-postit', 'data-pid', Array.isArray(n.postits) ? n.postits : [], postits);
+      scanCentered(ntDom.stampLayer, '.nt-stamp', 'data-sid', Array.isArray(n.stamps) ? n.stamps : [], stamps);
+      scanCentered(ntDom.linkLayer, '.nt-link-pin', 'data-lid', Array.isArray(n.links) ? n.links : [], links);
+      return { actualH: actualH, baseH: baseH, H: H, need: Math.ceil(Math.max(baseH, maxB + 14)) };
+    }
+    var m = measure();
+    if (!free && ntDom.ed) {
+      /* 줄노트(흐름 글): 글 높이는 종이가 알아서 늘지만, 레이어 사진·포스트잇·스탬프가 아래에 있으면 종이도 늘려요 */
+      if (m.need > m.actualH + 1) {
+        ntExpanding = true;
+        try {
+          paper.style.height = m.need + 'px';
+          ntSheet.noKeep = true; ntSyncStage(); ntSheet.noKeep = false;
+        } catch (e0f) { /* 무시 */ } finally { ntExpanding = false; }
+        ntScheduleMiniSb();
+      }
+      return;
+    }
+    if (ntFreshLoad) {
+      /* 노트를 새로 불러올 때: 저장된 y%는 '내용 높이까지 늘어난 종이' 기준이에요.
+         px 위치를 고정하지 않고 %가 최종 높이에 맞게 풀리도록 높이만 맞춰요 (수렴할 때까지 2~4회) */
+      var changed = false, guard = 0, cur = m;
+      while ((cur.need > cur.actualH + 1 || cur.need < cur.actualH - 1) && guard++ < 4) {
+        ntExpanding = true;
+        try { paper.style.height = cur.need + 'px'; } finally { ntExpanding = false; }
+        changed = true;
+        var nx = measure();
+        if (nx.need === cur.need) { cur = nx; break; }
+        cur = nx;
+      }
+      if (changed) {
+        ntSheet.noKeep = true; try { ntSyncStage(); } catch (eF0) { /* 무시 */ } ntSheet.noKeep = false;
+      }
+      ntScheduleMiniSb();
+      return;
+    }
+    if (m.need > m.H + 1 || (allowShrink !== false && m.need < m.H - 1)) {
+      ntExpanding = true;
+      try {
+        paper.style.height = m.need + 'px';
+        /* 화면상 px 위치를 유지하도록 y% 다시 계산 */
+        boxes.forEach(function (o) {
+          var rec = null;
+          (Array.isArray(n.boxes) ? n.boxes : []).forEach(function (b) { if (b && b.id === o.id) rec = b; });
+          if (!rec) return;
+          rec.y = ntR1(ntClip(o.top / m.need * 100, 0, 100));
+          o.el.style.top = rec.y + '%';
+        });
+        photos.forEach(function (o) {
+          o.rec.y = ntR1(ntClip(o.top / m.need * 100, 0, 100));
+          o.el.style.top = o.rec.y + '%';
+        });
+        postits.concat(stamps, links).forEach(function (o) {
+          o.rec.y = ntR1(ntClip(o.top / m.need * 100, 0, 100));
+          o.el.style.top = o.rec.y + '%';
+        });
+        ntSheet.noKeep = true; ntSyncStage(); ntSheet.noKeep = false;
+      } catch (e1f) { /* 무시 */ } finally { ntExpanding = false; }
+    }
+    ntScheduleMiniSb();
+  }
+  /* v377 — 종이 오른쪽 가장자리 미니 스크롤바 (스크롤 가능한 길이가 있을 때만) */
+  function ntScheduleMiniSb() {
+    if (ntMiniT) return;
+    ntMiniT = window.setTimeout(function () { ntMiniT = 0; try { ntUpdateMiniSb(); } catch (e0) { /* 무시 */ } }, 20);
+  }
+  function ntUpdateMiniSb() {
+    if (!ntDom) return;
+    var sb = ntDom.miniSb, th = ntDom.miniSbTh, body = ntDom.body;
+    if (!sb || !th || !body) return;
+    var sh = body.scrollHeight, ch = body.clientHeight;
+    var show = sh > ch + 4 && body.clientWidth > 0 && !(ntDom.wing && ntDom.wing.classList.contains('nt-quizzing'));
+    if (!show) { sb.hidden = true; return; }
+    sb.hidden = false;
+    var bodyTop = body.offsetTop, bodyH = body.offsetHeight;
+    var trackTop = bodyTop + 6, trackH = Math.max(40, bodyH - 12);
+    var thH = Math.max(26, Math.round(trackH * ch / sh));
+    var maxScroll = Math.max(1, sh - ch);
+    var top = Math.round((trackH - thH) * ntClip(body.scrollTop / maxScroll, 0, 1));
+    sb.style.top = trackTop + 'px';
+    sb.style.height = trackH + 'px';
+    th.style.height = thH + 'px';
+    th.style.transform = 'translateY(' + top + 'px)';
   }
   function ntFlowTargetOf(paper) { return paper === 'cornell' ? 2 : 0; }
   function ntNewBoxId() {
@@ -26145,7 +26648,10 @@
     var n = ntCurrentNote();
     var paper = n && NT_CELLS[n.paper] ? n.paper : '';
     if (!paper) {
-      if (ntDom.paper.style.height && ntDom.paper.style.height !== ntSheet.baseH + 'px') ntDom.paper.style.height = '';
+      /* v377 — 자유 배치(도트·모눈·무지) 종이 높이는 ntSyncStage가 ntExpandFreePaper로 맡아요 */
+      if (!n || NT_FREE_PAPERS.indexOf(n.paper) < 0) {
+        if (ntDom.paper.style.height && ntDom.paper.style.height !== ntSheet.baseH + 'px') ntDom.paper.style.height = '';
+      }
       return;
     }
     var rows = ntCellRows(paper);
@@ -26242,12 +26748,18 @@
       var al = (b.align === 'center' || b.align === 'right') ? b.align : 'left';
       var inner = b.html || '';
       if (!inner || inner === '<br>') inner = '<br>';
-      html += '<div class="nt-box" data-id="' + esc(b.id) + '" data-align="' + al + '" style="left:' + Number(b.x || 0).toFixed(1) + '%;top:' + Number(b.y || 0).toFixed(1) + '%" contenteditable="' + (editable ? 'true' : 'false') + '" spellcheck="false">' + inner + '</div>';
+      var isEdit = editable && ntBoxEditId === b.id;
+      var isSel = ntBoxSelId === b.id;
+      var bw = Number(b.w);
+      var wstr = (isFinite(bw) && bw >= 40 && bw <= 2000) ? 'width:' + Math.round(bw) + 'px;max-width:none;' : '';
+      html += '<div class="nt-box' + (isSel ? ' nt-box-sel' : '') + (isEdit ? ' nt-box-edit' : '') + '" data-id="' + esc(b.id) + '" data-align="' + al + '"' + (wstr ? ' data-w="' + Math.round(bw) + '"' : '') + ' style="left:' + Number(b.x || 0).toFixed(1) + '%;top:' + Number(b.y || 0).toFixed(1) + '%;' + wstr + '" contenteditable="' + (isEdit ? 'true' : 'false') + '" spellcheck="false">' + inner + '</div>';
     });
     ntDom.boxes.innerHTML = html;
+    if (ntBoxSelId && !ntDom.boxes.querySelector('.nt-box[data-id="' + ntBoxSelId + '"]')) ntBoxSelId = '';
+    if (ntBoxEditId && !ntDom.boxes.querySelector('.nt-box[data-id="' + ntBoxEditId + '"]')) ntBoxEditId = '';
     try { ntPaintAlignBar(); } catch (e0) { /* 무시 */ }
     try { ntHydratePhotos(); } catch (eHp1) { /* 무시 */ }
-    try { if (ntPhotoSelMid) { var ssel1 = ntDom.boxes.querySelector('span.nt-photo[data-mid="' + ntPhotoSelMid + '"]'); if (ssel1) ssel1.classList.add('nt-photo-sel'); else ntPhotoDeselect(); } } catch (eHs1) { /* 무시 */ }
+    try { if (ntPhotoSelMid) { var ssel1 = (ntDom.photoLayer || ntDom.boxes).querySelector('span.nt-photo[data-mid="' + ntPhotoSelMid + '"]'); if (ssel1) ssel1.classList.add('nt-photo-sel'); else ntPhotoDeselect(); } } catch (eHs1) { /* 무시 */ }
     try { ntCellLayout(); } catch (eCl1) { /* 무시 */ }
   }
   function ntSyncBoxesFromDom(allowDrop) {
@@ -26265,7 +26777,8 @@
       var id = el.getAttribute('data-id') || '';
       var rec = old[id] || null;
       var html = ntCleanHtml(el.innerHTML);
-      if (allowDrop && ntBoxEmpty(html) && ae !== el && !(ntDom.boxes.contains(ae) && ae.closest && ae.closest('.nt-box') === el)) return;
+      var keepId = (id && (id === ntBoxSelId || id === ntBoxEditId));
+      if (allowDrop && !keepId && !(rec && rec.keep) && ntBoxEmpty(html) && ae !== el && !(ntDom.boxes.contains(ae) && ae.closest && ae.closest('.nt-box') === el)) return;
       if (html === '<br>') html = '';
       var r = {
         id: id || ntNewBoxId(),
@@ -26273,6 +26786,8 @@
         align: (el.getAttribute('data-align') === 'center' || el.getAttribute('data-align') === 'right') ? el.getAttribute('data-align') : 'left',
         html: html
       };
+      if (rec && isFinite(Number(rec.w)) && Number(rec.w) >= 40) r.w = Math.round(Number(rec.w));
+      if (rec && rec.keep) r.keep = true;
       if (cells) {
         var ci = Number(el.getAttribute('data-cell'));
         if (isFinite(ci) && ci >= 0 && ci < cells.length) r.cell = Math.round(ci);
@@ -26298,13 +26813,35 @@
     var al = (opts && opts.align) || ((n.paperAlign === 'center' || n.paperAlign === 'right') ? n.paperAlign : 'left');
     var box = { id: 'nb' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), x: x, y: y, align: al, html: '' };
     var noFocus = !!(opts && opts.noFocus);
+    var isCells = !!NT_CELLS[n.paper];
     ntBoxesOf(n).push(box);
     n.updated = Date.now();
+    ntBoxFocusId = box.id;
+    if (isCells) {
+      /* ㅎ 속지: 기존처럼 바로 편집 */
+      ntPaintBoxes();
+      var elc = ntDom.boxes.querySelector('.nt-box[data-id="' + box.id + '"]');
+      ntBoxJustAt = noFocus ? 0 : Date.now();
+      if (elc && !noFocus) { try { elc.focus(); } catch (e0c) { /* 무시 */ } }
+      save();
+      return box;
+    }
+    if (noFocus) {
+      /* v377 — 새 박스는 선택 상태로만 띄워요 (포커스·키패드 없음) */
+      ntBoxEditId = '';
+      ntBoxSelId = (opts && opts.select === false) ? '' : box.id;
+      ntBoxJustAt = 0;
+      try { ntPhotoDeselect(); } catch (ePd8) { /* 무시 */ }
+      ntPaintBoxes();
+      save();
+      return box;
+    }
+    ntBoxEditId = box.id;
+    ntBoxSelId = box.id;
+    ntBoxJustAt = Date.now();
     ntPaintBoxes();
     var el = ntDom.boxes.querySelector('.nt-box[data-id="' + box.id + '"]');
-    ntBoxFocusId = box.id;
-    ntBoxJustAt = noFocus ? 0 : Date.now();
-    if (el && !noFocus) { try { el.focus(); } catch (e0) { /* 무시 */ } }
+    if (el) { try { el.focus(); } catch (e0) { /* 무시 */ } }
     /* 톡 누른 직후 브라우저가 포커스를 놓아도 방금 만든 빈 박스가 바로 지워지지 않게 포커스를 지켜요 */
     if (!noFocus) window.setTimeout(function () {
       if (!ntDom || !ntPlainNow() || Date.now() - ntBoxJustAt > 900) return;
@@ -26315,8 +26852,10 @@
     return box;
   }
   function ntFocusedBoxEl() {
-    if (!ntDom || !ntDom.boxes || !ntBoxFocusId) return null;
-    return ntDom.boxes.querySelector('.nt-box[data-id="' + ntBoxFocusId + '"]');
+    if (!ntDom || !ntDom.boxes) return null;
+    var id = ntBoxFocusId || ntBoxSelId;
+    if (!id) return null;
+    return ntDom.boxes.querySelector('.nt-box[data-id="' + id + '"]');
   }
   function ntApplyBoxAlign(align) {
     align = (align === 'center' || align === 'right') ? align : 'left';
@@ -26347,6 +26886,217 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
+  }
+  /* ---------- v377 — 자유 글자 박스(도트·모눈·무지): 1회 탭 = 선택만 · 선택된 박스 탭 = 편집(키패드) · 꾹 누르면 이동 ---------- */
+  var ntBlankCreateAt = null;
+  function ntBoxElById(id) {
+    if (!ntDom || !ntDom.boxes || !id) return null;
+    return ntDom.boxes.querySelector('.nt-box[data-id="' + id + '"]');
+  }
+  function ntBoxSelPaint() {
+    if (!ntDom || !ntDom.boxes) return;
+    var n = ntCurrentNote();
+    var isCells = !!(n && NT_CELLS[n.paper]);
+    var textOn = ntUi().tool === 'text';
+    Array.prototype.forEach.call(ntDom.boxes.querySelectorAll('.nt-box'), function (el) {
+      var id = el.getAttribute('data-id') || '';
+      el.classList.toggle('nt-box-sel', !!id && id === ntBoxSelId);
+      el.classList.toggle('nt-box-edit', !!id && id === ntBoxEditId);
+      if (!isCells) el.setAttribute('contenteditable', (textOn && id === ntBoxEditId) ? 'true' : 'false');
+    });
+    try { ntPaintAlignBar(); } catch (eAb0) { /* 무시 */ }
+  }
+  function ntBoxEditEnd() {
+    if (!ntBoxEditId) return;
+    var id = ntBoxEditId;
+    ntBoxEditId = '';
+    var el = ntBoxElById(id);
+    if (el) {
+      el.classList.remove('nt-box-edit');
+      el.setAttribute('contenteditable', 'false');
+      try { if (document.activeElement === el) el.blur(); } catch (eE0) { /* 무시 */ }
+    }
+    try { ntSyncBoxesFromDom(false); } catch (eE1) { /* 무시 */ }
+    try { save(); } catch (eE2) { /* 무시 */ }
+    try { ntExpandFreePaper(true); } catch (eE3) { /* 무시 */ }
+  }
+  function ntBoxDeselectAll() {
+    var had = !!(ntBoxSelId || ntBoxEditId);
+    if (ntBoxEditId) ntBoxEditEnd();
+    ntBoxSelId = '';
+    ntBoxEditId = '';
+    if (ntDom && ntDom.boxes) {
+      var n = ntCurrentNote();
+      var isCells = !!(n && NT_CELLS[n.paper]);
+      Array.prototype.forEach.call(ntDom.boxes.querySelectorAll('.nt-box'), function (el) {
+        el.classList.remove('nt-box-sel', 'nt-box-edit');
+        if (!isCells) el.setAttribute('contenteditable', 'false');
+        else el.setAttribute('contenteditable', ntUi().tool === 'text' ? 'true' : 'false');
+      });
+    }
+    try { ntPaintAlignBar(); } catch (eD0) { /* 무시 */ }
+    return had;
+  }
+  function ntSelectBox(id, silent) {
+    if (!id) return;
+    var el = ntBoxElById(id);
+    if (!el) return;
+    if (ntBoxEditId && ntBoxEditId !== id) ntBoxEditEnd();
+    try { if (ntPhotoSelMid || ntPhotoCrop) ntPhotoDeselect(); } catch (eS0) { /* 무시 */ }
+    try { if (ntStampSel) { ntStampSel = ''; ntPaintStamps(); } } catch (eS1) { /* 무시 */ }
+    try { if (ntSelectedPostit()) { ntCommitPostitEdit(); ntPostitSel = ''; ntPaintPostits(); } } catch (eS2) { /* 무시 */ }
+    ntBoxSelId = id;
+    ntBoxFocusId = id;
+    ntBoxSelPaint();
+    if (!silent) playSfx('softTick');
+  }
+  function ntBoxEditEnter(id, x, y) {
+    var el = ntBoxElById(id);
+    if (!el) return;
+    if (ntBoxEditId && ntBoxEditId !== id) ntBoxEditEnd();
+    if (ntUi().tool !== 'text') ntSetTool('text', false, true);
+    try { ntBlurEditing(); } catch (eK0) { /* 무시 */ }
+    ntBoxSelId = id;
+    ntBoxFocusId = id;
+    ntBoxEditId = id;
+    ntBoxJustAt = Date.now();
+    el.classList.add('nt-box-sel', 'nt-box-edit');
+    el.setAttribute('contenteditable', 'true');
+    try { el.focus(); } catch (eF0) { /* 무시 */ }
+    try {
+      var r = null;
+      if (typeof x === 'number' && typeof y === 'number') {
+        if (document.caretRangeFromPoint) r = document.caretRangeFromPoint(x, y);
+        else if (document.caretPositionFromPoint) { var pp = document.caretPositionFromPoint(x, y); if (pp) { r = document.createRange(); r.setStart(pp.offsetNode, pp.offset); r.collapse(true); } }
+      }
+      var sel = window.getSelection();
+      if (r && el.contains(r.startContainer)) { sel.removeAllRanges(); sel.addRange(r); }
+      else { var rr = document.createRange(); rr.selectNodeContents(el); rr.collapse(false); sel.removeAllRanges(); sel.addRange(rr); }
+    } catch (eC0) { /* 무시 */ }
+    try { ntPaintAlignBar(); } catch (eA1) { /* 무시 */ }
+    try { ntSyncKeyboardSoon(40); } catch (eK1) { /* 무시 */ }
+    playSfx('softTick');
+  }
+  function ntBoxPressCancel() {
+    if (ntBoxPress) {
+      if (ntBoxPress.timer) window.clearTimeout(ntBoxPress.timer);
+      ntBoxPress = null;
+    }
+  }
+  function ntBoxTapUp(e) {
+    if (!ntDom || !ntDom.boxes) return;
+    if (ntPinchActive) return;
+    if (Date.now() - ntPinchEndAt < 450) return;
+    if (e.pointerType === 'mouse' && e.button > 0) return;
+    if (!ntFreeNow() || ntUi().tool !== 'text') return;
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('span.nt-photo')) return;
+    var boxEl = t.closest('.nt-box');
+    if (!boxEl || !ntDom.boxes.contains(boxEl)) return;
+    var id = boxEl.getAttribute('data-id') || '';
+    if (!id || ntBoxEditId === id) return;
+    if (NT_CELLS[(ntCurrentNote() || {}).paper]) return; /* 칸 속지는 기존 그대로 */
+    if (boxEl.__ntSkipTap && Date.now() - boxEl.__ntSkipTap < 500) return;
+    if (e.cancelable) e.preventDefault();
+    e.stopPropagation();
+    if (ntBoxDrag) return;
+    if (ntBoxSelId === id) ntBoxEditEnter(id, e.clientX, e.clientY);
+    else ntSelectBox(id);
+  }
+  function ntBoxDragStart(press) {
+    var el = press.el;
+    if (!el || !el.isConnected || !ntDom || !ntDom.paper) return;
+    var n = ntCurrentNote();
+    if (!n) return;
+    if (ntBoxSelId !== press.boxId) ntSelectBox(press.boxId, true);
+    try { ntPushUndo(); } catch (eD0b) { /* 무시 */ }
+    var W = ntDom.paper.offsetWidth || 431;
+    var d = {
+      id: press.id, boxId: press.boxId, el: el, x0: press.x, y0: press.y, z: ntZoomGet() || 1,
+      W: W, startLX: el.offsetLeft, startLY: el.offsetTop, moved: false
+    };
+    ntBoxDrag = d;
+    ntBoxPress = null;
+    try { el.classList.add('nt-box-lift'); } catch (eD1) { /* 무시 */ }
+    try { if (navigator.vibrate) navigator.vibrate(10); } catch (eD2) { /* 무시 */ }
+    window.addEventListener('pointermove', ntBoxDragMoveW, { passive: false });
+    window.addEventListener('pointerup', ntBoxDragEndW);
+    window.addEventListener('pointercancel', ntBoxDragEndW);
+  }
+  function ntBoxDragMoveW(e) {
+    var d = ntBoxDrag;
+    if (!d || e.pointerId !== d.id) return;
+    if (e.cancelable) e.preventDefault();
+    var dx = (e.clientX - d.x0) / d.z, dy = (e.clientY - d.y0) / d.z;
+    if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) d.moved = true;
+    var W = d.W, paper = ntDom.paper, el = d.el;
+    var bw = el.offsetWidth || 40, bh = el.offsetHeight || 34;
+    var maxLX = Math.max(0, W - bw);
+    var curLX = ntClip(d.startLX + dx, 0, maxLX);
+    var curLY = Math.max(0, d.startLY + dy);
+    var H = paper.offsetHeight || ntSheet.baseH || 640;
+    var n = ntCurrentNote();
+    var rec = null;
+    if (n) (Array.isArray(n.boxes) ? n.boxes : []).forEach(function (b) { if (b && b.id === d.boxId) rec = b; });
+    if (!rec) return;
+    rec.x = Math.max(0, Math.min(96, Math.round(curLX / W * 1000) / 10));
+    rec.y = Math.max(0, Math.min(100, Math.round(curLY / H * 1000) / 10));
+    el.style.left = rec.x + '%';
+    el.style.top = rec.y + '%';
+    if (curLY + bh + 8 > H) {
+      try { ntExpandFreePaper(false); } catch (eB1) { /* 무시 */ }
+      H = paper.offsetHeight || H;
+      rec.y = Math.max(0, Math.min(100, Math.round(curLY / H * 1000) / 10));
+      el.style.top = rec.y + '%';
+    }
+  }
+  function ntBoxDragEndW(e) {
+    var d = ntBoxDrag;
+    if (!d || e.pointerId !== d.id) return;
+    ntBoxDrag = null;
+    window.removeEventListener('pointermove', ntBoxDragMoveW);
+    window.removeEventListener('pointerup', ntBoxDragEndW);
+    window.removeEventListener('pointercancel', ntBoxDragEndW);
+    try { d.el.classList.remove('nt-box-lift'); } catch (eE0) { /* 무시 */ }
+    d.el.__ntSkipTap = Date.now();
+    var n = ntCurrentNote();
+    if (n) {
+      (Array.isArray(n.boxes) ? n.boxes : []).forEach(function (b) { if (b && b.id === d.boxId) b.keep = true; });
+      n.updated = Date.now();
+    }
+    try { ntExpandFreePaper(true); } catch (eE1) { /* 무시 */ }
+    try { save(); } catch (eE2) { /* 무시 */ }
+    try { ntAfterEdit(); } catch (eE3) { /* 무시 */ }
+    if (d.moved) playSfx('softTick');
+  }
+  function ntFreeBlankTap(cx, cy) {
+    var n = ntCurrentNote();
+    if (!n) return;
+    var now = Date.now();
+    /* 빈 곳 두 번 탭(첫 탭으로 만든 빈 박스를 곧바로 다시 탭) → 바로 편집 */
+    if (ntBlankCreateAt && now - ntBlankCreateAt.t < 520 && Math.abs(cx - ntBlankCreateAt.x) < 40 && Math.abs(cy - ntBlankCreateAt.y) < 40) {
+      var bid = ntBlankCreateAt.id;
+      ntBlankCreateAt = null;
+      var bel = ntBoxElById(bid);
+      if (bel) { ntBoxEditEnter(bid, cx, cy); return; }
+    }
+    var hadSel = !!(ntBoxSelId || ntBoxEditId || ntPhotoSelMid || ntStampSel || ntPostitSel);
+    if (hadSel) {
+      ntBlankCreateAt = null;
+      try { ntBoxDeselectAll(); } catch (e0) { /* 무시 */ }
+      try { if (ntPhotoSelMid || ntPhotoCrop) ntPhotoDeselect(); } catch (e1) { /* 무시 */ }
+      try { if (ntStampSel) { ntStampSel = ''; ntPaintStamps(); } } catch (e2) { /* 무시 */ }
+      try { if (ntSelectedPostit()) { ntCommitPostitEdit(); ntPostitSel = ''; ntPaintPostits(); } } catch (e3) { /* 무시 */ }
+      try { ntSyncBoxesFromDom(true); } catch (e4) { /* 무시 */ }
+      try { save(); } catch (e5) { /* 무시 */ }
+      try { ntPaintBoxes(); } catch (e6) { /* 무시 */ }
+      return;
+    }
+    /* 아무것도 안 골랐을 때 빈 곳 탭 → 새 글자 박스(선택 상태로만, 포커스·키패드 X) */
+    var box = ntAddBoxAt(cx, cy, { noFocus: true, select: true });
+    if (box) ntBlankCreateAt = { id: box.id, x: cx, y: cy, t: now };
+    try { ntPaintAlignBar(); } catch (e7) { /* 무시 */ }
   }
   function ntNoteAllHtml(n) {
     if (!n) return '';
@@ -26683,26 +27433,27 @@
     if (!ntDom) return null;
     if (ntPlainNow()) {
       if (ntUi().tool !== 'text') ntSetTool('text', false, true);
-      var ae = document.activeElement;
-      var boxEl = (ae && ae.closest) ? ae.closest('.nt-box') : null;
-      if (boxEl && ntDom.boxes.contains(boxEl)) return boxEl;
       var nowN = ntCurrentNote();
       if (nowN && NT_CELLS[nowN.paper]) {
+        var ae = document.activeElement;
+        var boxEl = (ae && ae.closest) ? ae.closest('.nt-box') : null;
+        if (boxEl && ntDom.boxes.contains(boxEl)) return boxEl;
         /* v370 — 칸 속지: 마지막으로 고른 칸(없으면 내용 칸/첫 칸)에 넣어요 */
         var fb = ntFocusedBoxEl();
         if (!fb) fb = ntDom.boxes.querySelector('.nt-box[data-cell="' + ntFlowTargetOf(nowN.paper) + '"]') || ntDom.boxes.querySelector('.nt-box');
         if (fb) { if (!noFocus) { try { fb.focus(); } catch (eF0) { /* 무시 */ } } return fb; }
         return null;
       }
-      /* 커서가 없으면 종이 가운데 쯤 새 글자 박스 */
+      /* v377 — 자유 배치(도트·모눈·무지): 편집 중인 박스 → 선택된 박스 → 새 박스(선택 상태) */
+      var be = ntBoxEditId ? ntBoxElById(ntBoxEditId) : null;
+      if (be) return be;
+      var bs = ntBoxSelId ? ntBoxElById(ntBoxSelId) : null;
+      if (bs) { if (!noFocus) ntBoxEditEnter(ntBoxSelId); return bs; }
       if (ntDom.paper) {
         var pr = ntDom.paper.getBoundingClientRect();
-        ntAddBoxAt(pr.left + pr.width * 0.22, pr.top + pr.height * 0.2, { noFocus: !!noFocus });
-        var ae2 = document.activeElement;
-        var b2 = (ae2 && ae2.closest) ? ae2.closest('.nt-box') : null;
-        if (b2 && ntDom.boxes.contains(b2)) return b2;
-        var first = ntDom.boxes.querySelector('.nt-box');
-        if (first) { if (!noFocus) { try { first.focus(); } catch (e0) { /* 무시 */ } } return first; }
+        var nb0 = ntAddBoxAt(pr.left + pr.width * 0.22, pr.top + pr.height * 0.2, { noFocus: true });
+        var eln = nb0 ? ntBoxElById(nb0.id) : null;
+        if (eln) { if (!noFocus) ntBoxEditEnter(nb0.id); return eln; }
       }
       return null;
     }
@@ -27208,6 +27959,8 @@
       ntStampSel = sid;
       /* v372 — 스탬프를 고르면 포스트잇 선택·편집은 해제 */
       if (ntPostitSel || ntPostitEdit) { try { ntCommitPostitEdit(); } catch (ePc0) { /* 무시 */ } ntPostitSel = ''; ntPaintPostits(); }
+      try { if (ntBoxSelId || ntBoxEditId) ntBoxDeselectAll(); } catch (eS0x) { /* 무시 */ }
+      try { if (ntPhotoSelMid || ntPhotoCrop) ntPhotoDeselect(); } catch (eS0y) { /* 무시 */ }
       ntPaintStamps();
     }
     ntPushUndo();
@@ -27482,6 +28235,8 @@
     var wasSel = (ntPostitSel === pid);
     if (!wasSel) {
       ntStampSel = '';
+      try { if (ntBoxSelId || ntBoxEditId) ntBoxDeselectAll(); } catch (eP0x) { /* 무시 */ }
+      try { if (ntPhotoSelMid || ntPhotoCrop) ntPhotoDeselect(); } catch (eP0y) { /* 무시 */ }
       ntPostitSel = pid;
       try { ntBlurEditing(); } catch (eB0) { /* 무시 */ }
       ntPaintStamps();
@@ -27539,6 +28294,7 @@
     var d = ntPostitDrag; if (!d || d.key !== 'p' + e.pointerId) return;
     ntPostitDrag = null;
     try { ntDom.postitLayer.releasePointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
+    if (Date.now() - ntPinchEndAt < 450) { ntPaintPostits(); return; }
     var n = ntCurrentNote();
     if (d.moved) {
       if (n) n.updated = Date.now();
@@ -27591,6 +28347,109 @@
   }
 
   /* ---------- 초기화 · 이벤트 연결 ---------- */
+  /* ---------- v377 — 선택된 개체(사진 · 글자박스 · 포스트잇 · 스탬프) 두 손가락 핀치 크기 조절 ---------- */
+  function ntPinchTarget() {
+    if (!ntDom || wingNow() !== 'note') return null;
+    if (ntPhotoSelMid && !ntPhotoCrop) {
+      var sp = ntPhotoSelSpan();
+      if (sp) return { type: 'photo', el: sp, mid: ntPhotoSelMid };
+    }
+    if (ntBoxSelId && !ntBoxEditId && ntFreeNow()) {
+      var be = ntBoxElById(ntBoxSelId);
+      if (be) return { type: 'box', el: be, id: ntBoxSelId };
+    }
+    var pi = ntSelectedPostit();
+    if (pi) return { type: 'postit', rec: pi };
+    var st = ntSelectedStamp();
+    if (st) return { type: 'stamp', rec: st };
+    return null;
+  }
+  function ntPinchObjBegin() {
+    var tgt = ntPinchTarget();
+    if (!tgt || !ntDom || !ntDom.paper) return null;
+    var n = ntCurrentNote();
+    if (!n) return null;
+    /* 스낵샷(ntPushUndo)이 박스 배열 객체를 새로 만들 수 있어서 반드시 먼저 찍고 레코드를 잡아요 */
+    try { ntPushUndo(); } catch (eU0p0) { /* 무시 */ }
+    var W = ntDom.paper.offsetWidth || 431;
+    var o = { t: tgt, changed: false };
+    if (tgt.type === 'photo') {
+      var rec = ntPhotoRecOf(tgt.mid);
+      if (rec) {
+        o.wp0 = Number(rec.wp) || 80; o.x0 = Number(rec.x) || 0; o.y0 = Number(rec.y) || 0;
+        o.minWp = Math.max(4, 60 / W * 100); o.maxWp = 100;
+        o.el = tgt.el; o.rec = rec;
+      } else {
+        /* 줄노트·박스 안에 흐름으로 들어가 있는 사진: data-wp(%)를 직접 조절 */
+        o.inline = true;
+        o.wp0 = Math.max(20, Math.min(100, Number(tgt.el.getAttribute('data-wp')) || 100));
+        o.minWp = 20; o.maxWp = 100;
+        o.el = tgt.el;
+      }
+    } else if (tgt.type === 'box') {
+      var brec = null;
+      (Array.isArray(n.boxes) ? n.boxes : []).forEach(function (b) { if (b && b.id === tgt.id) brec = b; });
+      if (!brec) return null;
+      o.el = tgt.el; o.rec = brec;
+      o.w0 = tgt.el.offsetWidth || 40;
+      o.left = tgt.el.offsetLeft || 0;
+      o.minW = 60; o.maxW = Math.max(60, W - o.left);
+    } else if (tgt.type === 'postit') {
+      var ph0 = ntPostitWH(tgt.rec);
+      o.w0 = ph0[0]; o.h0 = ph0[1];
+      o.el = ntDom.postitLayer ? ntDom.postitLayer.querySelector('.nt-postit[data-pid="' + tgt.rec.id + '"]') : null;
+    } else if (tgt.type === 'stamp') {
+      o.s0 = Math.max(16, Math.min(360, Math.round(Number(tgt.rec.size) || 84)));
+      o.el = ntDom.stampLayer ? ntDom.stampLayer.querySelector('.nt-stamp[data-sid="' + tgt.rec.id + '"]') : null;
+    } else return null;
+    return o;
+  }
+  function ntPinchObjApply(o, r) {
+    if (!o || !o.t) return;
+    if (!(r > 0) || !isFinite(r)) r = 1;
+    if (o.t.type === 'photo') {
+      var wp = ntR1(ntClip(o.wp0 * r, o.minWp, o.maxWp));
+      if (o.inline) {
+        if (o.el) { o.el.setAttribute('data-wp', String(Math.round(wp))); o.el.style.width = wp + '%'; ntPhotoSizeCanvas(o.el); }
+      } else {
+        o.rec.wp = wp;
+        o.rec.x = ntR1(ntClip(o.x0, 0, 100 - wp));
+        if (o.el) { o.el.style.width = wp + '%'; o.el.style.left = o.rec.x + '%'; ntPhotoSizeCanvas(o.el); }
+      }
+      try { ntExpandFreePaper(false); } catch (eP0p) { /* 무시 */ }
+    } else if (o.t.type === 'box') {
+      var nw = Math.round(ntClip(o.w0 * r, o.minW, o.maxW));
+      o.rec.w = nw;
+      if (o.el) { o.el.style.width = nw + 'px'; o.el.style.maxWidth = 'none'; o.el.setAttribute('data-w', String(nw)); }
+      try { ntExpandFreePaper(false); } catch (eB0p) { /* 무시 */ }
+    } else if (o.t.type === 'postit') {
+      var pw = Math.round(ntClip(o.w0 * r, 56, 1200)), phh = Math.round(ntClip(o.h0 * r, 56, 1200));
+      o.t.rec.w = pw; o.t.rec.h = phh; o.t.rec.size = Math.max(pw, phh);
+      if (o.el) { o.el.style.width = pw + 'px'; o.el.style.height = phh + 'px'; }
+      try { ntExpandFreePaper(false); } catch (eP1p) { /* 무시 */ }
+    } else if (o.t.type === 'stamp') {
+      var sz = Math.round(ntClip(o.s0 * r, 16, 360));
+      o.t.rec.size = sz;
+      if (o.el) { o.el.style.width = sz + 'px'; o.el.style.height = sz + 'px'; }
+      try { ntExpandFreePaper(false); } catch (eS1p) { /* 무시 */ }
+    }
+    o.changed = true;
+  }
+  function ntPinchObjEnd() {
+    var o = ntPinchObj;
+    ntPinchObj = null;
+    if (!o) return;
+    var n = ntCurrentNote();
+    if (n) n.updated = Date.now();
+    if (o.t.type === 'postit') { try { ntPaintPostits(); } catch (e0e) { /* 무시 */ } }
+    else if (o.t.type === 'stamp') { try { ntPaintStamps(); ntStampBarApply(); } catch (e1e) { /* 무시 */ } }
+    else if (o.t.type === 'box') { if (o.rec) o.rec.keep = true; try { ntPaintBoxes(); } catch (e2e) { /* 무시 */ } }
+    else if (o.t.type === 'photo') { try { ntPhotoMenuHide(); } catch (e3e) { /* 무시 */ } }
+    try { ntExpandFreePaper(true); } catch (e4e) { /* 무시 */ }
+    try { save(); } catch (e5e) { /* 무시 */ }
+    try { ntAfterEdit(); } catch (e6e) { /* 무시 */ }
+    if (o.changed) playSfx('softTick');
+  }
   function ntInit() {
     if (ntInited) return;
     var wing = document.getElementById('note-wing');
@@ -27604,6 +28463,9 @@
       paper: document.getElementById('nt-paper'),
       ed: document.getElementById('nt-ed'),
       boxes: document.getElementById('nt-boxes'),
+      photoLayer: document.getElementById('nt-photo-layer'),
+      miniSb: document.getElementById('nt-mini-sb'),
+      miniSbTh: document.getElementById('nt-mini-sb-th'),
       guide: document.getElementById('nt-guide'),
       draw: document.getElementById('nt-draw'),
       findLayer: document.getElementById('nt-find-layer'),
@@ -28106,7 +28968,20 @@
       ntDom.cropLayer.addEventListener('pointercancel', ntPhotoCropUp);
       ntDom.cropLayer.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     }
-    if (ntDom.body) ntDom.body.addEventListener('scroll', function () { if (ntPhotoSelMid || ntPhotoCrop) ntPhotoReposition(); }, { passive: true });
+    if (ntDom.body) ntDom.body.addEventListener('scroll', function () { if (ntPhotoSelMid || ntPhotoCrop) ntPhotoReposition(); ntScheduleMiniSb(); }, { passive: true });
+    if (ntDom.photoLayer) {
+      /* v377 — 레이어 사진 톡 탭 = 선택 (pointerdown은 사진 cv가 stopPropagation) */
+      ntDom.photoLayer.addEventListener('click', function (e) {
+        if (ntPhotoCrop) return;
+        var ph = e.target && e.target.closest ? e.target.closest('span.nt-photo') : null;
+        if (!ph || !ntDom.photoLayer.contains(ph)) return;
+        try { e.preventDefault(); } catch (ePhC0) { /* 무시 */ }
+        if (Date.now() - ntPinchEndAt < 500) return;
+        if (Date.now() - (ph.__ntClickSkip || 0) < 600) return;
+        ntPhotoTap(ph);
+      });
+      ntDom.photoLayer.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    }
     window.addEventListener('scroll', function () { if (wingNow() === 'note' && (ntPhotoSelMid || ntPhotoCrop)) ntPhotoReposition(); }, { passive: true });
     if (ntDom.linkBtn) ntDom.linkBtn.addEventListener('click', function (e) { e.stopPropagation(); ntLinkOpenPop('', ntDom.linkBtn); });
     if (ntDom.linkUrl) ntDom.linkUrl.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); ntLinkSave(); } });
@@ -28162,23 +29037,31 @@
         ntPinchActive = true; nzOn = true;
         try { ntDom.wing.classList.add('nt-pinching'); } catch (eP0) { /* 무시 */ }
         /* 확대/축소하는 순간 글자 드래그·선택·획이 절대 끼어들지 않게 전부 취소 */
-        ntDrawDrag = null; ntEraseDrag = null; ntStampDrag = null; ntTbDrag = null;
+        ntDrawDrag = null; ntEraseDrag = null; ntStampDrag = null; ntTbDrag = null; ntPostitDrag = null;
+        try { ntCancelPhotoPress(); } catch (eP0a) { /* 무시 */ }
+        try { ntBoxPressCancel(); } catch (eP0b) { /* 무시 */ }
         if (ntDrag) { ntDrag = null; try { ntClearSel(); } catch (eP1) { /* 무시 */ } }
         try { var sel = window.getSelection(); if (sel && sel.removeAllRanges) sel.removeAllRanges(); } catch (eP2) { /* 무시 */ }
         try { ntDrawRedraw(); } catch (eP3) { /* 무시 */ }
       }
       function ntPinchLeave() {
         if (!ntPinchActive) return;
-        ntPinchActive = false; nzOn = false;
+        ntPinchActive = false; nzOn = false; ntPinchEndAt = Date.now();
         try { ntDom.wing.classList.remove('nt-pinching'); } catch (eP4) { /* 무시 */ }
+        /* v377 — 선택 개체 핀치가 끝나면 크기 확정 저장 */
+        if (ntPinchObj) { try { ntPinchObjEnd(); } catch (ePoL) { /* 무시 */ } }
       }
       ntDom.wing.addEventListener('touchstart', function (e) {
         if (e.touches && e.touches.length >= 2) {
           var a = e.touches[0], b = e.touches[1];
           if (!ntPinchActive) {
-            nzPinch0 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
+            var d00 = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
+            nzPinch0 = d00;
             nzZ0 = ntZoomGet();
             nzMidX = (a.clientX + b.clientX) / 2; nzMidY = (a.clientY + b.clientY) / 2;
+            ntPinchObj = null;
+            try { ntPinchObj = ntPinchObjBegin(); } catch (ePo0) { ntPinchObj = null; }
+            if (ntPinchObj) ntPinchObj.d0 = d00;
             ntPinchEnter();
           }
           if (e.cancelable) e.preventDefault();
@@ -28200,6 +29083,10 @@
           if (e.cancelable) e.preventDefault();
           var a = e.touches[0], b = e.touches[1];
           var dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
+          if (ntPinchObj) {
+            try { ntPinchObjApply(ntPinchObj, dist / (ntPinchObj.d0 || 1)); } catch (ePo1) { /* 무시 */ }
+            return;
+          }
           var mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
           ntSetZoom(nzZ0 * dist / nzPinch0, true);
           /* 두 손가락으로 함께 끌면 노트도 그대로 따라 움직여요 (자유 패닝) */
@@ -28445,6 +29332,42 @@
     ntTextHostHandlers(ntDom.ed);
     if (ntDom.boxes) {
       ntTextHostHandlers(ntDom.boxes);
+      /* v377 — 자유 글자 박스(도트·모눈·무지): 꾹 눌러 이동 · 한 번 탭 = 선택 · 선택된 박스 탭 = 편집 */
+      ntDom.boxes.addEventListener('pointerdown', function (e) {
+        if (ntPinchActive || !ntDom || !ntFreeNow() || ntUi().tool !== 'text') return;
+        if (e.pointerType === 'mouse' && e.button > 0) return;
+        var t = e.target;
+        if (!t || !t.closest) return;
+        if (t.closest('span.nt-photo')) return;
+        var boxEl = t.closest('.nt-box');
+        if (!boxEl || !ntDom.boxes.contains(boxEl)) return;
+        var id = boxEl.getAttribute('data-id') || '';
+        if (!id || ntBoxEditId === id) return;
+        if (NT_CELLS[(ntCurrentNote() || {}).paper]) return;
+        ntBoxPressCancel(); ntCancelPhotoPress();
+        var wasSel = (ntBoxSelId === id);
+        if (wasSel) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); }
+        var press = { id: e.pointerId, boxId: id, el: boxEl, x: e.clientX, y: e.clientY, timer: 0, long: false, wasSel: wasSel };
+        press.timer = window.setTimeout(function () {
+          if (ntBoxPress !== press) return;
+          press.timer = 0; press.long = true;
+          try { ntBoxDragStart(press); } catch (eBs0) { /* 무시 */ }
+        }, 300);
+        ntBoxPress = press;
+      });
+      ntDom.boxes.addEventListener('pointermove', function (e) {
+        var p = ntBoxPress;
+        if (!p || p.id !== e.pointerId || p.long) return;
+        if (Math.abs(e.clientX - p.x) > 8 || Math.abs(e.clientY - p.y) > 8) ntBoxPressCancel();
+      });
+      ntDom.boxes.addEventListener('pointerup', function (e) {
+        var p = ntBoxPress;
+        if (p && p.id === e.pointerId) { if (p.timer) window.clearTimeout(p.timer); ntBoxPress = null; if (p.long) return; }
+        if (ntBoxDrag) return;
+        try { ntBoxTapUp(e); } catch (eBt1) { /* 무시 */ }
+      });
+      ntDom.boxes.addEventListener('pointercancel', function (e) { if (ntBoxPress && ntBoxPress.id === e.pointerId) ntBoxPressCancel(); });
+      ntDom.boxes.addEventListener('contextmenu', function (e) { if (ntFreeNow() && ntUi().tool === 'text') e.preventDefault(); });
       ntDom.boxes.addEventListener('focusin', function (e) {
         var b = e.target && e.target.closest ? e.target.closest('.nt-box') : null;
         if (b) ntBoxFocusId = b.getAttribute('data-id') || '';
@@ -28516,8 +29439,9 @@
         if (Math.abs(e.clientX - d.x) > 9 || Math.abs(e.clientY - d.y) > 9) return;
         if (!ntFreeBoxNow() || ntUi().tool !== 'text') return;
         if (e.cancelable) e.preventDefault();
-        ntAddBoxAt(e.clientX, e.clientY);
-        ntPaintAlignBar();
+        /* v377 — 빈 칸 탭: 선택 해제(편집 종료) 또는 새 글자박스(선택 상태, 키패드 X) / 두 번 탭이면 바로 편집 */
+        try { ntFreeBlankTap(e.clientX, e.clientY); } catch (eFbt) { /* 무시 */ }
+        try { ntPaintAlignBar(); } catch (eFbt2) { /* 무시 */ }
       });
       ntDom.paper.addEventListener('pointercancel', function () { ntPlainTap = null; });
     }
