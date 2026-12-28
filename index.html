@@ -22,7 +22,7 @@
     document.documentElement.className = ok ? 'kk-unlocked' : 'kk-locked';
   })();
 </script>
-<link rel="stylesheet" href="app.css?v=240">
+<link rel="stylesheet" href="app.css?v=241">
 </head>
 <body data-view="home">
 
@@ -151,10 +151,12 @@
               <button type="button" class="nt-sb-btn nt-sb-del" id="nt-postit-del" data-nt="postit-del" aria-label="삭제" hidden>×</button>
             </div>
           </div>
-          <div class="nt-align-bar" id="nt-align-bar" role="group" aria-label="글자 정렬">
+          <div class="nt-align-bar" id="nt-align-bar" role="group" aria-label="글자 정렬" hidden>
             <button type="button" class="nt-al-b on" data-nt="box-align" data-align="left" aria-label="왼쪽 정렬" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 11h10M4 16h13M4 20h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
             <button type="button" class="nt-al-b" data-nt="box-align" data-align="center" aria-label="가운데 정렬" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 11h10M6 16h12M8 20h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
             <button type="button" class="nt-al-b" data-nt="box-align" data-align="right" aria-label="오른쪽 정렬" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M10 11h10M7 16h13M12 20h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+            <span class="nt-al-sep" aria-hidden="true"></span>
+            <button type="button" class="nt-al-b nt-al-del" data-nt="box-del" aria-label="글자박스 삭제">×</button>
           </div>
           <div class="nt-find" id="nt-find" hidden>
             <input type="search" class="nt-find-in" id="nt-find-input" placeholder="검색" aria-label="노트 안 검색어" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
@@ -196,7 +198,6 @@
       <!-- v371 — 사진 선택 미니메뉴(자르기·정렬·삭제) · 8점 사각 크롭 오버레이 -->
       <div class="nt-photo-menu" id="nt-photo-menu" hidden role="toolbar" aria-label="사진 도구">
         <button type="button" class="nt-pm-b" data-nt="photo-crop" aria-label="자르기">자르기</button>
-        <button type="button" class="nt-pm-b nt-pm-alignbtn" data-nt="photo-align" aria-label="정렬"><span class="nt-pm-al" aria-hidden="true"></span>정렬</button>
         <button type="button" class="nt-pm-b del" data-nt="photo-del-sel" aria-label="삭제">삭제</button>
       </div>
       <div class="nt-crop-layer" id="nt-crop-layer" hidden aria-hidden="true">
@@ -1055,7 +1056,7 @@
 <div id="nt-print" aria-hidden="true"></div>
 
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=298"></script>
+<script src="app.js?v=299"></script>
 <script src="holding.js?v=168"></script>
 </body>
 </html>

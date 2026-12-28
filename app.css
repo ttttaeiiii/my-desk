@@ -7693,11 +7693,16 @@ body[data-wing="note"] .note-wing{display:flex;position:relative;z-index:5;flex:
 .nt-ico-btn svg{width:17px;height:17px;display:block}
 .nt-ico-btn.on{color:#533d84;background:#efe7ff;border-color:#a78fd8;box-shadow:0 1.5px 0 #a78fd8}
 .nt-ico-btn:active{transform:translateY(1px)}
-.nt-align-bar{display:none;align-items:center;gap:4px;justify-content:flex-end;position:relative;z-index:1}
-.nt-card.nt-plain .nt-align-bar{display:flex}
+/* v378 — 선택한 글자박스 바로 위에 뜨는 미니 정렬 바([좌][중][우] ×): 레이아웃을 밀지 않게 fixed 오버레이 */
+.nt-align-bar{position:fixed;z-index:12345;display:none;align-items:center;gap:4px;padding:4px;border-radius:14px;background:linear-gradient(180deg,#fffdfb,#f6f1ff);border:2px solid #b7a5d8;box-shadow:0 3px 0 #b7a5d8,0 10px 24px rgba(80,60,120,.22);white-space:nowrap}
+.nt-align-bar:not([hidden]){display:flex}
+.nt-align-bar[hidden]{display:none!important}
+body.nt-dragging .nt-align-bar{visibility:hidden}
 .nt-al-b{width:30px;height:26px;border-radius:8px;border:1.5px solid #d3c5ea;background:#fffdfb;color:#8a7a9a;display:grid;place-items:center;padding:0}
 .nt-al-b svg{width:15px;height:15px;display:block}
 .nt-al-b.on{color:#533d84;background:#efe7ff;border-color:#a78fd8;box-shadow:0 1.5px 0 #a78fd8}
+.nt-al-sep{width:1px;height:18px;margin:0 2px;background:#d9cdea;border-radius:1px}
+.nt-al-b.nt-al-del{color:#b04a6a;border-color:#e58db0;background:#fff1f6;font-size:15px;font-weight:900;line-height:1;box-shadow:0 1.5px 0 #e58db0}
 
 /* ---- 하단바: 길게 눌러도 문자 선택·채팅/검색 팝업 차단 ---- */
 .nt-tools{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
@@ -8393,3 +8398,42 @@ body .nt-pop.nt-pal-pop .nt-pal-done:active{transform:translateY(1px);box-shadow
 /* v377 — 인쇄·퀴즈 중 미니 스크롤바 숨김 */
 @media print{ .nt-mini-sb{display:none!important} }
 .note-wing.nt-quizzing .nt-mini-sb{display:none!important}
+
+/* =========================================================
+   2026-12-28 v378 — 이동할 때 글자 드래그·선택 차단
+   ========================================================= */
+/* 개체를 끌고 있는 동안은 화면 전체에서 글자 선택·길게 누르기 메뉴를 막아요 */
+.nt-dragging, .nt-dragging * {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+/* 비편집 상태 개체 + 핸들·오버레이: 기본부터 글자 선택 차단 (편집 중 contenteditable="true" 안에서만 허용) */
+.nt-photo, .nt-photo *, .nt-photo-hd, .nt-photo-cv,
+.nt-box:not([contenteditable="true"]), .nt-box:not([contenteditable="true"]) *,
+.nt-postit:not(.editing), .nt-postit:not(.editing) *,
+.nt-stamp, .nt-stamp *,
+.nt-tbz, .nt-link-pin, .nt-phz,
+.nt-photo-layer, .nt-stamp-layer, .nt-postit-layer, .nt-link-layer, .nt-table-layer {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* 실제 편집 중인 글자박스 안에서만 정상적으로 글자 선택·커서 이동 허용 */
+.nt-box.nt-box-edit, .nt-box[contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+.nt-box.nt-box-edit *, .nt-box[contenteditable="true"] * {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* 2026-12-28 v378 — 기본 펜은 사진·글자박스·포스트잇·스탬프 경계 없이 단일 캔버스(#nt-draw)에서 이어 그려요 */
+@media print{ .nt-align-bar{display:none!important} }
+/* 기본 펜 모드: 캔버스를 최상단(z-index 20: photo 5 · link 6 · table 8 · stamp 9 · postit 10 · box 2/5 · ed auto 보다 위, 헤더·팝업 UI 보다는 아래)에 두고 터치를 받아요 */
+.nt-paper.nt-draw-on .nt-draw { z-index: 20; pointer-events: auto; }
+/* 비-펜 모드(텍스트·형광펜·선택 등, 지우개 제외): 기존 획은 사진·박스 위에 그대로 보이되 터치는 그대로 통과 */
+.nt-paper:not(.nt-erase-on):not(.nt-draw-on) .nt-draw { z-index: 20; pointer-events: none; }
