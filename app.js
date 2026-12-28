@@ -13092,6 +13092,8 @@
     var t = String(target);
     /* 없앤 정원·구름방 주소는 하늘로, 숨긴 방도 하늘로 돌려보내요 */
     if (t === 'garden') t = 'home';
+    /* 2026-12-29 — DAILY(1번 방)는 피클 미니앱 '일정'으로 옮겨 없앴어요 · 예전 주소로 오면 하늘(데일리 > 챌린지)로 */
+    if (t === '1') t = 'home';
     if (diyState().hiddenRooms.indexOf(t) >= 0) t = 'home';
     var isCustom = t.indexOf('rc-') === 0;
     var viewId = t === 'home' ? 'home' : (isCustom ? 'room-custom' : 'room-' + t);
@@ -13113,7 +13115,7 @@
     document.body.setAttribute('data-view', t);
     /* 팝업칸이 곧 화면이라 하늘로 돌아오면 비우지 않고 기본 칸을 다시 열어요 */
     if (t === 'home' && diyState().wing !== 'note' && typeof kkPopOpen === 'function' && typeof kkPopIsOpen === 'function' && !kkPopIsOpen()) {
-      try { kkPopOpen(diyState().wing === 'office' ? 'work-boss' : 'room:1'); } catch (e) { /* 무시 */ }
+      try { kkPopOpen(diyState().wing === 'office' ? 'work-boss' : 'challenge'); } catch (e) { /* 무시 */ }
     }
     if (diyMode.on) paintRoomTools();
     if (t === 'home') { worldMeasure(); worldPlace(); worldStart(); }
@@ -13154,12 +13156,7 @@
       if (!titleCache[rid]) titleCache[rid] = (rid === 'pp') ? '댕댕이수첩' : roomMeta(rid).title;
       out.push({ rid: rid, room: titleCache[rid], kind: kind, text: t.slice(0, 120), meta: String(meta || '').slice(0, 60) });
     }
-    /* 1번 DAILY */
-    (state.tasks || []).forEach(function (x) { add('1', '할 일', x.text, x.note); });
-    (state.routines || []).forEach(function (x) { add('1', '루틴', x.title, x.note); });
-    (state.specials || []).forEach(function (x) { add('1', '특별한 일정', x.title, x.start ? md(x.start) : ''); });
-    (state.calendarNotes || []).forEach(function (x) { add('1', '달력 기록', x.title, [x.start ? md(x.start) : '', x.note].filter(Boolean).join(' · ')); });
-    (state.ddays || []).forEach(function (x) { add('1', 'D-DAY', x.title, x.date ? md(x.date) : ''); });
+    /* 1번 DAILY는 2026-12-29 피클 미니앱 '일정'으로 옮겨 없앴어요 — 검색에서도 뺍니다 */
     /* 2번 BEAUTY */
     (state.products || []).forEach(function (p) { add('2', '보유 화장품', p.name, p.role); });
     ['morning', 'night'].forEach(function (k) {
@@ -13195,8 +13192,8 @@
     /* 케로홀딩스 — 쇼핑·소모품·스터디·펫케어 (일기는 2026-12-20 데일리 화면에서 없앴어요) */
     var h = state.holding;
     if (h && typeof h === 'object') {
-      var holdRid = { '살 것': '8', '산 것': '8', '소모품': '8', '스터디': '1', '식단': '2', '펫케어': 'pp' };
-      var holdAdd = function (kind, text, meta) { add(holdRid[kind] || '1', kind, text, meta); };
+      var holdRid = { '살 것': '8', '산 것': '8', '소모품': '8', '스터디': '', '식단': '2', '펫케어': 'pp' };
+      var holdAdd = function (kind, text, meta) { add(holdRid[kind] || '', kind, text, meta); };
       var shop = h.shop || {};
       (shop.want || []).forEach(function (w) { holdAdd('살 것', w.text, Number(w.price) > 0 ? wonText(w.price) : '가격 미정'); });
       (shop.bought || []).forEach(function (b) {
@@ -13231,6 +13228,8 @@
     });
     /* 챌린지 방 · 직접 붙인 칸 */
     d.order.forEach(function (rid) {
+      /* 2026-12-29 — 없앤 DAILY 방(1번)에 붙어 있던 칸은 검색에서 빼요 */
+      if (rid === '1') return;
       var title = roomMeta(rid).title;
       if (/챌린지/.test(title) && state.challenge) {
         (state.challenge.goals || []).forEach(function (g) { add(rid, '목표', g.title, g.text); });
@@ -13628,7 +13627,7 @@
   --------------------------------------------------------- */
   function rerender() {
     renderHome();
-    renderRoom1();
+    /* 2026-12-29 — DAILY 화면은 피클 미니앱 '일정'으로 옮겨 없앴어요 (renderRoom1은 부르지 않아요) */
     renderBeauty();
     try { if (window.KK_NOTE && KK_NOTE.onStateReload) KK_NOTE.onStateReload(); } catch (eNr) { /* 무시 */ }
     if (currentRoom === '3') renderWork();
@@ -20181,7 +20180,7 @@
     /* 픽셀룸이 없어졌으니 팝업칸이 곧 화면이에요 — 빈 칸으로 두지 않고
        하우스는 '데일리 달력', 오피스는 '리스트'를 바로 열어 둬요 */
     if (!kkPopKind) {
-      try { kkPopOpen(w === 'office' ? 'work-boss' : 'room:1'); } catch (e) { /* 무시 */ }
+      try { kkPopOpen(w === 'office' ? 'work-boss' : 'challenge'); } catch (e) { /* 무시 */ }
     }
     try { owCatsPaint(); } catch (e) { /* 무시 */ }
     renderWorldObjects();
@@ -20435,8 +20434,7 @@
     'wk-analysis:product': '제품 분석', 'wk-approved:product': '승인건', 'wk-set:product': '설정',
     'wk-analysis:seo': 'SEO 분석', 'wk-approved:seo': '승인건', 'wk-set:seo': '설정',
     'wk-analysis:idea': '글감분석', 'wk-approved:idea': '글감분석 · 승인건', 'wk-set:idea': '글감분석 · 설정',
-    'room:1': 'DAILY', 'room:4': '메모', 'room:5': 'NEW',
-    'daily-cal': '달력', 'daily-list': '리스트',
+    'room:4': '메모', 'room:5': 'NEW',
     ledger: '가계부', 'shop-want': '살 것', 'shop-bought': '산 것', 'shop-cons': '소모품',
     pt: 'PT', beauty: '뷰티', challenge: '챌린지', routine: '루틴', passport: '댕댕이수첩',
     goal: '버킷리스트', fortune: '운세'
@@ -20467,7 +20465,8 @@
       { id: 'daily', label: '데일리', subs: [
         /* 2026-12-22 — 루틴 서브탭을 없애고 모닝·나이트·샤워 카드를 DAILY의 '이번 주 루틴' 바로 아래로 옮겼어요 */
         /* 2026-12-23 — 챌린지의 목표를 데일리 > 목표 서브탭으로 옮기고, 운세 서브탭을 새로 넣었어요 */
-        { k: 'room:1', t: 'DAILY' }, { k: 'challenge', t: '챌린지' }, { k: 'goal', t: '버킷리스트' }, { k: 'fortune', t: '운세' }
+        /* 2026-12-29 — DAILY 서브탭은 피클 미니앱 '일정'으로 옮겨 뺐어요 */
+        { k: 'challenge', t: '챌린지' }, { k: 'goal', t: '버킷리스트' }, { k: 'fortune', t: '운세' }
       ] },
       { id: 'ledger', label: '가계부', kind: 'ledger', subs: [
         { k: 'shop-want', t: '살 것' }, { k: 'shop-bought', t: '산 것' }, { k: 'shop-cons', t: '소모품' }
@@ -21334,9 +21333,6 @@
 
   /* 방 내용을 팝업칸에 그리는 종류 — room · parts */
   function kkRoomKind(kind) {
-    if (kind === 'room:1') return { room: '1' };
-    if (kind === 'daily-cal') return { room: '1', keys: ['calendar'] };
-    if (kind === 'daily-list') return { room: '1', keys: ['checks', 'tasks', 'routines', 'specials'] };
     if (kind === 'room:4') return { room: '4' };
     if (kind === 'room:5') return { room: '5' };
     if (kind === 'pt') return { room: '2' };
@@ -21697,6 +21693,8 @@
 
   function kkPopOpen(kind) {
     if (!kind) return;
+    /* 2026-12-29 — 없앤 DAILY 방(room:1) 값이 예전 저장·호출에서 들어오면 데일리 첫 서브탭(챌린지)으로 대신 열어요 */
+    if (kind === 'room:1' || kind === 'daily-cal' || kind === 'daily-list') kind = 'challenge';
     /* 노트 탭에서 다른 팝업을 열면 하우스·오피스 탭으로 돌아가서 열어요 */
     if (wingNow() === 'note') { try { setWing('house'); } catch (eNw) { /* 무시 */ } }
     /* 가계부는 열 때마다 오늘 일간으로 — 보던 해·달은 남기지 않아요 */
@@ -30686,7 +30684,7 @@
     worldInit();
     paintHiddenRoomsButton();
     petStart();
-    renderRoom1();
+    /* 2026-12-29 — DAILY 화면은 피클 미니앱 '일정'으로 옮겨 없앴어요 (renderRoom1은 부르지 않아요) */
     renderBeauty();
     renderWork();
     loadFortune(false);
