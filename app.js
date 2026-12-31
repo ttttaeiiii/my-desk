@@ -6830,8 +6830,9 @@
     } catch (e) { foldOpenCache = {}; }
     return foldOpenCache;
   }
-  /* 2026-12-22 — 이번 주 루틴 · 모닝 · 나이트 · 샤워는 처음부터 접힌 상태가 기본이에요 (사용자가 펼친 것만 펼쳐 둬요) */
-  var FOLD_DEFAULT_CLOSED = { 'daily-routines': true, 'routine-morning': true, 'routine-night': true, 'routine-shower': true };
+  /* 2026-12-22 — 이번 주 루틴은 처음부터 접힌 상태가 기본이에요 (사용자가 펼친 것만 펼쳐 둬요)
+     2026-12-31 — 데일리 > 루틴 서브탭으로 돌아온 모닝 · 나이트 · 샤워는 펼친 상태가 기본이에요 */
+  var FOLD_DEFAULT_CLOSED = { 'daily-routines': true };
   function foldOpen(key) {
     var m = foldOpenMap();
     if (m[key] === undefined) return !FOLD_DEFAULT_CLOSED[key];   /* 나머지 접이식 칸은 처음 한 번 펼쳐서 보여 줘요 */
@@ -13115,7 +13116,8 @@
     document.body.setAttribute('data-view', t);
     /* 팝업칸이 곧 화면이라 하늘로 돌아오면 비우지 않고 기본 칸을 다시 열어요 */
     if (t === 'home' && diyState().wing !== 'note' && typeof kkPopOpen === 'function' && typeof kkPopIsOpen === 'function' && !kkPopIsOpen()) {
-      try { kkPopOpen(diyState().wing === 'office' ? 'work-boss' : 'challenge'); } catch (e) { /* 무시 */ }
+      /* 2026-12-31 — 하우스 기본 칸은 데일리 첫 소제목 '루틴' */
+      try { kkPopOpen(diyState().wing === 'office' ? 'work-boss' : 'routine'); } catch (e) { /* 무시 */ }
     }
     if (diyMode.on) paintRoomTools();
     if (t === 'home') { worldMeasure(); worldPlace(); worldStart(); }
@@ -20178,9 +20180,9 @@
     try { if (window.KK_NOTE && KK_NOTE.onLeave) KK_NOTE.onLeave(); } catch (eNl) { /* 무시 */ }
     renderOfficeWing();
     /* 픽셀룸이 없어졌으니 팝업칸이 곧 화면이에요 — 빈 칸으로 두지 않고
-       하우스는 '데일리 달력', 오피스는 '리스트'를 바로 열어 둬요 */
+       하우스는 '데일리 > 루틴', 오피스는 '리스트'를 바로 열어 둬요 */
     if (!kkPopKind) {
-      try { kkPopOpen(w === 'office' ? 'work-boss' : 'challenge'); } catch (e) { /* 무시 */ }
+      try { kkPopOpen(w === 'office' ? 'work-boss' : 'routine'); } catch (e) { /* 무시 */ }
     }
     try { owCatsPaint(); } catch (e) { /* 무시 */ }
     renderWorldObjects();
@@ -20466,7 +20468,8 @@
         /* 2026-12-22 — 루틴 서브탭을 없애고 모닝·나이트·샤워 카드를 DAILY의 '이번 주 루틴' 바로 아래로 옮겼어요 */
         /* 2026-12-23 — 챌린지의 목표를 데일리 > 목표 서브탭으로 옮기고, 운세 서브탭을 새로 넣었어요 */
         /* 2026-12-29 — DAILY 서브탭은 피클 미니앱 '일정'으로 옮겨 뺐어요 */
-        { k: 'challenge', t: '챌린지' }, { k: 'goal', t: '버킷리스트' }, { k: 'fortune', t: '운세' }
+        /* 2026-12-31 — 모닝 · 나이트 · 샤워 루틴만 케로왕국으로 도로 넣어 데일리 첫 소제목 '루틴'으로 */
+        { k: 'routine', t: '루틴' }, { k: 'challenge', t: '챌린지' }, { k: 'goal', t: '버킷리스트' }, { k: 'fortune', t: '운세' }
       ] },
       { id: 'ledger', label: '가계부', kind: 'ledger', subs: [
         { k: 'shop-want', t: '살 것' }, { k: 'shop-bought', t: '산 것' }, { k: 'shop-cons', t: '소모품' }
@@ -20522,6 +20525,12 @@
     items.forEach(function (x) {
       if (x && x.k && !seen[x.k]) { seen[x.k] = true; out.push(x); }
     });
+    /* 2026-12-31 — 예전 저장 순서에 없던 데일리 '루틴'은 맨 앞에 둬요 (한 번 저장된 뒤에는 사용자가 옮긴 차례를 따라요) */
+    if (catId === 'daily' && saved.indexOf('routine') < 0) {
+      for (var ri = 0; ri < out.length; ri++) {
+        if (out[ri] && out[ri].k === 'routine') { out.unshift(out.splice(ri, 1)[0]); break; }
+      }
+    }
     return out;
   }
   function kkSubSaveOrder(catId, keys) {
@@ -21693,8 +21702,9 @@
 
   function kkPopOpen(kind) {
     if (!kind) return;
-    /* 2026-12-29 — 없앤 DAILY 방(room:1) 값이 예전 저장·호출에서 들어오면 데일리 첫 서브탭(챌린지)으로 대신 열어요 */
-    if (kind === 'room:1' || kind === 'daily-cal' || kind === 'daily-list') kind = 'challenge';
+    /* 2026-12-29 — 없앤 DAILY 방(room:1) 값이 예전 저장·호출에서 들어오면 데일리 첫 서브탭으로 대신 열어요
+       2026-12-31 — 데일리 첫 서브탭이 '루틴'이 되어 루틴으로 열어요 */
+    if (kind === 'room:1' || kind === 'daily-cal' || kind === 'daily-list') kind = 'routine';
     /* 노트 탭에서 다른 팝업을 열면 하우스·오피스 탭으로 돌아가서 열어요 */
     if (wingNow() === 'note') { try { setWing('house'); } catch (eNw) { /* 무시 */ } }
     /* 가계부는 열 때마다 오늘 일간으로 — 보던 해·달은 남기지 않아요 */
@@ -21710,7 +21720,7 @@
     kkMenuClose();
     kkPopRender();
     /* 2026-12-23 — 데일리 목표·운세 서브탭은 다른 탭에서 옮겨 올 때 맨 위부터 보여 줘요 */
-    if (popPrevKind !== kkPopKind && (kkPopKind === 'goal' || kkPopKind === 'fortune')) {
+    if (popPrevKind !== kkPopKind && (kkPopKind === 'goal' || kkPopKind === 'fortune' || kkPopKind === 'routine')) {
       var popBodyScroll = $('#ow-side-body');
       if (popBodyScroll) popBodyScroll.scrollTop = 0;
     }

@@ -6582,10 +6582,15 @@ body[data-wing="office"] .ow-room{height:calc(100dvh - 150px);min-height:420px;o
 /* =========================================================
    2026-12-20 — 데일리 > 루틴 탭 · 달력 기념일 D-DAY 버튼
    ========================================================= */
+/* 2026-12-31 — 데일리 > 루틴 서브탭 복귀: 하우스 연보라+화이트 톤으로 맞춤 */
 .rt-root{
-  --room-a:#ffe3ee;--room-b:#fff2f7;--room-deep:#b3697f;--room-soft:#ffd2e2;--room-line:rgba(214,131,160,.22);
+  --room-a:#ece3ff;--room-b:#f8f5ff;--room-deep:#54407e;--room-soft:#dccdfb;--room-line:rgba(140,116,196,.22);
   display:flex;flex-direction:column;gap:4px;max-width:960px;margin:0 auto;
 }
+.rt-root .sec-add{border:1.5px solid rgba(138,111,184,.42);color:#54407e;background:#fbf8ff;box-shadow:0 2px 0 rgba(138,111,184,.18)}
+.rt-root .dc-fold .dc-chev{border-top-color:#8a6fb8}
+.rt-root .dc-fold[aria-expanded="false"] .dc-chev{border-top-color:#bda6d6}
+.rt-root .dc-count{color:#6b5d8a;background:rgba(241,234,255,.9)}
 .rt-upload-block{min-width:0}
 .rt-upload{
   display:flex;flex-direction:column;gap:9px;
