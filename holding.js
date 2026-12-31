@@ -238,6 +238,19 @@
     if (!h.work.hiddenIds || typeof h.work.hiddenIds !== 'object' || Array.isArray(h.work.hiddenIds)) h.work.hiddenIds = {};
     if (!h.work.years || typeof h.work.years !== 'object') h.work.years = {};
     if (!h.work.closedYears || typeof h.work.closedYears !== 'object') h.work.closedYears = {};
+    /* 2026-12-31 — 앱을 만들기 전에 번 2026년 1~11월 월별 금액을 2026년 아카이브 칸에 한 번만 채워요.
+       · 12월은 일간 기록(entries)에서 더해지고, 해가 바뀌면 workRollover 가 12월까지 합쳐 마감해요.
+       · seed2026V1 표시가 저장·동기화되므로 그 뒤에 사용자가 고친 값은 다시 덮지 않아요. */
+    if (!h.work.seed2026V1 && !h.work.closedYears['2026']) {
+      var rec26 = h.work.years['2026'];
+      if (!rec26 || typeof rec26 !== 'object') rec26 = h.work.years['2026'] = { months: [], total: 0 };
+      if (!Array.isArray(rec26.months)) rec26.months = [];
+      for (var w26 = 0; w26 < 12; w26++) rec26.months[w26] = num(rec26.months[w26]);
+      [1387910, 667320, 889570, 1539610, 1540840, 1254510, 1102330, 1523820, 2003130, 2388050, 2841310].forEach(function (v, i) { rec26.months[i] = v; });
+      rec26.total = rec26.months.reduce(function (a, n) { return a + num(n); }, 0);
+      h.work.seed2026V1 = true;
+      seed2026Dirty = true;
+    }
     if (typeof h.workBriefAt !== 'string') h.workBriefAt = '';
     /* 2026-12-15 — 부서장 케톡 보고 · 버그봇 하루 점검은 날짜만 적어 둬요 */
     if (typeof h.beautyBriefAt !== 'string') h.beautyBriefAt = '';
@@ -334,8 +347,13 @@
     }
     /* 직원이 부서를 옮겼으면 부서 명단도 같이 맞춰요 */
     ensureDeptMembers();
+    if (seed2026Dirty) {
+      seed2026Dirty = false;
+      try { saveH(); } catch (eS26) { /* 무시 */ }
+    }
     return h;
   }
+  var seed2026Dirty = false;
 
   /* 2026-12-15 — 지운 사원(botGone)의 이름·외형·직급·부서·개인톡까지 정리해요.
      · botGone 목록 자체는 남겨서 그 사원이 기본 명단으로 다시 살아나지 않게 해요. */
@@ -1545,7 +1563,7 @@
       rows.push('오늘 금액 붙은 항목 ' + items.length + '개: '
         + items.slice(0, 3).map(function (it) { return workShort(workItemName(it), 16) + ' ' + won(num(workItemWon(it))); }).join(' · '));
     }
-    var closed = Object.keys(w.years).sort();
+    var closed = Object.keys(w.years).filter(function (y) { return String(y) < K.todayKey().slice(0, 4); }).sort();
     if (closed.length) {
       var last = closed[closed.length - 1];
       rows.push(last + '년 확정 총액 ' + won(num(w.years[last].total)) + ' (영구 보관)');
@@ -6045,7 +6063,9 @@
       + workMonthCells(t.months, curM) + '</div>';
 
     /* ③ 지난 연도 영구 기록 */
-    var years = Object.keys(h.work.years || {}).sort().reverse();
+    /* 지난 연도만 — 올해 것은 위의 월별 집계에 일간 기록까지 더해 보여요 */
+    var curY = K.todayKey().slice(0, 4);
+    var years = Object.keys(h.work.years || {}).filter(function (y) { return String(y) < curY; }).sort().reverse();
     html += '<div class="kh-card"><div class="kh-card-h"><b>연도별 아카이브</b><span>' + (years.length ? years.length + '년' : '아직 없음') + '</span></div>';
     if (!years.length) {
       html += '<p class="kh-work-note">해가 바뀌면 지난해 일간 기록은 정리하고, 1~12월 월별 총액과 연간 총액만 여기에 영구히 남겨요.</p>';
