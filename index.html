@@ -555,36 +555,6 @@
     </div>
   </section>
 
-  <!-- ============ 1번 방: 분홍 DAILY ============ -->
-  <section id="room-1" class="view room" data-theme="pink">
-    <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
-      <div class="rh-text">
-        <h1>DAILY</h1>
-      </div>
-      <span class="rh-tools" data-room-tools="1"></span>
-    </header>
-    <div class="room-body">
-      <div id="dept-panel-1" class="dept-panel-host"></div>
-      <div id="room-1-body"></div>
-    </div>
-  </section>
-
-  <!-- ============ 2번 방: 노란 BEAUTY ============ -->
-  <section id="room-2" class="view room" data-theme="yellow">
-    <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
-      <div class="rh-text">
-        <h1>BEAUTY</h1>
-      </div>
-      <span class="rh-tools" data-room-tools="2"></span>
-    </header>
-    <div class="room-body">
-      <div id="dept-panel-2" class="dept-panel-host"></div>
-      <div id="room-2-body"></div>
-    </div>
-  </section>
-
   <!-- ============ 3번 방: 연두 WORK ============ -->
   <section id="room-3" class="view room" data-theme="green">
     <header class="room-head">
@@ -642,21 +612,6 @@
     </div>
   </section>
 
-  <!-- ============ 8번 방: 가계부 ============ -->
-  <section id="room-8" class="view room" data-theme="orange">
-    <header class="room-head">
-      <button class="back" data-act="nav" data-to="home" aria-label="하늘 입구로 돌아가기">&#8592;</button>
-      <div class="rh-text">
-        <h1>가계부</h1>
-      </div>
-      <span class="rh-tools" data-room-tools="8"></span>
-    </header>
-    <div class="room-body">
-      <div id="dept-panel-8" class="dept-panel-host"></div>
-      <div id="room-8-body"></div>
-    </div>
-  </section>
-
   <!-- ============ 내가 만든 방 (커스텀) ============ -->
   <section id="room-custom" class="view room" data-theme="purple">
     <header class="room-head">
@@ -671,22 +626,6 @@
     </div>
   </section>
 
-</div>
-
-<!-- ============ 달력 날짜 창모드 ============ -->
-<div id="day-sheet" class="sheet-wrap" hidden>
-  <div class="sheet-backdrop" data-act="day-close"></div>
-  <div class="sheet day-modal" role="dialog" aria-modal="true" aria-labelledby="day-modal-title">
-    <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="day-modal-head">
-      <div class="day-modal-title-wrap">
-        <h2 id="day-modal-title">날짜</h2>
-        <div id="day-modal-badges" class="day-badges"></div>
-      </div>
-      <button type="button" class="day-close" data-act="day-close" aria-label="닫기">✕</button>
-    </div>
-    <div id="day-modal-body"></div>
-  </div>
 </div>
 
 <!-- ============ 댕댕이수첩 (여권형) 창모드 ============ -->
@@ -723,22 +662,6 @@
       <button type="button" class="day-close" data-act="close-briefing" aria-label="닫기">✕</button>
     </div>
     <div id="briefing-body" class="briefing-body vero-body"></div>
-  </div>
-</div>
-
-<!-- ============ 1번 방 · 가계부 수첩 창모드 ============ -->
-<div id="ledger" class="sheet-wrap" hidden>
-  <div class="sheet-backdrop" data-act="close-ledger"></div>
-  <div class="sheet ledger-sheet" role="dialog" aria-modal="true" aria-labelledby="ledger-title">
-    <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="ledger-head">
-      <div class="ledger-head-text">
-        <span class="ledger-kicker">HOUSEHOLD</span>
-        <h2 id="ledger-title">가계부</h2>
-      </div>
-      <button type="button" class="day-close" data-act="close-ledger" aria-label="닫기">✕</button>
-    </div>
-    <div id="ledger-body" class="ledger-body"></div>
   </div>
 </div>
 
@@ -793,41 +716,6 @@
   </div>
 </div>
 
-<!-- ============ 타이머 상세 그래프 (일·주·월·년) ============ -->
-<div id="tm-detail" class="sheet-wrap tm-detail-wrap" hidden>
-  <div class="sheet-backdrop" data-act="tm-detail-close"></div>
-  <div class="sheet tmd-card" role="dialog" aria-modal="true" aria-labelledby="tmd-title">
-    <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="tmd-head">
-      <b class="tmd-title" id="tmd-title">타이머</b>
-      <button type="button" class="day-close" data-act="tm-detail-close" aria-label="닫기">✕</button>
-    </div>
-    <div id="tm-detail-body" class="tmd-body"></div>
-  </div>
-</div>
-
-<!-- ============ 타이머 기록 고치기 (카드 꾹 누르기) ============ -->
-<div id="tm-edit" class="tme-pop" hidden>
-  <div class="tme-back" data-act="tm-edit-close"></div>
-  <div class="tme-card" role="dialog" aria-modal="true" aria-labelledby="tme-title">
-    <div class="tme-head">
-      <b class="tme-title" id="tme-title">기록 고치기</b>
-      <button type="button" class="ch-pop-x" data-act="tm-edit-close" aria-label="닫기">✕</button>
-    </div>
-    <div class="tme-body" id="tm-edit-body"></div>
-  </div>
-</div>
-
-<!-- ============ 알람 타이머 종료 ============ -->
-<div id="clk-alarm" class="clk-alarm" hidden>
-  <div class="cal-back" data-act="clk-alarm-close"></div>
-  <div class="cal-card" role="alertdialog" aria-modal="true" aria-label="알람">
-    <div class="cal-bell" aria-hidden="true">🔔</div>
-    <div class="cal-time" id="clk-alarm-time">00:00</div>
-    <button type="button" class="cal-ok" data-act="clk-alarm-close">확인</button>
-  </div>
-</div>
-
 <!-- ============ 편집 시트 ============ -->
 <div id="sheet" class="sheet-wrap" hidden>
   <div class="sheet-backdrop" data-act="close-sheet"></div>
@@ -844,22 +732,6 @@
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-
-<!-- ============ 챌린지 · 하루 상태 고르기 ============ -->
-<div id="ch-pop" class="ch-pop" hidden>
-  <div class="ch-pop-back" data-act="ch-pop-close"></div>
-  <div class="ch-pop-card" role="dialog" aria-modal="true" aria-labelledby="ch-pop-title">
-    <button type="button" class="ch-pop-x" data-act="ch-pop-close" aria-label="닫기">✕</button>
-    <h3 id="ch-pop-title" class="ch-pop-title">오늘</h3>
-    <p id="ch-pop-sub" class="ch-pop-sub"></p>
-    <div class="ch-pop-btns">
-      <button type="button" class="ch-pick ok" data-act="ch-set" data-state="ok"><b>✓</b>성공</button>
-      <button type="button" class="ch-pick half" data-act="ch-set" data-state="half"><b>✓</b>반 성공</button>
-      <button type="button" class="ch-pick fail" data-act="ch-set" data-state="fail"><b>✓</b>실패</button>
-    </div>
-    <button type="button" class="ch-pop-clear" data-act="ch-set" data-state="">기록 지우기</button>
-  </div>
-</div>
 
 <!-- ============ 우상단 ≡ 메뉴 (오른쪽에서 열리는 서랍 + 고정 검색) ============ -->
 <div id="kk-drawer" class="kk-drawer" hidden>
@@ -1056,7 +928,7 @@
 <div id="nt-print" aria-hidden="true"></div>
 
 <script src="mbti-core.js?v=4"></script>
-<script src="app.js?v=301"></script>
-<script src="holding.js?v=169"></script>
+<script src="app.js?v=302"></script>
+<script src="holding.js?v=170"></script>
 </body>
 </html>
